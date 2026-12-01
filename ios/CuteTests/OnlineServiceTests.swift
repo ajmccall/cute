@@ -1,0 +1,104 @@
+import Foundation
+import Testing
+@testable import Cute
+
+@Suite struct OnlineServiceTests {
+    @Test func retriesPreserveTheSameActionAndCanReturnItsReceipt() async throws {
+        let transport = RecordingTransport(status: 200, body: try fixtureResponse("lost-reply-retry"))
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let action = OnlineAction(actionId: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", expectedRevision: 0, kind: "move", from: "e2", to: "e4", promotion: nil)
+        let first = try await service.submit(action, gameID: "game-example", credential: "private-seat")
+        let firstBody = try #require(transport.request?.httpBody)
+        let retry = try await service.submit(action, gameID: "game-example", credential: "private-seat")
+        #expect(transport.request?.httpBody == firstBody)
+        #expect(first.acceptedRevision == retry.acceptedRevision)
+        #expect(retry.acceptedRevision == 1)
+    }
+
+    @Test func cleartextServiceIsRejectedBeforeSendingCredentials() async throws {
+        let transport = RecordingTransport(status: 200, body: Data())
+        let service = OnlineService(baseURL: URL(string: "http://example.test")!, transport: transport)
+        await #expect(throws: OnlineServiceError.self) {
+            _ = try await service.game(id: "game-example", credential: "private-seat")
+        }
+        #expect(transport.request == nil)
+    }
+
+    @Test(arguments: [("wrong-seat", 422, "actionNotAllowed"), ("stale-revision", 409, "staleRevision")])
+    func rejectedActionsExposeTheContractError(name: String, status: Int, code: String) async throws {
+        let transport = RecordingTransport(status: status, body: try fixtureResponse(name))
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let action = OnlineAction(actionId: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", expectedRevision: 0, kind: "move", from: "e2", to: "e4", promotion: nil)
+        do {
+            _ = try await service.submit(action, gameID: "game-example", credential: "private-seat")
+            Issue.record("A rejected action must not be reported as accepted")
+        } catch OnlineServiceError.server(let actualStatus, let actualCode) {
+            #expect(actualStatus == status)
+            #expect(actualCode == code)
+        }
+    }
+
+    @Test func actionSendsOriginalRevisionAndReturnsAcceptedRevision() async throws {
+        let fixture = try fixtureResponse("move-accepted")
+        let transport = RecordingTransport(status: 200, body: fixture)
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let action = OnlineAction(actionId: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", expectedRevision: 0, kind: "move", from: "e2", to: "e4", promotion: nil)
+
+        let reply = try await service.submit(action, gameID: "game-example", credential: "private-seat")
+
+        #expect(transport.request?.httpMethod == "POST")
+        #expect(transport.request?.url?.path == "/v1/games/game-example/actions")
+        #expect(transport.request?.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        let body = try #require(transport.request?.httpBody)
+        let sent = try #require(JSONSerialization.jsonObject(with: body) as? NSDictionary)
+        let expected = try fixtureRequestBody("move-accepted")
+        #expect(sent == expected)
+        #expect(reply.acceptedRevision == 1)
+        #expect(reply.game.revision == 1)
+    }
+
+    @Test func authenticatedReadUsesContractAndReturnsConfirmedOpening() async throws {
+        let fixture = try fixtureResponse("preassigned-seat")
+        let transport = RecordingTransport(status: 200, body: fixture)
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+
+        let reply = try await service.game(id: "game-example", credential: "private-seat")
+
+        #expect(transport.request?.httpMethod == "GET")
+        #expect(transport.request?.url?.path == "/v1/games/game-example")
+        #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer private-seat")
+        #expect(reply.seat == "white")
+        #expect(reply.game.revision == 0)
+        #expect(reply.game.stake == 1)
+        #expect(reply.game.captures.white.isEmpty)
+        #expect(reply.game.captures.black.isEmpty)
+        #expect(reply.game.pendingDouble == nil)
+        #expect(reply.game.result == nil)
+        #expect(reply.game.fen == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+        #expect(reply.game.legalMoves.contains { $0.from == "e2" && $0.to == "e4" })
+    }
+}
+
+private func fixtureResponse(_ name: String) throws -> Data {
+    let url = try #require(Bundle(for: FixtureBundle.self).url(forResource: name, withExtension: "json"))
+    let fixture = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    return try JSONSerialization.data(withJSONObject: #require(fixture["response"]))
+}
+private func fixtureRequestBody(_ name: String) throws -> NSDictionary {
+    let url = try #require(Bundle(for: FixtureBundle.self).url(forResource: name, withExtension: "json"))
+    let fixture = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    let request = try #require(fixture["request"] as? [String: Any])
+    return try #require(request["body"] as? NSDictionary)
+}
+private final class FixtureBundle: NSObject {}
+
+private final class RecordingTransport: OnlineTransport {
+    var request: URLRequest?
+    let status: Int
+    let body: Data
+    init(status: Int, body: Data) { self.status = status; self.body = body }
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        self.request = request
+        return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+}
