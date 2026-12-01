@@ -38,23 +38,31 @@ struct OnlineCheckpointView: View {
                 }
                 .disabled(probe != nil)
                 Section {
-                    Button("Check authenticated connection") { probe = .authenticated }
-                        .disabled(probe != nil || credential.isEmpty)
+                    Button("Check authenticated connection") {
+                        if credential.isEmpty { status = .failed } else { probe = .authenticated }
+                    }
+                    .disabled(probe != nil)
                     Button("Check without credential") { probe = .missingCredential }
                         .disabled(probe != nil)
-                    statusText
-                        .accessibilityIdentifier("checkpoint-status")
                 }
-                Text("Test only. Credentials are held in memory until this screen is closed; they are not saved.")
-                    .font(.body)
-                    .fixedSize(horizontal: false, vertical: true)
+                Section { statusText.font(.body) }
+                Section {
+                    Text("Test only. Credentials are held in memory until this screen is closed; they are not saved.")
+                        .font(.body)
+                }
             }
             .onChange(of: endpoint) { status = .idle }
             .onChange(of: gameID) { status = .idle }
             .onChange(of: credential) { status = .idle }
             .tint(.primary)
             .navigationTitle("Connection checkpoint")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
+                        .labelStyle(.iconOnly)
+                }
+            }
             .task(id: probe) {
                 guard let probe else { return }
                 status = .checking
@@ -62,11 +70,12 @@ struct OnlineCheckpointView: View {
                 self.probe = nil
             }
         }
+        .accessibilityAction(.escape) { dismiss() }
     }
 
-    @ViewBuilder private var statusText: some View {
+    private var statusText: Text {
         switch status {
-        case .idle: EmptyView()
+        case .idle: Text("Ready to check.")
         case .checking: Text("Checking connection…")
         case .authenticatedWhite(let revision): Text("Authenticated: White, revision \(revision)")
         case .authenticatedBlack(let revision): Text("Authenticated: Black, revision \(revision)")

@@ -11,14 +11,24 @@ final class OnlineCheckpointUITests: XCTestCase {
         entry.tap()
         let secret = app.secureTextFields["Seat credential"]
         XCTAssertTrue(secret.waitForExistence(timeout: 10))
+        app.swipeUp()
+        app.buttons["Check authenticated connection"].tap()
+        XCTAssertTrue(app.staticTexts["Connection could not be confirmed."].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit()
         secret.tap()
         secret.typeText("temporary-secret")
-        app.buttons["Close"].tap()
+        app.buttons["Cancel"].tap()
         entry.tap()
         XCTAssertTrue(secret.waitForExistence(timeout: 10))
         XCTAssertEqual(secret.value as? String ?? "", "")
+        app.swipeUp()
+        app.swipeUp()
         try app.performAccessibilityAudit()
-        app.buttons["Close"].tap()
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "connection-checkpoint"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        app.buttons["Cancel"].tap()
         board.expectStatus("White to move")
     }
 }

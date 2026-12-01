@@ -45,7 +45,7 @@ struct BoardScreen: View {
             .padding(.vertical)
         }
         #if DEBUG
-        .sheet(isPresented: $showingCheckpoint) { OnlineCheckpointView() }
+        .fullScreenCover(isPresented: $showingCheckpoint) { OnlineCheckpointView() }
         #endif
         .scrollBounceBehavior(.basedOnSize)
         .alert(confirmationTitle, isPresented: isConfirming, presenting: confirmation) { confirmation in
