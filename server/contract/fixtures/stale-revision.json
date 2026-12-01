@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/games/game-example/actions",
+    "seat": "black",
+    "body": {
+      "actionId": "8e9bce93-6e41-469c-91e3-005cdd29601f",
+      "expectedRevision": 0,
+      "kind": "move",
+      "from": "e7",
+      "to": "e5"
+    }
+  },
+  "status": 409,
+  "response": {
+    "error": "staleRevision"
+  }
+}

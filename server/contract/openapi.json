@@ -1,0 +1,829 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Cute online game API",
+    "version": "1.0.0",
+    "description": "HTTPS only. Seat credentials are 32 random bytes encoded as unpadded base64url. All responses are no-store. Reset is an operator operation, not an HTTP API."
+  },
+  "servers": [
+    {
+      "url": "https://{host}:{port}",
+      "variables": {
+        "host": {
+          "default": "localhost"
+        },
+        "port": {
+          "default": "8443"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "seatCredential": []
+    }
+  ],
+  "paths": {
+    "/v1/game-joins": {
+      "post": {
+        "summary": "Claim Black or retry the accepted claim",
+        "description": "Bearer is the candidate Black credential saved before the request. Accepted claim retries survive expiry and reset is reported as gameRemoved. New failed claims are rate limited.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Join"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Claim confirmed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatGame"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credential",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invite unavailable",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Game removed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Try later",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/games/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Read the current seat-specific snapshot",
+        "responses": {
+          "200": {
+            "description": "Current snapshot",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatGame"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or unsupported request",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credential or unknown game",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Game removed after reset",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/games/{id}/actions": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Submit or retry an action",
+        "description": "Receipt lookup precedes revision checking. Same payload returns original acceptedRevision and latest snapshot; different payload with the same actionId fails.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted or confirmed retry",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedAction"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed or unsupported request",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid credential or unknown game",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Game removed after reset",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "staleRevision or actionIdReused",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Action not allowed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "seatCredential": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Move": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^[a-h][1-8]$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[a-h][1-8]$"
+          },
+          "promotion": {
+            "type": "string",
+            "enum": [
+              "queen",
+              "rook",
+              "bishop",
+              "knight"
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ]
+      },
+      "Game": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "playing",
+              "awaitingDouble",
+              "finished"
+            ]
+          },
+          "fen": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inCheck": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "captures": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "white": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "pawn",
+                    "knight",
+                    "bishop",
+                    "rook",
+                    "queen"
+                  ]
+                }
+              },
+              "black": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "pawn",
+                    "knight",
+                    "bishop",
+                    "rook",
+                    "queen"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "white",
+              "black"
+            ]
+          },
+          "stake": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              4,
+              8,
+              16,
+              32,
+              64
+            ]
+          },
+          "nextDoubler": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "white",
+              "black",
+              null
+            ]
+          },
+          "pendingDouble": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "offerer": {
+                    "type": "string",
+                    "enum": [
+                      "white",
+                      "black"
+                    ]
+                  },
+                  "responder": {
+                    "type": "string",
+                    "enum": [
+                      "white",
+                      "black"
+                    ]
+                  }
+                },
+                "required": [
+                  "offerer",
+                  "responder"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "winner": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "white",
+                      "black",
+                      null
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "checkmate",
+                      "stalemate",
+                      "insufficientMaterial",
+                      "resignation",
+                      "doubleDeclined"
+                    ]
+                  },
+                  "awardHalfPoints": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "white": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "black": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "white",
+                      "black"
+                    ]
+                  }
+                },
+                "required": [
+                  "winner",
+                  "reason",
+                  "awardHalfPoints"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "legalMoves": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Move"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "state",
+          "fen",
+          "inCheck",
+          "captures",
+          "stake",
+          "nextDoubler",
+          "pendingDouble",
+          "result",
+          "legalMoves"
+        ]
+      },
+      "Action": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "move"
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^[a-h][1-8]$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[a-h][1-8]$"
+              },
+              "promotion": {
+                "type": "string",
+                "enum": [
+                  "queen",
+                  "rook",
+                  "bishop",
+                  "knight"
+                ]
+              }
+            },
+            "required": [
+              "actionId",
+              "expectedRevision",
+              "kind",
+              "from",
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "offerDouble"
+              }
+            },
+            "required": [
+              "actionId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "take"
+              }
+            },
+            "required": [
+              "actionId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "decline"
+              }
+            },
+            "required": [
+              "actionId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "resign"
+              }
+            },
+            "required": [
+              "actionId",
+              "expectedRevision",
+              "kind"
+            ]
+          }
+        ]
+      },
+      "Join": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "invite": {
+            "type": "string",
+            "description": "16 random bytes, unpadded base64url; surrounding whitespace ignored"
+          }
+        },
+        "required": [
+          "invite"
+        ]
+      },
+      "SeatGame": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seat": {
+            "type": "string",
+            "enum": [
+              "white",
+              "black"
+            ]
+          },
+          "game": {
+            "$ref": "#/components/schemas/Game"
+          }
+        },
+        "required": [
+          "seat",
+          "game"
+        ]
+      },
+      "AcceptedAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "seat": {
+            "type": "string",
+            "enum": [
+              "white",
+              "black"
+            ]
+          },
+          "acceptedRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "game": {
+            "$ref": "#/components/schemas/Game"
+          }
+        },
+        "required": [
+          "seat",
+          "acceptedRevision",
+          "game"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "invalidRequest",
+              "invalidCredential",
+              "inviteUnavailable",
+              "staleRevision",
+              "actionIdReused",
+              "gameRemoved",
+              "actionNotAllowed",
+              "tryLater"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    }
+  }
+}
