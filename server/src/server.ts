@@ -1,4 +1,4 @@
-import Fastify from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import { Chess, type Square } from 'chess.js';
 import { Store, digest, snapshot, type Color, type State } from './store.js';
 
@@ -8,9 +8,10 @@ const pieces:Record<string,string>={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'q
 const base={actionId:{type:'string',pattern:'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'},expectedRevision:{type:'integer',minimum:0}};
 const actionSchema={oneOf:[{type:'object',additionalProperties:false,required:['actionId','expectedRevision','kind','from','to'],properties:{...base,kind:{const:'move'},from:{type:'string',pattern:'^[a-h][1-8]$'},to:{type:'string',pattern:'^[a-h][1-8]$'},promotion:{type:'string',enum:Object.keys(promotion)}}},...['offerDouble','take','decline','resign'].map(kind=>({type:'object',additionalProperties:false,required:['actionId','expectedRevision','kind'],properties:{...base,kind:{const:kind}}}))]};
 const canonical=(a:Action)=>JSON.stringify({actionId:a.actionId,expectedRevision:a.expectedRevision,kind:a.kind,...(a.kind==='move'?{from:a.from,to:a.to,...(a.promotion?{promotion:a.promotion}:{})}:{})});
-export function createServer(path = ':memory:', now:()=>number = Date.now) {
+export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:{key:Buffer;cert:Buffer}) {
   const store=new Store(path);
-  const app = Fastify({ logger:false, ajv:{customOptions:{removeAdditional:false,coerceTypes:false}} });
+  const options = { logger:false, ajv:{customOptions:{removeAdditional:false,coerceTypes:false}} };
+  const app:FastifyInstance = tls ? Fastify({...options,https:tls}) as unknown as FastifyInstance : Fastify(options);
   app.setErrorHandler((error,_request,reply)=>{const validation = typeof error === 'object' && error !== null && 'validation' in error; reply.code(validation?400:500).send({error:validation?'invalidRequest':'internalError'});});
   app.addHook('onSend', async (_request, reply, payload) => { reply.header('Cache-Control', 'no-store'); return payload; });
   app.addHook('onClose', async () => { store.close(); });
