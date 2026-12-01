@@ -30,3 +30,11 @@ test('replacement, atomic claim, expiry, restart and reset preserve join recover
     assert.equal((await claim(fresh.invite,candidate())).statusCode,403);
   } finally {await app.close(); rmSync(dir,{recursive:true,force:true});}
 });
+
+test('a removed seat credential cannot be reused to claim a new game',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'reused-seat-')),db=join(dir,'game.sqlite');
+ const cli=(...args:string[])=>{const p=spawnSync(process.execPath,['--import','tsx','src/cli.ts',...args,'--db',db],{encoding:'utf8'});assert.equal(p.status,0,p.stderr);return JSON.parse(p.stdout);};
+ const old=cli('provision','--preassigned');cli('reset','--game',old.id);const fresh=cli('provision');const invite=cli('invite','--game',fresh.id);const app=createServer(db);
+ try {const r=await app.inject({method:'POST',url:'/v1/game-joins',headers:{authorization:`Bearer ${old.black}`},payload:{invite:invite.invite}});assert.equal(r.statusCode,403);}
+ finally{await app.close();rmSync(dir,{recursive:true,force:true});}
+});
