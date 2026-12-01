@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { Chess, type Square } from 'chess.js';
 import { Store, digest, snapshot, type Color, type State } from './store.js';
+import { params, responses } from './schemas.js';
 
 type Action = {actionId:string;expectedRevision:number;kind:string;from?:string;to?:string;promotion?:string};
 const promotion:Record<string,string>={queen:'q',rook:'r',bishop:'b',knight:'n'};
@@ -16,7 +17,7 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
   const store=new Store(path);
   const options = { logger:false, ajv:{customOptions:{removeAdditional:false,coerceTypes:false}} };
   const app:FastifyInstance = tls ? Fastify({...options,https:tls}) as unknown as FastifyInstance : Fastify(options);
-  app.setErrorHandler((error,_request,reply)=>{const validation = typeof error === 'object' && error !== null && 'validation' in error; reply.code(validation?400:500).send({error:validation?'invalidRequest':'internalError'});});
+  app.setErrorHandler((error,_request,reply)=>{const clientError = typeof error === 'object' && error !== null && (('validation' in error && !!error.validation) || ('statusCode' in error && typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500)); reply.code(clientError?400:500).send({error:clientError?'invalidRequest':'internalError'});});
   app.addHook('onSend', async (_request, reply, payload) => { reply.header('Cache-Control', 'no-store'); return payload; });
   app.addHook('onClose', async () => { store.close(); });
   function auth(id:string, authorization:string|undefined) {
@@ -25,14 +26,14 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
     const seat:Color|null=hash && row && hash===row.white?'white':hash && row && hash===row.black?'black':null;
     return seat && row ? {seat,row} : null;
   }
-  app.get<{Params:{id:string}}>('/v1/games/:id', async (request, reply) => {
+  app.get<{Params:{id:string}}>('/v1/games/:id', {schema:{params,response:responses('SeatGame')}}, async (request, reply) => {
     const identity=auth(request.params.id,request.headers.authorization);
     if (!identity) return reply.code(401).send({error:'invalidCredential'});
     if (identity.row.removed) return reply.code(410).send({error:'gameRemoved'});
     return {seat:identity.seat,game:snapshot(JSON.parse(identity.row.data!) as State,identity.seat)};
   });
   const failures:number[]=[];
-  app.post<{Body:{invite:string}}>('/v1/game-joins',{schema:{body:{type:'object',additionalProperties:false,required:['invite'],properties:{invite:{type:'string'}}}}},async(request,reply)=>{
+  app.post<{Body:{invite:string}}>('/v1/game-joins',{schema:{body:{type:'object',additionalProperties:false,required:['invite'],properties:{invite:{type:'string'}}},response:responses('SeatGame')}},async(request,reply)=>{
     const token=/^Bearer ([A-Za-z0-9_-]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? '';
     const credential=digest(token,32);
     if(!credential) return reply.code(401).send({error:'invalidCredential'});
@@ -53,7 +54,7 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
     });
     return reply.code(outcome.status).send(outcome.body);
   });
-  app.post<{Params:{id:string};Body:Action}>('/v1/games/:id/actions',{schema:{body:actionSchema}},async(request,reply)=>{
+  app.post<{Params:{id:string};Body:Action}>('/v1/games/:id/actions',{schema:{params,body:actionSchema,response:responses('AcceptedAction')}},async(request,reply)=>{
     const outcome=store.transaction(()=>{
       const identity=auth(request.params.id,request.headers.authorization);
       if(!identity) return {status:401,body:{error:'invalidCredential'}};

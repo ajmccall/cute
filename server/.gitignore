@@ -1,1 +1,7 @@
 node_modules/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.pem
+*.key

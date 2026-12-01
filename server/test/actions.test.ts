@@ -27,3 +27,10 @@ test('moves, rejected conflicts, and lost-reply retry survive restart', async ()
     assert.equal(read.json().game.fen,'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2');
   } finally {await app.close(); rmSync(dir,{recursive:true,force:true});}
 });
+
+test('conflicting actions at one revision commit at most one move',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'conflicts-')),db=join(dir,'db');const p=spawnSync(process.execPath,['--import','tsx','src/cli.ts','provision','--db',db,'--preassigned'],{encoding:'utf8'});assert.equal(p.status,0,p.stderr);const s=JSON.parse(p.stdout),app=createServer(db);
+ const send=(to:string)=>app.inject({method:'POST',url:`/v1/games/${s.id}/actions`,headers:{authorization:`Bearer ${s.white}`},payload:{actionId:randomUUID(),expectedRevision:0,kind:'move',from:'e2',to}});
+ try {const responses=await Promise.all([send('e3'),send('e4')]);assert.deepEqual(responses.map(r=>r.statusCode).sort(),[200,409]);const rejected=responses.find(r=>r.statusCode===409)!;assert.equal(rejected.json().error,'staleRevision');const read=await app.inject({method:'GET',url:`/v1/games/${s.id}`,headers:{authorization:`Bearer ${s.black}`}});assert.equal(read.json().game.revision,1);}
+ finally {await app.close();rmSync(dir,{recursive:true,force:true});}
+});

@@ -38,3 +38,12 @@ test('a removed seat credential cannot be reused to claim a new game',async()=>{
  try {const r=await app.inject({method:'POST',url:'/v1/game-joins',headers:{authorization:`Bearer ${old.black}`},payload:{invite:invite.invite}});assert.equal(r.statusCode,403);}
  finally{await app.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('failed new claims are limited without blocking an accepted claim retry',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'rate-limit-')),db=join(dir,'game.sqlite');
+ const cli=(...args:string[])=>{const p=spawnSync(process.execPath,['--import','tsx','src/cli.ts',...args,'--db',db],{encoding:'utf8'});assert.equal(p.status,0,p.stderr);return JSON.parse(p.stdout);};
+ const white=cli('provision'),invite=cli('invite','--game',white.id), credential=randomBytes(32).toString('base64url');let now=Date.now();const app=createServer(db,()=>now);
+ const claim=(value:string)=>app.inject({method:'POST',url:'/v1/game-joins',headers:{authorization:`Bearer ${credential}`},payload:{invite:value}});
+ try {assert.equal((await claim(invite.invite)).statusCode,200);for(let i=0;i<10;i++)assert.equal((await claim('invalid')).statusCode,403);assert.equal((await claim('invalid')).statusCode,429);assert.equal((await claim(invite.invite)).statusCode,200);now+=60001;assert.equal((await claim('invalid')).statusCode,403);}
+ finally{await app.close();rmSync(dir,{recursive:true,force:true});}
+});
