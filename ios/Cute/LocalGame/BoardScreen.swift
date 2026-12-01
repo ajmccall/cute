@@ -7,6 +7,9 @@ struct BoardScreen: View {
     @AppStorage("automaticDoubles") private var automaticDoubles = false
 
     @State private var confirmation: Confirmation?
+    #if DEBUG
+    @State private var showingCheckpoint = false
+    #endif
     /// The gap between the board and each colour's captures, growing with text size as the captures do.
     @ScaledMetric(relativeTo: .subheadline) private var capturesSpacing = 8
 
@@ -34,9 +37,16 @@ struct BoardScreen: View {
                 } else {
                     playSurface
                 }
+                #if DEBUG
+                Button("Connection checkpoint") { showingCheckpoint = true }
+                    .foregroundStyle(.primary)
+                #endif
             }
             .padding(.vertical)
         }
+        #if DEBUG
+        .sheet(isPresented: $showingCheckpoint) { OnlineCheckpointView() }
+        #endif
         .scrollBounceBehavior(.basedOnSize)
         .alert(confirmationTitle, isPresented: isConfirming, presenting: confirmation) { confirmation in
             Button("Confirm", role: confirmation.confirmRole) { perform(confirmation) }

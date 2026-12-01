@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Connection checkpoint": { "extractionState": "manual" },
+    "HTTPS endpoint": { "extractionState": "manual" },
+    "Game ID": { "extractionState": "manual" },
+    "Seat credential": { "extractionState": "manual" },
+    "Check authenticated connection": { "extractionState": "manual" },
+    "Check without credential": { "extractionState": "manual" },
+    "Test only. Credentials are held in memory until this screen is closed; they are not saved.": { "extractionState": "manual" },
+    "Checking connection…": { "extractionState": "manual" },
+    "Authenticated: White, revision %lld": { "extractionState": "manual" },
+    "Authenticated: Black, revision %lld": { "extractionState": "manual" },
+    "Missing credential rejected (401).": { "extractionState": "manual" },
+    "Connection could not be confirmed.": { "extractionState": "manual" },
     "%@, continue at %@?": {
       "extractionState": "manual",
       "localizations": { "en": { "stringUnit": { "state": "translated", "value": "%1$@, continue at %2$@?" } } }

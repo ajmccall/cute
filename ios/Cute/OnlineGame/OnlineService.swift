@@ -61,9 +61,22 @@ protocol OnlineTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
+                                willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                                completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 struct URLSessionOnlineTransport: OnlineTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let (data, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw OnlineServiceError.invalidResponse }
         return (data, response)
     }
@@ -81,7 +94,7 @@ struct OnlineService {
     let baseURL: URL
     let transport: any OnlineTransport
 
-    func game(id: String, credential: String) async throws -> OnlineGameReply {
+    func game(id: String, credential: String?) async throws -> OnlineGameReply {
         let request = try makeRequest(id: id, credential: credential)
         return try await send(request)
     }
@@ -96,13 +109,19 @@ struct OnlineService {
         return try await send(request)
     }
 
-    private func makeRequest(id: String, credential: String, action: Bool = false) throws -> URLRequest {
-        guard baseURL.scheme?.lowercased() == "https", baseURL.host != nil,
-              !id.isEmpty, !id.contains("/") else { throw OnlineServiceError.invalidURL }
+    private func makeRequest(id: String, credential: String?, action: Bool = false) throws -> URLRequest {
+        guard let components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https", components.host != nil,
+              components.user == nil, components.password == nil, components.query == nil,
+              components.fragment == nil, components.path.isEmpty || components.path == "/",
+              !id.isEmpty, id != ".", id != "..", !id.contains("/"), !id.contains("\\")
+        else { throw OnlineServiceError.invalidURL }
         var url = baseURL.appending(path: "v1/games").appending(component: id)
         if action { url.append(component: "actions") }
         var request = URLRequest(url: url)
-        request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")
+        if let credential {
+            request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")
+        }
         return request
     }
 

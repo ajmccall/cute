@@ -3,6 +3,29 @@ import Testing
 @testable import Cute
 
 @Suite struct OnlineServiceTests {
+    @Test(arguments: ["https://user:password@example.test", "https://example.test/?x=1", "https://example.test/#fragment", "https://example.test/prefix"])
+    func unsafeEndpointIsRejectedBeforeSendingCredentials(endpoint: String) async throws {
+        let transport = RecordingTransport(status: 200, body: Data())
+        let service = OnlineService(baseURL: try #require(URL(string: endpoint)), transport: transport)
+        await #expect(throws: OnlineServiceError.self) {
+            _ = try await service.game(id: "game-example", credential: "private-seat")
+        }
+        #expect(transport.request == nil)
+    }
+
+    @Test func unauthenticatedProbeSendsNoAuthorizationAndReportsRejection() async throws {
+        let transport = RecordingTransport(status: 401, body: Data(#"{"error":"invalidCredential"}"#.utf8))
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        do {
+            _ = try await service.game(id: "game-example", credential: nil)
+            Issue.record("Missing credentials must not be reported as authenticated")
+        } catch OnlineServiceError.server(let status, let code) {
+            #expect(status == 401)
+            #expect(code == "invalidCredential")
+        }
+        #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
     @Test func retriesPreserveTheSameActionAndCanReturnItsReceipt() async throws {
         let transport = RecordingTransport(status: 200, body: try fixtureResponse("lost-reply-retry"))
         let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
