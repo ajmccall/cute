@@ -26,6 +26,24 @@ class OnlineServiceClientTest {
     }
 
     @Test
+    fun missingCredentialIsSentAsAnUnauthenticatedRequest() {
+        var sentCredential: String? = "unexpected"
+        val client =
+            OnlineServiceClient(
+                "https://example.test",
+                ServiceTransport { _, _, credential, _ ->
+                    sentCredential = credential
+                    HttpResponse(401, "{\"error\":\"invalidCredential\"}")
+                }
+            )
+        assertEquals(
+            ServiceReply.Error(401, "invalidCredential"),
+            client.getGame("game-example", null)
+        )
+        assertEquals(null, sentCredential)
+    }
+
+    @Test
     fun acceptedMoveUsesTheOriginalActionAndReturnsTheCommittedRevision() {
         val fixture = fixture("move-accepted.json")
         val transport = FixtureTransport(fixture)
@@ -130,12 +148,12 @@ class OnlineServiceClientTest {
     private class FixtureTransport(private val fixture: JSONObject) : ServiceTransport {
         var method = ""
         var url = ""
-        var credential = ""
+        var credential: String? = ""
         var body: String? = null
         override fun request(
             method: String,
             url: String,
-            credential: String,
+            credential: String?,
             body: String?
         ): HttpResponse {
             this.method = method

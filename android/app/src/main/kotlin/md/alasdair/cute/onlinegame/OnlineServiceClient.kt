@@ -26,7 +26,7 @@ class OnlineServiceClient(
         )
     }
 
-    fun getGame(id: String, credential: String): ServiceReply =
+    fun getGame(id: String, credential: String?): ServiceReply =
         execute { transport.request("GET", "$base/v1/games/${Uri.encode(id)}", credential, null) }
 
     fun move(id: String, credential: String, action: MoveAction): ServiceReply {
@@ -57,7 +57,11 @@ class OnlineServiceClient(
     private fun decode(response: HttpResponse): ServiceReply {
         if (response.status >= 500) return ServiceReply.Uncertain
         val json = JSONObject(response.body)
-        if (response.status != 200) return ServiceReply.Error(response.status, json.getString("error"))
+        if (response.status !=
+            200
+        ) {
+            return ServiceReply.Error(response.status, json.getString("error"))
+        }
         val game = json.getJSONObject("game")
         val moves = game.getJSONArray("legalMoves")
         return ServiceReply.Game(
@@ -119,14 +123,14 @@ sealed interface ServiceReply {
 }
 data class HttpResponse(val status: Int, val body: String)
 fun interface ServiceTransport {
-    fun request(method: String, url: String, credential: String, body: String?): HttpResponse
+    fun request(method: String, url: String, credential: String?, body: String?): HttpResponse
 }
 
 class HttpsServiceTransport : ServiceTransport {
     override fun request(
         method: String,
         url: String,
-        credential: String,
+        credential: String?,
         body: String?
     ): HttpResponse {
         val connection = URL(url).openConnection() as HttpsURLConnection
@@ -135,7 +139,11 @@ class HttpsServiceTransport : ServiceTransport {
             connection.connectTimeout = 10_000
             connection.readTimeout = 10_000
             connection.requestMethod = method
-            connection.setRequestProperty("Authorization", "Bearer $credential")
+            if (credential !=
+                null
+            ) {
+                connection.setRequestProperty("Authorization", "Bearer $credential")
+            }
             connection.setRequestProperty("Accept", "application/json")
             if (body != null) {
                 connection.doOutput = true

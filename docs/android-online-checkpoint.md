@@ -1,0 +1,84 @@
+# Android physical HTTPS checkpoint
+
+This is a **debug-only test-build checkpoint**, not the online board or an invitation flow. It makes an authenticated GET from the actual Android app process, checks that a request without an Authorization header receives HTTP 401, and checks that the server certificate is rejected before its CA is installed. A passing fixture or emulator test is not the physical checkpoint. Both phones' real-service results are needed for the connection-first checkpoint in [the service spec](online-game-service.md).
+
+## Prerequisites
+
+- A real Android test phone, unlocked, with USB debugging enabled and on the same Wi-Fi as the Mac. Set `ANDROID_SERIAL` below to **that phone's** serial; never run device commands without it. This checkpoint does not need an emulator or `adb reverse`.
+- The real service running on the Mac, listening on its Wi-Fi address, with a preassigned game and Android seat. The server must use an HTTPS certificate whose SAN matches the host in `baseUrl`, signed by a dedicated playtest CA. Obtain the game's ID, the Android seat colour and its 32-byte seat credential privately from the operator's provisioning output. The service implementation and its provisioning commands are supplied by #77; they are not present in the contract-only baseline.
+- Obtain only the CA **certificate** for the phone, not its private key. Initially, the phone must not already trust this CA; remove an earlier installation of this dedicated CA first if necessary. Do not remove other people's trust anchors.
+- The debug build trusts the Android user CA store in addition to system CAs, **only in debug builds**. It does not turn off TLS certificate or hostname verification. Use a dedicated test phone and install only the intended playtest CA; all user-installed CAs are trusted by this debug app. The release build does not contain this override. Android target 36 does not require the later local-network runtime permission.
+
+## Build and provision
+
+From this worktree, select the phone explicitly and build with the project's JBR:
+
+```sh
+export ANDROID_SERIAL='<phone serial from adb devices>'
+export JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home'
+(cd android && ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" assembleDebug assembleDebugAndroidTest)
+adb -s "$ANDROID_SERIAL" install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb -s "$ANDROID_SERIAL" install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+```
+
+If installation fails because an existing app has a different signing key, stop and resolve it with the operator. **Do not uninstall** an existing app to make the test install: that would delete its local match. The test APK is separately installed and the checkpoint test is explicitly invoked; the ordinary pass-and-play launch is unchanged.
+
+In the same private terminal session, create a mode-600 temporary configuration file. The credential prompt is hidden; none of its content is placed in a shell command, command-line argument, source file, ordinary log or test report. Enter the actual HTTPS base URL (for example `https://192.0.2.10:8443`, using the certificate's matching SAN), game ID and `white` or `black`; then paste the seat credential at the hidden prompt.
+
+```sh
+umask 077
+CONFIG=$(mktemp -t cute-android-checkpoint)
+python3 - "$CONFIG" <<'PY'
+import getpass, json, sys
+config = {
+    'baseUrl': input('HTTPS base URL: ').strip(),
+    'gameId': input('Game ID: ').strip(),
+    'seat': input('Seat (white/black): ').strip(),
+    'credential': getpass.getpass('Seat credential (hidden): ').strip(),
+}
+with open(sys.argv[1], 'w') as f:
+    json.dump(config, f)
+PY
+```
+
+Keep the file and terminal private. The following command streams it over USB into the debug app's private sandbox with mode 600, not onto shared phone storage. It must be repeated before **each** stage because the test deletes its private copy before making a request. The debug manifest disables app backup. This is ephemeral checkpoint provisioning, not the eventual secure persisted online seat. A rooted/compromised phone or a user with debugging access can still read debug-app data; do not use production secrets.
+
+```sh
+adb -s "$ANDROID_SERIAL" shell "run-as md.alasdair.cute sh -c 'umask 077; mkdir -p files; cat > files/online-checkpoint.json'" < "$CONFIG"
+```
+
+## Stage 1: untrusted CA
+
+Before installing the dedicated CA, run:
+
+```sh
+adb -s "$ANDROID_SERIAL" shell am instrument -w \
+  -e class md.alasdair.cute.onlinegame.PhysicalHttpsCheckpointTest \
+  -e onlineCheckpoint untrusted \
+  md.alasdair.cute.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Require `OK (1 test)`. This stage accepts only an `SSLHandshakeException`, not a timeout or other connectivity error. It makes the request without a credential. A pass demonstrates that this connection's certificate was rejected; it does not by itself prove a valid hostname or correct CA. An unexpected successful connection means the CA is already trusted or the setup differs; stop and investigate. Never disable certificate checking.
+
+## Stage 2: trusted CA and authentication
+
+Install the dedicated CA certificate in the phone's user CA store through Android Settings (Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate; exact labels vary). The device may require a screen lock. Re-provision the private file with the same `adb ... run-as ...` command above, then run:
+
+```sh
+adb -s "$ANDROID_SERIAL" shell am instrument -w \
+  -e class md.alasdair.cute.onlinegame.PhysicalHttpsCheckpointTest \
+  -e onlineCheckpoint trusted \
+  md.alasdair.cute.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Require `OK (1 test)`. The app's ordinary HTTPS transport first sends a GET with **no Authorization header** and requires 401. It then uses the app's service client for an authenticated GET, requires a successful snapshot for the provisioned seat and verifies the game ID. Normal TLS chain and hostname checks remain on. Report the phone model, Android version, date, stage outcomes and whether the other phone passed, **without** the URL, game ID, credential, configuration or provisioning output. A failed test or no test is not a pass; `adb shell am instrument` exit status alone is not reliable evidence.
+
+## Cleanup
+
+```sh
+rm -f "$CONFIG"
+unset CONFIG
+adb -s "$ANDROID_SERIAL" shell run-as md.alasdair.cute rm -f files/online-checkpoint.json
+```
+
+Remove the dedicated playtest CA from the phone when the playtest ends. The host's temporary file is deleted, but ordinary file deletion is not a guarantee of physical erasure. The test deletes its sandbox copy even on parse failure; after an interrupted provisioning or process kill, run the cleanup command above. Do not include secrets in ticket comments or screenshots. This test does not implement durable seat storage, online play, polling, moves, or the separate two-phone shared-board checkpoint.
