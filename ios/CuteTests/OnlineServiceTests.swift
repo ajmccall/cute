@@ -3,6 +3,29 @@ import Testing
 @testable import Cute
 
 @Suite struct OnlineServiceTests {
+    @Test func joinSendsInviteAndCandidateCredentialToContractEndpoint() async throws {
+        let transport = RecordingTransport(status: 200, body: try fixtureResponse("preassigned-seat"))
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        _ = try await service.join(invite: "private-invite", credential: "candidate-seat")
+        #expect(transport.request?.httpMethod == "POST")
+        #expect(transport.request?.url?.path == "/v1/game-joins")
+        #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer candidate-seat")
+        #expect(transport.request?.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        let body = try #require(transport.request?.httpBody)
+        let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent == ["invite": "private-invite"])
+    }
+
+    @Test(arguments: ["http://example.test", "https://user:password@example.test", "https://example.test/?x=1", "https://example.test/#fragment", "https://example.test/prefix"])
+    func joinRejectsUnsafeEndpointsBeforeSendingSecrets(endpoint: String) async throws {
+        let transport = RecordingTransport(status: 200, body: Data())
+        let service = OnlineService(baseURL: try #require(URL(string: endpoint)), transport: transport)
+        await #expect(throws: OnlineServiceError.self) {
+            _ = try await service.join(invite: "private-invite", credential: "candidate-seat")
+        }
+        #expect(transport.request == nil)
+    }
+
     @Test(arguments: ["https://user:password@example.test", "https://example.test/?x=1", "https://example.test/#fragment", "https://example.test/prefix"])
     func unsafeEndpointIsRejectedBeforeSendingCredentials(endpoint: String) async throws {
         let transport = RecordingTransport(status: 200, body: Data())
