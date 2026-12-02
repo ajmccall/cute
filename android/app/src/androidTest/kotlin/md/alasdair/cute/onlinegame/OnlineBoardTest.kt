@@ -53,6 +53,25 @@ class OnlineBoardTest {
     }
 
     @Test
+    fun whiteSeesWaitingUntilBlackJoins() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game").put("state", "waiting").put("fen", JSONObject.NULL)
+            .put("inCheck", JSONObject.NULL).put("legalMoves", org.json.JSONArray())
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Waiting for Black"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
     fun returningToForegroundDisablesMovesUntilRefreshConfirmsCurrentState() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture =

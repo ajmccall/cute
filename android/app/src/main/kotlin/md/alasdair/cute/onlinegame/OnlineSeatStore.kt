@@ -52,6 +52,7 @@ class PreferencesOnlineSeatStore(
     @Synchronized
     override fun load(): OnlineSeat? {
         val saved = readDiskRecord() ?: return null
+        if (saved == REMOVED) return null
         val json = JSONObject(saved)
         check(json.has("pending")) { "Online action status is missing" }
         val pending = if (json.isNull("pending")) {
@@ -98,6 +99,20 @@ class PreferencesOnlineSeatStore(
         }
     }
 
+    /** Clear only the seat identified by the server-confirmed removed pending claim. */
+    @SuppressLint("UseKtx")
+    @Synchronized
+    fun clearRemoved(baseUrl: String, credential: String) {
+        val seat = load() ?: return
+        check(seat.baseUrl == baseUrl && seat.credential == credential) {
+            "Saved seat does not match the removed claim"
+        }
+        check(preferences.edit().putString(KEY, REMOVED).commit()) {
+            "Could not clear the removed seat"
+        }
+        check(readDiskRecord() == REMOVED) { "Removed seat status was not committed" }
+    }
+
     private fun readDiskRecord(): String? {
         if (Files.notExists(backingFile.toPath())) {
             check(!preferences.contains(KEY)) { "Online seat file is missing" }
@@ -129,5 +144,6 @@ class PreferencesOnlineSeatStore(
 
     companion object {
         private const val KEY = "seat"
+        private const val REMOVED = "confirmed-removed"
     }
 }

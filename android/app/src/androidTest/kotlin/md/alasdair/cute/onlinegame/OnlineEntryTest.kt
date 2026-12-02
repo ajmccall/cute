@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -31,9 +32,109 @@ class OnlineEntryTest {
     @After fun cleanup() = board.cleanUp()
 
     @Test
-    fun missingPreassignedSeatIsExplainedForThisCheckpoint() {
-        rule.setContent { CuteTheme { OnlineEntryScreen(OnlineEntryState.NoSeat, {}, {}) } }
-        rule.onNodeWithText("No preassigned online seat.").assertExists()
+    fun invalidInviteIsExplainedWhenTheScreenOpensAfterRetry() {
+        rule.setContent { CuteTheme { OnlineEntryScreen(OnlineEntryState.InvalidInvite, {}, {}) } }
+        rule.onNodeWithText("This invite can’t be used. Ask for a new one.").assertExists()
+        rule.onNodeWithText("Join game").assertExists()
+    }
+
+    @Test
+    fun inviteIsNotClaimedUntilJoinIsTapped() {
+        var submitted: String? = null
+        rule.setContent {
+            CuteTheme { OnlineEntryScreen(OnlineEntryState.NoSeat, {}, {}, { submitted = it }) }
+        }
+        rule.onNodeWithText("Join game").performClick()
+        rule.onNodeWithText("Invite").performTextInput("private-invite")
+        rule.runOnIdle { org.junit.Assert.assertNull(submitted) }
+        rule.onNodeWithText("Join").performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals("private-invite", submitted) }
+    }
+
+    @Test
+    fun failedConnectionRetainsSamePendingClaimAcrossReopen() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = target.cacheDir.resolve("join-${UUID.randomUUID()}").apply { mkdirs() }
+        val name = "join-${UUID.randomUUID()}"
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir() = folder
+            override fun getNoBackupFilesDir() = folder
+        }
+        try {
+            folder.resolve(
+                "online-endpoint.json"
+            ).writeText("""{"baseUrl":"https://127.0.0.1:1"}""")
+            val store = PreferencesOnlineSeatStore(
+                target.getSharedPreferences(name, Context.MODE_PRIVATE),
+                target.dataDir.resolve("shared_prefs/$name.xml")
+            )
+            val model = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.setContent {
+                val state by model.uiState.collectAsStateWithLifecycle()
+                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+            }
+            rule.waitUntil(5000) {
+                rule.onAllNodes(
+                    androidx.compose.ui.test.hasText("Join game")
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Join game").performClick()
+            rule.onNodeWithText("Invite").performTextInput("invite")
+            rule.onNodeWithText("Join").performClick()
+            rule.waitUntil(10000) {
+                rule.onAllNodes(
+                    androidx.compose.ui.test.hasText("Retry")
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            val pending = SecurePendingJoinStore(
+                folder.resolve("pending-join"),
+                "cute-pending-join"
+            ).load()!!
+            org.junit.Assert.assertEquals("invite", pending.invite)
+            val reopened = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.waitUntil(10000) { reopened.uiState.value == OnlineEntryState.JoinDisconnected }
+            org.junit.Assert.assertEquals(
+                pending,
+                SecurePendingJoinStore(folder.resolve("pending-join"), "cute-pending-join").load()
+            )
+        } finally {
+            target.deleteSharedPreferences(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failedRecoveryPreservesBothPendingClaimAndPreviouslySavedSeat() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = target.cacheDir.resolve("join-${UUID.randomUUID()}").apply { mkdirs() }
+        val name = "join-${UUID.randomUUID()}"
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir() = folder
+            override fun getNoBackupFilesDir() = folder
+        }
+        try {
+            val pending = PendingJoin("https://127.0.0.1:1", "invite", "candidate")
+            val pendingStore =
+                SecurePendingJoinStore(folder.resolve("pending-join"), "cute-pending-join")
+            pendingStore.save(pending)
+            val store = PreferencesOnlineSeatStore(
+                target.getSharedPreferences(name, Context.MODE_PRIVATE),
+                target.dataDir.resolve("shared_prefs/$name.xml")
+            )
+            val seat = OnlineSeat(pending.baseUrl, "old-game", pending.credential)
+            store.save(seat)
+            val model = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.JoinDisconnected }
+            assertTrue(pending == pendingStore.load())
+            assertTrue(seat == store.load())
+            rule.runOnUiThread { model.retry() }
+            rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.JoinDisconnected }
+            assertTrue(pending == pendingStore.load())
+            assertTrue(seat == store.load())
+        } finally {
+            target.deleteSharedPreferences(name)
+            folder.deleteRecursively()
+        }
     }
 
     @Test

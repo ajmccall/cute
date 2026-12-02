@@ -97,6 +97,16 @@ python3 scripts/check-online-backup-policy.py \
 
 The check verifies the manifest references the packaged policy, both backup transports exclude only the online preference, its backup companion and private provisioning files, debug backup stays disabled, and release backup for the local match stays eligible. It does not simulate every Android backup transport or prove secure credential storage.
 
+## Configure Black's invite build
+
+The operator configures the service endpoint separately from the invite. On the dedicated **debug** build, create a private JSON file containing only `{"baseUrl":"https://<host>:<port>"}` and stream it into the app sandbox (with `ANDROID_SERIAL` set to this device):
+
+```sh
+adb -s "$ANDROID_SERIAL" shell "run-as md.alasdair.cute sh -c 'umask 077; mkdir -p files; cat > files/online-endpoint.json'" < "$ENDPOINT_CONFIG"
+```
+
+The HTTPS hostname must match the certificate; the same debug-only CA trust and normal TLS checks apply. The file contains no seat or invite credential. The player opens Online play, chooses Join game, pastes the invite and explicitly taps Join. Do not place an invite or credential in the endpoint file. A release build does not import this debug configuration. An existing or unreadable seat is not overwritten. Pending joins are encrypted using Android Keystore in the app's no-backup directory before a request is sent; the preassigned/accepted seat remains in the separately excluded app-private preference described above.
+
 ## Cleanup
 
 ```sh

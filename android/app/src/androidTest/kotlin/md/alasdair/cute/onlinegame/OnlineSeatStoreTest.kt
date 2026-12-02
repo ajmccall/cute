@@ -15,6 +15,38 @@ import org.xmlpull.v1.XmlPullParser
 @RunWith(AndroidJUnit4::class)
 class OnlineSeatStoreTest {
     @Test
+    fun confirmedRemovalClearsOnlyTheMatchingSeatAndSurvivesReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "online-store-test-${UUID.randomUUID()}"
+        val file = context.dataDir.resolve("shared_prefs/$name.xml")
+        try {
+            val store =
+                PreferencesOnlineSeatStore(
+                    context.getSharedPreferences(name, Context.MODE_PRIVATE),
+                    file
+                )
+            val seat = OnlineSeat("https://example.test", "old-game", "old-credential")
+            store.save(seat)
+            assertThrows(Exception::class.java) {
+                store.clearRemoved("https://example.test", "other")
+            }
+            assertEquals(seat, store.load())
+            store.clearRemoved(seat.baseUrl, seat.credential)
+            assertNull(
+                PreferencesOnlineSeatStore(
+                    context.getSharedPreferences(name, Context.MODE_PRIVATE),
+                    file
+                ).load()
+            )
+            val fresh = OnlineSeat("https://example.test", "new-game", "new-credential")
+            store.save(fresh)
+            assertEquals(fresh, store.load())
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
     fun onlineSeatIsExcludedFromBothBackupTransportsWithoutExcludingLocalMatch() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val policies = mutableMapOf<String, MutableSet<Pair<String, String>>>()
@@ -84,6 +116,9 @@ class OnlineSeatStoreTest {
             val damaged = file.readBytes()
             assertThrows(Exception::class.java) { store.load() }
             assertThrows(Exception::class.java) { store.save(seat) }
+            assertThrows(Exception::class.java) {
+                store.clearRemoved(seat.baseUrl, seat.credential)
+            }
             org.junit.Assert.assertArrayEquals(damaged, file.readBytes())
         } finally {
             context.deleteSharedPreferences(name)

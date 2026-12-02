@@ -26,6 +26,11 @@ class OnlineServiceClient(
         )
     }
 
+    fun join(invite: String, credential: String): ServiceReply = execute {
+        val body = JSONObject().put("invite", invite.trim()).toString()
+        transport.request("POST", "$base/v1/game-joins", credential, body)
+    }
+
     fun getGame(id: String, credential: String?): ServiceReply =
         execute { transport.request("GET", "$base/v1/games/${Uri.encode(id)}", credential, null) }
 
