@@ -10,6 +10,21 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class OnlineServiceClientTest {
     @Test
+    fun joinSendsInviteInBodyAndCandidateCredentialAsBearer() {
+        val transport = FixtureTransport(fixture("preassigned-seat.json"))
+        val client = OnlineServiceClient("https://example.test", transport)
+
+        client.join("  private-invite  ", "candidate-credential")
+
+        assertEquals("POST", transport.method)
+        assertEquals("https://example.test/v1/game-joins", transport.url)
+        assertEquals("candidate-credential", transport.credential)
+        val body = JSONObject(transport.body!!)
+        assertEquals(1, body.length())
+        assertEquals("private-invite", body.getString("invite"))
+    }
+
+    @Test
     fun preassignedSeatReadsTheConfirmedPosition() {
         val fixture = fixture("preassigned-seat.json")
         val transport = FixtureTransport(fixture)
