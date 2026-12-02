@@ -1,6 +1,20 @@
 import XCTest
 
 final class OnlineCheckpointUITests: XCTestCase {
+    @MainActor func testEnteringSeatDoesNotOfferToSaveItInPasswords() throws {
+        let board = BoardRobot(); board.launch(); let app = board.app
+        app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Connection checkpoint"].tap()
+        let endpoint = app.textFields["HTTPS endpoint"]
+        XCTAssertTrue(endpoint.waitForExistence(timeout: 10))
+        endpoint.tap(); endpoint.typeText("https://example.test:8443")
+        let id = app.textFields["Game ID"]; id.tap(); id.typeText("test-game-id")
+        let secret = app.secureTextFields["Seat credential"]; secret.tap(); secret.typeText("temporary-seat-secret")
+        app.buttons["Cancel"].tap()
+        XCTAssertFalse(app.buttons["Not Now"].waitForExistence(timeout: 5), "Seat credentials must not be offered to the Passwords app")
+        XCTAssertTrue(app.buttons["Connection checkpoint"].waitForExistence(timeout: 5))
+        try app.performAccessibilityAudit()
+    }
+
     @MainActor func testCheckpointCredentialsAreNotSavedWhenLeaving() throws {
         let board = BoardRobot()
         board.launch()

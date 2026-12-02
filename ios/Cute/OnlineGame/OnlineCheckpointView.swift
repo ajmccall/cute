@@ -65,7 +65,7 @@ struct OnlineCheckpointView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
+                    Button("Cancel", systemImage: "xmark", role: .cancel) { close() }
                         .labelStyle(.iconOnly)
                 }
             }
@@ -76,7 +76,7 @@ struct OnlineCheckpointView: View {
                 self.probe = nil
             }
         }
-        .accessibilityAction(.escape) { dismiss() }
+        .accessibilityAction(.escape) { close() }
     }
 
     private var statusText: Text {
@@ -90,6 +90,11 @@ struct OnlineCheckpointView: View {
         case .saved: Text("Preassigned seat saved.")
         case .saveFailed: Text("Couldn’t save the preassigned seat.")
         }
+    }
+
+    private func close() {
+        credential = ""
+        dismiss()
     }
 
     private func saveSeat() {
