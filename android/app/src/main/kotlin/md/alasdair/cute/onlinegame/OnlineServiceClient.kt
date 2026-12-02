@@ -88,6 +88,18 @@ class OnlineServiceClient(
                             null
                         }
                     )
+                },
+                game.optJSONObject("pendingDouble")?.let {
+                    PendingDouble(it.getString("offerer"), it.getString("responder"))
+                },
+                game.optJSONObject("result")?.let {
+                    val awards = it.getJSONObject("awardHalfPoints")
+                    GameResult(
+                        if (it.isNull("winner")) null else it.getString("winner"),
+                        it.getString("reason"),
+                        awards.getInt("white"),
+                        awards.getInt("black")
+                    )
                 }
             ),
             if (json.has("acceptedRevision")) json.getLong("acceptedRevision") else null
@@ -117,7 +129,16 @@ data class Snapshot(
     val nextDoubler: String?,
     val whiteCaptures: List<String>,
     val blackCaptures: List<String>,
-    val legalMoves: List<LegalMove>
+    val legalMoves: List<LegalMove>,
+    val pendingDouble: PendingDouble? = null,
+    val result: GameResult? = null
+)
+data class PendingDouble(val offerer: String, val responder: String)
+data class GameResult(
+    val winner: String?,
+    val reason: String,
+    val whiteAwardHalfPoints: Int,
+    val blackAwardHalfPoints: Int
 )
 data class LegalMove(val from: String, val to: String, val promotion: String?)
 sealed interface ServiceReply {

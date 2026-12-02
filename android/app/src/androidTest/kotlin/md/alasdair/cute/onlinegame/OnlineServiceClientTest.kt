@@ -41,6 +41,36 @@ class OnlineServiceClientTest {
     }
 
     @Test
+    fun pendingDoubleIsReadFromTheConfirmedSnapshot() {
+        val response = fixture("preassigned-seat.json")
+        response.getJSONObject("response").getJSONObject("game")
+            .put("state", "awaitingDouble")
+            .put("pendingDouble", JSONObject().put("offerer", "white").put("responder", "black"))
+        val client = OnlineServiceClient("https://example.test", FixtureTransport(response))
+
+        val game = (client.getGame("game-example", "private-seat") as ServiceReply.Game).game
+
+        assertEquals(PendingDouble("white", "black"), game.pendingDouble)
+    }
+
+    @Test
+    fun finalResultIncludesEachSeatsAward() {
+        val response = fixture("preassigned-seat.json")
+        response.getJSONObject("response").getJSONObject("game")
+            .put("state", "finished")
+            .put(
+                "result",
+                JSONObject().put("winner", JSONObject.NULL).put("reason", "stalemate")
+                    .put("awardHalfPoints", JSONObject().put("white", 1).put("black", 1))
+            )
+        val client = OnlineServiceClient("https://example.test", FixtureTransport(response))
+
+        val game = (client.getGame("game-example", "private-seat") as ServiceReply.Game).game
+
+        assertEquals(GameResult(null, "stalemate", 1, 1), game.result)
+    }
+
+    @Test
     fun missingCredentialIsSentAsAnUnauthenticatedRequest() {
         var sentCredential: String? = "unexpected"
         val client =
