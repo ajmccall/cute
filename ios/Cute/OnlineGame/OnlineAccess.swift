@@ -1,13 +1,24 @@
 import Foundation
 import Observation
+import Security
 
 @Observable final class OnlineAccess {
     private let store: KeychainOnlineSeatStore
     private(set) var game: OnlineGame?
     private(set) var seatUnreadable = false
+    enum JoinStatus { case idle, checking, disconnected, invalid, saveFailed }
+    private(set) var joinStatus: JoinStatus = .idle
+    private(set) var hasPendingJoin = false
+    private var joining = false
+    private let endpointDefaultsKey = "onlinePlaytestEndpoint"
 
-    init(store: KeychainOnlineSeatStore = KeychainOnlineSeatStore()) {
-        self.store = store
+    init(store: KeychainOnlineSeatStore? = nil) {
+        #if DEBUG
+        let account = ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_ACCOUNT"] ?? "online-playtest"
+        self.store = store ?? KeychainOnlineSeatStore(account: account)
+        #else
+        self.store = store ?? KeychainOnlineSeatStore()
+        #endif
         #if DEBUG
         if let fixture = ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_REPLY"] {
             let move = ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_MOVE_REPLY"].map { Data($0.utf8) }
@@ -21,13 +32,82 @@ import Observation
 
     func open() {
         do {
-            guard let seat = try store.seat() else { game = nil; return }
-            game = OnlineGame(service: OnlineService(baseURL: seat.endpoint, transport: URLSessionOnlineTransport()), gameID: seat.gameID, credential: seat.credential, pendingStore: store)
+            hasPendingJoin = try store.pendingJoin() != nil
+            guard let seat = try store.seat() else { game = nil; seatUnreadable = false; return }
+            game = OnlineGame(service: service(for: seat.endpoint), gameID: seat.gameID, credential: seat.credential, pendingStore: store)
             seatUnreadable = false
         } catch { seatUnreadable = true }
     }
 
+    private func service(for endpoint: URL) -> OnlineService {
+        #if DEBUG
+        if let status = ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_JOIN_STATUS"].flatMap(Int.init) {
+            return OnlineService(baseURL: endpoint, transport: OnlineUIJoinTransport(status: status))
+        }
+        #endif
+        return OnlineService(baseURL: endpoint, transport: URLSessionOnlineTransport())
+    }
+
+    func join(_ enteredInvite: String? = nil) async {
+        guard !joining else { return }
+        joining = true
+        defer { joining = false }
+        joinStatus = .checking
+        do {
+            let pending: OnlinePendingJoin
+            if let existing = try store.pendingJoin() {
+                pending = existing
+            } else {
+                guard let invite = enteredInvite?.trimmingCharacters(in: .whitespacesAndNewlines), !invite.isEmpty,
+                      let endpoint = configuredEndpoint else { joinStatus = .disconnected; return }
+                var bytes = [UInt8](repeating: 0, count: 32)
+                guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { joinStatus = .saveFailed; return }
+                let credential = Data(bytes).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+                pending = OnlinePendingJoin(endpoint: endpoint, invite: invite, credential: credential)
+                do { try store.saveJoin(pending) } catch { joinStatus = .saveFailed; return }
+                hasPendingJoin = true
+            }
+            let reply = try await service(for: pending.endpoint).join(invite: pending.invite, credential: pending.credential)
+            guard reply.seat == "black", !reply.game.id.isEmpty, reply.game.revision >= 0,
+                  ["playing", "awaitingDouble", "finished"].contains(reply.game.state),
+                  reply.game.fen.flatMap(Position.init(fen:)) != nil else { throw OnlineServiceError.invalidResponse }
+            try store.acceptJoin(OnlineSeat(endpoint: pending.endpoint, gameID: reply.game.id, credential: pending.credential))
+            joinStatus = .idle
+            open()
+        } catch OnlineServiceError.server(let status, let code) where status == 403 && code == "inviteUnavailable" {
+            do { try store.discardJoin(); hasPendingJoin = false; joinStatus = .invalid }
+            catch { joinStatus = .saveFailed }
+        } catch {
+            joinStatus = .disconnected
+        }
+    }
+
+    private var configuredEndpoint: URL? {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_JOIN_STATUS"] != nil { return URL(string: "https://example.test") }
+        if let endpoint = ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_ENDPOINT"] { return URL(string: endpoint) }
+        return endpointDefaults.string(forKey: endpointDefaultsKey).flatMap(URL.init(string:))
+        #else
+        return nil
+        #endif
+    }
+
     #if DEBUG
+    private var endpointDefaults: UserDefaults {
+        if let name = ProcessInfo.processInfo.environment["CUTE_UITEST_GAME_FILE"], let defaults = UserDefaults(suiteName: name) { return defaults }
+        return .standard
+    }
+    var endpointConfiguration: String { endpointDefaults.string(forKey: endpointDefaultsKey) ?? "" }
+    func configureEndpoint(_ value: String) -> Bool {
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: value), let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https", components.host != nil, components.user == nil,
+              components.password == nil, components.query == nil, components.fragment == nil,
+              components.path.isEmpty || components.path == "/" else { return false }
+        endpointDefaults.set(value, forKey: endpointDefaultsKey)
+        return true
+    }
+
     func provision(_ seat: OnlineSeat) throws {
         try store.provision(seat)
         open()
@@ -36,6 +116,13 @@ import Observation
 }
 
 #if DEBUG
+private struct OnlineUIJoinTransport: OnlineTransport {
+    let status: Int
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let body = status == 200 ? (ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_JOIN_REPLY"] ?? "{}") : #"{"error":"inviteUnavailable"}"#
+        return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+}
 private final class OnlineUITestTransport: OnlineTransport {
     private var current: Data
     private let move: Data?
