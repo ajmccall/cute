@@ -2,8 +2,14 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="online-checkpoint.json" />
+        <exclude domain="file" path="online-seat.json" />
+        <exclude domain="file" path="online-real-service-test.json" />
+        <exclude domain="sharedpref" path="online-play.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="online-checkpoint.json" />
+        <exclude domain="file" path="online-seat.json" />
+        <exclude domain="file" path="online-real-service-test.json" />
+        <exclude domain="sharedpref" path="online-play.xml" />
     </device-transfer>
 </data-extraction-rules>

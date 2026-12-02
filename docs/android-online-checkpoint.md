@@ -73,12 +73,24 @@ adb -s "$ANDROID_SERIAL" shell am instrument -w \
 
 Require `OK (1 test)`. The app's ordinary HTTPS transport first sends a GET with **no Authorization header** and requires 401. It then uses the app's service client for an authenticated GET, requires a successful snapshot for the provisioned seat and verifies the game ID. Normal TLS chain and hostname checks remain on. Report the phone model, Android version, date, stage outcomes and whether the other phone passed, **without** the URL, game ID, credential, configuration or provisioning output. A failed test or no test is not a pass; `adb shell am instrument` exit status alone is not reliable evidence.
 
+## Provision the preassigned online board
+
+After the connection-first emulator or physical checkpoint, the same debug build can import the preassigned seat for board testing. Reuse the private `$CONFIG` file above and stream it into a different app-private input file:
+
+```sh
+adb -s "$ANDROID_SERIAL" shell "run-as md.alasdair.cute sh -c 'umask 077; mkdir -p files; cat > files/online-seat.json'" < "$CONFIG"
+```
+
+In the app, open **Online play**, then **Resume online game**. The debug build imports the input only if no saved seat exists. It commits the seat before deleting the input. It never overwrites an existing or unreadable seat with a new input. This is a preassigned-seat checkpoint, not the invited-game flow; do not give another phone this seat credential. For this intermediate checkpoint only, the product owner chose to show “No preassigned online seat.” when there is no seat; #81 replaces that temporary message with the schema's Join game flow.
+
+**Security gate:** the owner allowed simple app-private key/value storage for this slice, with encryption deferred. The seat credential and pending action are stored in plaintext inside the app sandbox; this is not a secure credential store and does not satisfy the later secure-join criterion. Debug backups are disabled and the input and preference file are excluded from debug device transfer, but a compromised/rooted device or debugger can read them. Use only throwaway playtest credentials on a dedicated device. Address secure credential storage and release backup/transfer policy before a production-ready feature.
+
 ## Cleanup
 
 ```sh
 rm -f "$CONFIG"
 unset CONFIG
-adb -s "$ANDROID_SERIAL" shell run-as md.alasdair.cute rm -f files/online-checkpoint.json
+adb -s "$ANDROID_SERIAL" shell run-as md.alasdair.cute rm -f files/online-checkpoint.json files/online-seat.json
 ```
 
-Remove the dedicated playtest CA from the phone when the playtest ends. The host's temporary file is deleted, but ordinary file deletion is not a guarantee of physical erasure. The test deletes its sandbox copy even on parse failure; after an interrupted provisioning or process kill, run the cleanup command above. Do not include secrets in ticket comments or screenshots. This test does not implement durable seat storage, online play, polling, moves, or the separate two-phone shared-board checkpoint.
+Remove the dedicated playtest CA from the phone when the playtest ends. The host's temporary file is deleted, but ordinary file deletion is not a guarantee of physical erasure. The checkpoint test deletes its sandbox copy even on parse failure; board provisioning retains unreadable input to avoid discarding a seat. After an interrupted provisioning or process kill, run the cleanup command above. Do not include secrets in ticket comments or screenshots. This test does not implement durable seat storage, online play, polling, moves, or the separate two-phone shared-board checkpoint.
