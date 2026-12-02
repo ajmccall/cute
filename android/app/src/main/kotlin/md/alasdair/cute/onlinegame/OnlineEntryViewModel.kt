@@ -182,6 +182,24 @@ class OnlineEntryViewModel @Inject constructor(
         }
     }
 
+    fun removeConfirmedSeat(seat: OnlineSeat) {
+        if (busy) return
+        busy = true
+        state.value = OnlineEntryState.Checking
+        viewModelScope.launch {
+            try {
+                withContext(dispatcher) { store.clearRemoved(seat.baseUrl, seat.credential) }
+                state.value = OnlineEntryState.NoSeat
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.value = OnlineEntryState.Unreadable
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun joinedHandled() {
         val joined = state.value as? OnlineEntryState.Joined ?: return
         state.value = OnlineEntryState.Ready(joined.seat)

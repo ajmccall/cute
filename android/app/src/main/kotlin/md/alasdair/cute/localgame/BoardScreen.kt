@@ -422,7 +422,7 @@ private fun StakeSummary(game: GameRecord) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CapturesLine(game: GameRecord, side: Side) {
+internal fun CapturesLine(game: GameRecord, side: Side) {
     val pieces = game.captures.of(side)
     val groups = capturedKinds.mapNotNull { (type, plural) ->
         pieces.count { it == type }.takeIf { it > 0 }?.let { Triple(type, plural, it) }

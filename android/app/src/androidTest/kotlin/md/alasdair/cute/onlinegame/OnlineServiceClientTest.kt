@@ -110,6 +110,21 @@ class OnlineServiceClientTest {
     }
 
     @Test
+    fun offerDoubleSendsOnlyItsOriginalIdentityRevisionAndKind() {
+        val transport = FixtureTransport(fixture("move-accepted.json"))
+        val client = OnlineServiceClient("https://example.test", transport)
+        val action = MoveAction("offer-id", 4, kind = "offerDouble")
+
+        client.move("game-example", "private-seat", action)
+
+        val body = JSONObject(transport.body!!)
+        assertEquals(3, body.length())
+        assertEquals("offer-id", body.getString("actionId"))
+        assertEquals(4L, body.getLong("expectedRevision"))
+        assertEquals("offerDouble", body.getString("kind"))
+    }
+
+    @Test
     fun serverFailureDoesNotReportAnActionAsRejected() {
         val client =
             OnlineServiceClient(

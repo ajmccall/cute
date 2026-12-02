@@ -12,11 +12,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import md.alasdair.cute.R
+import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.positionFromFen
+import md.alasdair.cute.localgame.CapturesLine
 import md.alasdair.cute.localgame.ChessBoard
+import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.localgame.data.GameRecord
 
 /** Displays a confirmed server position and submits only an intent, never a speculative board. */
 @Composable
@@ -34,7 +40,20 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
         mutableStateOf<List<LegalMove>>(emptyList())
     }
     val moves = game.legalMoves.filter { it.from == selection?.name }
+    val record = GameRecord(
+        position = position,
+        result = null,
+        captures = Captures(
+            game.whiteCaptures.mapNotNull { name ->
+                PieceType.entries.find { it.name.equals(name, true) }
+            },
+            game.blackCaptures.mapNotNull { name ->
+                PieceType.entries.find { it.name.equals(name, true) }
+            }
+        )
+    )
     Column {
+        CapturesLine(record, bottom.opponent)
         val sideName = stringResource(
             if (position.sideToMove ==
                 Side.White
@@ -44,18 +63,81 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
                 R.string.side_black
             }
         )
-        Text(
-            stringResource(
-                if (game.inCheck ==
-                    true
-                ) {
-                    R.string.turn_check
-                } else {
-                    R.string.turn
-                },
-                sideName
+        val result = game.result
+        if (game.state == "finished" && result != null) {
+            val reason = stringResource(
+                when (result.reason) {
+                    "checkmate" -> R.string.reason_checkmate
+                    "stalemate" -> R.string.reason_stalemate
+                    "insufficientMaterial" -> R.string.reason_insufficient_material
+                    "resignation" -> R.string.reason_resignation
+                    else -> R.string.reason_double_declined
+                }
             )
-        )
+            val winner = result.winner?.let {
+                stringResource(if (it == "white") R.string.side_white else R.string.side_black)
+            }
+            Text(
+                if (winner ==
+                    null
+                ) {
+                    stringResource(R.string.draw, reason)
+                } else {
+                    stringResource(R.string.win, winner, reason)
+                }
+            )
+            val halves = if (result.winner ==
+                "black"
+            ) {
+                result.blackAwardHalfPoints
+            } else {
+                result.whiteAwardHalfPoints
+            }
+            val amount = if (halves == 1) {
+                stringResource(R.string.half_point)
+            } else {
+                androidx.compose.ui.res.pluralStringResource(
+                    R.plurals.points,
+                    halves / 2,
+                    halves / 2
+                )
+            }
+            val spokenAmount = if (halves ==
+                1
+            ) {
+                stringResource(R.string.half_point_spoken)
+            } else {
+                amount
+            }
+            val award = if (winner ==
+                null
+            ) {
+                stringResource(R.string.draw_award, amount)
+            } else {
+                stringResource(R.string.win_award, winner, amount)
+            }
+            val spokenAward = if (winner ==
+                null
+            ) {
+                stringResource(R.string.draw_award, spokenAmount)
+            } else {
+                stringResource(R.string.win_award, winner, spokenAmount)
+            }
+            Text(award, Modifier.semantics { contentDescription = spokenAward })
+        } else {
+            Text(
+                stringResource(
+                    if (game.inCheck ==
+                        true
+                    ) {
+                        R.string.turn_check
+                    } else {
+                        R.string.turn
+                    },
+                    sideName
+                )
+            )
+        }
         ChessBoard(
             position = position,
             bottomSide = bottom,
@@ -79,6 +161,7 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
             },
             modifier = Modifier.fillMaxWidth()
         )
+        CapturesLine(record, bottom)
     }
     if (promotion.isNotEmpty()) {
         AlertDialog(

@@ -38,9 +38,11 @@ class OnlineServiceClient(
         val body = JSONObject().put(
             "actionId",
             action.actionId
-        ).put("expectedRevision", action.expectedRevision)
-            .put("kind", "move").put("from", action.from).put("to", action.to)
-        if (action.promotion != null) body.put("promotion", action.promotion)
+        ).put("expectedRevision", action.expectedRevision).put("kind", action.kind)
+        if (action.kind == "move") {
+            body.put("from", action.from).put("to", action.to)
+            if (action.promotion != null) body.put("promotion", action.promotion)
+        }
         return execute {
             transport.request(
                 "POST",
@@ -115,9 +117,10 @@ class OnlineServiceClient(
 data class MoveAction(
     val actionId: String,
     val expectedRevision: Long,
-    val from: String,
-    val to: String,
-    val promotion: String? = null
+    val from: String = "",
+    val to: String = "",
+    val promotion: String? = null,
+    val kind: String = "move"
 )
 data class Snapshot(
     val id: String,
