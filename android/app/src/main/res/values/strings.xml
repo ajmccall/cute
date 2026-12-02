@@ -1,6 +1,16 @@
 <resources>
     <string name="app_name">Cute</string>
 
+    <string name="online_play">Online play</string>
+    <string name="online_resume">Resume online game</string>
+    <string name="online_no_seat">No preassigned online seat.</string>
+    <string name="online_seat_unreadable">Couldn’t open your saved seat.</string>
+    <string name="online_checking">Checking game…</string>
+    <string name="online_action_checking">Checking your action…</string>
+    <string name="online_action_rejected">Action not applied.</string>
+    <string name="online_disconnected">Couldn’t confirm the latest game state.</string>
+    <string name="online_last_confirmed">Last confirmed position</string>
+
     <string name="side_white">White</string>
     <string name="side_black">Black</string>
 
