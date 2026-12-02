@@ -1,0 +1,135 @@
+import Foundation
+
+/// The server is authoritative: snapshots and legal moves are never computed by this client.
+struct OnlineSnapshot: Decodable {
+    struct Move: Decodable {
+        let from: String
+        let to: String
+        let promotion: String?
+    }
+    struct Captures: Decodable {
+        let white: [String]
+        let black: [String]
+    }
+    struct DoubleOffer: Decodable {
+        let offerer: String
+        let responder: String
+    }
+    struct Result: Decodable {
+        struct Awards: Decodable {
+            let white: Int
+            let black: Int
+        }
+        let winner: String?
+        let reason: String
+        let awardHalfPoints: Awards
+    }
+    let id: String
+    let revision: Int
+    let state: String
+    let fen: String?
+    let inCheck: Bool?
+    let captures: Captures
+    let stake: Int
+    let nextDoubler: String?
+    let pendingDouble: DoubleOffer?
+    let result: Result?
+    let legalMoves: [Move]
+}
+
+struct OnlineGameReply: Decodable {
+    let seat: String
+    let game: OnlineSnapshot
+}
+
+struct OnlineAction: Codable {
+    let actionId: String
+    let expectedRevision: Int
+    let kind: String
+    let from: String?
+    let to: String?
+    let promotion: String?
+}
+
+struct OnlineActionReply: Decodable {
+    let seat: String
+    let acceptedRevision: Int
+    let game: OnlineSnapshot
+}
+
+protocol OnlineTransport {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask,
+                                willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                                completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+struct URLSessionOnlineTransport: OnlineTransport {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let (data, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw OnlineServiceError.invalidResponse }
+        return (data, response)
+    }
+}
+
+private struct OnlineErrorBody: Decodable { let error: String }
+
+enum OnlineServiceError: Error {
+    case invalidURL
+    case invalidResponse
+    case server(status: Int, code: String?)
+}
+
+struct OnlineService {
+    let baseURL: URL
+    let transport: any OnlineTransport
+
+    func game(id: String, credential: String?) async throws -> OnlineGameReply {
+        let request = try makeRequest(id: id, credential: credential)
+        return try await send(request)
+    }
+
+    func submit(_ action: OnlineAction, gameID: String, credential: String) async throws -> OnlineActionReply {
+        var request = try makeRequest(id: gameID, credential: credential, action: true)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        request.httpBody = try encoder.encode(action)
+        return try await send(request)
+    }
+
+    private func makeRequest(id: String, credential: String?, action: Bool = false) throws -> URLRequest {
+        guard let components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https", components.host != nil,
+              components.user == nil, components.password == nil, components.query == nil,
+              components.fragment == nil, components.path.isEmpty || components.path == "/",
+              !id.isEmpty, id != ".", id != "..", !id.contains("/"), !id.contains("\\")
+        else { throw OnlineServiceError.invalidURL }
+        var url = baseURL.appending(path: "v1/games").appending(component: id)
+        if action { url.append(component: "actions") }
+        var request = URLRequest(url: url)
+        if let credential {
+            request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
+    private func send<Reply: Decodable>(_ request: URLRequest) async throws -> Reply {
+        let (data, response) = try await transport.send(request)
+        guard response.statusCode == 200 else {
+            throw OnlineServiceError.server(status: response.statusCode, code: try? JSONDecoder().decode(OnlineErrorBody.self, from: data).error)
+        }
+        return try JSONDecoder().decode(Reply.self, from: data)
+    }
+}

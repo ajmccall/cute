@@ -1,0 +1,108 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/v1/games/game-example",
+    "seat": "white"
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "game": {
+      "id": "game-example",
+      "revision": 0,
+      "state": "playing",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "result": null,
+      "legalMoves": [
+        {
+          "from": "a2",
+          "to": "a3"
+        },
+        {
+          "from": "a2",
+          "to": "a4"
+        },
+        {
+          "from": "b2",
+          "to": "b3"
+        },
+        {
+          "from": "b2",
+          "to": "b4"
+        },
+        {
+          "from": "c2",
+          "to": "c3"
+        },
+        {
+          "from": "c2",
+          "to": "c4"
+        },
+        {
+          "from": "d2",
+          "to": "d3"
+        },
+        {
+          "from": "d2",
+          "to": "d4"
+        },
+        {
+          "from": "e2",
+          "to": "e3"
+        },
+        {
+          "from": "e2",
+          "to": "e4"
+        },
+        {
+          "from": "f2",
+          "to": "f3"
+        },
+        {
+          "from": "f2",
+          "to": "f4"
+        },
+        {
+          "from": "g2",
+          "to": "g3"
+        },
+        {
+          "from": "g2",
+          "to": "g4"
+        },
+        {
+          "from": "h2",
+          "to": "h3"
+        },
+        {
+          "from": "h2",
+          "to": "h4"
+        },
+        {
+          "from": "b1",
+          "to": "a3"
+        },
+        {
+          "from": "b1",
+          "to": "c3"
+        },
+        {
+          "from": "g1",
+          "to": "f3"
+        },
+        {
+          "from": "g1",
+          "to": "h3"
+        }
+      ]
+    }
+  }
+}

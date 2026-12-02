@@ -1,0 +1,195 @@
+import Foundation
+import Observation
+
+protocol OnlinePendingStore {
+    func load() throws -> OnlineAction?
+    func save(_ action: OnlineAction) throws
+    func clear() throws
+}
+
+/// A seat's view of confirmed service state. Chess authority stays with the service.
+@Observable final class OnlineGame {
+    enum Connection { case checking, current, unconfirmed, disconnected }
+    private let service: OnlineService
+    private let gameID: String
+    private let credential: String
+    private let pendingStore: any OnlinePendingStore
+    private var busy = false
+    private var lifecycleGeneration = 0
+    private(set) var reply: OnlineGameReply?
+    private(set) var connection: Connection = .checking
+    private(set) var selection: Square?
+    private(set) var actionRejected = false
+    private var promotionDestination: Square?
+    private(set) var promotionChoices: [PieceKind] = []
+
+    init(service: OnlineService, gameID: String, credential: String, pendingStore: any OnlinePendingStore) {
+        self.service = service
+        self.gameID = gameID
+        self.credential = credential
+        self.pendingStore = pendingStore
+    }
+
+    var position: Position? { reply?.game.fen.flatMap(Position.init(fen:)) }
+    private var canMove: Bool {
+        connection == .current && reply?.game.state == "playing" && position?.sideToMove.rawValue == reply?.seat
+    }
+    var destinations: Set<Square> {
+        guard canMove, let selection, let game = reply?.game else { return [] }
+        return Set(game.legalMoves.filter { $0.from == selection.coordinate }.compactMap { Square($0.to) })
+    }
+
+    /// Entry and foreground return require a fresh confirmation. Routine polls retain the current
+    /// view so a player can select while the request is in flight.
+    func refresh(polling: Bool = false) async {
+        if polling {
+            guard !busy else { return }
+        } else {
+            lifecycleGeneration += 1
+            connection = .checking
+            selection = nil
+            cancelPromotion()
+        }
+        await waitForRefresh()
+        guard !Task.isCancelled else { return }
+        busy = true
+        let generation = lifecycleGeneration
+        defer { busy = false }
+        do {
+            if let pending = try pendingStore.load() {
+                try await send(pending, generation: generation)
+            } else {
+                let next = try await service.game(id: gameID, credential: credential)
+                guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+                try accept(next)
+                connection = .current
+            }
+        } catch {
+            guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            selection = nil
+            cancelPromotion()
+            connection = .disconnected
+        }
+    }
+
+    /// Invalidate in-flight foreground reads when the scene stops being active.
+    func suspend() {
+        lifecycleGeneration += 1
+        connection = .checking
+        selection = nil
+        cancelPromotion()
+    }
+
+    func move(to square: Square) async {
+        guard canMove else { return }
+        await waitForRefresh()
+        guard !Task.isCancelled, !busy, canMove, let from = selection, let game = reply?.game else { return }
+        let moves = game.legalMoves.filter { $0.from == from.coordinate && $0.to == square.coordinate }
+        guard !moves.isEmpty else { return }
+        let promotions = Set(moves.compactMap { $0.promotion.flatMap(PieceKind.init(rawValue:)) })
+        if !promotions.isEmpty {
+            promotionDestination = square
+            promotionChoices = PieceKind.promotionChoices.filter(promotions.contains)
+            return
+        }
+        await submitMove(from: from, to: square, promotion: nil, revision: game.revision)
+    }
+
+    func cancelPromotion() {
+        promotionDestination = nil
+        promotionChoices = []
+    }
+
+    func preparePromotion(_ kind: PieceKind) -> OnlineAction? {
+        guard canMove, promotionChoices.contains(kind), let from = selection,
+              let to = promotionDestination, let revision = reply?.game.revision else { return nil }
+        cancelPromotion()
+        return OnlineAction(actionId: UUID().uuidString, expectedRevision: revision,
+                            kind: "move", from: from.coordinate, to: to.coordinate, promotion: kind.rawValue)
+    }
+
+    func submitPreparedPromotion(_ action: OnlineAction) async {
+        guard canMove else { return }
+        await waitForRefresh()
+        guard !Task.isCancelled, !busy, canMove, let game = reply?.game, game.revision == action.expectedRevision,
+              game.legalMoves.contains(where: { $0.from == action.from && $0.to == action.to && $0.promotion == action.promotion }),
+              action.kind == "move", action.promotion != nil else { return }
+        await submitAction(action)
+    }
+
+    private func waitForRefresh() async {
+        while busy && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    private func submitMove(from: Square, to square: Square, promotion: PieceKind?, revision: Int) async {
+        let action = OnlineAction(actionId: UUID().uuidString, expectedRevision: revision,
+                                  kind: "move", from: from.coordinate, to: square.coordinate, promotion: promotion?.rawValue)
+        await submitAction(action)
+    }
+
+    private func submitAction(_ action: OnlineAction) async {
+        actionRejected = false
+        busy = true
+        let generation = lifecycleGeneration
+        defer { busy = false }
+        do {
+            try pendingStore.save(action)
+            connection = .unconfirmed
+            selection = nil
+            try await send(action, generation: generation)
+        } catch {
+            guard generation == lifecycleGeneration else { return }
+            selection = nil
+            connection = .disconnected
+        }
+    }
+
+    private func send(_ action: OnlineAction, generation: Int) async throws {
+        do {
+            let response = try await service.submit(action, gameID: gameID, credential: credential)
+            let next = OnlineGameReply(seat: response.seat, game: response.game)
+            try validate(next)
+            try pendingStore.clear()
+            guard generation == lifecycleGeneration else { return }
+            try accept(next)
+            connection = .current
+        } catch OnlineServiceError.server(let status, _) where status == 400 || status == 409 || status == 422 {
+            try pendingStore.clear()
+            actionRejected = true
+            guard generation == lifecycleGeneration else { return }
+            let next = try await service.game(id: gameID, credential: credential)
+            guard generation == lifecycleGeneration else { return }
+            try accept(next)
+            connection = .current
+        }
+    }
+
+    private func validate(_ next: OnlineGameReply) throws {
+        guard next.game.id == gameID, next.game.revision >= 0,
+              next.seat == "white" || next.seat == "black",
+              reply == nil || reply?.seat == next.seat,
+              ["waiting", "playing", "awaitingDouble", "finished"].contains(next.game.state),
+              next.game.state == "waiting" || next.game.fen.flatMap(Position.init(fen:)) != nil
+        else { throw OnlineServiceError.invalidResponse }
+    }
+
+    private func accept(_ next: OnlineGameReply) throws {
+        try validate(next)
+        if reply == nil || next.game.revision > reply!.game.revision {
+            reply = next
+            selection = nil
+            cancelPromotion()
+        }
+    }
+
+    func tap(_ square: Square) {
+        guard canMove, let game = reply?.game else { return }
+        if game.legalMoves.contains(where: { $0.from == square.coordinate }) {
+            selection = square
+        } else {
+            selection = nil
+        }
+    }
+}
