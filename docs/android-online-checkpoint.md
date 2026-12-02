@@ -83,7 +83,19 @@ adb -s "$ANDROID_SERIAL" shell "run-as md.alasdair.cute sh -c 'umask 077; mkdir 
 
 In the app, open **Online play**, then **Resume online game**. The debug build imports the input only if no saved seat exists. It commits the seat before deleting the input. It never overwrites an existing or unreadable seat with a new input. This is a preassigned-seat checkpoint, not the invited-game flow; do not give another phone this seat credential. For this intermediate checkpoint only, the product owner chose to show “No preassigned online seat.” when there is no seat; #81 replaces that temporary message with the schema's Join game flow.
 
-**Security gate:** the owner allowed simple app-private key/value storage for this slice, with encryption deferred. The seat credential and pending action are stored in plaintext inside the app sandbox; this is not a secure credential store and does not satisfy the later secure-join criterion. Debug backups are disabled and the input and preference file are excluded from debug device transfer, but a compromised/rooted device or debugger can read them. Use only throwaway playtest credentials on a dedicated device. Address secure credential storage and release backup/transfer policy before a production-ready feature.
+**Security gate:** the owner allowed simple app-private key/value storage for this slice, with encryption deferred. The seat credential and pending action are stored in plaintext inside the app sandbox; this is not a secure credential store and does not satisfy the later secure-join criterion. The app excludes the online preference, its `.bak` companion, and temporary provisioning files from cloud backup and device transfer in both release and debug builds; debug cloud backup is disabled entirely. Local match backup eligibility is unchanged. A compromised/rooted device or debugger can still read the credential. Use only throwaway playtest credentials on a dedicated device. Address secure credential storage before a production-ready feature.
+
+To verify the actual packaged debug and release policies after building both APKs, run from the repository root (adjust the build-tools version if needed):
+
+```sh
+(cd android && ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" assembleDebug assembleRelease)
+python3 scripts/check-online-backup-policy.py \
+  "$HOME/Library/Android/sdk/build-tools/36.1.0/aapt2" \
+  android/app/build/outputs/apk/debug/app-debug.apk \
+  android/app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
+The check verifies the manifest references the packaged policy, both backup transports exclude only the online preference, its backup companion and private provisioning files, debug backup stays disabled, and release backup for the local match stays eligible. It does not simulate every Android backup transport or prove secure credential storage.
 
 ## Cleanup
 

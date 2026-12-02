@@ -23,12 +23,14 @@ import md.alasdair.cute.localgame.data.IoDispatcher
 @Module
 @InstallIn(SingletonComponent::class)
 object OnlineStoreModule {
+    const val PREFERENCES_NAME = "online-play"
+
     @Provides
     @Singleton
     fun provideStore(@ApplicationContext context: Context): PreferencesOnlineSeatStore =
         PreferencesOnlineSeatStore(
-            context.getSharedPreferences("online-play", Context.MODE_PRIVATE),
-            context.dataDir.resolve("shared_prefs/online-play.xml")
+            context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
+            context.dataDir.resolve("shared_prefs/$PREFERENCES_NAME.xml")
         )
 }
 

@@ -4,14 +4,49 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
+import md.alasdair.cute.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.xmlpull.v1.XmlPullParser
 
 @RunWith(AndroidJUnit4::class)
 class OnlineSeatStoreTest {
+    @Test
+    fun onlineSeatIsExcludedFromBothBackupTransportsWithoutExcludingLocalMatch() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val policies = mutableMapOf<String, MutableSet<Pair<String, String>>>()
+        var section: String? = null
+        context.resources.getXml(R.xml.online_data_extraction).use { xml ->
+            while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                if (xml.eventType == XmlPullParser.START_TAG) {
+                    when (xml.name) {
+                        "cloud-backup", "device-transfer" -> {
+                            section = xml.name
+                            policies[xml.name] = mutableSetOf()
+                        }
+                        "include" -> throw AssertionError("Unexpected restrictive include rule")
+                        "exclude" -> policies.getValue(requireNotNull(section)).add(
+                            requireNotNull(xml.getAttributeValue(null, "domain")) to
+                                requireNotNull(xml.getAttributeValue(null, "path"))
+                        )
+                    }
+                }
+            }
+        }
+        val expected = setOf(
+            "sharedpref" to "${OnlineStoreModule.PREFERENCES_NAME}.xml",
+            "sharedpref" to "${OnlineStoreModule.PREFERENCES_NAME}.xml.bak",
+            "file" to "online-checkpoint.json",
+            "file" to "online-seat.json",
+            "file" to "online-real-service-test.json"
+        )
+        assertEquals(expected, policies["cloud-backup"])
+        assertEquals(expected, policies["device-transfer"])
+    }
+
     @Test
     fun recordMissingPendingFieldIsUnreadableNotAResolvedAction() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
