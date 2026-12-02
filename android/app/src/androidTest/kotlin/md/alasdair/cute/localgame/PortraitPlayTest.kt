@@ -1,5 +1,6 @@
 package md.alasdair.cute.localgame
 
+import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -18,8 +19,13 @@ import com.google.android.apps.common.testing.accessibility.framework.integratio
 import java.io.File
 import md.alasdair.cute.MainActivity
 import md.alasdair.cute.localgame.data.FileGameRepository
+import md.alasdair.cute.onlinegame.OnlineSeat
+import md.alasdair.cute.onlinegame.OnlineStoreModule
+import md.alasdair.cute.onlinegame.PreferencesOnlineSeatStore
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -108,6 +114,64 @@ class PortraitPlayTest {
             ).fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue("Offerer at bottom", y("e8") > y("e1"))
+    }
+
+    @Test fun rotatedOnlineBoardStaysPortraitAndCanMove() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("realOnlineRotation") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val input = context.filesDir.resolve("rotation-test.json")
+        val config = JSONObject(input.readText())
+        check(input.delete())
+        val name = OnlineStoreModule.PREFERENCES_NAME
+        val file = context.dataDir.resolve("shared_prefs/$name.xml")
+        check(!file.exists()) { "Refusing to replace an existing online seat" }
+        try {
+            val store = PreferencesOnlineSeatStore(
+                context.getSharedPreferences(name, Context.MODE_PRIVATE),
+                file
+            )
+            store.save(
+                OnlineSeat(
+                    config.getString("baseUrl"),
+                    config.getString("gameId"),
+                    config.getString("white")
+                )
+            )
+            rule.onNodeWithText("Online play").performClick()
+            rule.waitUntil(10_000) {
+                rule.onAllNodes(androidx.compose.ui.test.hasText("Resume online game"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Resume online game").performClick()
+            rule.waitUntil(10_000) {
+                rule.onAllNodes(androidx.compose.ui.test.hasText("White to move"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            device.setOrientationLeft()
+            awaitSetting("user_rotation", "1")
+            awaitDisplayRotation(0)
+            rule.waitForIdle()
+            assertTrue(
+                "Online board remains portrait",
+                rule.activity.window.decorView.run {
+                    height >
+                        width
+                }
+            )
+            fun y(square: String) =
+                rule.onNodeWithTag("square-$square").fetchSemanticsNode().boundsInRoot.center.y
+            assertTrue("White stays at the bottom", y("e1") > y("e8"))
+            rule.onNodeWithTag("square-e2").performClick()
+            rule.onNodeWithTag("square-e4").performClick()
+            rule.waitUntil(10_000) {
+                rule.onAllNodes(androidx.compose.ui.test.hasText("Black to move"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("White remains at the bottom", y("e1") > y("e8"))
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
     }
 
     private fun awaitSetting(key: String, value: String) {
