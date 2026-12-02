@@ -3,6 +3,7 @@ import SwiftUI
 
 /// A temporary operator-only connection probe, not an online game or saved seat.
 struct OnlineCheckpointView: View {
+    let access: OnlineAccess
     @Environment(\.dismiss) private var dismiss
     @State private var endpoint = ""
     @State private var gameID = ""
@@ -12,7 +13,7 @@ struct OnlineCheckpointView: View {
 
     private enum Probe: Equatable { case authenticated, missingCredential }
     private enum Status {
-        case idle, checking, authenticatedWhite(Int), authenticatedBlack(Int), rejected, failed
+        case idle, checking, authenticatedWhite(Int), authenticatedBlack(Int), rejected, failed, saved, saveFailed
     }
 
     var body: some View {
@@ -44,6 +45,11 @@ struct OnlineCheckpointView: View {
                     .disabled(probe != nil)
                     Button("Check without credential") { probe = .missingCredential }
                         .disabled(probe != nil)
+                    if case .authenticatedWhite = status {
+                        Button("Save preassigned seat") { saveSeat() }
+                    } else if case .authenticatedBlack = status {
+                        Button("Save preassigned seat") { saveSeat() }
+                    }
                 }
                 Section { statusText.font(.body) }
                 Section {
@@ -81,7 +87,17 @@ struct OnlineCheckpointView: View {
         case .authenticatedBlack(let revision): Text("Authenticated: Black, revision \(revision)")
         case .rejected: Text("Missing credential rejected (401).")
         case .failed: Text("Connection could not be confirmed.")
+        case .saved: Text("Preassigned seat saved.")
+        case .saveFailed: Text("Couldn’t save the preassigned seat.")
         }
+    }
+
+    private func saveSeat() {
+        guard let url = URL(string: endpoint.trimmingCharacters(in: .whitespacesAndNewlines)) else { status = .saveFailed; return }
+        do {
+            try access.provision(OnlineSeat(endpoint: url, gameID: gameID.trimmingCharacters(in: .whitespacesAndNewlines), credential: credential))
+            status = .saved
+        } catch { status = .saveFailed }
     }
 
     private func check(_ probe: Probe) async {

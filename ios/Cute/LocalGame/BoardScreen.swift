@@ -4,12 +4,10 @@ import SwiftUI
 /// edge, and the game actions.
 struct BoardScreen: View {
     let game: LocalGame
+    let online: OnlineAccess
     @AppStorage("automaticDoubles") private var automaticDoubles = false
 
     @State private var confirmation: Confirmation?
-    #if DEBUG
-    @State private var showingCheckpoint = false
-    #endif
     /// The gap between the board and each colour's captures, growing with text size as the captures do.
     @ScaledMetric(relativeTo: .subheadline) private var capturesSpacing = 8
 
@@ -37,16 +35,11 @@ struct BoardScreen: View {
                 } else {
                     playSurface
                 }
-                #if DEBUG
-                Button("Connection checkpoint") { showingCheckpoint = true }
+                NavigationLink("Online play") { OnlineEntryScreen(access: online) }
                     .foregroundStyle(.primary)
-                #endif
             }
             .padding(.vertical)
         }
-        #if DEBUG
-        .fullScreenCover(isPresented: $showingCheckpoint) { OnlineCheckpointView() }
-        #endif
         .scrollBounceBehavior(.basedOnSize)
         .alert(confirmationTitle, isPresented: isConfirming, presenting: confirmation) { confirmation in
             Button("Confirm", role: confirmation.confirmRole) { perform(confirmation) }

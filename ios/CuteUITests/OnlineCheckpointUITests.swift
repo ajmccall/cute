@@ -6,6 +6,7 @@ final class OnlineCheckpointUITests: XCTestCase {
         board.launch()
         let app = board.app
         app.swipeUp()
+        app.buttons["Online play"].tap()
         let entry = app.buttons["Connection checkpoint"]
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
         entry.tap()
@@ -29,6 +30,7 @@ final class OnlineCheckpointUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         app.buttons["Cancel"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         board.expectStatus("White to move")
     }
 }
