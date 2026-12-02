@@ -83,6 +83,78 @@ class OnlineInviteRealServiceTest {
     }
 
     @Test
+    fun removedPendingJoinExplainsResetAndAllowsFreshJoin() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("realInviteRestart") == "true")
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val input = target.filesDir.resolve("restart-test.json")
+        val config = JSONObject(input.readText())
+        check(input.delete())
+        val folder = target.noBackupFilesDir.resolve("restart-evidence")
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir() = folder
+            override fun getNoBackupFilesDir() = folder
+        }
+        val name = "restart-evidence"
+        val file = target.dataDir.resolve("shared_prefs/$name.xml")
+        check(!file.exists())
+        try {
+            val pending = SecurePendingJoinStore(
+                folder.resolve("pending-join"),
+                "cute-pending-join"
+            ).load()!!
+            val store =
+                PreferencesOnlineSeatStore(
+                    target.getSharedPreferences(name, Context.MODE_PRIVATE),
+                    file
+                )
+            // Optionally model a crash after saving the seat but before pending cleanup.
+            if (InstrumentationRegistry.getArguments().getString("cachedSeat") == "true") {
+                store.save(
+                    OnlineSeat(pending.baseUrl, config.getString("oldGameId"), pending.credential)
+                )
+            }
+            folder.resolve(
+                "online-endpoint.json"
+            ).writeText(JSONObject().put("baseUrl", pending.baseUrl).toString())
+            val model = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.setContent {
+                val state by model.uiState.collectAsStateWithLifecycle()
+                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+            }
+            rule.waitUntil(10_000) {
+                rule.onAllNodes(
+                    hasText("This game is no longer available.")
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(
+                pending,
+                SecurePendingJoinStore(folder.resolve("pending-join"), "cute-pending-join").load()
+            )
+            rule.onNodeWithText("Join game").performClick()
+            rule.waitUntil(10_000) {
+                rule.onAllNodes(hasText("Invite")).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Invite").performTextInput(config.getString("invite"))
+            rule.onNodeWithText("Join").performClick()
+            rule.waitUntil(10_000) { model.uiState.value is OnlineEntryState.Joined }
+            val seat = store.load()!!
+            assertEquals(config.getString("gameId"), seat.gameId)
+            assertTrue(seat.credential != pending.credential)
+            assertEquals(
+                "black",
+                (
+                    OnlineServiceClient(
+                        pending.baseUrl
+                    ).getGame(seat.gameId, seat.credential) as ServiceReply.Game
+                    ).seat
+            )
+        } finally {
+            target.deleteSharedPreferences(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
     fun restartStageTwoReopenAfterExpiry() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("realInviteRestart") == "true")
         val target = InstrumentationRegistry.getInstrumentation().targetContext

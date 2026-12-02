@@ -32,6 +32,13 @@ class OnlineEntryTest {
     @After fun cleanup() = board.cleanUp()
 
     @Test
+    fun invalidInviteIsExplainedWhenTheScreenOpensAfterRetry() {
+        rule.setContent { CuteTheme { OnlineEntryScreen(OnlineEntryState.InvalidInvite, {}, {}) } }
+        rule.onNodeWithText("This invite can’t be used. Ask for a new one.").assertExists()
+        rule.onNodeWithText("Join game").assertExists()
+    }
+
+    @Test
     fun inviteIsNotClaimedUntilJoinIsTapped() {
         var submitted: String? = null
         rule.setContent {
@@ -90,6 +97,40 @@ class OnlineEntryTest {
                 pending,
                 SecurePendingJoinStore(folder.resolve("pending-join"), "cute-pending-join").load()
             )
+        } finally {
+            target.deleteSharedPreferences(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failedRecoveryPreservesBothPendingClaimAndPreviouslySavedSeat() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = target.cacheDir.resolve("join-${UUID.randomUUID()}").apply { mkdirs() }
+        val name = "join-${UUID.randomUUID()}"
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir() = folder
+            override fun getNoBackupFilesDir() = folder
+        }
+        try {
+            val pending = PendingJoin("https://127.0.0.1:1", "invite", "candidate")
+            val pendingStore =
+                SecurePendingJoinStore(folder.resolve("pending-join"), "cute-pending-join")
+            pendingStore.save(pending)
+            val store = PreferencesOnlineSeatStore(
+                target.getSharedPreferences(name, Context.MODE_PRIVATE),
+                target.dataDir.resolve("shared_prefs/$name.xml")
+            )
+            val seat = OnlineSeat(pending.baseUrl, "old-game", pending.credential)
+            store.save(seat)
+            val model = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.JoinDisconnected }
+            assertTrue(pending == pendingStore.load())
+            assertTrue(seat == store.load())
+            rule.runOnUiThread { model.retry() }
+            rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.JoinDisconnected }
+            assertTrue(pending == pendingStore.load())
+            assertTrue(seat == store.load())
         } finally {
             target.deleteSharedPreferences(name)
             folder.deleteRecursively()

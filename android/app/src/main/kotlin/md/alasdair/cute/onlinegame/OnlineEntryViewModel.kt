@@ -57,6 +57,10 @@ class OnlineEntryViewModel @Inject constructor(
 
     fun retry() {
         if (busy) return
+        if (state.value == OnlineEntryState.GameRemoved) {
+            startNewJoin()
+            return
+        }
         busy = true
         state.value = OnlineEntryState.Checking
         viewModelScope.launch {
@@ -127,6 +131,27 @@ class OnlineEntryViewModel @Inject constructor(
         }
     }
 
+    private fun startNewJoin() {
+        busy = true
+        state.value = OnlineEntryState.Checking
+        viewModelScope.launch {
+            try {
+                withContext(dispatcher) {
+                    val pending = checkNotNull(pendingStore.load())
+                    store.clearRemoved(pending.baseUrl, pending.credential)
+                    pendingStore.clear()
+                }
+                state.value = OnlineEntryState.NoSeat
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.value = OnlineEntryState.Unreadable
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     private suspend fun send(pending: PendingJoin) {
         state.value = OnlineEntryState.JoinChecking
         val reply = withContext(dispatcher) {
@@ -143,11 +168,15 @@ class OnlineEntryViewModel @Inject constructor(
             } else {
                 state.value = OnlineEntryState.JoinDisconnected
             }
-            is ServiceReply.Error -> if (reply.code == "inviteUnavailable") {
-                withContext(dispatcher) { pendingStore.clear() }
-                state.value = OnlineEntryState.InvalidInvite
-            } else {
-                state.value = OnlineEntryState.JoinDisconnected
+            is ServiceReply.Error -> when {
+                reply.status == 410 && reply.code == "gameRemoved" -> {
+                    state.value = OnlineEntryState.GameRemoved
+                }
+                reply.status == 403 && reply.code == "inviteUnavailable" -> {
+                    withContext(dispatcher) { pendingStore.clear() }
+                    state.value = OnlineEntryState.InvalidInvite
+                }
+                else -> state.value = OnlineEntryState.JoinDisconnected
             }
             ServiceReply.Uncertain -> state.value = OnlineEntryState.JoinDisconnected
         }
@@ -168,6 +197,7 @@ sealed interface OnlineEntryState {
     data object JoinChecking : OnlineEntryState
     data object JoinDisconnected : OnlineEntryState
     data object InvalidInvite : OnlineEntryState
+    data object GameRemoved : OnlineEntryState
     data class Ready(val seat: OnlineSeat) : OnlineEntryState
     data class Joined(val seat: OnlineSeat) : OnlineEntryState
 }

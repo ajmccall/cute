@@ -64,21 +64,30 @@ fun OnlineEntryScreen(
         Text(stringResource(R.string.online_play))
         when (state) {
             OnlineEntryState.Checking -> Text(stringResource(R.string.online_checking))
-            OnlineEntryState.NoSeat, OnlineEntryState.InvalidInvite -> if (joining) {
+            OnlineEntryState.NoSeat, OnlineEntryState.InvalidInvite -> {
                 if (state == OnlineEntryState.InvalidInvite) {
                     Text(stringResource(R.string.online_invalid_invite))
                 }
-                OutlinedTextField(
-                    value = invite,
-                    onValueChange = { invite = it },
-                    label = { Text(stringResource(R.string.online_invite)) }
-                )
-                Button(onClick = { onJoin(invite) }, enabled = invite.isNotBlank()) {
-                    Text(stringResource(R.string.online_join))
+                if (joining) {
+                    OutlinedTextField(
+                        value = invite,
+                        onValueChange = { invite = it },
+                        label = { Text(stringResource(R.string.online_invite)) }
+                    )
+                    Button(onClick = { onJoin(invite) }, enabled = invite.isNotBlank()) {
+                        Text(stringResource(R.string.online_join))
+                    }
+                } else {
+                    Button(onClick = {
+                        joining = true
+                    }) { Text(stringResource(R.string.online_join_game)) }
                 }
-            } else {
+            }
+            OnlineEntryState.GameRemoved -> {
+                Text(stringResource(R.string.online_game_removed))
                 Button(onClick = {
                     joining = true
+                    onRetry()
                 }) { Text(stringResource(R.string.online_join_game)) }
             }
             OnlineEntryState.JoinChecking -> Text(stringResource(R.string.online_join_checking))
