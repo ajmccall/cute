@@ -87,6 +87,91 @@ class OnlineBoardTest {
     }
 
     @Test
+    fun eligibleSeatCanOfferWhileInCheck() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game")
+            .put("fen", "4r1k1/8/8/8/8/8/8/4K3 w - - 0 1")
+            .put("inCheck", true)
+        val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
+        val client =
+            OnlineServiceClient(
+                "https://example.test",
+                ServiceTransport { method, _, _, body ->
+                    if (method == "POST") {
+                        submitted.set(body)
+                        throw java.io.IOException("reply lost")
+                    }
+                    HttpResponse(200, fixture.toString())
+                }
+            )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("White to move · Check"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Offer double").performScrollTo().performClick()
+        rule.waitUntil(5000) { submitted.get() != null }
+        assertEquals("offerDouble", JSONObject(submitted.get()!!).getString("kind"))
+    }
+
+    @Test
+    fun maximumStakeNeverOffersAnotherDouble() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game").put("stake", 64)
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ ->
+                HttpResponse(200, fixture.toString())
+            }
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Maximum stake reached"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Stake: 64 points").assertExists()
+        rule.onNodeWithText("Offer double").assertDoesNotExist()
+    }
+
+    @Test
+    fun insufficientMaterialShowsFrozenDrawAndHalfPoint() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game")
+            .put("state", "finished")
+            .put("fen", "4k3/8/8/8/8/8/8/4K3 w - - 0 1")
+            .put(
+                "result",
+                JSONObject().put("winner", JSONObject.NULL).put("reason", "insufficientMaterial")
+                    .put("awardHalfPoints", JSONObject().put("white", 1).put("black", 1))
+            )
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ ->
+                HttpResponse(200, fixture.toString())
+            }
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Draw · Insufficient material"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Each player earns ½ point.")
+            .assertContentDescriptionEquals("Each player earns half a point.")
+        rule.onNodeWithTag("square-e1").assertIsNotEnabled()
+        rule.onNodeWithText("Offer double").assertDoesNotExist()
+        rule.onNodeWithText("Next game").assertDoesNotExist()
+    }
+
+    @Test
     fun responderCanTakePendingDoubleWithoutMovingThePosition() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(

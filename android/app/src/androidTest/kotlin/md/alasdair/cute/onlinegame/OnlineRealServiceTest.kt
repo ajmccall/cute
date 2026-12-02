@@ -465,6 +465,212 @@ class OnlineRealServiceTest {
     }
 
     @Test
+    fun realServiceAllowsOfferingWhileInCheck() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("realServiceInCheck") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = context.filesDir.resolve("online-real-service-test.json")
+        val json = try {
+            JSONObject(file.readText())
+        } finally {
+            check(file.delete())
+        }
+        val base = json.getString("baseUrl")
+        val gameId = json.getString("gameId")
+        val white = json.getString("credential")
+        val black = json.getString("blackCredential")
+        val client = OnlineServiceClient(base)
+        val moves = listOf(
+            Triple(white, "e2", "e4"),
+            Triple(black, "d7", "d5"),
+            Triple(white, "e4", "d5"),
+            Triple(black, "d8", "d5"),
+            Triple(white, "f1", "b5")
+        )
+        moves.forEachIndexed { revision, (credential, from, to) ->
+            val reply = client.move(
+                gameId,
+                credential,
+                MoveAction(UUID.randomUUID().toString(), revision.toLong(), from, to)
+            )
+            assertTrue(reply is ServiceReply.Game && reply.game.revision == revision + 1L)
+        }
+        val name = "online-real-check-${UUID.randomUUID()}"
+        val store = PreferencesOnlineSeatStore(
+            context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE),
+            context.dataDir.resolve("shared_prefs/$name.xml")
+        )
+        try {
+            val seat = OnlineSeat(base, gameId, black)
+            store.save(seat)
+            val model = OnlineGameViewModel(client, seat, store)
+            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+            rule.waitUntil(10000) {
+                rule.onAllNodes(hasText("Black to move · Check")).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Offer double").performScrollTo().performClick()
+            rule.waitUntil(10000) {
+                rule.onAllNodes(hasText("Waiting for White to answer the double"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val state = (client.getGame(gameId, white) as ServiceReply.Game).game
+            assertEquals(6L, state.revision)
+            assertEquals(PendingDouble("black", "white"), state.pendingDouble)
+            assertEquals(true, state.inCheck)
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
+    fun realServiceMaximumStakeHasNoOfferControl() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("realServiceCap") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = context.filesDir.resolve("online-real-service-test.json")
+        val json = try {
+            JSONObject(file.readText())
+        } finally {
+            check(file.delete())
+        }
+        val base = json.getString("baseUrl")
+        val gameId = json.getString("gameId")
+        val white = json.getString("credential")
+        val black = json.getString("blackCredential")
+        val client = OnlineServiceClient(base)
+        val moves = listOf(
+            Triple(white, "e2", "e4"),
+            Triple(black, "e7", "e5"),
+            Triple(white, "g1", "f3"),
+            Triple(black, "g8", "f6"),
+            Triple(white, "b1", "c3")
+        )
+        var revision = 0L
+        repeat(6) { index ->
+            val offerer = if (index % 2 == 0) white else black
+            val responder = if (index % 2 == 0) black else white
+            assertTrue(
+                client.move(
+                    gameId,
+                    offerer,
+                    MoveAction(UUID.randomUUID().toString(), revision++, kind = "offerDouble")
+                ) is ServiceReply.Game
+            )
+            assertTrue(
+                client.move(
+                    gameId,
+                    responder,
+                    MoveAction(UUID.randomUUID().toString(), revision++, kind = "take")
+                ) is ServiceReply.Game
+            )
+            if (index < 5) {
+                val (credential, from, to) = moves[index]
+                assertTrue(
+                    client.move(
+                        gameId,
+                        credential,
+                        MoveAction(UUID.randomUUID().toString(), revision++, from, to)
+                    ) is ServiceReply.Game
+                )
+            }
+        }
+        val name = "online-real-cap-${UUID.randomUUID()}"
+        val store = PreferencesOnlineSeatStore(
+            context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE),
+            context.dataDir.resolve("shared_prefs/$name.xml")
+        )
+        try {
+            val seat = OnlineSeat(base, gameId, black)
+            store.save(seat)
+            val model = OnlineGameViewModel(client, seat, store)
+            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+            rule.waitUntil(10000) {
+                rule.onAllNodes(hasText("Maximum stake reached")).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Stake: 64 points").assertExists()
+            rule.onNodeWithText("Offer double").assertDoesNotExist()
+            val denied = client.move(
+                gameId,
+                black,
+                MoveAction(UUID.randomUUID().toString(), revision, kind = "offerDouble")
+            )
+            assertTrue(denied is ServiceReply.Error && denied.code == "actionNotAllowed")
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
+    fun realServiceInsufficientMaterialShowsSameFinalDraw() {
+        assumeTrue(
+            InstrumentationRegistry.getArguments().getString("realServiceInsufficient") == "true"
+        )
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = context.filesDir.resolve("online-real-service-test.json")
+        val json = try {
+            JSONObject(file.readText())
+        } finally {
+            check(file.delete())
+        }
+        val base = json.getString("baseUrl")
+        val gameId = json.getString("gameId")
+        val white = json.getString("credential")
+        val black = json.getString("blackCredential")
+        val client = OnlineServiceClient(base)
+        val moves = (
+            "f2f4 h7h6 b1c3 e7e5 f4e5 f8c5 d2d4 c5d4 d1d4 f7f6 d4a7 b8c6 " +
+                "c1h6 c6a7 e5f6 g8f6 h6g7 h8h2 g7f6 d7d5 c3d5 d8f6 d5f6 e8e7 " +
+                "h1h2 e7f8 g2g3 f8g7 e2e4 g7f6 g3g4 c8g4 f1g2 a8f8 a1d1 g4d1 " +
+                "e1d1 f8a8 h2h5 a7b5 h5b5 a8a2 b5b7 a2b2 b7c7 b2c2 d1c2 f6e5 " +
+                "c2b2 e5e6 c7c5 e6f6 b2c1 f6g7 c5d5 g7h6 c1b1 h6g6 b1b2 g6f6 " +
+                "d5a5 f6e7 b2c1 e7e6 e4e5 e6f5 g2a8 f5f4 a5a4 f4e5 a4a6 e5d4 " +
+                "a8d5 d4d5 a6e6 d5e6"
+            ).split(" ")
+        moves.forEachIndexed { revision, move ->
+            val credential = if (revision % 2 == 0) white else black
+            val reply = client.move(
+                gameId,
+                credential,
+                MoveAction(
+                    UUID.randomUUID().toString(),
+                    revision.toLong(),
+                    move.take(2),
+                    move.drop(2)
+                )
+            )
+            assertTrue(
+                "move $revision",
+                reply is ServiceReply.Game && reply.game.revision == revision + 1L
+            )
+        }
+        val whiteGame = (client.getGame(gameId, white) as ServiceReply.Game).game
+        val blackGame = (client.getGame(gameId, black) as ServiceReply.Game).game
+        assertEquals(GameResult(null, "insufficientMaterial", 1, 1), whiteGame.result)
+        assertEquals(whiteGame.result, blackGame.result)
+        assertEquals(whiteGame.fen, blackGame.fen)
+        val name = "online-real-insufficient-${UUID.randomUUID()}"
+        val store = PreferencesOnlineSeatStore(
+            context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE),
+            context.dataDir.resolve("shared_prefs/$name.xml")
+        )
+        try {
+            val seat = OnlineSeat(base, gameId, black)
+            store.save(seat)
+            val model = OnlineGameViewModel(client, seat, store)
+            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+            rule.waitUntil(10000) {
+                rule.onAllNodes(
+                    hasText("Draw · Insufficient material")
+                ).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Each player earns ½ point.")
+                .assertContentDescriptionEquals("Each player earns half a point.")
+            rule.onNodeWithTag("square-e6").assertIsNotEnabled()
+            rule.onNodeWithText("Next game").assertDoesNotExist()
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
     fun confirmedMoveSurvivesLostReplyAndWrongTurnIsRejected() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("realServiceBoard") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
