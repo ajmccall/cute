@@ -65,7 +65,8 @@ class PreferencesOnlineSeatStore(
                     it.getLong("expectedRevision"),
                     it.getString("from"),
                     it.getString("to"),
-                    if (it.isNull("promotion")) null else it.getString("promotion")
+                    if (it.isNull("promotion")) null else it.getString("promotion"),
+                    it.optString("kind", "move")
                 )
             }
         }
@@ -88,7 +89,7 @@ class PreferencesOnlineSeatStore(
             .put("credential", seat.credential)
         val pending = seat.pending?.let {
             JSONObject().put("actionId", it.actionId).put("expectedRevision", it.expectedRevision)
-                .put("from", it.from).put("to", it.to).put(
+                .put("kind", it.kind).put("from", it.from).put("to", it.to).put(
                     "promotion",
                     it.promotion ?: JSONObject.NULL
                 )

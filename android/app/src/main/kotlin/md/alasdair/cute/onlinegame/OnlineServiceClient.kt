@@ -38,9 +38,11 @@ class OnlineServiceClient(
         val body = JSONObject().put(
             "actionId",
             action.actionId
-        ).put("expectedRevision", action.expectedRevision)
-            .put("kind", "move").put("from", action.from).put("to", action.to)
-        if (action.promotion != null) body.put("promotion", action.promotion)
+        ).put("expectedRevision", action.expectedRevision).put("kind", action.kind)
+        if (action.kind == "move") {
+            body.put("from", action.from).put("to", action.to)
+            if (action.promotion != null) body.put("promotion", action.promotion)
+        }
         return execute {
             transport.request(
                 "POST",
@@ -88,6 +90,18 @@ class OnlineServiceClient(
                             null
                         }
                     )
+                },
+                game.optJSONObject("pendingDouble")?.let {
+                    PendingDouble(it.getString("offerer"), it.getString("responder"))
+                },
+                game.optJSONObject("result")?.let {
+                    val awards = it.getJSONObject("awardHalfPoints")
+                    GameResult(
+                        if (it.isNull("winner")) null else it.getString("winner"),
+                        it.getString("reason"),
+                        awards.getInt("white"),
+                        awards.getInt("black")
+                    )
                 }
             ),
             if (json.has("acceptedRevision")) json.getLong("acceptedRevision") else null
@@ -103,9 +117,10 @@ class OnlineServiceClient(
 data class MoveAction(
     val actionId: String,
     val expectedRevision: Long,
-    val from: String,
-    val to: String,
-    val promotion: String? = null
+    val from: String = "",
+    val to: String = "",
+    val promotion: String? = null,
+    val kind: String = "move"
 )
 data class Snapshot(
     val id: String,
@@ -117,7 +132,16 @@ data class Snapshot(
     val nextDoubler: String?,
     val whiteCaptures: List<String>,
     val blackCaptures: List<String>,
-    val legalMoves: List<LegalMove>
+    val legalMoves: List<LegalMove>,
+    val pendingDouble: PendingDouble? = null,
+    val result: GameResult? = null
+)
+data class PendingDouble(val offerer: String, val responder: String)
+data class GameResult(
+    val winner: String?,
+    val reason: String,
+    val whiteAwardHalfPoints: Int,
+    val blackAwardHalfPoints: Int
 )
 data class LegalMove(val from: String, val to: String, val promotion: String?)
 sealed interface ServiceReply {

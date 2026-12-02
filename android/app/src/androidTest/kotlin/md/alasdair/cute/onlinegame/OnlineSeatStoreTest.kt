@@ -15,6 +15,35 @@ import org.xmlpull.v1.XmlPullParser
 @RunWith(AndroidJUnit4::class)
 class OnlineSeatStoreTest {
     @Test
+    fun pendingDoubleActionSurvivesStoreReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "online-store-test-${UUID.randomUUID()}"
+        val file = context.dataDir.resolve("shared_prefs/$name.xml")
+        try {
+            val seat = OnlineSeat(
+                "https://example.test",
+                "game",
+                "credential",
+                MoveAction("same-id", 7, kind = "offerDouble")
+            )
+            PreferencesOnlineSeatStore(
+                context.getSharedPreferences(name, Context.MODE_PRIVATE),
+                file
+            )
+                .save(seat)
+            assertEquals(
+                seat,
+                PreferencesOnlineSeatStore(
+                    context.getSharedPreferences(name, Context.MODE_PRIVATE),
+                    file
+                ).load()
+            )
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
     fun confirmedRemovalClearsOnlyTheMatchingSeatAndSurvivesReopen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "online-store-test-${UUID.randomUUID()}"

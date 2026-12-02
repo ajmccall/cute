@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -50,6 +51,284 @@ class OnlineBoardTest {
             }
         }
         return OnlineGameViewModel(client, initial, store)
+    }
+
+    @Test
+    fun eligibleWhiteCanOfferDoubleWithoutChangingTheBoardBeforeConfirmation() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { method, _, _, body ->
+                if (method == "POST") {
+                    submitted.set(body)
+                    throw java.io.IOException("reply lost")
+                }
+                HttpResponse(200, fixture.toString())
+            }
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("White to move"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Offer double").performClick()
+        rule.waitUntil(5000) { submitted.get() != null }
+        assertEquals("offerDouble", JSONObject(submitted.get()!!).getString("kind"))
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Retry"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("White to move").assertExists()
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+    }
+
+    @Test
+    fun eligibleSeatCanOfferWhileInCheck() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game")
+            .put("fen", "4r1k1/8/8/8/8/8/8/4K3 w - - 0 1")
+            .put("inCheck", true)
+        val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
+        val client =
+            OnlineServiceClient(
+                "https://example.test",
+                ServiceTransport { method, _, _, body ->
+                    if (method == "POST") {
+                        submitted.set(body)
+                        throw java.io.IOException("reply lost")
+                    }
+                    HttpResponse(200, fixture.toString())
+                }
+            )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("White to move · Check"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Offer double").performScrollTo().performClick()
+        rule.waitUntil(5000) { submitted.get() != null }
+        assertEquals("offerDouble", JSONObject(submitted.get()!!).getString("kind"))
+    }
+
+    @Test
+    fun maximumStakeNeverOffersAnotherDouble() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game").put("stake", 64)
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ ->
+                HttpResponse(200, fixture.toString())
+            }
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Maximum stake reached"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Stake: 64 points").assertExists()
+        rule.onNodeWithText("Offer double").assertDoesNotExist()
+    }
+
+    @Test
+    fun insufficientMaterialShowsFrozenDrawAndHalfPoint() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game")
+            .put("state", "finished")
+            .put("fen", "4k3/8/8/8/8/8/8/4K3 w - - 0 1")
+            .put(
+                "result",
+                JSONObject().put("winner", JSONObject.NULL).put("reason", "insufficientMaterial")
+                    .put("awardHalfPoints", JSONObject().put("white", 1).put("black", 1))
+            )
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ ->
+                HttpResponse(200, fixture.toString())
+            }
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Draw · Insufficient material"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Each player earns ½ point.")
+            .assertContentDescriptionEquals("Each player earns half a point.")
+        rule.onNodeWithTag("square-e1").assertIsNotEnabled()
+        rule.onNodeWithText("Offer double").assertDoesNotExist()
+        rule.onNodeWithText("Next game").assertDoesNotExist()
+    }
+
+    @Test
+    fun responderCanTakePendingDoubleWithoutMovingThePosition() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.put("seat", "black")
+        fixture.getJSONObject("game").put("state", "awaitingDouble")
+            .put("pendingDouble", JSONObject().put("offerer", "white").put("responder", "black"))
+        val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
+        val client =
+            OnlineServiceClient(
+                "https://example.test",
+                ServiceTransport { method, _, _, body ->
+                    if (method == "POST") {
+                        submitted.set(body)
+                        throw java.io.IOException("reply lost")
+                    }
+                    HttpResponse(200, fixture.toString())
+                }
+            )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Black, answer the double"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Take: play for 2 points.").assertExists()
+        rule.onNodeWithText("Decline: White wins 1 point.").assertExists()
+        rule.onNodeWithText("Take").performClick()
+        rule.waitUntil(5000) { submitted.get() != null }
+        assertEquals("take", JSONObject(submitted.get()!!).getString("kind"))
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+    }
+
+    @Test
+    fun responderCanDeclineButOffererCannotAnswer() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game").put("state", "awaitingDouble")
+            .put("pendingDouble", JSONObject().put("offerer", "white").put("responder", "black"))
+        val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
+        val client =
+            OnlineServiceClient(
+                "https://example.test",
+                ServiceTransport { method, _, _, body ->
+                    if (method == "POST") {
+                        submitted.set(body)
+                        throw java.io.IOException("reply lost")
+                    }
+                    HttpResponse(200, fixture.toString())
+                }
+            )
+        var model by mutableStateOf(modelFor(client))
+        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(
+                androidx.compose.ui.test.hasText("Waiting for Black to answer the double")
+            )
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Take").assertDoesNotExist()
+        rule.onNodeWithText("Decline").assertDoesNotExist()
+        rule.onNodeWithText("Resign").assertDoesNotExist()
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+        rule.runOnIdle {
+            fixture.put("seat", "black")
+            model = modelFor(client)
+        }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Black, answer the double"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Decline").performScrollTo().performClick()
+        rule.waitUntil(5000) { submitted.get() != null }
+        assertEquals("decline", JSONObject(submitted.get()!!).getString("kind"))
+    }
+
+    @Test
+    fun finishedDrawShowsReasonAndHalfPointAndFreezesBoard() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game").put("state", "finished").put(
+            "result",
+            JSONObject().put("winner", JSONObject.NULL).put("reason", "stalemate")
+                .put("awardHalfPoints", JSONObject().put("white", 1).put("black", 1))
+        )
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ ->
+                HttpResponse(200, fixture.toString())
+            }
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Draw · Stalemate"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Each player earns ½ point.").assertExists()
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+        rule.onNodeWithText("Offer double").assertDoesNotExist()
+        rule.onNodeWithText("Next game").assertDoesNotExist()
+    }
+
+    @Test
+    fun resignationRequiresConfirmationAndCancelDoesNotSubmit() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
+        val client =
+            OnlineServiceClient(
+                "https://example.test",
+                ServiceTransport { method, _, _, body ->
+                    if (method == "POST") {
+                        submitted.set(body)
+                        throw java.io.IOException("reply lost")
+                    }
+                    HttpResponse(200, fixture.toString())
+                }
+            )
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("White to move"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Resign").performScrollTo().performClick()
+        rule.onNodeWithText("Resign as White?").assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        assertEquals(null, submitted.get())
+        rule.onNodeWithText("Resign").performScrollTo().performClick()
+        rule.onNodeWithText("Confirm").performClick()
+        rule.waitUntil(5000) { submitted.get() != null }
+        assertEquals("resign", JSONObject(submitted.get()!!).getString("kind"))
+    }
+
+    @Test
+    fun confirmedResetExplainsRemovalAndOffersFreshJoin() {
+        var joinRequested = false
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ ->
+                HttpResponse(410, "{\"error\":\"gameRemoved\"}")
+            }
+        )
+        rule.setContent {
+            CuteTheme { OnlineGameScreen(modelFor(client)) { joinRequested = true } }
+        }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("This game is no longer available."))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Join game").performClick()
+        rule.runOnIdle { assertTrue(joinRequested) }
     }
 
     @Test
@@ -318,6 +597,85 @@ class OnlineBoardTest {
         }
         assertEquals(0, writes.get())
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+    }
+
+    @Test
+    fun capturesAndMaterialUseConfirmedPositionDuringPendingDouble() {
+        val game = Snapshot(
+            "game", 2, "awaitingDouble", "4k3/8/8/8/8/8/3Q4/4K3 w - - 0 1", false,
+            1, null, listOf("pawn", "pawn", "knight"), listOf("rook"), emptyList(),
+            PendingDouble("white", "black")
+        )
+        rule.setContent { CuteTheme { OnlineBoard(game, "black", true, {}) } }
+        rule.onNodeWithTag("captures-White")
+            .assertContentDescriptionEquals("Captured by White: 2 pawns, 1 knight")
+        rule.onNodeWithTag("captures-Black")
+            .assertContentDescriptionEquals("Captured by Black: 1 rook")
+        rule.onNodeWithTag("advantage-White")
+            .assertContentDescriptionEquals("White ahead by 9 in material")
+    }
+
+    @Test
+    fun enPassantCommittedSnapshotShowsTheCapturedPawnAndAdvantage() {
+        var game by mutableStateOf(
+            Snapshot(
+                "game", 1, "playing", "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", false,
+                1, null, emptyList(), emptyList(), emptyList()
+            )
+        )
+        rule.setContent { CuteTheme { OnlineBoard(game, "white", true, {}) } }
+        rule.onNodeWithTag("advantage-White").assertDoesNotExist()
+        rule.runOnIdle {
+            game = game.copy(
+                revision = 2,
+                fen = "4k3/8/3P4/8/8/8/8/4K3 b - - 0 2",
+                whiteCaptures = listOf("pawn")
+            )
+        }
+        rule.onNodeWithTag(
+            "captures-White"
+        ).assertContentDescriptionEquals("Captured by White: 1 pawn")
+        rule.onNodeWithTag(
+            "advantage-White"
+        ).assertContentDescriptionEquals("White ahead by 1 in material")
+    }
+
+    @Test
+    fun promotionChangesMaterialWithoutCaptureAndCapturedPromotionKeepsItsKind() {
+        var game by mutableStateOf(
+            Snapshot(
+                "game", 1, "playing", "4k3/8/8/8/8/8/3P4/4K3 w - - 0 1", false,
+                1, null, emptyList(), emptyList(), emptyList()
+            )
+        )
+        rule.setContent { CuteTheme { OnlineBoard(game, "white", true, {}) } }
+        rule.onNodeWithTag(
+            "captures-White"
+        ).assertContentDescriptionEquals("Captured by White: none")
+        rule.onNodeWithTag(
+            "advantage-White"
+        ).assertContentDescriptionEquals("White ahead by 1 in material")
+        rule.runOnIdle {
+            game = game.copy(revision = 2, fen = "Q7/k7/8/8/8/8/8/4K3 b - - 0 1")
+        }
+        rule.onNodeWithTag(
+            "captures-White"
+        ).assertContentDescriptionEquals("Captured by White: none")
+        rule.onNodeWithTag(
+            "advantage-White"
+        ).assertContentDescriptionEquals("White ahead by 9 in material")
+        rule.runOnIdle {
+            game = game.copy(
+                revision = 3,
+                fen = "k7/8/8/8/8/8/8/4K3 w - - 0 2",
+                blackCaptures = listOf("queen")
+            )
+        }
+        rule.onNodeWithTag(
+            "captures-Black"
+        ).assertContentDescriptionEquals("Captured by Black: 1 queen")
+        rule.onNodeWithTag("advantage-White").assertDoesNotExist()
+        rule.onNodeWithTag("advantage-Black").assertDoesNotExist()
     }
 
     @Test
