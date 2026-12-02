@@ -73,12 +73,10 @@ struct OnlineBoardScreen: View {
         .navigationTitle("Online play")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            while !Task.isCancelled {
-                await game.refresh()
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            }
+            guard scenePhase == .active else { game.suspend(); return }
+            await OnlineRefreshLoop(game: game, clock: TwoSecondOnlinePollingClock()).run()
         }
+        .onDisappear { game.suspend() }
         .alert("Promote pawn", isPresented: Binding(get: { !game.promotionChoices.isEmpty }, set: { if !$0 { game.cancelPromotion() } })) {
             ForEach(game.promotionChoices, id: \.self) { kind in
                 Button(BoardText.promotionChoice(kind)) {

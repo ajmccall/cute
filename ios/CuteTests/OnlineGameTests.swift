@@ -3,6 +3,111 @@ import Testing
 @testable import Cute
 
 @MainActor @Suite struct OnlineGameTests {
+    @Test func foregroundRefreshShowsCheckingAndBlocksActionsUntilCurrent() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await game.refresh()
+        game.tap(Square("e2")!)
+        transport.holdFetch = true
+        let foreground = Task { await game.refresh() }
+        while transport.fetchGate == nil { await Task.yield() }
+        #expect(game.connection == .checking)
+        #expect(game.position == .opening)
+        #expect(game.destinations.isEmpty)
+        game.tap(Square("e2")!)
+        #expect(game.selection == nil)
+        let move = Task { await game.move(to: Square("e4")!) }
+        await Task.yield()
+        transport.fetchGate?.resume()
+        await foreground.value
+        await move.value
+        #expect(game.connection == .current)
+        #expect(transport.requests.filter { $0.httpMethod == "POST" }.isEmpty)
+    }
+
+    @Test func cancelledOldPollCannotMakeAForegroundRefreshCurrent() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        await game.refresh()
+        transport.holdFetch = true
+        let oldPoll = Task { await game.refresh(polling: true) }
+        while transport.fetchGate == nil { await Task.yield() }
+        let oldGate = try #require(transport.fetchGate)
+        transport.fetchGate = nil
+        oldPoll.cancel()
+        game.suspend()
+        let foreground = Task { await game.refresh() }
+        await Task.yield()
+        #expect(game.connection == .checking)
+        transport.body = try fixtureResponse("move-accepted")
+        transport.holdFetch = true
+        oldGate.resume()
+        await oldPoll.value
+        while transport.fetchGate == nil { await Task.yield() }
+        #expect(game.connection == .checking)
+        #expect(game.reply?.game.revision == 0)
+        transport.fetchGate?.resume()
+        await foreground.value
+        #expect(game.connection == .current)
+        #expect(game.reply?.game.revision == 1)
+    }
+
+    @Test func acceptedActionDuringBackgroundCannotBypassForegroundCheck() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await game.refresh()
+        game.tap(Square("e2")!)
+        transport.body = try fixtureResponse("move-accepted")
+        transport.holdAction = true
+        let move = Task { await game.move(to: Square("e4")!) }
+        while transport.actionGate == nil { await Task.yield() }
+        #expect(game.connection == .unconfirmed)
+        game.suspend()
+        transport.holdFetch = true
+        let foreground = Task { await game.refresh() }
+        await Task.yield()
+        transport.actionGate?.resume()
+        await move.value
+        while transport.fetchGate == nil { await Task.yield() }
+        #expect(store.pending == nil)
+        #expect(game.connection == .checking)
+        #expect(game.reply?.game.revision == 0)
+        transport.fetchGate?.resume()
+        await foreground.value
+        #expect(game.connection == .current)
+        #expect(game.reply?.game.revision == 1)
+        #expect(transport.requests.filter { $0.httpMethod == "POST" }.count == 1)
+    }
+
+    @Test(arguments: ["background", "leave board"])
+    func pollingStopsWhenTheVisibleActiveTaskEndsAndRestartsOnReturn(reason: String) async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let clock = TestPollClock()
+        let loop = OnlineRefreshLoop(game: game, clock: clock)
+        let active = Task { await loop.run() }
+        while clock.waitCount < 1 { await Task.yield() }
+        #expect(transport.requests.count == 1)
+        clock.advance()
+        while clock.waitCount < 2 { await Task.yield() }
+        #expect(transport.requests.count == 2)
+        active.cancel()
+        game.suspend()
+        clock.advance()
+        await active.value
+        #expect(game.connection == .checking)
+        #expect(transport.requests.count == 2, "No further request after \(reason)")
+        let returned = Task { await loop.run() }
+        while clock.waitCount < 3 { await Task.yield() }
+        #expect(transport.requests.count == 3)
+        returned.cancel()
+        clock.advance()
+        await returned.value
+        #expect(transport.requests.count == 3)
+    }
+
     @Test func moveTappedDuringAnUnchangedPollIsNotLost() async throws {
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let store = PendingTestStore()
@@ -10,7 +115,7 @@ import Testing
         await game.refresh()
         game.tap(Square("e2")!)
         transport.holdFetch = true
-        let polling = Task { await game.refresh() }
+        let polling = Task { await game.refresh(polling: true) }
         while transport.fetchGate == nil { await Task.yield() }
         #expect(game.connection == .current)
         #expect(game.destinations.contains(Square("e4")!))
@@ -69,7 +174,7 @@ import Testing
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
         await game.refresh()
         game.tap(Square("e2")!)
-        await game.refresh()
+        await game.refresh(polling: true)
         #expect(game.selection == Square("e2"))
         #expect(game.destinations.contains(Square("e4")!))
     }
@@ -205,7 +310,9 @@ private final class OnlineGameTestTransport: OnlineTransport {
     var rejectActions = false
     var failActions = false
     var holdFetch = false
+    var holdAction = false
     var fetchGate: CheckedContinuation<Void, Never>?
+    var actionGate: CheckedContinuation<Void, Never>?
     init(body: Data) { self.body = body }
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         requests.append(request)
@@ -215,9 +322,22 @@ private final class OnlineGameTestTransport: OnlineTransport {
             holdFetch = false
             await withCheckedContinuation { fetchGate = $0 }
         }
+        if holdAction && request.httpMethod == "POST" {
+            holdAction = false
+            await withCheckedContinuation { actionGate = $0 }
+        }
         let rejected = rejectActions && request.httpMethod == "POST"
         return (rejected ? Data(#"{"error":"staleRevision"}"#.utf8) : captured, HTTPURLResponse(url: request.url!, statusCode: rejected ? 409 : 200, httpVersion: nil, headerFields: nil)!)
     }
+}
+private final class TestPollClock: OnlinePollingClock {
+    var waitCount = 0
+    private var gate: CheckedContinuation<Void, Never>?
+    func wait() async {
+        waitCount += 1
+        await withCheckedContinuation { gate = $0 }
+    }
+    func advance() { let pending = gate; gate = nil; pending?.resume() }
 }
 private final class PendingTestStore: OnlinePendingStore {
     var pending: OnlineAction?
