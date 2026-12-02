@@ -74,7 +74,7 @@ Use a Mac Wi‑Fi address reachable by both phones and an HTTPS certificate whos
 
 ## Checkpoints and evidence
 
-1. **Connection first.** Start the real service on the Mac, provision preassigned seats, and make an authenticated `GET` from each actual test build over the test Wi‑Fi. Record the two successes without credentials; verify that a missing credential fails and normal certificate validation is active. Do this before building the complete board UI.
+1. **Connection first.** Start the real service on the Mac, provision preassigned seats, and make an authenticated `GET` from each actual test build over the test Wi‑Fi. Record the two successes without credentials; verify that a missing credential fails and normal certificate validation is active. The product owner allows board UI work to proceed after the corresponding simulator and emulator checks; the physical-phone checks remain outstanding and must pass before the feature is ready for review.
 2. **Shared board.** On the two phones, alternate legal opening moves against the real service. Test wrong-seat and illegal moves, stale revisions, a reply dropped after commit, app reopen and server restart. The first integrated checkpoint is not passed by a stub.
 3. **Invited game.** Test waiting, expiry or replacement, concurrent claims, a lost join reply after commit, Take, Decline, a chess ending and a pending double restored on reopen. Run an explicit reset and show that Black can use a new invite without reinstalling. Verify captures, legal moves and the final result against the schema on each platform.
 
