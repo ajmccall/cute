@@ -7,11 +7,18 @@ struct OnlineSeat: Codable, Equatable {
     let credential: String
 }
 
+struct OnlinePendingJoin: Codable {
+    let endpoint: URL
+    let invite: String
+    let credential: String
+}
+
 /// One private record keeps the seat and its unresolved action together, separate from the local match.
 struct KeychainOnlineSeatStore: OnlinePendingStore {
     private struct Record: Codable {
-        var seat: OnlineSeat
+        var seat: OnlineSeat?
         var pending: OnlineAction?
+        var join: OnlinePendingJoin?
     }
     struct StoreError: Error { let status: OSStatus }
     private let account: String
@@ -25,12 +32,35 @@ struct KeychainOnlineSeatStore: OnlinePendingStore {
     }
 
     func seat() throws -> OnlineSeat? { try read()?.seat }
+    func pendingJoin() throws -> OnlinePendingJoin? { try read()?.join }
     func load() throws -> OnlineAction? { try read()?.pending }
+
+    func saveJoin(_ join: OnlinePendingJoin) throws {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_JOIN_SAVE_FAIL"] == "1" { throw StoreError(status: errSecNotAvailable) }
+        #endif
+        var attributes = query
+        attributes[kSecValueData as String] = try JSONEncoder().encode(Record(seat: nil, pending: nil, join: join))
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        guard status == errSecSuccess else { throw StoreError(status: status) }
+    }
+
+    func acceptJoin(_ seat: OnlineSeat) throws {
+        guard let record = try read(), record.join != nil, record.seat == nil else { throw StoreError(status: errSecItemNotFound) }
+        try update(Record(seat: seat, pending: nil, join: nil))
+    }
+
+    func discardJoin() throws {
+        guard let record = try read(), record.join != nil, record.seat == nil else { throw StoreError(status: errSecItemNotFound) }
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess else { throw StoreError(status: status) }
+    }
 
     /// Provisioning cannot replace a saved seat, including one with an unresolved action.
     func provision(_ seat: OnlineSeat) throws {
         var attributes = query
-        attributes[kSecValueData as String] = try JSONEncoder().encode(Record(seat: seat, pending: nil))
+        attributes[kSecValueData as String] = try JSONEncoder().encode(Record(seat: seat, pending: nil, join: nil))
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         let status = SecItemAdd(attributes as CFDictionary, nil)
         guard status == errSecSuccess else { throw StoreError(status: status) }

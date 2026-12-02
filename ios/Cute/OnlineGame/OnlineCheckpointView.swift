@@ -13,7 +13,7 @@ struct OnlineCheckpointView: View {
 
     private enum Probe: Equatable { case authenticated, missingCredential }
     private enum Status {
-        case idle, checking, authenticatedWhite(Int), authenticatedBlack(Int), rejected, failed, saved, saveFailed
+        case idle, checking, authenticatedWhite(Int), authenticatedBlack(Int), rejected, failed, saved, saveFailed, endpointSaved, endpointInvalid
     }
 
     var body: some View {
@@ -39,6 +39,7 @@ struct OnlineCheckpointView: View {
                 }
                 .disabled(probe != nil)
                 Section {
+                    Button("Save endpoint") { status = access.configureEndpoint(endpoint) ? .endpointSaved : .endpointInvalid }
                     Button("Check authenticated connection") {
                         if credential.isEmpty { status = .failed } else { probe = .authenticated }
                     }
@@ -57,6 +58,7 @@ struct OnlineCheckpointView: View {
                         .font(.body)
                 }
             }
+            .onAppear { endpoint = access.endpointConfiguration }
             .onChange(of: endpoint) { status = .idle }
             .onChange(of: gameID) { status = .idle }
             .onChange(of: credential) { status = .idle }
@@ -89,6 +91,8 @@ struct OnlineCheckpointView: View {
         case .failed: Text("Connection could not be confirmed.")
         case .saved: Text("Preassigned seat saved.")
         case .saveFailed: Text("Couldn’t save the preassigned seat.")
+        case .endpointSaved: Text("Endpoint saved.")
+        case .endpointInvalid: Text("Enter a valid HTTPS endpoint.")
         }
     }
 

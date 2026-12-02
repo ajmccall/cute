@@ -12,8 +12,10 @@ struct OnlineEntryScreen: View {
             } else if access.seatUnreadable {
                 Text("Couldn’t open your saved seat.")
                 Button("Retry") { access.open() }
+            } else if access.hasPendingJoin {
+                NavigationLink("Resume online game") { OnlineJoinScreen(access: access) }
             } else {
-                Text("No preassigned seat is available.")
+                NavigationLink("Join game") { OnlineJoinScreen(access: access) }
             }
             #if DEBUG
             Button("Connection checkpoint") { showingCheckpoint = true }
@@ -43,6 +45,7 @@ struct OnlineBoardScreen: View {
             VStack(spacing: 16) {
                 connectionStatus
                 if game.actionRejected { Text("Action not applied.") }
+                if let reply = game.reply { Text(BoardText.stake(reply.game.stake)) }
                 if let position = game.position {
                     Text(boardStatus(position))
                         .font(.title2.weight(.semibold))

@@ -94,6 +94,14 @@ struct OnlineService {
     let baseURL: URL
     let transport: any OnlineTransport
 
+    func join(invite: String, credential: String) async throws -> OnlineGameReply {
+        var request = try makeRequest(path: "v1/game-joins", credential: credential)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["invite": invite])
+        return try await send(request)
+    }
+
     func game(id: String, credential: String?) async throws -> OnlineGameReply {
         let request = try makeRequest(id: id, credential: credential)
         return try await send(request)
@@ -110,15 +118,22 @@ struct OnlineService {
     }
 
     private func makeRequest(id: String, credential: String?, action: Bool = false) throws -> URLRequest {
+        guard !id.isEmpty, id != ".", id != "..", !id.contains("/"), !id.contains("\\")
+        else { throw OnlineServiceError.invalidURL }
+        var request = try makeRequest(path: "v1/games", credential: credential)
+        var url = request.url!.appending(component: id)
+        if action { url.append(component: "actions") }
+        request.url = url
+        return request
+    }
+
+    private func makeRequest(path: String, credential: String?) throws -> URLRequest {
         guard let components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
               components.scheme?.lowercased() == "https", components.host != nil,
               components.user == nil, components.password == nil, components.query == nil,
-              components.fragment == nil, components.path.isEmpty || components.path == "/",
-              !id.isEmpty, id != ".", id != "..", !id.contains("/"), !id.contains("\\")
+              components.fragment == nil, components.path.isEmpty || components.path == "/"
         else { throw OnlineServiceError.invalidURL }
-        var url = baseURL.appending(path: "v1/games").appending(component: id)
-        if action { url.append(component: "actions") }
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: baseURL.appending(path: path))
         if let credential {
             request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")
         }
