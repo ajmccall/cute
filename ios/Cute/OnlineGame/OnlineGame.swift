@@ -34,6 +34,18 @@ protocol OnlinePendingStore {
     private var canMove: Bool {
         connection == .current && reply?.game.state == "playing" && position?.sideToMove.rawValue == reply?.seat
     }
+    var canOfferDouble: Bool {
+        guard canMove, let game = reply?.game, game.stake < 64 else { return false }
+        return game.nextDoubler == nil || game.nextDoubler == reply?.seat
+    }
+
+    func offerDouble() async {
+        await waitForRefresh()
+        guard !Task.isCancelled, !busy, canOfferDouble, let revision = reply?.game.revision else { return }
+        await submitAction(OnlineAction(actionId: UUID().uuidString, expectedRevision: revision,
+                                        kind: "offerDouble", from: nil, to: nil, promotion: nil))
+    }
+
     var destinations: Set<Square> {
         guard canMove, let selection, let game = reply?.game else { return [] }
         return Set(game.legalMoves.filter { $0.from == selection.coordinate }.compactMap { Square($0.to) })

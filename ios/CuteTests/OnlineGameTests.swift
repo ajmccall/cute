@@ -3,6 +3,20 @@ import Testing
 @testable import Cute
 
 @MainActor @Suite struct OnlineGameTests {
+    @Test func openingDoubleIsSavedAndNotShownUntilConfirmed() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await game.refresh()
+        #expect(game.canOfferDouble)
+        transport.failActions = true
+        await game.offerDouble()
+        #expect(store.pending?.kind == "offerDouble")
+        #expect(game.reply?.game.pendingDouble == nil)
+        #expect(game.connection == .disconnected)
+        #expect(!game.canOfferDouble)
+    }
+
     @Test func foregroundRefreshShowsCheckingAndBlocksActionsUntilCurrent() async throws {
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let store = PendingTestStore()
