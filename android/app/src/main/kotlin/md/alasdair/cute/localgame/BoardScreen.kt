@@ -58,7 +58,7 @@ import md.alasdair.cute.ui.theme.LocalBoardColors
 
 /** The Board destination: the app's root, which launch opens. */
 @Composable
-fun BoardRoute(viewModel: LocalGameViewModel = hiltViewModel()) {
+fun BoardRoute(viewModel: LocalGameViewModel = hiltViewModel(), onOnlinePlay: () -> Unit = {}) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     BoardScreen(
         state = state,
@@ -77,7 +77,8 @@ fun BoardRoute(viewModel: LocalGameViewModel = hiltViewModel()) {
             onCancel = viewModel::onCancelled,
             onRetry = viewModel::onRetry,
             onAutomaticDoublesChanged = viewModel::onAutomaticDoublesChanged,
-            onAutomaticAnswer = viewModel::onAutomaticAnswer
+            onAutomaticAnswer = viewModel::onAutomaticAnswer,
+            onOnlinePlay = onOnlinePlay
         )
     )
 }
@@ -97,7 +98,8 @@ class BoardActions(
     val onCancel: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onAutomaticDoublesChanged: (Boolean) -> Unit = {},
-    val onAutomaticAnswer: (Boolean) -> Unit = {}
+    val onAutomaticAnswer: (Boolean) -> Unit = {},
+    val onOnlinePlay: () -> Unit = {}
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -144,6 +146,9 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                     )
                     CapturesLine(game, state.bottomSide)
                 }
+            }
+            OutlinedButton(onClick = actions.onOnlinePlay) {
+                Text(stringResource(R.string.online_play))
             }
             if (game != null &&
                 !game.matchOver &&
