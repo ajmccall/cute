@@ -1,0 +1,195 @@
+package md.alasdair.cute.onlinegame
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import md.alasdair.cute.ui.theme.CuteTheme
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class OnlineInviteRealServiceTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun candidateCredential(): String = android.util.Base64.encodeToString(
+        ByteArray(32).also { java.security.SecureRandom().nextBytes(it) },
+        android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or
+            android.util.Base64.NO_PADDING
+    )
+
+    @Test
+    fun pendingRecordFailureDoesNotSubmitClaim() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("realInvite") == "true")
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val input = target.filesDir.resolve("invite-test.json")
+        val config = JSONObject(input.readText())
+        check(input.delete())
+        val base = config.getString("baseUrl")
+        val id = config.getString("gameId")
+        val white = config.getString("white")
+        val invite = config.getString("invite")
+        val folder = target.cacheDir.resolve("invite-${UUID.randomUUID()}").apply { mkdirs() }
+        val name = "invite-${UUID.randomUUID()}"
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir() = folder
+            override fun getNoBackupFilesDir() = folder
+        }
+        try {
+            folder.resolve(
+                "online-endpoint.json"
+            ).writeText(JSONObject().put("baseUrl", base).toString())
+            val store = PreferencesOnlineSeatStore(
+                target.getSharedPreferences(name, Context.MODE_PRIVATE),
+                target.dataDir.resolve("shared_prefs/$name.xml")
+            )
+            val model = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.setContent {
+                val state by model.uiState.collectAsStateWithLifecycle()
+                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+            }
+            rule.waitUntil(5000) {
+                rule.onAllNodes(hasText("Join game")).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Join game").performClick()
+            rule.onNodeWithText("Invite").performTextInput(invite)
+            folder.resolve("pending-join").mkdir()
+            rule.onNodeWithText("Join").performClick()
+            rule.waitUntil(5000) { model.uiState.value == OnlineEntryState.Unreadable }
+            assertEquals(
+                "waiting",
+                (OnlineServiceClient(base).getGame(id, white) as ServiceReply.Game).game.state
+            )
+        } finally {
+            target.deleteSharedPreferences(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun committedJoinWithLostReplyIsRecoveredAfterReopen() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("realInvite") == "true")
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val input = target.filesDir.resolve("invite-test.json")
+        val config = JSONObject(input.readText())
+        check(input.delete())
+        val base = config.getString("baseUrl")
+        val id = config.getString("gameId")
+        val white = config.getString("white")
+        val invite = config.getString("invite")
+        val credential = candidateCredential()
+        val folder = target.cacheDir.resolve("invite-${UUID.randomUUID()}").apply { mkdirs() }
+        val name = "invite-${UUID.randomUUID()}"
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir() = folder
+            override fun getNoBackupFilesDir() = folder
+        }
+        try {
+            val pending = PendingJoin(base, invite, credential)
+            SecurePendingJoinStore(
+                folder.resolve("pending-join"),
+                "cute-pending-join"
+            ).save(pending)
+            val client = OnlineServiceClient(base)
+            assertEquals("waiting", (client.getGame(id, white) as ServiceReply.Game).game.state)
+            assertTrue(client.join(invite, credential) is ServiceReply.Game) // Reply lost to UI.
+            val store = PreferencesOnlineSeatStore(
+                target.getSharedPreferences(name, Context.MODE_PRIVATE),
+                target.dataDir.resolve("shared_prefs/$name.xml")
+            )
+            val reopened = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.waitUntil(10000) { reopened.uiState.value is OnlineEntryState.Joined }
+            assertEquals(credential, store.load()!!.credential)
+            assertEquals(1L, (client.getGame(id, white) as ServiceReply.Game).game.revision)
+            assertEquals(
+                null,
+                SecurePendingJoinStore(folder.resolve("pending-join"), "cute-pending-join").load()
+            )
+        } finally {
+            target.deleteSharedPreferences(name)
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pastedInviteStartsOneGameAndCannotBeClaimedTwice() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("realInvite") == "true")
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val input = target.filesDir.resolve("invite-test.json")
+        val config = JSONObject(input.readText())
+        check(input.delete())
+        val base = config.getString("baseUrl")
+        val id = config.getString("gameId")
+        val white = config.getString("white")
+        val invite = config.getString("invite")
+        val oldInvite = config.getString("oldInvite")
+        val client = OnlineServiceClient(base)
+        val folder = target.cacheDir.resolve("invite-${UUID.randomUUID()}").apply { mkdirs() }
+        val name = "invite-${UUID.randomUUID()}"
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir() = folder
+            override fun getNoBackupFilesDir() = folder
+        }
+        try {
+            folder.resolve(
+                "online-endpoint.json"
+            ).writeText(JSONObject().put("baseUrl", base).toString())
+            val store = PreferencesOnlineSeatStore(
+                target.getSharedPreferences(name, Context.MODE_PRIVATE),
+                target.dataDir.resolve("shared_prefs/$name.xml")
+            )
+            val waiting = client.getGame(id, white) as ServiceReply.Game
+            assertEquals("waiting", waiting.game.state)
+            val model = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.setContent {
+                val state by model.uiState.collectAsStateWithLifecycle()
+                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+            }
+            rule.waitUntil(5000) {
+                rule.onAllNodes(hasText("Join game")).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Join game").performClick()
+            rule.onNodeWithText("Invite").performTextInput(oldInvite)
+            assertEquals("waiting", (client.getGame(id, white) as ServiceReply.Game).game.state)
+            rule.onNodeWithText("Join").performClick()
+            rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.InvalidInvite }
+            rule.onNodeWithText("This invite can’t be used. Ask for a new one.").assertExists()
+            assertEquals("waiting", (client.getGame(id, white) as ServiceReply.Game).game.state)
+            rule.onNodeWithText("Invite").performTextClearance()
+            rule.onNodeWithText("Invite").performTextInput(invite)
+            rule.onNodeWithText("Join").performClick()
+            rule.waitUntil(10000) { model.uiState.value is OnlineEntryState.Joined }
+            val saved = store.load()!!
+            val started = client.getGame(id, white) as ServiceReply.Game
+            assertEquals("playing", started.game.state)
+            assertEquals(1L, started.game.revision)
+            assertEquals("black", (client.getGame(id, saved.credential) as ServiceReply.Game).seat)
+            val other = candidateCredential()
+            assertEquals(ServiceReply.Error(403, "inviteUnavailable"), client.join(invite, other))
+            assertEquals(ServiceReply.Error(401, "invalidCredential"), client.getGame(id, other))
+            assertEquals(
+                1L,
+                (client.join(invite, saved.credential) as ServiceReply.Game).game.revision
+            )
+        } finally {
+            target.deleteSharedPreferences(name)
+            folder.deleteRecursively()
+        }
+    }
+}

@@ -46,6 +46,9 @@ fun OnlineGameScreen(viewModel: OnlineGameViewModel) {
         }
         val game = state.game
         val seat = state.seat
+        if (game?.state == "waiting") {
+            Text(stringResource(R.string.online_waiting))
+        }
         if (game?.fen != null && seat != null) {
             OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
         }
