@@ -41,6 +41,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     suspend fun onForeground() {
+        if (state.value.connection == Connection.Removed) return
         if (pending != null) {
             sendPending()
         } else {
@@ -50,13 +51,18 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     suspend fun refresh() {
-        if (pending != null) return
+        if (pending != null || state.value.connection == Connection.Removed) return
         val started = generation
         val reply = withContext(Dispatchers.IO) { client.getGame(seat.gameId, seat.credential) }
         if (started != generation || pending != null) return
         when (reply) {
             is ServiceReply.Game -> accept(reply)
-            else -> state.update { it.copy(connection = Connection.Disconnected) }
+            is ServiceReply.Error -> if (reply.status == 410 && reply.code == "gameRemoved") {
+                state.update { it.copy(connection = Connection.Removed, game = null) }
+            } else {
+                state.update { it.copy(connection = Connection.Disconnected) }
+            }
+            ServiceReply.Uncertain -> state.update { it.copy(connection = Connection.Disconnected) }
         }
     }
 
@@ -77,6 +83,61 @@ class OnlineGameViewModel @AssistedInject constructor(
                 move.to,
                 move.promotion
             )
+        state.update { it.copy(actionRejected = false) }
+        generation++
+        sendPending()
+    }
+
+    fun offerDouble() {
+        val current = state.value
+        val game = current.game ?: return
+        val side = current.seat ?: return
+        val position =
+            game.fen?.let { runCatching { md.alasdair.cute.chess.positionFromFen(it) }.getOrNull() }
+                ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            game.state != "playing" ||
+            game.stake >= 64 ||
+            (game.nextDoubler != null && game.nextDoubler != side) ||
+            position.sideToMove.name.lowercase() != side
+        ) {
+            return
+        }
+        submitAction("offerDouble", game.revision)
+    }
+
+    fun resign() {
+        val current = state.value
+        val game = current.game ?: return
+        val position =
+            game.fen?.let { runCatching { md.alasdair.cute.chess.positionFromFen(it) }.getOrNull() }
+                ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            game.state != "playing" ||
+            position.sideToMove.name.lowercase() != current.seat
+        ) {
+            return
+        }
+        submitAction("resign", game.revision)
+    }
+
+    fun answerDouble(take: Boolean) {
+        val current = state.value
+        val game = current.game ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            game.state != "awaitingDouble" ||
+            game.pendingDouble?.responder != current.seat
+        ) {
+            return
+        }
+        submitAction(if (take) "take" else "decline", game.revision)
+    }
+
+    private fun submitAction(kind: String, revision: Long) {
+        pending = MoveAction(UUID.randomUUID().toString(), revision, kind = kind)
         state.update { it.copy(actionRejected = false) }
         generation++
         sendPending()
@@ -111,7 +172,11 @@ class OnlineGameViewModel @AssistedInject constructor(
                         }
                     }
                     is ServiceReply.Error -> {
-                        if (reply.code == "staleRevision" || reply.code == "actionNotAllowed") {
+                        if (reply.status == 410 && reply.code == "gameRemoved") {
+                            state.update { it.copy(connection = Connection.Removed, game = null) }
+                        } else if (reply.code == "staleRevision" ||
+                            reply.code == "actionNotAllowed"
+                        ) {
                             withContext(Dispatchers.IO) { store.save(seat.copy(pending = null)) }
                             pending = null
                             state.update {
@@ -156,4 +221,4 @@ data class OnlineGameState(
     val actionRejected: Boolean = false
 )
 
-enum class Connection { Checking, Current, ActionPending, Disconnected }
+enum class Connection { Checking, Current, ActionPending, Disconnected, Removed }

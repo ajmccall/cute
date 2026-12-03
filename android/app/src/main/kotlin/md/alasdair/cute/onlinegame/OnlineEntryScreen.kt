@@ -35,15 +35,19 @@ fun OnlineEntryRoute(onResume: () -> Unit, viewModel: OnlineEntryViewModel = hil
 @Composable
 fun OnlineGameRoute(entry: OnlineEntryViewModel = hiltViewModel()) {
     val state by entry.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(state) {
+        if (state is OnlineEntryState.Joined) entry.joinedHandled()
+    }
     if (state is OnlineEntryState.Ready) {
         val seat = (state as OnlineEntryState.Ready).seat
         val client = remember(seat.baseUrl) { OnlineServiceClient(seat.baseUrl) }
         val game = hiltViewModel<OnlineGameViewModel, OnlineGameViewModel.Factory>(
+            key = seat.gameId,
             creationCallback = { factory -> factory.create(client, seat, entry.store) }
         )
-        OnlineGameScreen(game)
+        OnlineGameScreen(game) { entry.removeConfirmedSeat(seat) }
     } else {
-        OnlineEntryScreen(state, {}, entry::retry)
+        OnlineEntryScreen(state, {}, entry::retry, entry::join)
     }
 }
 
