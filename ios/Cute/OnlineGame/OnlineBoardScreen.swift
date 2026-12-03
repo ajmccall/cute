@@ -8,7 +8,7 @@ struct OnlineEntryScreen: View {
     var body: some View {
         List {
             if let game = access.game {
-                NavigationLink("Resume online game") { OnlineBoardScreen(game: game) }
+                NavigationLink("Resume online game") { OnlineBoardScreen(game: game, access: access) }
             } else if access.seatUnreadable {
                 Text("Couldn’t open your saved seat.")
                 Button("Retry") { access.open() }
@@ -31,7 +31,10 @@ struct OnlineEntryScreen: View {
 
 struct OnlineBoardScreen: View {
     let game: OnlineGame
+    let access: OnlineAccess
     @Environment(\.scenePhase) private var scenePhase
+    @State private var joiningFreshGame = false
+    @State private var confirmingResignation = false
 
     private var rows: [[Square]] {
         let white = game.reply?.seat != "black"
@@ -45,11 +48,44 @@ struct OnlineBoardScreen: View {
             VStack(spacing: 16) {
                 connectionStatus
                 if game.actionRejected { Text("Action not applied.") }
-                if let reply = game.reply { Text(BoardText.stake(reply.game.stake)) }
+                if let reply = game.reply {
+                    Text(BoardText.stake(reply.game.stake))
+                    if reply.game.stake >= 64 {
+                        Text("Maximum stake reached")
+                    } else if let doubler = reply.game.nextDoubler.flatMap(PieceColor.init(rawValue:)) {
+                        let side = BoardText.side(doubler)
+                        Text("Only \(side) can offer")
+                    } else {
+                        Text("Either player can offer")
+                    }
+                }
                 if let position = game.position {
                     Text(boardStatus(position))
                         .font(.title2.weight(.semibold))
                         .accessibilityIdentifier("online-status")
+                    if let result = game.reply?.game.result {
+                        Text(award(result, spoken: false))
+                            .font(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel(award(result, spoken: true))
+                    }
+                    if let snapshot = game.reply?.game, let offer = snapshot.pendingDouble,
+                       let offerer = PieceColor(rawValue: offer.offerer) {
+                        Text(BoardText.takeEffect(stake: snapshot.stake))
+                        Text(BoardText.declineEffect(offerer: offerer, stake: snapshot.stake, endsMatch: false))
+                        if game.canAnswerDouble {
+                            HStack {
+                                Button("Take") { Task { await game.answerDouble(take: true) } }
+                                Button("Decline") { Task { await game.answerDouble(take: false) } }
+                            }
+                            .buttonStyle(.bordered).tint(.primary)
+                        }
+                    }
+                    let seat = PieceColor(rawValue: game.reply?.seat ?? "white") ?? .white
+                    let captures = Captures(white: game.reply?.game.captures.white.compactMap(PieceKind.init(rawValue:)) ?? [],
+                                            black: game.reply?.game.captures.black.compactMap(PieceKind.init(rawValue:)) ?? [])
+                    let lead = MaterialLead(in: position)
+                    CapturesView(side: seat.opponent, captures: captures, lead: lead)
                     Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                         ForEach(rows, id: \.self) { row in
                             GridRow {
@@ -67,6 +103,16 @@ struct OnlineBoardScreen: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Chessboard")
                     .accessibilityIdentifier("online-board")
+                    CapturesView(side: seat, captures: captures, lead: lead)
+                    if game.canResign {
+                        VStack {
+                            Button("Offer double") { Task { await game.offerDouble() } }.disabled(!game.canOfferDouble)
+                            Button("Resign") { confirmingResignation = true }
+                        }
+                        .font(.body)
+                        .buttonStyle(.bordered).tint(.primary)
+                        .padding(.horizontal)
+                    }
                 } else if game.reply?.game.state == "waiting" {
                     Text("Waiting for Black")
                 }
@@ -74,12 +120,17 @@ struct OnlineBoardScreen: View {
             .padding(.vertical)
         }
         .navigationTitle("Online play")
+        .navigationDestination(isPresented: $joiningFreshGame) { OnlineJoinScreen(access: access) }
         .navigationBarTitleDisplayMode(.inline)
         .task(id: scenePhase) {
             guard scenePhase == .active else { game.suspend(); return }
             await OnlineRefreshLoop(game: game, clock: TwoSecondOnlinePollingClock()).run()
         }
         .onDisappear { game.suspend() }
+        .alert(BoardText.confirmResign(game.position?.sideToMove ?? .white), isPresented: $confirmingResignation) {
+            Button("Confirm", role: .destructive) { Task { await game.resign() } }
+            Button("Cancel", role: .cancel) { }
+        }
         .alert("Promote pawn", isPresented: Binding(get: { !game.promotionChoices.isEmpty }, set: { if !$0 { game.cancelPromotion() } })) {
             ForEach(game.promotionChoices, id: \.self) { kind in
                 Button(BoardText.promotionChoice(kind)) {
@@ -90,6 +141,17 @@ struct OnlineBoardScreen: View {
             }
             Button("Cancel", role: .cancel) { game.cancelPromotion() }
         }
+    }
+
+    private func award(_ result: OnlineSnapshot.Result, spoken: Bool) -> String {
+        if let winner = result.winner.flatMap(PieceColor.init(rawValue:)) {
+            let side = BoardText.side(winner)
+            let halves = winner == .white ? result.awardHalfPoints.white : result.awardHalfPoints.black
+            let points = BoardText.total(Points(halves: halves), spoken: spoken)
+            return String(localized: "\(side) earns \(points).")
+        }
+        let points = BoardText.total(Points(halves: result.awardHalfPoints.white), spoken: spoken)
+        return String(localized: "Each player earns \(points).")
     }
 
     private func boardStatus(_ position: Position) -> String {
@@ -123,6 +185,12 @@ struct OnlineBoardScreen: View {
         case .checking: Text("Checking game…")
         case .unconfirmed: Text("Checking your action…")
         case .current: EmptyView()
+        case .unavailable:
+            VStack {
+                Text("This game is no longer available.")
+                Button("Join game") { if access.discardRemovedGame(game) { joiningFreshGame = true } }
+                if access.seatUnreadable { Text("Couldn’t open your saved seat.") }
+            }
         case .disconnected:
             VStack {
                 Text("Couldn’t confirm the latest game state.")

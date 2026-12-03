@@ -24,6 +24,7 @@ struct OnlineJoinScreen: View {
             case .idle: EmptyView()
             case .checking: Text("Checking join…")
             case .invalid: Text("This invite can’t be used. Ask for a new one.")
+            case .removed: Text("This game is no longer available.")
             case .disconnected:
                 Text("Couldn’t confirm the latest game state.")
                 Button("Retry") { Task { await join(access.hasPendingJoin ? nil : invite) } }
@@ -35,7 +36,7 @@ struct OnlineJoinScreen: View {
         .tint(.primary)
         .navigationTitle("Join game")
         .navigationDestination(isPresented: $showBoard) {
-            if let game = access.game { OnlineBoardScreen(game: game) }
+            if let game = access.game { OnlineBoardScreen(game: game, access: access) }
         }
         .task {
             if access.hasPendingJoin { await join(nil) }

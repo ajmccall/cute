@@ -1,6 +1,18 @@
 import XCTest
 
 final class OnlineInviteUITests: XCTestCase {
+    @MainActor func testRemovedPendingJoinCanBeReplaced() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "removed-join-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "503", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_INVITE": "private-invite"]
+        app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Join game"].tap(); app.buttons["Join"].tap()
+        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
+        app.terminate(); app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "410"; app.launch()
+        app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["This game is no longer available."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textFields["Invite"].exists)
+        try app.performAccessibilityAudit()
+    }
+
     @MainActor func testRealServiceRejectsReplacedInviteAndAcceptsReplacement() throws {
         guard let url = Bundle(for: Self.self).url(forResource: "real-replacement", withExtension: "json") else {
             throw XCTSkip("Requires the private real-service fixture and trusted test CA")

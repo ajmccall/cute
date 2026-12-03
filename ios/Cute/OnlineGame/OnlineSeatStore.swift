@@ -66,6 +66,13 @@ struct KeychainOnlineSeatStore: OnlinePendingStore {
         guard status == errSecSuccess else { throw StoreError(status: status) }
     }
 
+    /// Called only after the service confirms this specific seat's game was removed.
+    func removeSeat(_ seat: OnlineSeat) throws {
+        guard let record = try read(), record.seat == seat, record.join == nil else { throw StoreError(status: errSecItemNotFound) }
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess else { throw StoreError(status: status) }
+    }
+
     func save(_ action: OnlineAction) throws {
         guard var record = try read() else { throw StoreError(status: errSecItemNotFound) }
         guard record.pending == nil else { throw StoreError(status: errSecDuplicateItem) }

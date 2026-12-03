@@ -9,7 +9,7 @@ protocol OnlinePendingStore {
 
 /// A seat's view of confirmed service state. Chess authority stays with the service.
 @Observable final class OnlineGame {
-    enum Connection { case checking, current, unconfirmed, disconnected }
+    enum Connection { case checking, current, unconfirmed, disconnected, unavailable }
     private let service: OnlineService
     private let gameID: String
     private let credential: String
@@ -31,9 +31,30 @@ protocol OnlinePendingStore {
     }
 
     var position: Position? { reply?.game.fen.flatMap(Position.init(fen:)) }
+    func isSeat(_ seat: OnlineSeat) -> Bool { seat.gameID == gameID && seat.credential == credential }
     private var canMove: Bool {
         connection == .current && reply?.game.state == "playing" && position?.sideToMove.rawValue == reply?.seat
     }
+    var canAnswerDouble: Bool {
+        connection == .current && reply?.game.state == "awaitingDouble" && reply?.game.pendingDouble?.responder == reply?.seat
+    }
+
+    var canResign: Bool { canMove }
+
+    func answerDouble(take: Bool) async {
+        await waitForRefresh()
+        guard !Task.isCancelled, !busy, canAnswerDouble, let revision = reply?.game.revision else { return }
+        await submitAction(OnlineAction(actionId: UUID().uuidString, expectedRevision: revision,
+                                        kind: take ? "take" : "decline", from: nil, to: nil, promotion: nil))
+    }
+
+    func resign() async {
+        await waitForRefresh()
+        guard !Task.isCancelled, !busy, canResign, let revision = reply?.game.revision else { return }
+        await submitAction(OnlineAction(actionId: UUID().uuidString, expectedRevision: revision,
+                                        kind: "resign", from: nil, to: nil, promotion: nil))
+    }
+
     var canOfferDouble: Bool {
         guard canMove, let game = reply?.game, game.stake < 64 else { return false }
         return game.nextDoubler == nil || game.nextDoubler == reply?.seat
@@ -76,6 +97,12 @@ protocol OnlinePendingStore {
                 try accept(next)
                 connection = .current
             }
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && code == "gameRemoved" {
+            guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            reply = nil
+            selection = nil
+            cancelPromotion()
+            connection = .unavailable
         } catch {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
             selection = nil
@@ -151,6 +178,11 @@ protocol OnlinePendingStore {
             connection = .unconfirmed
             selection = nil
             try await send(action, generation: generation)
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && code == "gameRemoved" {
+            guard generation == lifecycleGeneration else { return }
+            reply = nil
+            selection = nil
+            connection = .unavailable
         } catch {
             guard generation == lifecycleGeneration else { return }
             selection = nil

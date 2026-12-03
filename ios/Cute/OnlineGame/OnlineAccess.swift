@@ -6,7 +6,7 @@ import Security
     private let store: KeychainOnlineSeatStore
     private(set) var game: OnlineGame?
     private(set) var seatUnreadable = false
-    enum JoinStatus { case idle, checking, disconnected, invalid, saveFailed }
+    enum JoinStatus { case idle, checking, disconnected, invalid, saveFailed, removed }
     private(set) var joinStatus: JoinStatus = .idle
     private(set) var hasPendingJoin = false
     private var joining = false
@@ -23,6 +23,9 @@ import Security
         if let fixture = ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_REPLY"] {
             let move = ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_MOVE_REPLY"].map { Data($0.utf8) }
             let poll = ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_POLL_REPLY"].map { Data($0.utf8) }
+            if ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_GAME_REMOVED"] == "1" {
+                try? self.store.provision(OnlineSeat(endpoint: URL(string: "https://example.test")!, gameID: "game-example", credential: "test-only"))
+            }
             game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: OnlineUITestTransport(data: Data(fixture.utf8), move: move, poll: poll)), gameID: "game-example", credential: "test-only", pendingStore: OnlineUITestPendingStore())
             return
         }
@@ -37,6 +40,20 @@ import Security
             game = OnlineGame(service: service(for: seat.endpoint), gameID: seat.gameID, credential: seat.credential, pendingStore: store)
             seatUnreadable = false
         } catch { seatUnreadable = true }
+    }
+
+    func discardRemovedGame(_ removed: OnlineGame) -> Bool {
+        guard game === removed, removed.connection == .unavailable else { return false }
+        do {
+            guard let seat = try store.seat(), removed.isSeat(seat) else { throw KeychainOnlineSeatStore.StoreError(status: errSecItemNotFound) }
+            try store.removeSeat(seat)
+            game = nil
+            seatUnreadable = false
+            return true
+        } catch {
+            seatUnreadable = true
+            return false
+        }
     }
 
     private func service(for endpoint: URL) -> OnlineService {
@@ -74,6 +91,9 @@ import Security
             try store.acceptJoin(OnlineSeat(endpoint: pending.endpoint, gameID: reply.game.id, credential: pending.credential))
             joinStatus = .idle
             open()
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && code == "gameRemoved" {
+            do { try store.discardJoin(); hasPendingJoin = false; joinStatus = .removed }
+            catch { joinStatus = .saveFailed }
         } catch OnlineServiceError.server(let status, let code) where status == 403 && code == "inviteUnavailable" {
             do { try store.discardJoin(); hasPendingJoin = false; joinStatus = .invalid }
             catch { joinStatus = .saveFailed }
@@ -119,7 +139,7 @@ import Security
 private struct OnlineUIJoinTransport: OnlineTransport {
     let status: Int
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let body = status == 200 ? (ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_JOIN_REPLY"] ?? "{}") : #"{"error":"inviteUnavailable"}"#
+        let body = status == 200 ? (ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_JOIN_REPLY"] ?? "{}") : (status == 410 ? #"{"error":"gameRemoved"}"# : #"{"error":"inviteUnavailable"}"#)
         return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 }
@@ -130,6 +150,9 @@ private final class OnlineUITestTransport: OnlineTransport {
     private var reads = 0
     init(data: Data, move: Data?, poll: Data?) { current = data; self.move = move; self.poll = poll }
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_GAME_REMOVED"] == "1" {
+            return (Data(#"{"error":"gameRemoved"}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
+        }
         let response: Data
         if request.httpMethod == "POST", let move {
             response = move
