@@ -50,13 +50,15 @@ struct OnlineBoardScreen: View {
                 if game.actionRejected { Text("Action not applied.") }
                 if let reply = game.reply {
                     Text(BoardText.stake(reply.game.stake))
-                    if reply.game.stake >= 64 {
-                        Text("Maximum stake reached")
-                    } else if let doubler = reply.game.nextDoubler.flatMap(PieceColor.init(rawValue:)) {
-                        let side = BoardText.side(doubler)
-                        Text("Only \(side) can offer")
-                    } else {
-                        Text("Either player can offer")
+                    if reply.game.state != "finished" {
+                        if reply.game.stake >= 64 {
+                            Text("Maximum stake reached")
+                        } else if let doubler = reply.game.nextDoubler.flatMap(PieceColor.init(rawValue:)) {
+                            let side = BoardText.side(doubler)
+                            Text("Only \(side) can offer")
+                        } else {
+                            Text("Either player can offer")
+                        }
                     }
                 }
                 if let position = game.position {
@@ -106,7 +108,9 @@ struct OnlineBoardScreen: View {
                     CapturesView(side: seat, captures: captures, lead: lead)
                     if game.canResign {
                         VStack {
-                            Button("Offer double") { Task { await game.offerDouble() } }.disabled(!game.canOfferDouble)
+                            Button("Offer double") { Task { await game.offerDouble() } }
+                                .foregroundStyle(.primary)
+                                .disabled(!game.canOfferDouble)
                             Button("Resign") { confirmingResignation = true }
                         }
                         .font(.body)
@@ -189,6 +193,7 @@ struct OnlineBoardScreen: View {
             VStack {
                 Text("This game is no longer available.")
                 Button("Join game") { if access.discardRemovedGame(game) { joiningFreshGame = true } }
+                    .buttonStyle(.bordered).tint(.primary)
                 if access.seatUnreadable { Text("Couldn’t open your saved seat.") }
             }
         case .disconnected:
@@ -196,6 +201,7 @@ struct OnlineBoardScreen: View {
                 Text("Couldn’t confirm the latest game state.")
                 if game.position != nil { Text("Last confirmed position") }
                 Button("Retry") { Task { await game.refresh() } }
+                    .buttonStyle(.bordered).tint(.primary)
             }
         }
     }
