@@ -186,8 +186,12 @@ struct OnlineBoardScreen: View {
 
     @ViewBuilder private var connectionStatus: some View {
         switch game.connection {
-        case .checking: Text("Checking game…")
-        case .unconfirmed: Text("Checking your action…")
+        case .checking, .unconfirmed:
+            VStack {
+                if game.connection == .checking { Text("Checking game…") }
+                else { Text("Checking your action…") }
+                if game.position != nil { Text("Last confirmed position") }
+            }
         case .current: EmptyView()
         case .unavailable:
             VStack {

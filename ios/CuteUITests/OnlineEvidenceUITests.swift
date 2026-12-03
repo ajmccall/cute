@@ -86,6 +86,27 @@ final class OnlineEvidenceUITests: XCTestCase {
         screenshot.name = name; screenshot.lifetime = .keepAlways; add(screenshot)
     }
 
+    @MainActor func testHeldActionLabelsCachedBoardUntilConfirmed() throws {
+        let reply = try initialReply()
+        var game = try XCTUnwrap(reply["game"] as? [String: Any])
+        game["revision"] = 1; game["fen"] = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"; game["legalMoves"] = []
+        let accepted: [String: Any] = ["seat": "white", "acceptedRevision": 1, "game": game]
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "held-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self), "CUTE_UITEST_ONLINE_MOVE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: accepted), as: UTF8.self), "CUTE_UITEST_HOLD_ACTION": "1"]
+        app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
+        app.buttons["square-e2"].tap(); app.buttons["square-e4"].tap()
+        XCTAssertTrue(app.staticTexts["Checking your action…"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Last confirmed position"].exists)
+        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        XCTAssertFalse(app.buttons["Resign"].exists)
+        try app.performAccessibilityAudit()
+        XCTAssertTrue(app.staticTexts["Black to move"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["Last confirmed position"].exists)
+        XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
+        try app.performAccessibilityAudit()
+    }
+
     @MainActor func testEnPassantAndPromotedCaptureOnBothSeatOrientations() throws {
         var response = try initialReply()
         var before = try XCTUnwrap(response["game"] as? [String: Any])

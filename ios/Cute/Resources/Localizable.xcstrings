@@ -17,6 +17,7 @@
     "Checking your action…": { "extractionState": "manual" },
     "Couldn’t confirm the latest game state.": { "extractionState": "manual" },
     "Last confirmed position": { "extractionState": "manual" },
+    "This game is no longer available.": { "extractionState": "manual" },
     "Action not applied.": { "extractionState": "manual" },
     "Waiting for Black": { "extractionState": "manual" },
     "Waiting for %@ to answer the double": { "extractionState": "manual" },
