@@ -155,6 +155,9 @@ private final class OnlineUITestTransport: OnlineTransport {
         }
         let response: Data
         if request.httpMethod == "POST", let move {
+            if ProcessInfo.processInfo.environment["CUTE_UITEST_HOLD_ACTION"] == "1" {
+                try await Task.sleep(for: .seconds(8))
+            }
             response = move
             try updateCurrent(move)
         } else {
