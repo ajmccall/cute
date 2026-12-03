@@ -3,6 +3,66 @@ import Testing
 @testable import Cute
 
 @MainActor @Suite struct OnlineGameTests {
+    @Test func lostResignationIsNotShownAsAFinalResult() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await game.refresh()
+        #expect(game.canResign)
+        transport.failActions = true
+        await game.resign()
+        #expect(game.reply?.game.result == nil)
+        #expect(game.connection == .disconnected)
+        #expect(store.pending?.kind == "resign")
+        #expect(!game.canResign)
+    }
+
+    @Test func resetIsDistinguishedFromAnUnavailableConnection() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        await game.refresh()
+        transport.removed = true
+        await game.refresh()
+        #expect(game.connection == .unavailable)
+        #expect(game.position == nil)
+    }
+
+    @Test(arguments: ["take", "decline"])
+    func responderSubmitsOnlyAnUnchangedPendingDouble(kind: String) async throws {
+        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        response["seat"] = "black"
+        var snapshot = try #require(response["game"] as? [String: Any])
+        snapshot["state"] = "awaitingDouble"
+        snapshot["pendingDouble"] = ["offerer": "white", "responder": "black"]
+        response["game"] = snapshot
+        let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await game.refresh()
+        #expect(game.canAnswerDouble)
+        #expect(!game.canResign)
+        transport.failActions = true
+        await game.answerDouble(take: kind == "take")
+        #expect(store.pending?.kind == kind)
+        #expect(store.pending?.expectedRevision == 0)
+        #expect(game.reply?.game.state == "awaitingDouble")
+        #expect(!game.canAnswerDouble)
+    }
+
+    @Test func openingDoubleIsSavedAndNotShownUntilConfirmed() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await game.refresh()
+        #expect(game.canOfferDouble)
+        transport.failActions = true
+        await game.offerDouble()
+        #expect(store.pending?.kind == "offerDouble")
+        #expect(game.reply?.game.pendingDouble == nil)
+        #expect(game.connection == .disconnected)
+        #expect(!game.canOfferDouble)
+    }
+
     @Test func foregroundRefreshShowsCheckingAndBlocksActionsUntilCurrent() async throws {
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let store = PendingTestStore()
@@ -308,6 +368,7 @@ private final class OnlineGameTestTransport: OnlineTransport {
     var body: Data
     var requests: [URLRequest] = []
     var rejectActions = false
+    var removed = false
     var failActions = false
     var holdFetch = false
     var holdAction = false
@@ -316,6 +377,7 @@ private final class OnlineGameTestTransport: OnlineTransport {
     init(body: Data) { self.body = body }
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         requests.append(request)
+        if removed { return (Data(#"{"error":"gameRemoved"}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!) }
         if failActions && request.httpMethod == "POST" { throw URLError(.timedOut) }
         let captured = body
         if holdFetch && request.httpMethod != "POST" {

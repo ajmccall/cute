@@ -3,6 +3,23 @@ import Testing
 @testable import Cute
 
 @MainActor @Suite struct OnlineSeatStoreTests {
+    @Test func removingAConfirmedSeatCannotEraseADifferentSeat() throws {
+        let store = KeychainOnlineSeatStore(account: UUID().uuidString)
+        defer { try? store.removeForTesting() }
+        let seat = OnlineSeat(endpoint: URL(string: "https://example.test")!, gameID: "old", credential: "old-credential")
+        let other = OnlineSeat(endpoint: seat.endpoint, gameID: "new", credential: "new-credential")
+        try store.provision(seat)
+        let action = OnlineAction(actionId: UUID().uuidString, expectedRevision: 0, kind: "resign", from: nil, to: nil, promotion: nil)
+        try store.save(action)
+        #expect(throws: (any Error).self) { try store.removeSeat(other) }
+        #expect(try store.seat() == seat)
+        #expect(try store.load()?.actionId == action.actionId)
+        try store.removeSeat(seat)
+        #expect(try store.seat() == nil)
+        try store.provision(other)
+        #expect(try store.seat() == other)
+    }
+
     @Test func provisioningAndSecondActionCannotReplaceAnExistingPendingRequest() throws {
         let store = KeychainOnlineSeatStore(account: UUID().uuidString)
         defer { try? store.removeForTesting() }

@@ -16,7 +16,7 @@ struct OnlineRefreshLoop {
 
     func run() async {
         await game.refresh()
-        while !Task.isCancelled {
+        while !Task.isCancelled && game.connection != .unavailable {
             await clock.wait()
             guard !Task.isCancelled else { return }
             await game.refresh(polling: true)

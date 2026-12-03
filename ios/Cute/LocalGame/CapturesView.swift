@@ -58,6 +58,7 @@ struct CapturesView: View {
     private var leadText: some View {
         if let lead, lead.side == side {
             Text(BoardText.advantage(lead, spoken: false))
+                .fixedSize()
                 .font(.headline)
                 .monospacedDigit()
                 .accessibilityLabel(BoardText.advantage(lead, spoken: true))
