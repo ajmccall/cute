@@ -87,6 +87,43 @@ class OnlineBoardTest {
     }
 
     @Test
+    fun unresolvedActionLabelsCachedBoardAndDisablesActions() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val response = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response").toString()
+        val submitted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { method, _, _, _ ->
+                if (method == "POST") {
+                    submitted.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    throw java.io.IOException("reply lost")
+                }
+                HttpResponse(200, response)
+            }
+        )
+        try {
+            val model = modelFor(client)
+            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+            rule.waitUntil(5000) {
+                rule.onAllNodes(androidx.compose.ui.test.hasText("White to move"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Offer double").performClick()
+            rule.waitUntil(5000) { submitted.count == 0L }
+            rule.onNodeWithText("Checking your action…").assertExists()
+            rule.onNodeWithText("Last confirmed position").assertExists()
+            rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+            rule.onNodeWithText("Offer double").assertIsNotEnabled()
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
     fun eligibleSeatCanOfferWhileInCheck() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
@@ -384,6 +421,7 @@ class OnlineBoardTest {
             rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
             rule.waitUntil(5000) { refreshStarted.count == 0L }
             rule.onNodeWithText("Checking game…").assertExists()
+            rule.onNodeWithText("Last confirmed position").assertExists()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
             release.countDown()
             rule.waitUntil(5000) {

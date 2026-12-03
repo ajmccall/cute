@@ -44,8 +44,18 @@ fun OnlineGameScreen(viewModel: OnlineGameViewModel, onJoinNew: () -> Unit = {})
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
         if (state.actionRejected) Text(stringResource(R.string.online_action_rejected))
         when (state.connection) {
-            Connection.Checking -> Text(stringResource(R.string.online_checking))
-            Connection.ActionPending -> Text(stringResource(R.string.online_action_checking))
+            Connection.Checking -> {
+                Text(stringResource(R.string.online_checking))
+                if (state.game?.fen != null && state.seat != null) {
+                    Text(stringResource(R.string.online_last_confirmed))
+                }
+            }
+            Connection.ActionPending -> {
+                Text(stringResource(R.string.online_action_checking))
+                if (state.game?.fen != null && state.seat != null) {
+                    Text(stringResource(R.string.online_last_confirmed))
+                }
+            }
             Connection.Disconnected -> {
                 Text(stringResource(R.string.online_disconnected))
                 if (state.game != null) Text(stringResource(R.string.online_last_confirmed))
