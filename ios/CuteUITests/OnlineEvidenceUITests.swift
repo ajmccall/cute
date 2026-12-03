@@ -31,6 +31,8 @@ final class OnlineEvidenceUITests: XCTestCase {
         app.buttons["Retry"].tap() // The supervisor restarts the same service and database on this marker.
         XCTAssertTrue(app.staticTexts["Last confirmed position"].waitForNonExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["White to move"].exists)
+        XCTAssertTrue(app.buttons["Offer double"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Offer double"].isEnabled)
         try app.performAccessibilityAudit()
     }
 
