@@ -4,6 +4,54 @@ import Testing
 
 /// Opt-in, isolated HTTPS service fixture; contains secrets and must never be committed.
 @MainActor @Suite struct OnlineRealServiceTests {
+    @Test(.enabled(if: Bundle(for: RealFixtureBundle.self).url(forResource: "real-reset", withExtension: "json") != nil))
+    func removedSeatCanJoinFreshGameOnSameInstallation() async throws {
+        let url = try #require(Bundle(for: RealFixtureBundle.self).url(forResource: "real-reset", withExtension: "json"))
+        let fixture = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: String])
+        let endpointString = try #require(fixture["endpoint"])
+        let endpoint = try #require(URL(string: endpointString))
+        let oldID = try #require(fixture["oldId"]), oldCredential = try #require(fixture["oldBlack"])
+        let invite = try #require(fixture["invite"]), newID = try #require(fixture["newId"])
+        let store = KeychainOnlineSeatStore(account: UUID().uuidString)
+        defer { try? store.removeForTesting() }
+        try store.provision(OnlineSeat(endpoint: endpoint, gameID: oldID, credential: oldCredential))
+        let access = OnlineAccess(store: store)
+        let removed = try #require(access.game)
+        await removed.refresh()
+        #expect(removed.connection == .unavailable)
+        #expect(access.discardRemovedGame(removed))
+        #expect(access.configureEndpoint(endpoint.absoluteString))
+        await access.join(invite)
+        let newGame = try #require(access.game)
+        await newGame.refresh()
+        #expect(newGame.reply?.seat == "black")
+        #expect(newGame.reply?.game.id == newID)
+        #expect(newGame.reply?.game.state == "playing")
+        #expect(try store.seat()?.gameID == newID)
+    }
+
+    @Test(.enabled(if: Bundle(for: RealFixtureBundle.self).url(forResource: "real-restart", withExtension: "json") != nil))
+    func lostDoubleRecoversAcrossServiceRestart() async throws {
+        let url = try #require(Bundle(for: RealFixtureBundle.self).url(forResource: "real-restart", withExtension: "json"))
+        let fixture = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: String])
+        let endpoint = try #require(fixture["endpoint"])
+        let id = try #require(fixture["id"]), white = try #require(fixture["white"])
+        let transport = DropCommittedAction(delay: .seconds(8))
+        let service = OnlineService(baseURL: try #require(URL(string: endpoint)), transport: transport)
+        let pending = RealPendingStore()
+        let first = OnlineGame(service: service, gameID: id, credential: white, pendingStore: pending)
+        await first.refresh()
+        await first.offerDouble()
+        #expect(first.connection == .disconnected)
+        #expect(first.reply?.game.pendingDouble == nil)
+        let reopened = OnlineGame(service: service, gameID: id, credential: white, pendingStore: pending)
+        await reopened.refresh()
+        #expect(reopened.connection == .current)
+        #expect(reopened.reply?.game.revision == 1)
+        #expect(reopened.reply?.game.pendingDouble?.responder == "black")
+        #expect(try pending.load() == nil)
+    }
+
     @Test(.enabled(if: Bundle(for: RealFixtureBundle.self).url(forResource: "real-decline", withExtension: "json") != nil))
     func declineFinishesAtOldStakeForBothSeats() async throws {
         let (service, id, white, black) = try realService("real-decline")
@@ -99,10 +147,13 @@ private func realService(_ name: String) throws -> (OnlineService, String, Strin
 private final class RealFixtureBundle: NSObject {}
 private final class DropCommittedAction: OnlineTransport {
     private var drop = true
+    private let delay: Duration
+    init(delay: Duration = .zero) { self.delay = delay }
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let response = try await URLSessionOnlineTransport().send(request)
         if drop && request.httpMethod == "POST" && response.1.statusCode == 200 {
             drop = false
+            try await Task.sleep(for: delay)
             throw URLError(.networkConnectionLost)
         }
         return response

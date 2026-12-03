@@ -3,6 +3,20 @@ import Testing
 @testable import Cute
 
 @MainActor @Suite struct OnlineGameTests {
+    @Test func lostResignationIsNotShownAsAFinalResult() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await game.refresh()
+        #expect(game.canResign)
+        transport.failActions = true
+        await game.resign()
+        #expect(game.reply?.game.result == nil)
+        #expect(game.connection == .disconnected)
+        #expect(store.pending?.kind == "resign")
+        #expect(!game.canResign)
+    }
+
     @Test func resetIsDistinguishedFromAnUnavailableConnection() async throws {
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())

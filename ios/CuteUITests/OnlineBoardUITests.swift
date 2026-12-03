@@ -29,6 +29,8 @@ final class OnlineBoardUITests: XCTestCase {
         app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["Draw · Insufficient material"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Each player earns half a point."].exists)
+        XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: none")
+        XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: none")
         XCTAssertFalse(app.buttons["Resign"].exists)
         XCTAssertFalse(app.buttons["Next game"].exists)
         try app.performAccessibilityAudit()
@@ -82,8 +84,15 @@ final class OnlineBoardUITests: XCTestCase {
         game["pendingDouble"] = ["offerer": "white", "responder": "black"]
         game["legalMoves"] = []
         response["game"] = game
+        var acceptedGame = game
+        acceptedGame["state"] = "playing"
+        acceptedGame["revision"] = 1
+        acceptedGame["stake"] = 2
+        acceptedGame["nextDoubler"] = "black"
+        acceptedGame["pendingDouble"] = NSNull()
+        let accepted: [String: Any] = ["seat": "black", "acceptedRevision": 1, "game": acceptedGame]
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "response-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "response-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_MOVE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: accepted), as: UTF8.self)]
         app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["Black, answer the double"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Take: play for 2 points."].exists)
@@ -92,6 +101,11 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Decline"].exists)
         XCTAssertFalse(app.buttons["Resign"].exists)
         try app.performAccessibilityAudit()
+        app.buttons["Take"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Stake: 2 points"].exists)
+        XCTAssertTrue(app.staticTexts["Only Black can offer"].exists)
+        XCTAssertFalse(app.buttons["Take"].exists)
     }
 
     @MainActor func testCheckStatusComesFromTheConfirmedSnapshot() throws {
@@ -153,6 +167,8 @@ final class OnlineBoardUITests: XCTestCase {
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "double-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
         app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for Black to answer the double"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: none")
+        XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: none")
         app.buttons["square-e2"].tap()
         XCTAssertNotEqual(app.buttons["square-e2"].value as? String, "Selected")
         try app.performAccessibilityAudit()
