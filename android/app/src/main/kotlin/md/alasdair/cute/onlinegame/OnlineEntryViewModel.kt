@@ -37,11 +37,27 @@ object OnlineStoreModule {
         )
 }
 
+@Singleton
+class OnlineJoinSnapshots @Inject constructor() {
+    private var reply: ServiceReply.Game? = null
+
+    @Synchronized fun remember(reply: ServiceReply.Game) {
+        this.reply = reply
+    }
+
+    @Synchronized fun take(gameId: String): ServiceReply.Game? {
+        val saved = reply?.takeIf { it.game.id == gameId }
+        if (saved != null) reply = null
+        return saved
+    }
+}
+
 @HiltViewModel
 class OnlineEntryViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     val store: PreferencesOnlineSeatStore,
-    @IoDispatcher private val dispatcher: CoroutineDispatcher
+    @IoDispatcher private val dispatcher: CoroutineDispatcher,
+    val joinSnapshots: OnlineJoinSnapshots = OnlineJoinSnapshots()
 ) : ViewModel() {
     private val pendingStore = SecurePendingJoinStore(
         context.noBackupFilesDir.resolve("pending-join"),
@@ -90,6 +106,10 @@ class OnlineEntryViewModel @Inject constructor(
                 busy = false
             }
         }
+    }
+
+    fun refreshOnReturn() {
+        if (state.value is OnlineEntryState.Ready) retry()
     }
 
     fun join(invite: String) {
@@ -164,6 +184,7 @@ class OnlineEntryViewModel @Inject constructor(
                     store.save(seat)
                     pendingStore.clear()
                 }
+                joinSnapshots.remember(reply)
                 state.value = OnlineEntryState.Joined(seat)
             } else {
                 state.value = OnlineEntryState.JoinDisconnected

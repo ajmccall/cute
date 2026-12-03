@@ -23,11 +23,12 @@ protocol OnlinePendingStore {
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
 
-    init(service: OnlineService, gameID: String, credential: String, pendingStore: any OnlinePendingStore) {
+    init(service: OnlineService, gameID: String, credential: String, pendingStore: any OnlinePendingStore, initialReply: OnlineGameReply? = nil) {
         self.service = service
         self.gameID = gameID
         self.credential = credential
         self.pendingStore = pendingStore
+        if let initialReply { try? accept(initialReply) }
     }
 
     var position: Position? { reply?.game.fen.flatMap(Position.init(fen:)) }

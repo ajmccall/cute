@@ -33,11 +33,11 @@ import Security
         open()
     }
 
-    func open() {
+    func open(initialReply: OnlineGameReply? = nil) {
         do {
             hasPendingJoin = try store.pendingJoin() != nil
             guard let seat = try store.seat() else { game = nil; seatUnreadable = false; return }
-            game = OnlineGame(service: service(for: seat.endpoint), gameID: seat.gameID, credential: seat.credential, pendingStore: store)
+            game = OnlineGame(service: service(for: seat.endpoint), gameID: seat.gameID, credential: seat.credential, pendingStore: store, initialReply: initialReply)
             seatUnreadable = false
         } catch { seatUnreadable = true }
     }
@@ -90,7 +90,7 @@ import Security
                   reply.game.fen.flatMap(Position.init(fen:)) != nil else { throw OnlineServiceError.invalidResponse }
             try store.acceptJoin(OnlineSeat(endpoint: pending.endpoint, gameID: reply.game.id, credential: pending.credential))
             joinStatus = .idle
-            open()
+            open(initialReply: reply)
         } catch OnlineServiceError.server(let status, let code) where status == 410 && code == "gameRemoved" {
             do { try store.discardJoin(); hasPendingJoin = false; joinStatus = .removed }
             catch { joinStatus = .saveFailed }
@@ -139,6 +139,7 @@ import Security
 private struct OnlineUIJoinTransport: OnlineTransport {
     let status: Int
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if request.httpMethod == "GET", ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_GET_FAIL"] == "1" { throw URLError(.notConnectedToInternet) }
         let body = status == 200 ? (ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_JOIN_REPLY"] ?? "{}") : (status == 410 ? #"{"error":"gameRemoved"}"# : #"{"error":"inviteUnavailable"}"#)
         return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }

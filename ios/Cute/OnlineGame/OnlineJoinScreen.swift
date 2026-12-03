@@ -13,6 +13,16 @@ struct OnlineJoinScreen: View {
     }
 
     var body: some View {
+        Group {
+            if showBoard, let game = access.game {
+                OnlineBoardScreen(game: game, access: access)
+            } else {
+                joinForm
+            }
+        }
+    }
+
+    private var joinForm: some View {
         Form {
             if !access.hasPendingJoin && access.joinStatus != .checking {
                 TextField("Invite", text: $invite)
@@ -35,9 +45,6 @@ struct OnlineJoinScreen: View {
         }
         .tint(.primary)
         .navigationTitle("Join game")
-        .navigationDestination(isPresented: $showBoard) {
-            if let game = access.game { OnlineBoardScreen(game: game, access: access) }
-        }
         .task {
             if access.hasPendingJoin { await join(nil) }
         }

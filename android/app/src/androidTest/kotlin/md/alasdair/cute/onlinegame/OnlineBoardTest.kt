@@ -54,6 +54,71 @@ class OnlineBoardTest {
     }
 
     @Test
+    fun confirmedJoinBoardRemainsVisibleWhenFirstRefreshFails() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val response = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response").put("seat", "black").toString()
+        val joinReply = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ -> HttpResponse(200, response) }
+        ).getGame("game-example", "seat") as ServiceReply.Game
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ -> throw java.io.IOException("offline") }
+        )
+        val seat = OnlineSeat("https://example.test", "game-example", "seat")
+        val store = object : OnlineSeatStore {
+            override fun load() = seat
+            override fun save(seat: OnlineSeat) = Unit
+        }
+        val model = OnlineGameViewModel(client, seat, store, initialReply = joinReply)
+        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.waitUntil(5000) { model.uiState.value.connection == Connection.Disconnected }
+        rule.onNodeWithText("Last confirmed position").assertExists()
+        rule.onNodeWithText("White to move").assertExists()
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+    }
+
+    @Test
+    fun confirmedRemovalCannotBeUndoneByAnOlderSuccessfulRead() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val response = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response").toString()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val requests = AtomicInteger()
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ ->
+                if (requests.incrementAndGet() == 1) {
+                    started.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    HttpResponse(200, response)
+                } else {
+                    HttpResponse(410, "{\"error\":\"gameRemoved\"}")
+                }
+            }
+        )
+        try {
+            val model = modelFor(client)
+            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            rule.runOnUiThread { model.retry() }
+            rule.waitUntil(5000) { model.uiState.value.connection == Connection.Removed }
+            release.countDown()
+            rule.waitUntil(5000) { requests.get() >= 2 }
+            Thread.sleep(500)
+            assertEquals(Connection.Removed, model.uiState.value.connection)
+            rule.onNodeWithText("This game is no longer available.").assertExists()
+            rule.onNodeWithTag("square-e2").assertDoesNotExist()
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
     fun eligibleWhiteCanOfferDoubleWithoutChangingTheBoardBeforeConfirmation() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(

@@ -17,12 +17,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import md.alasdair.cute.R
 
 @Composable
 fun OnlineEntryRoute(onResume: () -> Unit, viewModel: OnlineEntryViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshOnReturn() }
     LaunchedEffect(state) {
         if (state is OnlineEntryState.Joined) {
             viewModel.joinedHandled()
@@ -41,9 +44,12 @@ fun OnlineGameRoute(entry: OnlineEntryViewModel = hiltViewModel()) {
     if (state is OnlineEntryState.Ready) {
         val seat = (state as OnlineEntryState.Ready).seat
         val client = remember(seat.baseUrl) { OnlineServiceClient(seat.baseUrl) }
+        val initialReply = remember(seat.gameId) { entry.joinSnapshots.take(seat.gameId) }
         val game = hiltViewModel<OnlineGameViewModel, OnlineGameViewModel.Factory>(
             key = seat.gameId,
-            creationCallback = { factory -> factory.create(client, seat, entry.store) }
+            creationCallback = { factory ->
+                factory.create(client, seat, entry.store, initialReply)
+            }
         )
         OnlineGameScreen(game) { entry.removeConfirmedSeat(seat) }
     } else {

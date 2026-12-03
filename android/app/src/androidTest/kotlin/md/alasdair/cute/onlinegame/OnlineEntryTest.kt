@@ -3,6 +3,8 @@ package md.alasdair.cute.onlinegame
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -13,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
@@ -30,6 +33,55 @@ class OnlineEntryTest {
     @Before fun enableAccessibilityChecks() = board.enableAccessibilityChecks()
 
     @After fun cleanup() = board.cleanUp()
+
+    @Test
+    fun returningAfterRemovedSeatWasClearedOffersJoinInsteadOfStaleResume() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = target.cacheDir.resolve("entry-return-${UUID.randomUUID()}").apply { mkdirs() }
+        val name = "entry-return-${UUID.randomUUID()}"
+        val context = object : ContextWrapper(target) {
+            override fun getFilesDir() = folder
+            override fun getNoBackupFilesDir() = folder
+        }
+        val store = PreferencesOnlineSeatStore(
+            target.getSharedPreferences(name, Context.MODE_PRIVATE),
+            target.dataDir.resolve("shared_prefs/$name.xml")
+        )
+        val seat = OnlineSeat("https://example.test", "old-game", "seat")
+        try {
+            store.save(seat)
+            val entry = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            val gameEntry = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.setContent {
+                CuteTheme {
+                    CuteNavigation(
+                        local = { open -> Button(onClick = open) { Text("Online play") } },
+                        online = { resume -> OnlineEntryRoute(resume, entry) },
+                        game = {
+                            Button(onClick = { gameEntry.removeConfirmedSeat(seat) }) {
+                                Text("Clear removed seat")
+                            }
+                        }
+                    )
+                }
+            }
+            rule.onNodeWithText("Online play").performClick()
+            rule.waitUntil(5000) { entry.uiState.value is OnlineEntryState.Ready }
+            rule.onNodeWithText("Resume online game").performClick()
+            rule.waitUntil(5000) { gameEntry.uiState.value is OnlineEntryState.Ready }
+            rule.onNodeWithText("Clear removed seat").performClick()
+            rule.waitUntil(5000) { gameEntry.uiState.value == OnlineEntryState.NoSeat }
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            rule.waitUntil(5000) {
+                rule.onAllNodes(androidx.compose.ui.test.hasText("Join game"))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Resume online game").assertDoesNotExist()
+        } finally {
+            target.deleteSharedPreferences(name)
+            folder.deleteRecursively()
+        }
+    }
 
     @Test
     fun invalidInviteIsExplainedWhenTheScreenOpensAfterRetry() {

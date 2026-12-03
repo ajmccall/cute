@@ -59,10 +59,26 @@ final class OnlineInviteUITests: XCTestCase {
         app.launch(); app.buttons["square-e2"].tap(); app.buttons["square-e4"].tap()
         app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Join game"].tap(); app.buttons["Join"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
-        for _ in 0..<3 { app.navigationBars.buttons.element(boundBy: 0).tap() }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["Invite"].exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
         app.terminate(); app.launch()
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
+        try app.performAccessibilityAudit()
+    }
+
+    @MainActor func testJoinedBoardRemainsVisibleWhenFirstRefreshFails() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var response = try XCTUnwrap(fixture["response"] as? [String: Any]); response["seat"] = "black"
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "join-offline-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_ONLINE_GET_FAIL": "1", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_INVITE": "private-invite", "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
+        app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Join game"].tap(); app.buttons["Join"].tap()
+        XCTAssertTrue(app.staticTexts["Last confirmed position"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        XCTAssertFalse(app.buttons["Offer double"].exists)
         try app.performAccessibilityAudit()
     }
 
