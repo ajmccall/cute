@@ -4,6 +4,48 @@ import Testing
 
 /// Opt-in, isolated HTTPS service fixture; contains secrets and must never be committed.
 @MainActor @Suite struct OnlineRealServiceTests {
+    @Test(.enabled(if: Bundle(for: RealFixtureBundle.self).url(forResource: "real-move-loss", withExtension: "json") != nil))
+    func lostCommittedMoveRecoversWithoutReapplying() async throws {
+        let (base, id, white, black) = try realService("real-move-loss")
+        let service = OnlineService(baseURL: base.baseURL, transport: DropCommittedAction())
+        let pending = RealPendingStore()
+        let first = OnlineGame(service: service, gameID: id, credential: white, pendingStore: pending)
+        await first.refresh()
+        first.tap(try #require(Square("e2")))
+        await first.move(to: try #require(Square("e4")))
+        #expect(first.connection == .disconnected)
+        #expect(first.position == .opening)
+        let reopened = OnlineGame(service: service, gameID: id, credential: white, pendingStore: pending)
+        await reopened.refresh()
+        #expect(reopened.reply?.game.revision == 1)
+        let e4 = try #require(Square("e4"))
+        #expect(reopened.position?[e4]?.kind == .pawn)
+        let other = OnlineGame(service: base, gameID: id, credential: black, pendingStore: RealPendingStore())
+        await other.refresh()
+        #expect(other.reply?.game.revision == 1)
+        #expect(other.position?.sideToMove == .black)
+    }
+
+    @Test(.enabled(if: Bundle(for: RealFixtureBundle.self).url(forResource: "real-result-loss", withExtension: "json") != nil))
+    func lostCommittedResignationRecoversWithoutReapplying() async throws {
+        let (base, id, white, black) = try realService("real-result-loss")
+        let service = OnlineService(baseURL: base.baseURL, transport: DropCommittedAction())
+        let pending = RealPendingStore()
+        let first = OnlineGame(service: service, gameID: id, credential: white, pendingStore: pending)
+        await first.refresh()
+        await first.resign()
+        #expect(first.connection == .disconnected)
+        #expect(first.reply?.game.result == nil)
+        let reopened = OnlineGame(service: service, gameID: id, credential: white, pendingStore: pending)
+        await reopened.refresh()
+        #expect(reopened.reply?.game.revision == 1)
+        #expect(reopened.reply?.game.result?.reason == "resignation")
+        let other = OnlineGame(service: base, gameID: id, credential: black, pendingStore: RealPendingStore())
+        await other.refresh()
+        #expect(other.reply?.game.revision == 1)
+        #expect(other.reply?.game.result?.winner == "black")
+    }
+
     @Test(.enabled(if: Bundle(for: RealFixtureBundle.self).url(forResource: "real-reset", withExtension: "json") != nil))
     func removedSeatCanJoinFreshGameOnSameInstallation() async throws {
         let url = try #require(Bundle(for: RealFixtureBundle.self).url(forResource: "real-reset", withExtension: "json"))
