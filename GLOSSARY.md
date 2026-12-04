@@ -23,6 +23,15 @@ _Avoid_: Score (alone), tally
 **Pass-and-play**:
 Two people taking turns on the same device in the same game.
 
+**Online game**:
+A **Game** in which White and Black play from separate devices.
+
+**Seat**:
+The right to play as White or Black in one **Online game**. Leaving the board does not give up the seat.
+
+**Invite**:
+A single-use invitation to claim an open **Seat** in a private **Online game**. It is not needed to return to a seat already claimed.
+
 **Captures**:
 The opponent's pieces one colour has taken in the current game, each as the piece that stood on the captured square.
 _Avoid_: Graveyard, taken pieces

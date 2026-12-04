@@ -1,6 +1,15 @@
 <resources>
     <string name="app_name">Cute</string>
 
+    <string name="online_play">Online play</string>
+    <string name="online_resume">Resume online game</string>
+    <string name="online_seat_unreadable">Couldn’t open your saved seat.</string>
+    <string name="online_checking">Checking game…</string>
+    <string name="online_action_checking">Checking your action…</string>
+    <string name="online_action_rejected">Action not applied.</string>
+    <string name="online_disconnected">Couldn’t confirm the latest game state.</string>
+    <string name="online_last_confirmed">Last confirmed position</string>
+
     <string name="side_white">White</string>
     <string name="side_black">Black</string>
 
@@ -119,6 +128,14 @@
     <string name="read_failure">Couldn’t open the saved game.</string>
     <string name="write_failure">Change not saved.</string>
     <string name="retry">Retry</string>
+    <string name="online_join_game">Join game</string>
+    <string name="online_invite">Invite</string>
+    <string name="online_join">Join</string>
+    <string name="online_join_checking">Checking join…</string>
+    <string name="online_invalid_invite">This invite can’t be used. Ask for a new one.</string>
+    <string name="online_game_removed">This game is no longer available.</string>
+    <string name="online_waiting">Waiting for Black</string>
+    <string name="online_wait_double">Waiting for %1$s to answer the double</string>
 
     <string name="promotion">Promote pawn</string>
     <string name="queen">Queen</string>

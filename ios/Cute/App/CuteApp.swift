@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct CuteApp: App {
     @State private var game: LocalGame
+    @State private var online = OnlineAccess()
     private let defaults: UserDefaults
 
     init() {
@@ -21,8 +22,10 @@ struct CuteApp: App {
 
     var body: some Scene {
         WindowGroup {
-            BoardScreen(game: game)
-                .defaultAppStorage(defaults)
+            NavigationStack {
+                BoardScreen(game: game, online: online)
+            }
+            .defaultAppStorage(defaults)
         }
     }
 

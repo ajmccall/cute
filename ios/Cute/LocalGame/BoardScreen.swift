@@ -4,6 +4,7 @@ import SwiftUI
 /// edge, and the game actions.
 struct BoardScreen: View {
     let game: LocalGame
+    let online: OnlineAccess
     @AppStorage("automaticDoubles") private var automaticDoubles = false
 
     @State private var confirmation: Confirmation?
@@ -34,6 +35,8 @@ struct BoardScreen: View {
                 } else {
                     playSurface
                 }
+                NavigationLink("Online play") { OnlineEntryScreen(access: online) }
+                    .foregroundStyle(.primary)
             }
             .padding(.vertical)
         }
