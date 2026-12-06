@@ -129,8 +129,12 @@ struct BoardRobot {
         XCTFail("Could not bring the complete group into view", file: file, line: line)
     }
 
-    func auditAccessibility(allowUnnamedScrollClipping: Bool = false) throws {
+    func auditAccessibility(scrolledEdgeText: [XCUIElement] = []) throws {
         let window = app.windows.firstMatch.frame
+        let hasClippedEdgeText = scrolledEdgeText.contains { element in
+            let frame = element.frame
+            return frame.intersects(window) && !window.contains(frame)
+        }
         try app.performAccessibilityAudit { issue in
             // Stock bordered buttons are reported as "partially" supporting Dynamic Type, though their labels
             // grow and wrap up to the largest accessibility size (checked by screenshot at
@@ -149,11 +153,13 @@ struct BoardRobot {
             // near miss is ignored: a contrast failure on a cut-off action still fails the test.
             // At largest text, showing the complete response scrolls the match score and captures
             // through the viewport edges. SwiftUI reports an unnamed container as clipped there.
-            // Only that unnamed clipping result can be allowed by the caller, after it verifies
-            // the complete prompt is visible and retains a screenshot. Identified clipped text
-            // and every other audit type still fail; ordinary scenarios never enable this.
+            // Only allow that unnamed clipping result while one of the specifically checked edge
+            // texts actually crosses the viewport. The caller first reveals each of those texts
+            // completely and retains its screenshot, then reveals the complete response prompt.
+            // Identified clipped text and every other audit type still fail. Ordinary scenarios
+            // supply no edge texts, so this exception cannot apply there.
             // Every other issue fails the test.
-            let isUnnamedScrollClipping = allowUnnamedScrollClipping
+            let isUnnamedScrollClipping = hasClippedEdgeText
                 && issue.auditType == .textClipped && issue.element == nil
             let isGameAction = issue.element?.elementType == .button
                 && Self.gameActions.contains(issue.element?.label ?? "")
