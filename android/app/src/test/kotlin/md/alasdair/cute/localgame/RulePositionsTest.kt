@@ -122,6 +122,8 @@ class RulePositionsTest {
         assertNull(game.state.promotion)
         assertEquals(PROMOTION, game.state.fen)
         assertEquals(Side.White, game.state.bottomSide)
+        assertEquals(sq("b7"), game.state.selection)
+        assertEquals(squares("b8"), game.state.destinations)
     }
 
     @Test

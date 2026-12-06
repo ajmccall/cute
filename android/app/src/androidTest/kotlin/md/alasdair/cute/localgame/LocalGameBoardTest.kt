@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -153,6 +155,28 @@ class LocalGameBoardTest {
 
         board.tap("b8")
         listOf("Queen", "Rook", "Bishop").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
+        board.tapText("Knight")
+        board.awaitText("Black to move")
+        board.assertSquare("b8", "b8, White knight")
+    }
+
+    @Test
+    fun c2_dismissingPromotionWithBackKeepsThePawnSelectedAndItsLegalDestination() {
+        board.seed("4k3/1P5p/8/8/8/8/8/4K3 w - - 0 1")
+        board.launch()
+        board.awaitText("White to move")
+
+        board.tap("b7", "b8")
+        rule.onNodeWithText("Promote pawn").assertIsDisplayed()
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+
+        rule.onNodeWithText("Promote pawn").assertDoesNotExist()
+        status().assertTextEquals("White to move")
+        board.assertSquare("b7", "b7, White pawn", "Selected")
+        board.assertSquare("b8", "b8, Empty", "Legal destination")
+
+        board.tap("b8")
+        rule.onNodeWithText("Promote pawn").assertIsDisplayed()
         board.tapText("Knight")
         board.awaitText("Black to move")
         board.assertSquare("b8", "b8, White knight")
