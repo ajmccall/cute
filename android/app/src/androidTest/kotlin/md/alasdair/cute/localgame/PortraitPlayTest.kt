@@ -13,9 +13,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesCheck
-import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
-import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
 import java.io.File
 import md.alasdair.cute.MainActivity
 import md.alasdair.cute.localgame.data.FileGameRepository
@@ -46,10 +43,7 @@ class PortraitPlayTest {
     @Before fun setup() {
         previousRotation = shell("settings get system user_rotation").trim()
         previousAutoRotate = shell("settings get system accelerometer_rotation").trim()
-        rule.enableAccessibilityChecks(
-            AccessibilityValidator().setRunChecksFromRootView(true)
-                .setSuppressingResultMatcher(matchesCheck(TouchTargetSizeCheck::class.java))
-        )
+        rule.enableAccessibilityChecks(boardAccessibilityValidator())
     }
 
     @After fun restoreRotation() {

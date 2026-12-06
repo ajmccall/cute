@@ -19,11 +19,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
-import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesCheck
-import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils.matchesElements
-import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
-import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
-import com.google.android.apps.common.testing.accessibility.framework.matcher.ElementMatchers.withTestTag
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -32,9 +27,6 @@ import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.ui.theme.CuteTheme
-import org.hamcrest.CoreMatchers.allOf
-import org.hamcrest.CoreMatchers.anyOf
-import org.hamcrest.CoreMatchers.equalTo
 
 typealias BoardRule =
     AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity>
@@ -85,30 +77,9 @@ class BoardHarness(private val rule: BoardRule) {
         }
     }
 
-    /**
-     * Runs Google's accessibility checks on every action. Only board-square touch-target size
-     * results are suppressed: on a phone narrower than 384 dp each square is an eighth of the
-     * width, below 48 dp, which the product owner approved for the board (#6, decision 1a).
-     */
+    /** Checks accessibility on every action, exempting only board-square touch-target size. */
     fun enableAccessibilityChecks() {
-        rule.enableAccessibilityChecks(
-            AccessibilityValidator()
-                .setRunChecksFromRootView(true)
-                .setSuppressingResultMatcher(
-                    allOf(
-                        matchesCheck(TouchTargetSizeCheck::class.java),
-                        matchesElements(
-                            withTestTag(
-                                anyOf(
-                                    ('a'..'h').flatMap { file ->
-                                        (1..8).map { rank -> equalTo("square-$file$rank") }
-                                    }
-                                )
-                            )
-                        )
-                    )
-                )
-        )
+        rule.enableAccessibilityChecks(boardAccessibilityValidator())
     }
 
     fun relaunch() {
