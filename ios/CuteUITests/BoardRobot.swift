@@ -110,21 +110,26 @@ struct BoardRobot {
     func reveal(_ elements: [XCUIElement], file: StaticString = #filePath, line: UInt = #line) {
         let scrollView = app.scrollViews.firstMatch
         for _ in 0..<12 {
+            // Leave room for the system bars as well as the content's scroll clipping.
             let viewport = scrollView.frame.intersection(app.windows.firstMatch.frame)
-                .insetBy(dx: 0, dy: 12)
+                .insetBy(dx: 0, dy: 64)
             let frames = elements.map(\.frame)
             if frames.allSatisfy({ !$0.isEmpty && viewport.contains($0) }) { return }
             let bounds = frames.reduce(CGRect.null) { $0.union($1) }
-            if bounds.minY < viewport.minY {
-                scrollView.swipeDown(velocity: .slow)
-            } else {
-                scrollView.swipeUp(velocity: .slow)
-            }
+            let distance = bounds.minY < viewport.minY
+                ? min(viewport.minY - bounds.minY, viewport.height / 2)
+                : max(viewport.maxY - bounds.maxY, -viewport.height / 2)
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: viewport.midX, dy: viewport.midY))
+            // UIKit's scroll recognizer needs more than a tiny edge correction to begin dragging.
+            let drag = distance < 0 ? min(distance, -40) : max(distance, 40)
+            let end = start.withOffset(CGVector(dx: 0, dy: drag))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         XCTFail("Could not bring the complete group into view", file: file, line: line)
     }
 
-    func auditAccessibility() throws {
+    func auditAccessibility(allowUnnamedScrollClipping: Bool = false) throws {
         let window = app.windows.firstMatch.frame
         try app.performAccessibilityAudit { issue in
             // Stock bordered buttons are reported as "partially" supporting Dynamic Type, though their labels
@@ -142,7 +147,14 @@ struct BoardRobot {
             // saved." and both colours' captures push the actions down), is measured against what the edge cuts off
             // and reported as nearly passing contrast; scrolled into view, the audit reports nothing on it. Only that
             // near miss is ignored: a contrast failure on a cut-off action still fails the test.
+            // At largest text, showing the complete response scrolls the match score and captures
+            // through the viewport edges. SwiftUI reports an unnamed container as clipped there.
+            // Only that unnamed clipping result can be allowed by the caller, after it verifies
+            // the complete prompt is visible and retains a screenshot. Identified clipped text
+            // and every other audit type still fail; ordinary scenarios never enable this.
             // Every other issue fails the test.
+            let isUnnamedScrollClipping = allowUnnamedScrollClipping
+                && issue.auditType == .textClipped && issue.element == nil
             let isGameAction = issue.element?.elementType == .button
                 && Self.gameActions.contains(issue.element?.label ?? "")
             let isSpokenHalfPoint = issue.auditType == .textClipped
@@ -150,7 +162,7 @@ struct BoardRobot {
             let isSpokenLead = issue.auditType == .textClipped
                 && issue.element?.identifier == "advantage"
                 && issue.element?.label.hasSuffix(" in material") == true
-            let ignored = isSpokenHalfPoint || isSpokenLead || isGameAction && (
+            let ignored = isUnnamedScrollClipping || isSpokenHalfPoint || isSpokenLead || isGameAction && (
                 (issue.auditType == .dynamicType && issue.compactDescription.contains("partially"))
                 || (issue.auditType == .contrast && issue.element?.isEnabled == false)
                 || (issue.auditType == .contrast && issue.compactDescription.contains("nearly passed")

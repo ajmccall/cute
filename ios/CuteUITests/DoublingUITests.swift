@@ -89,6 +89,11 @@ final class DoublingUITests: XCTestCase {
             XCTAssertFalse(board.app.buttons[answer].frame.intersects(offerFrame),
                            "\(answer) \(board.app.buttons[answer].frame) overlaps Offer double \(offerFrame)")
         }
+        let repeatPoint = board.app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: offerFrame.midX, dy: offerFrame.midY))
+        repeatPoint.tap()
+        XCTAssertFalse(board.app.navigationBars["Online play"].exists)
+        board.expectStatus("Black, answer the double")
         XCTAssertFalse(board.app.alerts.firstMatch.exists)
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C7", to: self)
@@ -106,6 +111,16 @@ final class DoublingUITests: XCTestCase {
 
     @MainActor
     func testAHurriedDoubleTapAtLargestTextSizeCannotAnswerTheOffer() throws {
+        try checkLargestTextResponse(taking: true)
+    }
+
+    @MainActor
+    func testDecliningAtLargestTextSizeStillTakesOneTap() throws {
+        try checkLargestTextResponse(taking: false)
+    }
+
+    @MainActor
+    private func checkLargestTextResponse(taking: Bool) throws {
         let board = BoardRobot()
         board.app.launchArguments = [
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
@@ -120,23 +135,28 @@ final class DoublingUITests: XCTestCase {
         offerPoint.doubleTap()
         try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
         for answer in ["Take", "Decline"] {
-            let answerFrame = board.app.buttons[answer].frame
-            print("Largest-text tap geometry: Offer \(offerFrame), \(answer) \(answerFrame)")
+            XCTAssertFalse(board.app.buttons[answer].frame.intersects(offerFrame),
+                           "\(answer) overlaps the original Offer double tap target")
         }
-        board.attachScreenshot(named: "largest-text-before-repeat-tap", to: self)
-        // Repeat the same physical point after the response has appeared.
+        // Repeat the same physical point after the response has appeared, too.
         offerPoint.tap()
-        board.attachScreenshot(named: "largest-text-after-repeat-tap", to: self)
+        XCTAssertFalse(board.app.navigationBars["Online play"].exists)
         board.expectStatus("Black, answer the double")
+        board.expectText("stake", "Stake: 1 point")
         board.reveal([
-            board.app.staticTexts["stake"], board.app.staticTexts["takeEffect"],
+            board.app.staticTexts["status"], board.app.staticTexts["stake"], board.app.staticTexts["takeEffect"],
             board.app.staticTexts["declineEffect"], board.app.buttons["Take"], board.app.buttons["Decline"],
         ])
-        try board.auditAccessibility()
-        board.attachScreenshot(named: "doubling-largest-text-response", to: self)
-        board.app.buttons["Take"].tap()
-        board.expectStatus("White to move")
-        board.expectText("stake", "Stake: 2 points")
+        board.attachScreenshot(named: "doubling-largest-text-\(taking ? "take" : "decline")", to: self)
+        try board.auditAccessibility(allowUnnamedScrollClipping: true)
+        board.app.buttons[taking ? "Take" : "Decline"].tap()
+        if taking {
+            board.expectStatus("White to move")
+            board.expectText("stake", "Stake: 2 points")
+        } else {
+            board.expectStatus("White wins · Double declined")
+            board.expectText("award", "White earns 1 point.")
+        }
     }
 
     @MainActor
