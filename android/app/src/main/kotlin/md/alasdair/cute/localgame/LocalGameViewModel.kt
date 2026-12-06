@@ -40,8 +40,9 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
     }
 
     fun onAutomaticDoublesChanged(enabled: Boolean) {
-        if (busy || unsaved != null ||
-            _uiState.value.game?.doublePending == true ||
+        if (busy ||
+            unsaved != null ||
+            _uiState.value.game?.cube?.pending == true ||
             _uiState.value.game?.automaticPending != null
         ) {
             return
@@ -52,7 +53,9 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
                 repository.saveAutomaticDoubles(enabled)
                 unsavedSetting = null
                 unsaved = null
-                _uiState.update { it.copy(automaticDoubles = enabled, failure = null, failedSetting = false) }
+                _uiState.update {
+                    it.copy(automaticDoubles = enabled, failure = null, failedSetting = false)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -73,7 +76,13 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
         if (first == null) {
             save(game.copy(automaticPending = AutomaticDecision(continuePlaying)))
         } else if (first && continuePlaying) {
-            save(game.copy(automaticPending = null, stake = game.stake!! * 2))
+            val doubled = game.cube.doubledStake!!
+            save(
+                game.copy(
+                    automaticPending = null,
+                    cube = game.cube.copy(stake = doubled)
+                )
+            )
         } else {
             val winner = when {
                 first -> game.position.sideToMove.opponent
@@ -87,14 +96,14 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     fun onSquareTapped(square: Square) {
         val state = _uiState.value
-        if (busy || unsavedSetting != null || state.promotion != null || state.confirmation != null) return
-        val game =
-            state.game?.takeIf {
-                it.result == null &&
-                    !it.doublePending &&
-                    it.automaticPending == null
-            }
-                ?: return
+        if (busy ||
+            unsavedSetting != null ||
+            state.promotion != null ||
+            state.confirmation != null
+        ) {
+            return
+        }
+        val game = state.game?.takeIf { it.canPlay } ?: return
         val position = game.position
         val selection = state.selection
         if (position[square]?.side == position.sideToMove) {
@@ -138,9 +147,15 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
      */
     fun onOfferDoubleRequested() {
         val state = _uiState.value
-        if (busy || unsavedSetting != null || state.promotion != null || state.confirmation != null) return
+        if (busy ||
+            unsavedSetting != null ||
+            state.promotion != null ||
+            state.confirmation != null
+        ) {
+            return
+        }
         val game = state.game?.takeIf { it.canOfferDouble } ?: return
-        save(game.copy(doublePending = true))
+        save(game.copy(cube = game.cube.copy(pending = true)))
     }
 
     /**
@@ -161,8 +176,9 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
      */
     fun onNewMatchRequested() {
         val state = _uiState.value
-        if (busy || unsavedSetting != null ||
-            state.game?.doublePending == true ||
+        if (busy ||
+            unsavedSetting != null ||
+            state.game?.cube?.pending == true ||
             state.game?.automaticPending != null
         ) {
             return
@@ -199,14 +215,8 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
      */
     fun onDoubleTaken() {
         val game = pendingDouble() ?: return
-        val doubled = game.doubledStake ?: return
-        save(
-            game.copy(
-                stake = doubled,
-                nextDoubler = game.position.sideToMove.opponent,
-                doublePending = false
-            )
-        )
+        if (game.cube.doubledStake == null) return
+        save(game.copy(cube = game.cube.taken(game.position)))
     }
 
     /**
@@ -232,11 +242,10 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     private fun askDuringPlay(confirmation: Confirmation) {
         val game = _uiState.value.game
-        if (busy || unsavedSetting != null ||
+        if (busy ||
+            unsavedSetting != null ||
             game == null ||
-            game.result != null ||
-            game.doublePending ||
-            game.automaticPending != null
+            !game.canPlay
         ) {
             return
         }
@@ -247,7 +256,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
     private fun pendingDouble(): GameRecord? {
         val state = _uiState.value
         if (busy || state.confirmation != null) return null
-        return state.game?.takeIf { it.doublePending && it.result == null }
+        return state.game?.takeIf { it.cube.pending && it.result == null }
     }
 
     private fun commit(game: GameRecord, move: Move) {

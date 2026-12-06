@@ -5,6 +5,7 @@ import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.positionFromFen
+import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
 import org.junit.Assert.assertEquals
@@ -49,16 +50,16 @@ class AutomaticDoublesTest {
         game.onAutomaticDoublesChanged(true)
         assertNull(game.state.game!!.automaticPending)
         game.onOfferDoubleRequested()
-        assertTrue(game.state.game!!.doublePending)
+        assertTrue(game.state.game!!.cube.pending)
         game.onDoubleTaken()
         assertNull(game.state.game!!.automaticPending)
-        assertEquals(2, game.state.game!!.stake)
+        assertEquals(2, game.state.game!!.cube.stake)
         game.move("e2", "e4")
         assertTrue(game.state.game!!.automaticPending != null)
         game.onAutomaticAnswer(true)
         game.onAutomaticAnswer(true)
-        assertEquals(4, game.state.game!!.stake)
-        assertEquals(Side.Black, game.state.game!!.nextDoubler)
+        assertEquals(4, game.state.game!!.cube.stake)
+        assertEquals(Side.Black, game.state.game!!.cube.nextDoubler)
         assertTrue(game.state.canOfferDouble)
     }
 
@@ -90,8 +91,7 @@ class AutomaticDoublesTest {
                 GameRecord(
                     positionFromFen("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1"),
                     null,
-                    stake = stake,
-                    nextDoubler = Side.Black
+                    cube = DoublingCube(stake = stake, nextDoubler = Side.Black)
                 )
             )
             val game = isolated.launch()
@@ -104,8 +104,8 @@ class AutomaticDoublesTest {
             } else {
                 assertNull(game.state.game!!.automaticPending)
             }
-            assertEquals(64, game.state.game!!.stake)
-            assertEquals(Side.Black, game.state.game!!.nextDoubler)
+            assertEquals(64, game.state.game!!.cube.stake)
+            assertEquals(Side.Black, game.state.game!!.cube.nextDoubler)
             assertFalse(game.state.canOfferDouble)
             assertEquals(game.state.game, isolated.launch().state.game)
         }
@@ -132,12 +132,12 @@ class AutomaticDoublesTest {
             game.onAutomaticAnswer(true)
             assertEquals(Failure.Write, game.state.failure)
             assertEquals(true, device.launch().state.game!!.automaticPending!!.firstAnswer)
-            assertEquals(1, game.state.game!!.stake)
+            assertEquals(1, game.state.game!!.cube.stake)
         } finally {
             device.folder.setWritable(true)
         }
         game.onRetry()
-        assertEquals(2, device.launch().state.game!!.stake)
+        assertEquals(2, device.launch().state.game!!.cube.stake)
     }
 
     @Test
@@ -154,7 +154,7 @@ class AutomaticDoublesTest {
             game.onAutomaticAnswer(first)
             game.onAutomaticAnswer(second)
             assertEquals(GameResult(winner, EndReason.OpponentStopped), game.state.game!!.result)
-            assertEquals(1, game.state.game!!.stake)
+            assertEquals(1, game.state.game!!.cube.stake)
             assertEquals(game.state.game, isolated.launch().state.game)
         }
     }
@@ -201,8 +201,10 @@ class AutomaticDoublesTest {
             md.alasdair.cute.localgame.data.GameRecord(
                 md.alasdair.cute.chess.positionFromFen("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1"),
                 null,
-                stake = 2,
-                nextDoubler = md.alasdair.cute.chess.Side.Black,
+                cube = md.alasdair.cute.localgame.data.DoublingCube(
+                    stake = 2,
+                    nextDoubler = md.alasdair.cute.chess.Side.Black
+                ),
                 matchScore = md.alasdair.cute.localgame.data.MatchScore(28, 28)
             )
         )
@@ -282,7 +284,7 @@ class AutomaticDoublesTest {
         assertTrue(reopened.state.game!!.automaticPending != null)
         reopened.onAutomaticAnswer(true)
         assertFalse(reopened.state.game!!.automaticPending != null)
-        org.junit.Assert.assertEquals(2, device.launch().state.game!!.stake)
+        org.junit.Assert.assertEquals(2, device.launch().state.game!!.cube.stake)
     }
 
     @Test

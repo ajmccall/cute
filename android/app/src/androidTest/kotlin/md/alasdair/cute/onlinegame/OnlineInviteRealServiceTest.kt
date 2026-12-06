@@ -319,7 +319,10 @@ class OnlineInviteRealServiceTest {
                 !pending.exists() &&
                 !preferenceFile.exists()
         )
-        val expected = GameRecord.New.copy(stake = 2, matchScore = MatchScore(5, 3))
+        val expected = GameRecord.New.copy(
+            cube = GameRecord.New.cube.copy(stake = 2),
+            matchScore = MatchScore(5, 3)
+        )
         try {
             runBlocking { FileGameRepository(localFile, Dispatchers.IO).save(expected) }
             endpoint.writeText(JSONObject().put("baseUrl", base).toString())

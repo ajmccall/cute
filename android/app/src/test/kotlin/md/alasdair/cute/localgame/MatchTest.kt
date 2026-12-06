@@ -101,8 +101,8 @@ class MatchTest {
             assertEquals(OPENING, game.state.fen)
             assertEquals(Side.White, game.state.bottomSide)
             assertNull(game.state.game?.result)
-            assertEquals(1, game.state.game?.stake)
-            assertNull(game.state.game?.nextDoubler)
+            assertEquals(1, game.state.game?.cube?.stake)
+            assertNull(game.state.game?.cube?.nextDoubler)
             assertTrue(game.state.canOfferDouble)
             assertEquals(matchScore(white = 3.0, black = 9.0), game.state.game?.matchScore)
             val reopened = device.launch()
@@ -120,7 +120,7 @@ class MatchTest {
 
         game.onOfferDoubleRequested()
         game.onNextGameRequested()
-        assertTrue(game.state.game!!.doublePending)
+        assertTrue(game.state.game!!.cube.pending)
         assertEquals(AFTER_E4, game.state.fen)
     }
 
@@ -152,7 +152,7 @@ class MatchTest {
             assertNull(game.state.confirmation)
             assertEquals(OPENING, game.state.fen)
             assertNull(game.state.game?.result)
-            assertEquals(1, game.state.game?.stake)
+            assertEquals(1, game.state.game?.cube?.stake)
             assertEquals(matchScore(white = 0.0, black = 0.0), game.state.game?.matchScore)
             assertEquals(
                 matchScore(white = 0.0, black = 0.0),
@@ -251,8 +251,8 @@ class MatchTest {
             game.onConfirmed()
 
             assertEquals(OPENING, game.state.fen)
-            assertEquals(1, game.state.game?.stake)
-            assertNull(game.state.game?.nextDoubler)
+            assertEquals(1, game.state.game?.cube?.stake)
+            assertNull(game.state.game?.cube?.nextDoubler)
             assertEquals(matchScore(white = 0.0, black = 0.0), game.state.game?.matchScore)
             val reopened = device.launch()
             assertEquals(OPENING, reopened.state.fen)
@@ -268,7 +268,7 @@ class MatchTest {
         game.onNewMatchRequested()
 
         assertNull(game.state.confirmation)
-        assertTrue(game.state.game!!.doublePending)
+        assertTrue(game.state.game!!.cube.pending)
         assertEquals(matchScore(white = 4.0, black = 1.5), game.state.game?.matchScore)
     }
 
@@ -325,7 +325,7 @@ class SavesBeforeMatchesTest {
         val game = device.launch()
 
         assertEquals(AFTER_E4, game.state.fen)
-        assertEquals(2, game.state.game?.stake)
+        assertEquals(2, game.state.game?.cube?.stake)
         assertEquals(matchScore(white = 0.0, black = 0.0), game.state.game?.matchScore)
 
         game.onResignRequested()
@@ -344,7 +344,7 @@ class SavesBeforeMatchesTest {
         val game = device.launch()
 
         assertEquals(matchScore(white = 0.0, black = 0.0), game.state.game?.matchScore)
-        assertEquals(1, game.state.game?.stake)
+        assertEquals(1, game.state.game?.cube?.stake)
     }
 
     @Test
@@ -385,7 +385,7 @@ class SavesBeforeMatchesTest {
 
         val game = device.launch()
 
-        assertNull(game.state.game?.stake)
+        assertNull(game.state.game?.cube?.stake)
         assertEquals(matchScore(white = 0.0, black = 0.0), game.state.game?.matchScore)
         assertTrue(game.state.game!!.canStartNextGame)
         game.onNextGameRequested()

@@ -121,9 +121,9 @@ class FileGameRepository @Inject constructor(
                 HEADER_V5,
                 record.position.toFen(),
                 result ?: PLAYING,
-                record.stake?.toString() ?: NO_STAKE,
-                record.nextDoubler?.name ?: EITHER,
-                if (record.doublePending) PENDING else ANSWERED,
+                record.cube.stake?.toString() ?: NO_STAKE,
+                record.cube.nextDoubler?.name ?: EITHER,
+                if (record.cube.pending) PENDING else ANSWERED,
                 record.matchScore.whiteHalves.toString(),
                 record.matchScore.blackHalves.toString(),
                 encodeCaptures(record.captures.white),
@@ -168,7 +168,11 @@ class FileGameRepository @Inject constructor(
             require(lines.size == 4) { "Not a saved game" }
             val (position, result) = decodeGame(lines[1], lines[2])
             require(result?.reason != EndReason.DoubleDeclined) { "No double before the cube" }
-            return GameRecord(position, result, stake = if (result == null) 1 else null)
+            return GameRecord(
+                position,
+                result,
+                cube = DoublingCube(stake = if (result == null) 1 else null)
+            )
         }
 
         /**
@@ -221,9 +225,9 @@ class FileGameRepository @Inject constructor(
                 pending == null ||
                     (
                         game.result == null &&
-                            !game.doublePending &&
-                            game.stake != null &&
-                            game.stake < GameRecord.MAX_STAKE
+                            !game.cube.pending &&
+                            game.cube.stake != null &&
+                            game.cube.stake < DoublingCube.MAX_STAKE
                         )
             )
             return game.copy(
@@ -281,9 +285,12 @@ class FileGameRepository @Inject constructor(
             val stake = if (lines[3] == NO_STAKE && result != null) {
                 null
             } else {
-                requireNotNull(lines[3].toIntOrNull()?.takeIf { it in STAKES }) {
+                requireNotNull(lines[3].toIntOrNull()?.takeIf(DoublingCube::validStake)) {
                     "Bad stake: ${lines[3]}"
                 }
+            }
+            require(stake != null || result?.reason != EndReason.DoubleDeclined) {
+                "A declined double must have a stake"
             }
             val nextDoubler = if (lines[4] == EITHER) null else Side.valueOf(lines[4])
             require(
@@ -300,16 +307,14 @@ class FileGameRepository @Inject constructor(
                 ANSWERED -> false
                 else -> throw IllegalArgumentException("Bad offer: ${lines[5]}")
             }
-            val record = GameRecord(position, result, stake, nextDoubler, pending)
-            require(!pending || record.copy(doublePending = false).canOfferDouble) {
+            val record = GameRecord(position, result, DoublingCube(stake, nextDoubler, pending))
+            require(
+                !pending || record.copy(cube = record.cube.copy(pending = false)).canOfferDouble
+            ) {
                 "A pending double the side to move couldn't offer"
             }
             return record
         }
-
-        /** 1, 2, 4, … 64. */
-        private val STAKES = generateSequence(1) { it * 2 }
-            .takeWhile { it <= GameRecord.MAX_STAKE }.toSet()
 
         private fun decodeGame(fen: String, resultText: String): Pair<Position, GameResult?> {
             val position = positionFromFen(fen)
