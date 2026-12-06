@@ -1,0 +1,36 @@
+{
+  "description": "Retry the identical accepted request after its reply is lost, including after restart.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/games/game-example/actions",
+    "seat": "white",
+    "body": {
+      "actionId": "8327a1aa-0f32-4ef3-bf91-d21bd80728a7",
+      "expectedRevision": 0,
+      "kind": "move",
+      "from": "e2",
+      "to": "e4"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "acceptedRevision": 1,
+    "game": {
+      "id": "game-example",
+      "revision": 1,
+      "state": "playing",
+      "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "result": null,
+      "legalMoves": []
+    }
+  }
+}

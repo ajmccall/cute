@@ -81,7 +81,11 @@ final class AutomaticDoublesUITests: XCTestCase {
     @MainActor func testCheckmatePrecedesAutomaticPromptAndBothStopCanDrawTheMatch() throws {
         let board = BoardRobot()
         board.launch(seed: "7k/8/5KQ1/8/8/8/8/8 w - -")
-        board.app.switches["Automatic doubles"].tap()
+        let toggle = board.app.switches["Automatic doubles"]
+        board.app.swipeUp() // Bring the switch on-screen before tapping instead of relying on implicit scrolling.
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1", "The automatic-doubles setup must actually be enabled")
         board.tap("g6", "g7")
         board.expectStatus("White wins · Checkmate")
         XCTAssertFalse(board.app.buttons["Continue"].exists)
@@ -89,6 +93,7 @@ final class AutomaticDoublesUITests: XCTestCase {
 
         let seed = #"{"version": 3, "position": "4k2r/8/8/8/8/8/4P3/R3K3 w - -", "result": null, "stake": 2, "nextDoubler": "white", "doublePending": false, "whiteTotal": 14, "blackTotal": 14}"#
         board.launch(seedFile: seed)
+        XCTAssertEqual(toggle.value as? String, "1", "The switch must remain enabled after relaunch")
         board.tap("e2", "e4")
         board.expectStatus("White, continue at 4 points?")
         board.app.buttons["Stop"].tap(); board.app.buttons["Stop"].tap()

@@ -1,0 +1,240 @@
+package md.alasdair.cute.onlinegame
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import md.alasdair.cute.localgame.data.IoDispatcher
+
+/** Only confirmed snapshots are rendered. An unresolved action is saved before it is sent. */
+@HiltViewModel(assistedFactory = OnlineGameViewModel.Factory::class)
+class OnlineGameViewModel @AssistedInject constructor(
+    @Assisted private val client: OnlineServiceClient,
+    @Assisted private val seat: OnlineSeat,
+    @Assisted private val store: OnlineSeatStore,
+    @Assisted initialReply: ServiceReply.Game? = null,
+    @IoDispatcher private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(
+            client: OnlineServiceClient,
+            seat: OnlineSeat,
+            store: OnlineSeatStore,
+            initialReply: ServiceReply.Game?
+        ): OnlineGameViewModel
+    }
+
+    private val state = MutableStateFlow(
+        if (initialReply != null &&
+            initialReply.game.id == seat.gameId &&
+            initialReply.seat in setOf("white", "black")
+        ) {
+            OnlineGameState(game = initialReply.game, seat = initialReply.seat)
+        } else {
+            OnlineGameState()
+        }
+    )
+    val uiState = state.asStateFlow()
+    private var generation = 0L
+    private var pending: MoveAction? = seat.pending
+
+    init {
+        if (pending != null) sendPending()
+    }
+
+    suspend fun onForeground() {
+        if (state.value.connection == Connection.Removed) return
+        if (pending != null) {
+            sendPending()
+        } else {
+            state.update { it.copy(connection = Connection.Checking) }
+            refresh()
+        }
+    }
+
+    suspend fun refresh() {
+        if (pending != null || state.value.connection == Connection.Removed) return
+        val started = generation
+        val reply = withContext(dispatcher) { client.getGame(seat.gameId, seat.credential) }
+        if (started != generation || pending != null) return
+        when (reply) {
+            is ServiceReply.Game -> accept(reply)
+            is ServiceReply.Error -> if (reply.status == 410 && reply.code == "gameRemoved") {
+                generation++
+                state.update { it.copy(connection = Connection.Removed, game = null) }
+            } else {
+                state.update { it.copy(connection = Connection.Disconnected) }
+            }
+            ServiceReply.Uncertain -> state.update { it.copy(connection = Connection.Disconnected) }
+        }
+    }
+
+    fun move(move: LegalMove) {
+        val current = state.value
+        val game = current.game ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            move !in game.legalMoves
+        ) {
+            return
+        }
+        pending =
+            MoveAction(
+                UUID.randomUUID().toString(),
+                game.revision,
+                move.from,
+                move.to,
+                move.promotion
+            )
+        state.update { it.copy(actionRejected = false) }
+        generation++
+        sendPending()
+    }
+
+    fun offerDouble() {
+        val current = state.value
+        val game = current.game ?: return
+        val side = current.seat ?: return
+        val position =
+            game.fen?.let { runCatching { md.alasdair.cute.chess.positionFromFen(it) }.getOrNull() }
+                ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            game.state != "playing" ||
+            game.stake >= 64 ||
+            (game.nextDoubler != null && game.nextDoubler != side) ||
+            position.sideToMove.name.lowercase() != side
+        ) {
+            return
+        }
+        submitAction("offerDouble", game.revision)
+    }
+
+    fun resign() {
+        val current = state.value
+        val game = current.game ?: return
+        val position =
+            game.fen?.let { runCatching { md.alasdair.cute.chess.positionFromFen(it) }.getOrNull() }
+                ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            game.state != "playing" ||
+            position.sideToMove.name.lowercase() != current.seat
+        ) {
+            return
+        }
+        submitAction("resign", game.revision)
+    }
+
+    fun answerDouble(take: Boolean) {
+        val current = state.value
+        val game = current.game ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            game.state != "awaitingDouble" ||
+            game.pendingDouble?.responder != current.seat
+        ) {
+            return
+        }
+        submitAction(if (take) "take" else "decline", game.revision)
+    }
+
+    private fun submitAction(kind: String, revision: Long) {
+        pending = MoveAction(UUID.randomUUID().toString(), revision, kind = kind)
+        state.update { it.copy(actionRejected = false) }
+        generation++
+        sendPending()
+    }
+
+    fun retry() {
+        if (pending != null) sendPending() else viewModelScope.launch { refresh() }
+    }
+
+    private fun sendPending() {
+        val action = pending ?: return
+        if (state.value.connection == Connection.ActionPending) return
+        state.update { it.copy(connection = Connection.ActionPending) }
+        viewModelScope.launch {
+            try {
+                // Re-save even on Retry: a previous commit or its acknowledgement can have failed.
+                withContext(dispatcher) { store.save(seat.copy(pending = action)) }
+                val reply =
+                    withContext(dispatcher) {
+                        client.move(seat.gameId, seat.credential, action)
+                    }
+                when (reply) {
+                    is ServiceReply.Game -> {
+                        if (reply.game.id != seat.gameId ||
+                            reply.seat !in setOf("white", "black")
+                        ) {
+                            state.update { it.copy(connection = Connection.Disconnected) }
+                        } else {
+                            withContext(dispatcher) { store.save(seat.copy(pending = null)) }
+                            pending = null
+                            accept(reply)
+                        }
+                    }
+                    is ServiceReply.Error -> {
+                        if (reply.status == 410 && reply.code == "gameRemoved") {
+                            generation++
+                            state.update { it.copy(connection = Connection.Removed, game = null) }
+                        } else if (reply.code == "staleRevision" ||
+                            reply.code == "actionNotAllowed"
+                        ) {
+                            withContext(dispatcher) { store.save(seat.copy(pending = null)) }
+                            pending = null
+                            state.update {
+                                it.copy(connection = Connection.Disconnected, actionRejected = true)
+                            }
+                            refresh()
+                        } else {
+                            state.update { it.copy(connection = Connection.Disconnected) }
+                        }
+                    }
+                    ServiceReply.Uncertain -> state.update {
+                        it.copy(connection = Connection.Disconnected)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.update { it.copy(connection = Connection.Disconnected) }
+            }
+        }
+    }
+
+    private fun accept(reply: ServiceReply.Game) {
+        if (reply.game.id != seat.gameId || reply.seat !in setOf("white", "black")) {
+            state.update { it.copy(connection = Connection.Disconnected) }
+            return
+        }
+        state.update { old ->
+            if (old.game != null && reply.game.revision < old.game.revision) {
+                old.copy(connection = Connection.Disconnected)
+            } else {
+                old.copy(game = reply.game, seat = reply.seat, connection = Connection.Current)
+            }
+        }
+    }
+}
+
+data class OnlineGameState(
+    val game: Snapshot? = null,
+    val seat: String? = null,
+    val connection: Connection = Connection.Checking,
+    val actionRejected: Boolean = false
+)
+
+enum class Connection { Checking, Current, ActionPending, Disconnected, Removed }

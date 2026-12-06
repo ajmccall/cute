@@ -1,0 +1,113 @@
+import Foundation
+import Security
+
+struct OnlineSeat: Codable, Equatable {
+    let endpoint: URL
+    let gameID: String
+    let credential: String
+}
+
+struct OnlinePendingJoin: Codable {
+    let endpoint: URL
+    let invite: String
+    let credential: String
+}
+
+/// One private record keeps the seat and its unresolved action together, separate from the local match.
+struct KeychainOnlineSeatStore: OnlinePendingStore {
+    private struct Record: Codable {
+        var seat: OnlineSeat?
+        var pending: OnlineAction?
+        var join: OnlinePendingJoin?
+    }
+    struct StoreError: Error { let status: OSStatus }
+    private let account: String
+
+    init(account: String = "online-playtest") { self.account = account }
+
+    private var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "md.alasdair.cute.online-seat",
+         kSecAttrAccount as String: account]
+    }
+
+    func seat() throws -> OnlineSeat? { try read()?.seat }
+    func pendingJoin() throws -> OnlinePendingJoin? { try read()?.join }
+    func load() throws -> OnlineAction? { try read()?.pending }
+
+    func saveJoin(_ join: OnlinePendingJoin) throws {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_JOIN_SAVE_FAIL"] == "1" { throw StoreError(status: errSecNotAvailable) }
+        #endif
+        var attributes = query
+        attributes[kSecValueData as String] = try JSONEncoder().encode(Record(seat: nil, pending: nil, join: join))
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        guard status == errSecSuccess else { throw StoreError(status: status) }
+    }
+
+    func acceptJoin(_ seat: OnlineSeat) throws {
+        guard let record = try read(), record.join != nil, record.seat == nil else { throw StoreError(status: errSecItemNotFound) }
+        try update(Record(seat: seat, pending: nil, join: nil))
+    }
+
+    func discardJoin() throws {
+        guard let record = try read(), record.join != nil, record.seat == nil else { throw StoreError(status: errSecItemNotFound) }
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess else { throw StoreError(status: status) }
+    }
+
+    /// Provisioning cannot replace a saved seat, including one with an unresolved action.
+    func provision(_ seat: OnlineSeat) throws {
+        var attributes = query
+        attributes[kSecValueData as String] = try JSONEncoder().encode(Record(seat: seat, pending: nil, join: nil))
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        guard status == errSecSuccess else { throw StoreError(status: status) }
+    }
+
+    /// Called only after the service confirms this specific seat's game was removed.
+    func removeSeat(_ seat: OnlineSeat) throws {
+        guard let record = try read(), record.seat == seat, record.join == nil else { throw StoreError(status: errSecItemNotFound) }
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess else { throw StoreError(status: status) }
+    }
+
+    func save(_ action: OnlineAction) throws {
+        guard var record = try read() else { throw StoreError(status: errSecItemNotFound) }
+        guard record.pending == nil else { throw StoreError(status: errSecDuplicateItem) }
+        record.pending = action
+        try update(record)
+    }
+
+    func clear() throws {
+        guard var record = try read() else { throw StoreError(status: errSecItemNotFound) }
+        record.pending = nil
+        try update(record)
+    }
+
+    private func read() throws -> Record? {
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(request as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw StoreError(status: status) }
+        guard let data = result as? Data else { throw StoreError(status: errSecDecode) }
+        return try JSONDecoder().decode(Record.self, from: data)
+    }
+
+    private func update(_ record: Record) throws {
+        let data = try JSONEncoder().encode(record)
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard status == errSecSuccess else { throw StoreError(status: status) }
+    }
+
+    #if DEBUG
+    func removeForTesting() throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw StoreError(status: status) }
+    }
+    #endif
+}

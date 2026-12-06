@@ -6,6 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dagger.hilt.android.AndroidEntryPoint
 import md.alasdair.cute.localgame.BoardRoute
+import md.alasdair.cute.onlinegame.OnlineEntryRoute
+import md.alasdair.cute.onlinegame.OnlineGameRoute
 import md.alasdair.cute.ui.theme.CuteTheme
 
 @AndroidEntryPoint
@@ -15,7 +17,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CuteTheme {
-                BoardRoute()
+                CuteNavigation(
+                    local = { openOnline -> BoardRoute(onOnlinePlay = openOnline) },
+                    online = { resume -> OnlineEntryRoute(onResume = resume) },
+                    game = { OnlineGameRoute() }
+                )
             }
         }
     }

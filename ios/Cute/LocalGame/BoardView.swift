@@ -38,7 +38,7 @@ struct BoardView: View {
     }
 }
 
-private struct SquareView: View {
+struct SquareView: View {
     let square: Square
     let piece: Piece?
     let isSelected: Bool
