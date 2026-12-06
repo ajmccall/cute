@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -169,6 +170,9 @@ class LocalGameBoardTest {
         board.tap("b7", "b8")
         rule.onNodeWithText("Promote pawn").assertIsDisplayed()
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+        rule.waitUntil(BoardHarness.TIMEOUT) {
+            rule.onAllNodes(hasText("Promote pawn")).fetchSemanticsNodes().isEmpty()
+        }
 
         rule.onNodeWithText("Promote pawn").assertDoesNotExist()
         status().assertTextEquals("White to move")
