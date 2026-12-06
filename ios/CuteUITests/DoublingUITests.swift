@@ -65,6 +65,8 @@ final class DoublingUITests: XCTestCase {
         board.attachScreenshot(named: "local-game-C6-maximum", to: self)
         board.offerDouble.tap()
         XCTAssertFalse(board.app.alerts.firstMatch.waitForExistence(timeout: 1))
+        board.expectStatus("Black to move")
+        XCTAssertFalse(board.app.buttons["Take"].exists)
     }
 
     // MARK: C7
@@ -75,6 +77,8 @@ final class DoublingUITests: XCTestCase {
         board.launch()
         board.tap("e2")
 
+        // Measure the actual tap target, not its frame before implicit scrolling.
+        board.reveal([board.offerDouble])
         // One tap makes the offer: no confirmation, and the selection is cleared.
         let offerFrame = board.offerDouble.frame
         board.offerDouble.tap()
@@ -98,6 +102,41 @@ final class DoublingUITests: XCTestCase {
 
         board.launch()
         try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
+    }
+
+    @MainActor
+    func testAHurriedDoubleTapAtLargestTextSizeCannotAnswerTheOffer() throws {
+        let board = BoardRobot()
+        board.app.launchArguments = [
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ]
+        board.launch()
+        board.expectStatus("White to move")
+
+        board.reveal([board.offerDouble])
+        let offerFrame = board.offerDouble.frame
+        let offerPoint = board.app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: offerFrame.midX, dy: offerFrame.midY))
+        offerPoint.doubleTap()
+        try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
+        for answer in ["Take", "Decline"] {
+            let answerFrame = board.app.buttons[answer].frame
+            print("Largest-text tap geometry: Offer \(offerFrame), \(answer) \(answerFrame)")
+        }
+        board.attachScreenshot(named: "largest-text-before-repeat-tap", to: self)
+        // Repeat the same physical point after the response has appeared.
+        offerPoint.tap()
+        board.attachScreenshot(named: "largest-text-after-repeat-tap", to: self)
+        board.expectStatus("Black, answer the double")
+        board.reveal([
+            board.app.staticTexts["stake"], board.app.staticTexts["takeEffect"],
+            board.app.staticTexts["declineEffect"], board.app.buttons["Take"], board.app.buttons["Decline"],
+        ])
+        try board.auditAccessibility()
+        board.attachScreenshot(named: "doubling-largest-text-response", to: self)
+        board.app.buttons["Take"].tap()
+        board.expectStatus("White to move")
+        board.expectText("stake", "Stake: 2 points")
     }
 
     @MainActor

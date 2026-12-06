@@ -105,6 +105,25 @@ struct BoardRobot {
         testCase.add(attachment)
     }
 
+    /// Scrolls a group fully inside the visible scroll view before measuring it or auditing.
+    /// `isHittable` alone can be true for an off-screen element in XCUITest.
+    func reveal(_ elements: [XCUIElement], file: StaticString = #filePath, line: UInt = #line) {
+        let scrollView = app.scrollViews.firstMatch
+        for _ in 0..<12 {
+            let viewport = scrollView.frame.intersection(app.windows.firstMatch.frame)
+                .insetBy(dx: 0, dy: 12)
+            let frames = elements.map(\.frame)
+            if frames.allSatisfy({ !$0.isEmpty && viewport.contains($0) }) { return }
+            let bounds = frames.reduce(CGRect.null) { $0.union($1) }
+            if bounds.minY < viewport.minY {
+                scrollView.swipeDown(velocity: .slow)
+            } else {
+                scrollView.swipeUp(velocity: .slow)
+            }
+        }
+        XCTFail("Could not bring the complete group into view", file: file, line: line)
+    }
+
     func auditAccessibility() throws {
         let window = app.windows.firstMatch.frame
         try app.performAccessibilityAudit { issue in
