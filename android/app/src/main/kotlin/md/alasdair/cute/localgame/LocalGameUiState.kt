@@ -34,8 +34,8 @@ data class LocalGameUiState(
         if (automatic != null) {
             return if (automatic.firstAnswer == null) sideToMove.opponent else sideToMove
         }
-        val pending = game?.doublePending ?: false
-        return if (pending) sideToMove.opponent else sideToMove
+        return game?.takeIf { it.cube.pending }?.let { it.cube.responder(it.position) }
+            ?: sideToMove
     }
 
     val inCheck: Boolean get() = game?.let { it.result == null && it.position.isInCheck() } ?: false

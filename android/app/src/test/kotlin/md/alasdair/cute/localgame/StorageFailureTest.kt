@@ -114,6 +114,19 @@ class StorageFailureTest {
     }
 
     @Test
+    fun `a declined double without a stake is rejected without replacing its save`() = runTest {
+        val saved = "cute-game 2\n$GOOD_FEN\nWhite DoubleDeclined\nnone\nEither\nanswered\n"
+            .toByteArray()
+        device.gameFile.writeBytes(saved)
+
+        val game = device.launch()
+
+        assertEquals(Failure.Read, game.state.failure)
+        assertNull(game.state.game)
+        assertArrayEquals(saved, device.gameFile.readBytes())
+    }
+
+    @Test
     fun `starting a new match in place of an unreadable game asks first`() = runTest {
         device.gameFile.writeText("damaged")
         val game = device.launch()
@@ -199,15 +212,15 @@ class StorageFailureTest {
         game.onOfferDoubleRequested()
 
         assertEquals(Failure.Write, game.state.failure)
-        assertFalse(game.state.game!!.doublePending)
+        assertFalse(game.state.game!!.cube.pending)
         assertEquals(Side.White, game.state.bottomSide)
         assertArrayEquals(saved, device.gameFile.readBytes())
 
         device.folder.setWritable(true)
         game.onRetry()
         assertNull(game.state.failure)
-        assertTrue(game.state.game!!.doublePending)
-        assertTrue(device.launch().state.game!!.doublePending)
+        assertTrue(game.state.game!!.cube.pending)
+        assertTrue(device.launch().state.game!!.cube.pending)
     }
 
     @Test
@@ -220,13 +233,13 @@ class StorageFailureTest {
 
         game.onDoubleTaken()
         assertEquals(Failure.Write, game.state.failure)
-        assertTrue(game.state.game!!.doublePending)
-        assertEquals(1, game.state.game?.stake)
+        assertTrue(game.state.game!!.cube.pending)
+        assertEquals(1, game.state.game?.cube?.stake)
         assertEquals(Side.Black, game.state.bottomSide)
 
         game.onDoubleDeclined()
         assertEquals(Failure.Write, game.state.failure)
-        assertTrue(game.state.game!!.doublePending)
+        assertTrue(game.state.game!!.cube.pending)
         assertNull(game.state.game?.result)
         assertArrayEquals(saved, device.gameFile.readBytes())
 
@@ -234,7 +247,7 @@ class StorageFailureTest {
         game.onRetry()
         assertNull(game.state.failure)
         assertEquals(GameResult(Side.White, EndReason.DoubleDeclined), game.state.game?.result)
-        assertEquals(1, device.launch().state.game?.stake)
+        assertEquals(1, device.launch().state.game?.cube?.stake)
     }
 
     @Test

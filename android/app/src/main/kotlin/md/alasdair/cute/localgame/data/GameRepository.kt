@@ -59,23 +59,53 @@ data class Captures(
 /** The side with more material on the board, and by how much. */
 data class MaterialAdvantage(val side: Side, val amount: Int)
 
+/** The stake, voluntary offer right and unanswered offer saved together for one game. */
+data class DoublingCube(
+    val stake: Int? = 1,
+    val nextDoubler: Side? = null,
+    val pending: Boolean = false
+) {
+    fun offerer(position: Position): Side = position.sideToMove
+
+    fun responder(position: Position): Side = offerer(position).opponent
+
+    fun canPlay(result: GameResult?, automaticPending: AutomaticDecision?): Boolean =
+        result == null && !pending && automaticPending == null
+
+    fun canOffer(position: Position, result: GameResult?, automaticPending: AutomaticDecision?) =
+        canPlay(result, automaticPending) &&
+            stake != null &&
+            stake < MAX_STAKE &&
+            (nextDoubler == null || nextDoubler == offerer(position))
+
+    val doubledStake: Int? get() = stake?.times(2)
+
+    fun taken(position: Position): DoublingCube =
+        copy(stake = doubledStake, nextDoubler = responder(position), pending = false)
+
+    companion object {
+        const val MAX_STAKE = 64
+
+        /** 1, 2, 4, … 64. */
+        fun validStake(stake: Int): Boolean = stake in 1..MAX_STAKE && stake.countOneBits() == 1
+    }
+}
+
+data class AutomaticDecision(val firstAnswer: Boolean? = null)
+
 /**
  * The current game as last committed, with the match score: its position, its result once it
- * has ended, and its doubling cube. [stake] is the points the game is played for; it is null
+ * has ended, and its [cube]. Its stake is the points the game is played for; it is null
  * only for a game that had already finished in a save from before the cube, which has no point
- * award. [nextDoubler] is the only side that may offer the next double, or null while either
- * may. While [doublePending], the side to move has offered a double and the other side must
+ * award. The cube's next doubler is the only side that may offer the next double, or null while
+ * either may. While its offer is pending, the side to move has offered and the other side must
  * answer it. [captures] are the pieces each side has taken in this game. [matchScore] includes
  * this game's award once it has ended.
  */
-data class AutomaticDecision(val firstAnswer: Boolean? = null)
-
 data class GameRecord(
     val position: Position,
     val result: GameResult?,
-    val stake: Int? = 1,
-    val nextDoubler: Side? = null,
-    val doublePending: Boolean = false,
+    val cube: DoublingCube = DoublingCube(),
     val captures: Captures = Captures.None,
     val matchScore: MatchScore = MatchScore.Zero,
     val openingAvailable: Boolean = true,
@@ -83,7 +113,7 @@ data class GameRecord(
     val automaticPending: AutomaticDecision? = null
 ) {
     /** This game's award once it has ended: the stake to the winner, or half to each on a draw. */
-    val award: MatchScore get() = award(result, stake)
+    val award: MatchScore get() = award(result, cube.stake)
 
     /**
      * The side ahead in material on the board, counted from the pieces on it rather than from
@@ -132,7 +162,9 @@ data class GameRecord(
         return next.copy(
             openingAvailable = false,
             endgameAvailable = if (endgame) false else next.endgameAvailable,
-            automaticPending = if (next.stake != null && next.stake < MAX_STAKE) {
+            automaticPending = if (next.cube.stake != null &&
+                next.cube.stake < DoublingCube.MAX_STAKE
+            ) {
                 AutomaticDecision()
             } else {
                 null
@@ -152,8 +184,8 @@ data class GameRecord(
     /** This game ended with [result]: no offer pending, and its award added to the match score. */
     fun ended(result: GameResult): GameRecord = copy(
         result = result,
-        doublePending = false,
-        matchScore = matchScore + award(result, stake)
+        cube = cube.copy(pending = false),
+        matchScore = matchScore + award(result, cube.stake)
     )
 
     /**
@@ -161,7 +193,7 @@ data class GameRecord(
      * without a move, at the stake as it was.
      */
     fun doubleDeclined(): GameRecord =
-        ended(GameResult(position.sideToMove, EndReason.DoubleDeclined))
+        ended(GameResult(cube.offerer(position), EndReason.DoubleDeclined))
 
     /** Whether declining a double would end the match, by taking the offerer to the target. */
     val declineEndsMatch: Boolean get() = doubleDeclined().matchOver
@@ -172,28 +204,19 @@ data class GameRecord(
      */
     fun nextGame(): GameRecord = New.copy(matchScore = matchScore)
 
+    /** Whether moves and ordinary game actions are allowed at this moment. */
+    val canPlay: Boolean get() = cube.canPlay(result, automaticPending)
+
     /**
      * Whether the side to move may offer a double now: during play, with no offer pending,
      * below the maximum stake, when either side may offer or the right is theirs. This
      * includes the opening turn and turns in check.
      */
-    val canOfferDouble: Boolean get() =
-        result == null &&
-            !doublePending &&
-            automaticPending == null &&
-            stake != null &&
-            stake < MAX_STAKE &&
-            (nextDoubler == null || nextDoubler == position.sideToMove)
-
-    /** The stake a double offers, and a take plays for: twice [stake]. */
-    val doubledStake: Int? get() = stake?.times(2)
+    val canOfferDouble: Boolean get() = cube.canOffer(position, result, automaticPending)
 
     companion object {
         /** The first game of a new match, at 0 to 0. */
         val New = GameRecord(Position.Opening, result = null)
-
-        /** The highest stake: no double is offered at it. */
-        const val MAX_STAKE = 64
 
         /** What a game ending in [result] at [stake] awards; nothing without either. */
         fun award(result: GameResult?, stake: Int?): MatchScore {

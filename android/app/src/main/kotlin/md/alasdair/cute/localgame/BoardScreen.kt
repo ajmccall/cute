@@ -51,6 +51,7 @@ import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.ui.theme.CuteTheme
@@ -122,10 +123,7 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
             if (game != null) {
                 MatchScoreLine(game.matchScore)
                 GameStatus(game, state.inCheck)
-                if (game.result == null &&
-                    !game.doublePending &&
-                    game.automaticPending == null
-                ) {
+                if (game.canPlay) {
                     StakeSummary(game)
                 }
                 // Each side's captures at its own edge of the board, so they turn with it.
@@ -137,10 +135,7 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                         selection = state.selection,
                         destinations = state.destinations,
                         enabled =
-                        game.result == null &&
-                            !state.failedSetting &&
-                            !game.doublePending &&
-                            game.automaticPending == null,
+                        game.canPlay && !state.failedSetting,
                         onSquareTapped = actions.onSquareTapped,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -152,7 +147,7 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
             }
             if (game != null &&
                 !game.matchOver &&
-                !game.doublePending &&
+                !game.cube.pending &&
                 game.automaticPending == null
             ) {
                 Row(
@@ -171,7 +166,7 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
             }
             if (game?.automaticPending != null) {
                 AutomaticResponse(game, actions)
-            } else if (game?.doublePending == true) {
+            } else if (game?.cube?.pending == true) {
                 // While a double awaits its answer, Take and Decline are the only game actions.
                 DoubleResponse(game, actions)
             } else if (!state.loading) {
@@ -196,7 +191,10 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                         OutlinedButton(onClick = actions.onResign, enabled = !state.failedSetting) {
                             Text(stringResource(R.string.resign))
                         }
-                        OutlinedButton(onClick = actions.onAgreeDraw, enabled = !state.failedSetting) {
+                        OutlinedButton(
+                            onClick = actions.onAgreeDraw,
+                            enabled = !state.failedSetting
+                        ) {
                             Text(stringResource(R.string.agree_draw))
                         }
                         OutlinedButton(
@@ -245,7 +243,7 @@ private fun FailureNotice(failure: Failure, onRetry: () -> Unit) {
 @Composable
 private fun GameStatus(game: GameRecord, inCheck: Boolean) {
     val headline = statusText(game, inCheck)
-    val award = game.result?.let { result -> game.stake?.let { award(result, it) } }
+    val award = game.result?.let { result -> game.cube.stake?.let { award(result, it) } }
     val match = if (game.matchOver) matchResult(game.matchScore) else null
     // A match result always comes with the award of the game that ended the match.
     val spoken = when {
@@ -392,10 +390,11 @@ private fun award(result: GameResult, stake: Int): Spoken {
 /** The points in play and who may offer the next double, during play. */
 @Composable
 private fun StakeSummary(game: GameRecord) {
-    val stake = game.stake ?: return
-    val nextDoubler = game.nextDoubler
+    val stake = game.cube.stake ?: return
+    val nextDoubler = game.cube.nextDoubler
     val rightToOffer = when {
-        stake >= GameRecord.MAX_STAKE -> stringResource(R.string.double_right_max)
+        stake >= DoublingCube.MAX_STAKE ->
+            stringResource(R.string.double_right_max)
         nextDoubler == null -> stringResource(R.string.double_right_either)
         else -> stringResource(R.string.double_right_only, sideName(nextDoubler))
     }
@@ -516,9 +515,9 @@ private val capturedKinds = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DoubleResponse(game: GameRecord, actions: BoardActions) {
-    val offerer = game.position.sideToMove
-    val stake = game.stake ?: return
-    val doubled = game.doubledStake ?: return
+    val offerer = game.cube.offerer(game.position)
+    val stake = game.cube.stake ?: return
+    val doubled = game.cube.doubledStake ?: return
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -563,7 +562,7 @@ private fun DoubleResponse(game: GameRecord, actions: BoardActions) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AutomaticResponse(game: GameRecord, actions: BoardActions) {
-    val stake = game.stake ?: return
+    val stake = game.cube.stake ?: return
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = MaterialTheme.shapes.medium,
@@ -655,12 +654,15 @@ private fun statusText(game: GameRecord, inCheck: Boolean): String {
             R.string.automatic_response,
             sideName(responder),
             points(
-                game.stake!! * 2
+                game.cube.stake!! * 2
             )
         )
     }
-    if (game.doublePending) {
-        return stringResource(R.string.answer_double, sideName(game.position.sideToMove.opponent))
+    if (game.cube.pending) {
+        return stringResource(
+            R.string.answer_double,
+            sideName(game.cube.responder(game.position))
+        )
     }
     val result = game.result
         ?: return stringResource(
@@ -723,9 +725,7 @@ private fun DoubleResponseBoardScreenPreview() {
                 game = GameRecord(
                     Position.Opening,
                     result = null,
-                    stake = 2,
-                    nextDoubler = Side.White,
-                    doublePending = true,
+                    cube = DoublingCube(stake = 2, nextDoubler = Side.White, pending = true),
                     captures = Captures(
                         white = listOf(PieceType.Pawn, PieceType.Knight, PieceType.Pawn),
                         black = listOf(PieceType.Bishop)
@@ -747,8 +747,7 @@ private fun MatchOverBoardScreenPreview() {
                 game = GameRecord(
                     Position.Opening,
                     GameResult(null, EndReason.Agreement),
-                    stake = 2,
-                    nextDoubler = Side.Black,
+                    cube = DoublingCube(stake = 2, nextDoubler = Side.Black),
                     matchScore = MatchScore(whiteHalves = 30, blackHalves = 29)
                 )
             ),

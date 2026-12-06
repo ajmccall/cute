@@ -5,6 +5,7 @@ import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.positionFromFen
+import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
 import org.junit.Assert.assertEquals
@@ -23,8 +24,8 @@ class DoublingCubeTest {
     fun `a fresh game is played for one point and either player can offer`() = runTest {
         val game = device.launch()
 
-        assertEquals(1, game.state.game?.stake)
-        assertNull(game.state.game?.nextDoubler)
+        assertEquals(1, game.state.game?.cube?.stake)
+        assertNull(game.state.game?.cube?.nextDoubler)
         assertTrue(game.state.canOfferDouble)
     }
 
@@ -36,11 +37,11 @@ class DoublingCubeTest {
         game.onOfferDoubleRequested()
 
         assertNull(game.state.confirmation)
-        assertTrue(game.state.game!!.doublePending)
+        assertTrue(game.state.game!!.cube.pending)
         assertNull(game.state.selection)
         assertEquals(OPENING, game.state.fen)
-        assertEquals(1, game.state.game?.stake)
-        assertTrue(device.launch().state.game!!.doublePending)
+        assertEquals(1, game.state.game?.cube?.stake)
+        assertTrue(device.launch().state.game!!.cube.pending)
     }
 
     @Test
@@ -51,19 +52,19 @@ class DoublingCubeTest {
 
         game.onOfferDoubleRequested()
 
-        assertTrue(game.state.game!!.doublePending)
+        assertTrue(game.state.game!!.cube.pending)
         assertEquals(AFTER_E4, game.state.fen)
         assertEquals(Side.Black, game.state.sideToMove)
         assertEquals(Side.White, game.state.bottomSide)
-        assertEquals(1, game.state.game?.stake)
+        assertEquals(1, game.state.game?.cube?.stake)
         assertNull(game.state.selection)
         assertEquals(emptySet<Any>(), game.state.destinations)
 
         val reopened = device.launch()
-        assertTrue(reopened.state.game!!.doublePending)
+        assertTrue(reopened.state.game!!.cube.pending)
         assertEquals(AFTER_E4, reopened.state.fen)
         assertEquals(Side.White, reopened.state.bottomSide)
-        assertEquals(1, reopened.state.game?.stake)
+        assertEquals(1, reopened.state.game?.cube?.stake)
     }
 
     @Test
@@ -82,7 +83,7 @@ class DoublingCubeTest {
         assertNull(game.state.selection)
         assertEquals(OPENING, game.state.fen)
         assertNull(game.state.game?.result)
-        assertTrue(game.state.game!!.doublePending)
+        assertTrue(game.state.game!!.cube.pending)
         assertFalse(game.state.canOfferDouble)
     }
 
@@ -94,9 +95,9 @@ class DoublingCubeTest {
 
             game.onDoubleTaken()
 
-            assertFalse(game.state.game!!.doublePending)
-            assertEquals(2, game.state.game?.stake)
-            assertEquals(Side.Black, game.state.game?.nextDoubler)
+            assertFalse(game.state.game!!.cube.pending)
+            assertEquals(2, game.state.game?.cube?.stake)
+            assertEquals(Side.Black, game.state.game?.cube?.nextDoubler)
             assertEquals(OPENING, game.state.fen)
             assertEquals(Side.White, game.state.bottomSide)
             assertFalse(game.state.canOfferDouble)
@@ -106,8 +107,8 @@ class DoublingCubeTest {
             assertTrue(game.state.canOfferDouble)
 
             val reopened = device.launch()
-            assertEquals(2, reopened.state.game?.stake)
-            assertEquals(Side.Black, reopened.state.game?.nextDoubler)
+            assertEquals(2, reopened.state.game?.cube?.stake)
+            assertEquals(Side.Black, reopened.state.game?.cube?.nextDoubler)
             assertTrue(reopened.state.canOfferDouble)
         }
 
@@ -123,15 +124,15 @@ class DoublingCubeTest {
 
         val declined = GameResult(Side.Black, EndReason.DoubleDeclined)
         assertEquals(declined, game.state.game?.result)
-        assertFalse(game.state.game!!.doublePending)
-        assertEquals(2, game.state.game?.stake)
+        assertFalse(game.state.game!!.cube.pending)
+        assertEquals(2, game.state.game?.cube?.stake)
         assertEquals(AFTER_E4, game.state.fen)
         game.onSquareTapped(sq("e7"))
         assertNull(game.state.selection)
 
         val reopened = device.launch()
         assertEquals(declined, reopened.state.game?.result)
-        assertEquals(2, reopened.state.game?.stake)
+        assertEquals(2, reopened.state.game?.cube?.stake)
         assertEquals(AFTER_E4, reopened.state.fen)
     }
 
@@ -144,13 +145,13 @@ class DoublingCubeTest {
         game.onOfferDoubleRequested()
         game.onDoubleTaken()
 
-        assertEquals(64, game.state.game?.stake)
-        assertEquals(Side.Black, game.state.game?.nextDoubler)
+        assertEquals(64, game.state.game?.cube?.stake)
+        assertEquals(Side.Black, game.state.game?.cube?.nextDoubler)
         game.move("e2", "e4")
         assertFalse(game.state.canOfferDouble)
         game.onOfferDoubleRequested()
-        assertFalse(game.state.game!!.doublePending)
-        assertFalse(device.launch().state.game!!.doublePending)
+        assertFalse(game.state.game!!.cube.pending)
+        assertFalse(device.launch().state.game!!.cube.pending)
     }
 
     @Test
@@ -160,8 +161,8 @@ class DoublingCubeTest {
 
         assertFalse(game.state.canOfferDouble)
         game.onOfferDoubleRequested()
-        assertFalse(game.state.game!!.doublePending)
-        assertFalse(device.launch().state.game!!.doublePending)
+        assertFalse(game.state.game!!.cube.pending)
+        assertFalse(device.launch().state.game!!.cube.pending)
 
         game.move("e2", "e4")
         assertTrue(game.state.canOfferDouble)
@@ -176,7 +177,7 @@ class DoublingCubeTest {
 
         game.onOfferDoubleRequested()
 
-        assertTrue(game.state.game!!.doublePending)
+        assertTrue(game.state.game!!.cube.pending)
         assertEquals(Side.White, game.state.bottomSide)
     }
 
@@ -189,9 +190,9 @@ class DoublingCubeTest {
 
             assertEquals(AFTER_E4, game.state.fen)
             assertEquals(Side.Black, game.state.bottomSide)
-            assertEquals(1, game.state.game?.stake)
-            assertNull(game.state.game?.nextDoubler)
-            assertFalse(game.state.game!!.doublePending)
+            assertEquals(1, game.state.game?.cube?.stake)
+            assertNull(game.state.game?.cube?.nextDoubler)
+            assertFalse(game.state.game!!.cube.pending)
             assertTrue(game.state.canOfferDouble)
         }
 
@@ -202,11 +203,11 @@ class DoublingCubeTest {
         val game = device.launch()
 
         assertEquals(GameResult(Side.Black, EndReason.Resignation), game.state.game?.result)
-        assertNull(game.state.game?.stake)
+        assertNull(game.state.game?.cube?.stake)
         assertFalse(game.state.canOfferDouble)
 
         game.onNextGameRequested()
-        assertEquals(1, game.state.game?.stake)
+        assertEquals(1, game.state.game?.cube?.stake)
     }
 
     @Test
@@ -218,12 +219,12 @@ class DoublingCubeTest {
         game.onDrawRequested()
         game.onConfirmed()
         assertEquals(GameResult(null, EndReason.Agreement), game.state.game?.result)
-        assertEquals(2, game.state.game?.stake)
+        assertEquals(2, game.state.game?.cube?.stake)
 
         game.onNextGameRequested()
         assertEquals(OPENING, game.state.fen)
-        assertEquals(1, game.state.game?.stake)
-        assertNull(game.state.game?.nextDoubler)
+        assertEquals(1, game.state.game?.cube?.stake)
+        assertNull(game.state.game?.cube?.nextDoubler)
         assertTrue(game.state.canOfferDouble)
     }
 
@@ -231,17 +232,16 @@ class DoublingCubeTest {
     fun `games at the cube's limits reopen exactly as saved`() = runTest {
         val opening = positionFromFen(OPENING)
         val limits = listOf(
-            GameRecord(opening, null, stake = 64, nextDoubler = Side.Black),
-            GameRecord(opening, null, stake = 32, nextDoubler = Side.White, doublePending = true),
-            GameRecord(opening, null, stake = 1, nextDoubler = null, doublePending = true),
+            GameRecord(opening, null, cube = DoublingCube(64, Side.Black)),
+            GameRecord(opening, null, cube = DoublingCube(32, Side.White, pending = true)),
+            GameRecord(opening, null, cube = DoublingCube(1, pending = true)),
             GameRecord(
                 opening,
                 GameResult(Side.White, EndReason.DoubleDeclined),
-                stake = 64,
-                nextDoubler = Side.White,
+                cube = DoublingCube(64, Side.White),
                 matchScore = MatchScore(whiteHalves = 128)
             ),
-            GameRecord(opening, GameResult(null, EndReason.Agreement), stake = null)
+            GameRecord(opening, GameResult(null, EndReason.Agreement), cube = DoublingCube(null))
         )
         for (record in limits) {
             device.repository().save(record)
