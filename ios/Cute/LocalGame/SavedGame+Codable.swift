@@ -1,12 +1,14 @@
 import Foundation
 
-/// The saved file's format, version 4:
-/// `{"version": 4, "position": "<FEN>", "result": <result>, "stake": 1, "nextDoubler": "white" | "black" | null,
-/// "doublePending": false, "whiteTotal": 4.5, "blackTotal": 3, "captures": {"white": ["pawn", "queen"], "black": []}}`,
+/// The saved file's format, version 5, keeps the cube's three fields at the top level:
+/// `{"version": 5, "position": "<FEN>", "result": <result>, "stake": 1, "nextDoubler": "white" | "black" | null,
+/// "doublePending": false, "whiteTotal": 4.5, "blackTotal": 3, "captures": {"white": ["pawn", "queen"], "black": []},
+/// "openingMilestoneUsed": false, "endgameMilestoneUsed": false, "automaticPending": false}`,
 /// where `<result>` is `{"winner": "white", "reason": "checkmate"}`, `{"draw": "stalemate"}` or `null`, each total is
 /// a whole or half number of points, and each colour's captures are the kinds of the opponent's pieces it has taken,
 /// in the order taken: "pawn", "knight", "bishop", "rook" or "queen".
 ///
+/// Version 4, from before automatic doubles, had no milestone or automatic-decision fields.
 /// Version 3, from before captures, had no captures. It is still read, as a game with nothing captured.
 /// Version 2, from before matches, had no totals. It is still read, as the first game of a match: at no points
 /// each, plus the game's award once it has finished.
@@ -31,8 +33,6 @@ nonisolated extension SavedGame: Codable {
     private static let beforeCapturesVersion = 3
     private static let beforeMatchesVersion = 2
     private static let beforeTheCubeVersion = 1
-    /// The stakes a game can be played for: one point, doubled up to six times.
-    static let stakes: Set<Int> = [1, 2, 4, 8, 16, 32, maximumStake]
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -71,26 +71,27 @@ nonisolated extension SavedGame: Codable {
                 throw DecodingError.dataCorruptedError(
                     forKey: .result, in: container, debugDescription: "A declined double before the cube")
             }
-            stake = nil
-            nextDoubler = nil
-            doublePending = false
+            cube = Cube(stake: nil)
             return
         }
         let stake = try container.decode(Int.self, forKey: .stake)
         let nextDoubler = try container.decode(PieceColor?.self, forKey: .nextDoubler)
         let doublePending = try container.decode(Bool.self, forKey: .doublePending)
         // The stake rises only when a double is taken, which names the taker to double next.
-        guard Self.stakes.contains(stake),
-              version >= Self.formatVersion ? (stake != 1 || nextDoubler == nil) : ((stake == 1) == (nextDoubler == nil)) else {
+        let cube = Cube(stake: stake, nextDoubler: nextDoubler, doublePending: doublePending)
+        guard cube.hasValidStakeAndRight(requireTaker: version < Self.formatVersion) else {
             throw DecodingError.dataCorruptedError(
                 forKey: .stake, in: container, debugDescription: "Stake \(stake) with next doubler \(String(describing: nextDoubler))")
         }
-        self.stake = stake
-        self.nextDoubler = nextDoubler
-        self.doublePending = doublePending
+        self.cube = cube
+        if case let .win(winner, .doubleDeclined) = result,
+           winner != position.sideToMove || position.automaticResult != nil {
+            throw DecodingError.dataCorruptedError(
+                forKey: .result, in: container, debugDescription: "A double declined outside an active offer")
+        }
         // Only the side to move, entitled to double, can have an offer waiting, in a game still being played.
         if doublePending {
-            guard result == nil, position.automaticResult == nil, sideToMoveMayOffer else {
+            guard result == nil, position.automaticResult == nil, cube.sideToMoveMayOffer(position.sideToMove) else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .doublePending, in: container, debugDescription: "An offer no one could have made")
             }
@@ -133,7 +134,7 @@ nonisolated extension SavedGame: Codable {
             firstAutomaticAnswer = try container.decodeIfPresent(Bool.self, forKey: .firstAutomaticAnswer)
             guard (!endgameMilestoneUsed || openingMilestoneUsed),
                   (automaticPending || firstAutomaticAnswer == nil),
-                  (!automaticPending || (result == nil && !doublePending && stake < Self.maximumStake
+                  (!automaticPending || (result == nil && !doublePending && stake < Cube.maximumStake
                       && position.automaticResult == nil && (openingMilestoneUsed || endgameMilestoneUsed))) else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .automaticPending, in: container, debugDescription: "Impossible automatic decision")
@@ -147,7 +148,7 @@ nonisolated extension SavedGame: Codable {
     ) throws -> Points {
         let total = try container.decode(Double.self, forKey: key)
         // No higher than any total a match can reach.
-        let ceiling = MatchScore.target + Points(maximumStake)
+        let ceiling = MatchScore.target + Points(Cube.maximumStake)
         guard let points = Points(exactly: total), points >= 0, points <= ceiling else {
             throw DecodingError.dataCorruptedError(forKey: key, in: container, debugDescription: "Total \(total)")
         }
@@ -173,9 +174,9 @@ nonisolated extension SavedGame: Codable {
             var resultContainer = container.nestedContainer(keyedBy: ResultKeys.self, forKey: .result)
             try resultContainer.encode(reason, forKey: .draw)
         }
-        try container.encode(stake, forKey: .stake)
-        try container.encode(nextDoubler, forKey: .nextDoubler)
-        try container.encode(doublePending, forKey: .doublePending)
+        try container.encode(cube.stake, forKey: .stake)
+        try container.encode(cube.nextDoubler, forKey: .nextDoubler)
+        try container.encode(cube.doublePending, forKey: .doublePending)
         try container.encode(Double(matchScore.white.halves) / 2, forKey: .whiteTotal)
         try container.encode(Double(matchScore.black.halves) / 2, forKey: .blackTotal)
         var capturesContainer = container.nestedContainer(keyedBy: CapturesKeys.self, forKey: .captures)

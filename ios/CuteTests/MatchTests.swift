@@ -40,7 +40,7 @@ import Testing
 
     @Test func aDeclinedDoubleAndACheckmateEachAddTheirAwardToTheTotalsSoFar() throws {
         let storage = try TemporaryStorage()
-        try storage.store.save(SavedGame(position: .opening, result: nil, stake: 4, nextDoubler: .white,
+        try storage.store.save(SavedGame(position: .opening, result: nil, cube: .init(stake: 4, nextDoubler: .white),
                                          matchScore: MatchScore(white: 3.5, black: 2)))
         let game = LocalGame(store: storage.store)
         game.open()
@@ -64,7 +64,7 @@ import Testing
     @Test func aGameEndingBelowTheTargetOffersNextGameWhichStartsAFreshGameAtOnceAndKeepsTheTotals() throws {
         let storage = try TemporaryStorage()
         try storage.store.save(SavedGame(position: try #require(Position(fen: Self.afterE4)), result: nil,
-                                         stake: 2, nextDoubler: .black, matchScore: MatchScore(white: 4, black: 6.5)))
+                                         cube: .init(stake: 2, nextDoubler: .black), matchScore: MatchScore(white: 4, black: 6.5)))
         let game = LocalGame(store: storage.store)
         game.open()
         #expect(!game.canStartNextGame)
@@ -105,7 +105,7 @@ import Testing
     ) throws {
         let storage = try TemporaryStorage()
         try storage.store.save(SavedGame(position: try #require(Position(fen: Self.afterE4)), result: nil,
-                                         stake: stake, nextDoubler: stake == 1 ? nil : .black, matchScore: before))
+                                         cube: .init(stake: stake, nextDoubler: stake == 1 ? nil : .black), matchScore: before))
         let game = LocalGame(store: storage.store)
         game.open()
         try #require(!game.isMatchOver)
@@ -134,7 +134,7 @@ import Testing
 
     @Test func onceTheMatchIsOverNewMatchStartsANewMatchAtNoPointsEachWithoutConfirmation() throws {
         let storage = try TemporaryStorage()
-        try storage.store.save(SavedGame(position: .opening, result: .win(.white, .resignation), stake: 1,
+        try storage.store.save(SavedGame(position: .opening, result: .win(.white, .resignation),
                                          matchScore: MatchScore(white: 15, black: 3)))
         let game = LocalGame(store: storage.store)
         game.open()
@@ -156,7 +156,7 @@ import Testing
     @Test func whileTheMatchIsUnderWayNewMatchNeedsConfirmationAndReplacesTheGameAndTotals() throws {
         let storage = try TemporaryStorage()
         try storage.store.save(SavedGame(position: try #require(Position(fen: Self.afterE4)), result: nil,
-                                         stake: 2, nextDoubler: .black, matchScore: MatchScore(white: 4, black: 6.5)))
+                                         cube: .init(stake: 2, nextDoubler: .black), matchScore: MatchScore(white: 4, black: 6.5)))
         let game = LocalGame(store: storage.store)
         game.open()
         #expect(game.canStartNewMatch)
@@ -189,15 +189,15 @@ import Testing
 
         #expect(game.isAwaitingDoubleResponse)
         #expect(game.matchScore == MatchScore(white: 2, black: 1))
-        #expect(try storage.store.load()?.doublePending == true)
+        #expect(try storage.store.load()?.cube.doublePending == true)
     }
 
     /// The saved game's format, field for field: the totals stay `whiteTotal` and `blackTotal` whatever the code
     /// calls the match score.
     @Test func theMatchScoreIsSavedAsWhiteTotalAndBlackTotal() throws {
         let storage = try TemporaryStorage()
-        let saved = SavedGame(position: try #require(Position(fen: CapturesTests.afterExd5)), result: nil, stake: 2,
-                              nextDoubler: .white, matchScore: MatchScore(white: 4.5, black: 3),
+        let saved = SavedGame(position: try #require(Position(fen: CapturesTests.afterExd5)), result: nil,
+                              cube: .init(stake: 2, nextDoubler: .white), matchScore: MatchScore(white: 4.5, black: 3),
                               captures: Captures(white: [.pawn], black: []))
         let contents = #"{"version": 5, "position": "\#(CapturesTests.afterExd5)", "result": null, "stake": 2, "nextDoubler": "white", "doublePending": false, "whiteTotal": 4.5, "blackTotal": 3, "captures": {"white": ["pawn"], "black": []}, "openingMilestoneUsed": false, "endgameMilestoneUsed": false, "automaticPending": false}"#
 
@@ -225,7 +225,7 @@ import Testing
         let storage = try TemporaryStorage()
         // Black to move and entitled to offer.
         try storage.store.save(SavedGame(position: try #require(Position(fen: Self.afterE4)), result: nil,
-                                         stake: stake, nextDoubler: stake == 1 ? nil : .black,
+                                         cube: .init(stake: stake, nextDoubler: stake == 1 ? nil : .black),
                                          matchScore: MatchScore(white: 3, black: offerersTotal)))
         let game = LocalGame(store: storage.store)
         game.open()

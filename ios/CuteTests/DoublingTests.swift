@@ -60,7 +60,7 @@ import Testing
         #expect(game.result == nil)
         #expect(game.position.fen == Self.afterE4)
         #expect(try storage.store.load() == SavedGame(position: try #require(Position(fen: Self.afterE4)), result: nil,
-                                                      stake: 1, nextDoubler: nil, doublePending: true))
+                                                      cube: .init(stake: 1, nextDoubler: nil, doublePending: true)))
     }
 
     @Test func takingDoublesTheStakeAndTheOffererMovesFromTheSamePositionWhileOnlyTheTakerMayRedouble() throws {
@@ -91,7 +91,7 @@ import Testing
     @Test func aTakeAtThirtyTwoReachesTheMaximumStakeAndNeitherSideCanOfferAgain() throws {
         let storage = try TemporaryStorage()
         try storage.store.save(SavedGame(position: try #require(Position(fen: Self.afterE4)), result: nil,
-                                         stake: 32, nextDoubler: .black))
+                                         cube: .init(stake: 32, nextDoubler: .black)))
         let game = LocalGame(store: storage.store)
         game.open()
         #expect(game.canOfferDouble)
@@ -128,7 +128,7 @@ import Testing
     @Test func decliningEndsTheGameWithoutAMoveAndTheOffererWinsTheOldStake() throws {
         let storage = try TemporaryStorage()
         try storage.store.save(SavedGame(position: try #require(Position(fen: Self.afterE4)), result: nil,
-                                         stake: 4, nextDoubler: .black))
+                                         cube: .init(stake: 4, nextDoubler: .black)))
         let game = LocalGame(store: storage.store)
         game.open()
         game.offerDouble()
@@ -215,7 +215,7 @@ import Testing
         game.offerDouble()
         game.takeDouble()
         #expect(game.stake == 2)
-        #expect(try storage.store.load()?.stake == 2)
+        #expect(try storage.store.load()?.cube.stake == 2)
     }
 
     @Test(arguments: [

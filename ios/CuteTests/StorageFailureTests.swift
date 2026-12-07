@@ -154,6 +154,22 @@ import Testing
             #"{"version": 1, "position": "4k3/8/8/8/8/8/8/4K3 w - -", "result": {"winner": "white", "reason": "doubleDeclined"}}"#.utf8))
     }
 
+    @Test func aDeclinedDoubleWonByTheResponderIsReportedAsUnreadable() throws {
+        // Black is to move and therefore offered; White could only have declined.
+        let fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -"
+        try expectReadFailure(Data(
+            #"{"version": 2, "position": "\#(fen)", "result": {"winner": "white", "reason": "doubleDeclined"}, "stake": 1, "nextDoubler": null, "doublePending": false}"#.utf8))
+    }
+
+    @Test(arguments: [
+        "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq -", // checkmate
+        "4k3/8/8/8/8/8/8/4K3 w - -", // insufficient material
+    ])
+    func aDeclinedDoubleOnAPositionAlreadyEndedIsReportedAsUnreadable(fen: String) throws {
+        try expectReadFailure(Data(
+            #"{"version": 2, "position": "\#(fen)", "result": {"winner": "white", "reason": "doubleDeclined"}, "stake": 1, "nextDoubler": null, "doublePending": false}"#.utf8))
+    }
+
     @Test(arguments: ["offer", "take", "decline"])
     func anOfferOrAnswerThatCannotBeSavedLeavesTheLastSavedGameAndCanBeRetried(action: String) throws {
         let storage = try TemporaryStorage()
@@ -190,8 +206,8 @@ import Testing
             #expect(game.result == .win(.black, .doubleDeclined))
         }
         let saved = try #require(try storage.store.load())
-        #expect(saved.doublePending == game.isAwaitingDoubleResponse)
-        #expect(saved.stake == game.stake)
+        #expect(saved.cube.doublePending == game.isAwaitingDoubleResponse)
+        #expect(saved.cube.stake == game.stake)
         #expect(saved.result == game.result)
     }
 
@@ -199,12 +215,12 @@ import Testing
         #"{"version": 1, "position": "4k3/8/8/8/8/8/8/4K3 w - - 12 40", "result": null}"#,
         #"{"version": 2, "position": "4k3/8/8/8/8/8/8/4K3 w - -", "result": null, "stake": 64, "nextDoubler": "black", "doublePending": false}"#,
         #"{"version": 2, "position": "4k3/8/8/8/8/8/8/R3K3 w - -", "result": null, "stake": 32, "nextDoubler": "white", "doublePending": true}"#,
-        #"{"version": 2, "position": "4k3/8/8/8/8/8/8/4K3 w - -", "result": {"winner": "white", "reason": "doubleDeclined"}, "stake": 1, "nextDoubler": null, "doublePending": false}"#,
+        #"{"version": 2, "position": "4k3/8/8/8/8/8/8/R3K3 w - -", "result": {"winner": "white", "reason": "doubleDeclined"}, "stake": 1, "nextDoubler": null, "doublePending": false}"#,
         #"{"result": {"draw": "agreement"}, "position": "4k3/8/8/8/8/8/8/4K3 w - -", "version": 1, "extra": true}"#,
         #"{"version": 1, "position": "r3k2r/8/8/8/3pP3/8/8/R3K2R b KQkq e3", "result": null}"#,
         #"{"version": 3, "position": "4k3/8/8/8/8/8/8/4K3 w - -", "result": null, "stake": 1, "nextDoubler": null, "doublePending": false, "whiteTotal": 14.5, "blackTotal": 14.5}"#,
         #"{"version": 3, "position": "4k3/8/8/8/8/8/8/4K3 w - -", "result": {"draw": "agreement"}, "stake": 4, "nextDoubler": "white", "doublePending": false, "whiteTotal": 16.5, "blackTotal": 15}"#,
-        #"{"version": 3, "position": "4k3/8/8/8/8/8/8/4K3 w - -", "result": {"winner": "black", "reason": "doubleDeclined"}, "stake": 64, "nextDoubler": "black", "doublePending": false, "whiteTotal": 14.5, "blackTotal": 78.5}"#,
+        #"{"version": 3, "position": "4k3/8/8/8/8/8/8/R3K3 b - -", "result": {"winner": "black", "reason": "doubleDeclined"}, "stake": 64, "nextDoubler": "black", "doublePending": false, "whiteTotal": 14.5, "blackTotal": 78.5}"#,
     ])
     func wellFormedSavedGamesAtTheEdgesOfTheFormatOpen(contents: String) throws {
         let storage = try TemporaryStorage()
@@ -295,6 +311,8 @@ import Testing
     private func expectReadFailure(_ contents: Data, sourceLocation: SourceLocation = #_sourceLocation) throws {
         let storage = try TemporaryStorage()
         try contents.write(to: storage.fileURL)
+        let inode = try #require(
+            FileManager.default.attributesOfItem(atPath: storage.fileURL.path)[.systemFileNumber] as? NSNumber)
 
         let game = LocalGame(store: storage.store)
         game.open()
@@ -306,6 +324,9 @@ import Testing
         game.agreeDraw()
         #expect(game.selection == nil, sourceLocation: sourceLocation)
         #expect(try Data(contentsOf: storage.fileURL) == contents, sourceLocation: sourceLocation)
+        #expect(
+            try FileManager.default.attributesOfItem(atPath: storage.fileURL.path)[.systemFileNumber] as? NSNumber == inode,
+            sourceLocation: sourceLocation)
 
         // Once readable again, a retry opens the saved game.
         try SavedGame(position: try #require(Position(fen: Self.savedPosition)), result: nil).encodedForTest()

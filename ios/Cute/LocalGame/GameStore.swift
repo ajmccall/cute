@@ -3,17 +3,32 @@ import Foundation
 /// The one current game a device keeps: its committed position, any result, the doubling cube and each colour's
 /// captures, saved together with the match score so a game's result and its award are written in one save.
 nonisolated struct SavedGame: Equatable, Sendable {
-    /// The highest stake: once a game is played for this, neither side can offer.
-    static let maximumStake = 64
+    /// The stake and voluntary offer right, saved as one part of the current game.
+    struct Cube: Equatable, Sendable {
+        static let maximumStake = 64
+        static let stakes: Set<Int> = [1, 2, 4, 8, 16, 32, maximumStake]
+
+        /// Nil only in a game finished before the cube.
+        var stake: Int? = 1
+        /// The last taker alone may offer next; nil before the first take.
+        var nextDoubler: PieceColor? = nil
+        /// The side to move has offered and is waiting for the other side.
+        var doublePending = false
+
+        func sideToMoveMayOffer(_ sideToMove: PieceColor) -> Bool {
+            guard let stake else { return false }
+            return stake < Self.maximumStake && (nextDoubler == nil || nextDoubler == sideToMove)
+        }
+
+        func hasValidStakeAndRight(requireTaker: Bool) -> Bool {
+            guard let stake, Self.stakes.contains(stake) else { return false }
+            return requireTaker ? ((stake == 1) == (nextDoubler == nil)) : (stake != 1 || nextDoubler == nil)
+        }
+    }
 
     var position: Position
     var result: GameResult?
-    /// The points the game is played for. Nil only in a game saved before the cube.
-    var stake: Int? = 1
-    /// The side that took the last double and alone may offer the next; nil before the first take.
-    var nextDoubler: PieceColor? = nil
-    /// An offer the side to move made, waiting for the other side to take or decline.
-    var doublePending = false
+    var cube: Cube = Cube()
     /// White's and Black's totals in this match, including this game's award once it has finished.
     var matchScore: MatchScore = .zero
     /// The opponent's pieces each colour has captured in this game, saved with the move that captured each.
@@ -29,7 +44,7 @@ nonisolated struct SavedGame: Equatable, Sendable {
 
     /// What the game awards once finished: nothing while it is played, or for a game finished before the cube.
     var award: PointAward? {
-        guard let stake else { return nil }
+        guard let stake = cube.stake else { return nil }
         return switch result {
         case let .win(winner, _): .win(winner, stake)
         case .draw: .split(stake)
@@ -41,7 +56,7 @@ nonisolated struct SavedGame: Equatable, Sendable {
     func ending(with result: GameResult) -> SavedGame {
         var ended = self
         ended.result = result
-        ended.doublePending = false
+        ended.cube.doublePending = false
         if let award = ended.award { ended.matchScore = matchScore.adding(award) }
         return ended
     }
@@ -49,8 +64,7 @@ nonisolated struct SavedGame: Equatable, Sendable {
     /// Whether the side to move is entitled to offer a double: below the maximum stake, and either before
     /// the first take or as the side that took the last double.
     var sideToMoveMayOffer: Bool {
-        guard let stake else { return false }
-        return stake < Self.maximumStake && (nextDoubler == nil || nextDoubler == position.sideToMove)
+        cube.sideToMoveMayOffer(position.sideToMove)
     }
 }
 
