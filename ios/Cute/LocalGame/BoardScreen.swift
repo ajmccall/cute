@@ -8,6 +8,8 @@ struct BoardScreen: View {
     @AppStorage("automaticDoubles") private var automaticDoubles = false
 
     @State private var confirmation: Confirmation?
+    /// Retain the outgoing action row's footprint while its voluntary offer awaits an answer.
+    @State private var gameActionsHeight: CGFloat = 0
     /// The gap between the board and each colour's captures, growing with text size as the captures do.
     @ScaledMetric(relativeTo: .subheadline) private var capturesSpacing = 8
 
@@ -83,6 +85,13 @@ struct BoardScreen: View {
             if game.isInPlay, !game.isAwaitingDoubleResponse, !game.isAwaitingAutomaticResponse, let stake = game.stake {
                 StakeView(stake: stake, doubleRight: BoardText.doubleRight(of: game))
             }
+            // Put voluntary answers before the board, not in the former game-action area.
+            // A repeated tap on Offer double must not take or decline the new offer.
+            if game.isAwaitingDoubleResponse, let stake = game.stake {
+                DoubleResponseView(
+                    stake: stake, offerer: game.position.sideToMove, endsMatch: game.declineEndsMatch,
+                    take: game.takeDouble, decline: game.declineDouble)
+            }
             // Each colour's captures at its own edge of the board, so they turn with it.
             VStack(spacing: capturesSpacing) {
                 CapturesView(side: game.sideAtBottom.opponent, captures: game.captures, lead: game.materialLead)
@@ -104,13 +113,15 @@ struct BoardScreen: View {
                 }
                 .font(.body)
                 .panelStyle()
-            } else if game.isAwaitingDoubleResponse, let stake = game.stake {
-                DoubleResponseView(
-                    stake: stake, offerer: game.position.sideToMove, endsMatch: game.declineEndsMatch,
-                    take: game.takeDouble, decline: game.declineDouble)
+            } else if game.isAwaitingDoubleResponse {
+                // Don't pull navigation or other controls up into the former Offer double target.
+                Color.clear.frame(height: gameActionsHeight)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             } else {
                 ActionRow { actions }
                     .padding(.horizontal)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gameActionsHeight = $0 }
             }
             if !game.isMatchOver {
                 Toggle("Automatic doubles", isOn: $automaticDoubles)

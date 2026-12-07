@@ -105,8 +105,36 @@ struct BoardRobot {
         testCase.add(attachment)
     }
 
-    func auditAccessibility() throws {
+    /// Scrolls a group fully inside the visible scroll view before measuring it or auditing.
+    /// `isHittable` alone can be true for an off-screen element in XCUITest.
+    func reveal(_ elements: [XCUIElement], file: StaticString = #filePath, line: UInt = #line) {
+        let scrollView = app.scrollViews.firstMatch
+        for _ in 0..<12 {
+            // Leave room for the system bars as well as the content's scroll clipping.
+            let viewport = scrollView.frame.intersection(app.windows.firstMatch.frame)
+                .insetBy(dx: 0, dy: 64)
+            let frames = elements.map(\.frame)
+            if frames.allSatisfy({ !$0.isEmpty && viewport.contains($0) }) { return }
+            let bounds = frames.reduce(CGRect.null) { $0.union($1) }
+            let distance = bounds.minY < viewport.minY
+                ? min(viewport.minY - bounds.minY, viewport.height / 2)
+                : max(viewport.maxY - bounds.maxY, -viewport.height / 2)
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: viewport.midX, dy: viewport.midY))
+            // UIKit's scroll recognizer needs more than a tiny edge correction to begin dragging.
+            let drag = distance < 0 ? min(distance, -40) : max(distance, 40)
+            let end = start.withOffset(CGVector(dx: 0, dy: drag))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTFail("Could not bring the complete group into view", file: file, line: line)
+    }
+
+    func auditAccessibility(scrolledEdgeText: [XCUIElement] = []) throws {
         let window = app.windows.firstMatch.frame
+        let hasClippedEdgeText = scrolledEdgeText.contains { element in
+            let frame = element.frame
+            return frame.intersects(window) && !window.contains(frame)
+        }
         try app.performAccessibilityAudit { issue in
             // Stock bordered buttons are reported as "partially" supporting Dynamic Type, though their labels
             // grow and wrap up to the largest accessibility size (checked by screenshot at
@@ -123,7 +151,16 @@ struct BoardRobot {
             // saved." and both colours' captures push the actions down), is measured against what the edge cuts off
             // and reported as nearly passing contrast; scrolled into view, the audit reports nothing on it. Only that
             // near miss is ignored: a contrast failure on a cut-off action still fails the test.
+            // At largest text, showing the complete response scrolls the match score and captures
+            // through the viewport edges. SwiftUI reports an unnamed container as clipped there.
+            // Only allow that unnamed clipping result while one of the specifically checked edge
+            // texts actually crosses the viewport. The caller first reveals each of those texts
+            // completely and retains its screenshot, then reveals the complete response prompt.
+            // Identified clipped text and every other audit type still fail. Ordinary scenarios
+            // supply no edge texts, so this exception cannot apply there.
             // Every other issue fails the test.
+            let isUnnamedScrollClipping = hasClippedEdgeText
+                && issue.auditType == .textClipped && issue.element == nil
             let isGameAction = issue.element?.elementType == .button
                 && Self.gameActions.contains(issue.element?.label ?? "")
             let isSpokenHalfPoint = issue.auditType == .textClipped
@@ -131,7 +168,7 @@ struct BoardRobot {
             let isSpokenLead = issue.auditType == .textClipped
                 && issue.element?.identifier == "advantage"
                 && issue.element?.label.hasSuffix(" in material") == true
-            let ignored = isSpokenHalfPoint || isSpokenLead || isGameAction && (
+            let ignored = isUnnamedScrollClipping || isSpokenHalfPoint || isSpokenLead || isGameAction && (
                 (issue.auditType == .dynamicType && issue.compactDescription.contains("partially"))
                 || (issue.auditType == .contrast && issue.element?.isEnabled == false)
                 || (issue.auditType == .contrast && issue.compactDescription.contains("nearly passed")
