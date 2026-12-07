@@ -75,14 +75,16 @@ Automatic endings: checkmate wins for the mover; stalemate draws. Draw for insuf
 
 | Destination | Kind | Opens from | Returns to |
 |---|---|---|---|
-| Board | root | Launch | — |
+| Board | destination | Home, Pass-and-play | Home |
 | Promotion choice | dialog | Board, promotion destination | Board |
 | Confirm action | dialog | Board, resign / agree draw / replace a match under way | Board |
 
 | Surface | Shown on | Shown while | Notes |
 |---|---|---|---|
 | Double response | Board | awaiting double response | The board stays visible and no game action other than Take or Decline is available. |
-| Automatic double decision | Board | awaiting first or second automatic answer | The board stays visible and faces the named responder. Only Continue and Stop are available. |
+| Automatic double decision | Board | awaiting first or second automatic answer | The board stays visible and faces the named responder. Only Continue and Stop are available as game actions; native back to Home remains available. |
+
+Native back to Home remains available in every board state, including a pending double and match over. Restrictions to “only” particular actions below concern game actions, not navigation. Leaving does not cancel or answer a pending decision; returning restores the last committed step without revealing a saved first automatic answer. The Online play entry is on Home, not on this board.
 
 ## Component roles
 
@@ -95,7 +97,7 @@ Automatic endings: checkmate wins for the mover; stalemate draws. Draw for insuf
 | Board.captures | captured-pieces | Opponent's pieces each colour has taken in this game | In every state, show each colour's captures at that colour's edge of the board, so they move with the board when it turns, grouped by kind in the order pawn, knight, bishop, rook, queen with a count. A kind with one piece shows its icon alone; ×N is shown from 2 up, and the announced text keeps the count, such as “1 knight”. Each collection is named by its colour and announced as text, not by piece icons alone. Reflects only committed moves. |
 | Board.material | material-advantage | Which colour has more material on the board, and by how much | In every state, show +N beside the captures of the colour ahead in material, from the committed position, directly after its last captured piece in the same row rather than at the far edge, and nothing when material is equal. Never in point units and never placed or worded as part of the stake or match score. |
 | Board.automaticDoubles | switch | Control the experimental automatic-doubling rule | A visible switch on the game panel while playing or finished, available in every build; show its current setting. It is not actionable while a doubling decision is pending. |
-| Board.actions | game-actions | Manage the current game and match | New match is available outside dialogs except during a pending doubling decision. Next game only in finished. In match over, New match is the only action. Resign and agree draw only while playing. Confirm an agreed draw on behalf of both people at the board. Offer double is actionable only for an eligible side to move. |
+| Board.actions | game-actions | Manage the current game and match | New match is available outside dialogs except during a pending doubling decision. Next game only in finished. In match over, New match is the only game action. Resign and agree draw only while playing. Confirm an agreed draw on behalf of both people at the board. Offer double is actionable only for an eligible side to move. |
 | Double response.actions | double-choice | Resolve the offer | Name the responder and explain the point consequences of Take and Decline alongside the two actions, including when declining ends the match. |
 | Automatic double decision.actions | two-player double choice | Decide whether to continue at twice the stake | Give both colours the same choices and explanation, name the responder, and show the current and proposed stakes. Each answer commits without confirmation, cancellation or backtracking. Go straight from the first answer to the second prompt, without revealing the first answer or adding a handover step; resolve after the second answer without an acknowledgement step. |
 | Promotion.options | piece-choice | Complete promotion | Queen, rook, bishop or knight of the mover's colour. |
@@ -147,11 +149,11 @@ Tablet support is outside the playtest scope; this does not block Android instal
 
 ## Links to other features
 
-None
+- [Home](home.md): owns launch and mode selection. Choosing Pass-and-play opens this board; native back returns Home without replacing the saved match.
 
 ## Acceptance criteria
 
-- **C1.** When opening without a game, the players shall see the standard opening position with White at the bottom and White to move. On reopening a game they shall see the last committed position, turn or result, with the same legal continuations. If the app is ended while a change is saving, then the app shall reopen on the saved game as it was before or after that change, never part of either (simplifications, #5 and #6). On Android, ending the app also drops a selection or an open dialog (simplification, #6).
+- **C1.** When choosing Pass-and-play from Home without a game, the players shall see the standard opening position with White at the bottom and White to move. On opening a saved game from Home or returning to it they shall see the last committed position, turn or result, with the same legal continuations. If the app is ended while a change is saving, then choosing Pass-and-play after relaunch shall open the saved game as it was before or after that change, never part of either (simplifications, #5 and #6). On Android, ending the app also drops a selection or an open dialog (simplification, #6).
 - **C2.** While playing, the player shall be able to tap or reselect an own piece, see only its legal destinations, and commit by tapping one, including castling and en passant; promotion requires choosing a piece before commitment. An illegal move shall leave position and turn unchanged. If a tap can't be used, then on iOS the app shall leave position and turn unchanged, with no message (simplification, #5).
 - **C3.** After a move that continues play without triggering an automatic double, the board shall put the next player's pieces at the bottom, identify their turn and any check, and accept their move immediately without confirmation, a ready screen or take-back.
 - **C4.** When an automatic ending occurs or the players confirm resignation or a draw, the board shall show the final position, result and reason and stop accepting moves. While the saved game is loading or a change is saving, on Android the app shall not offer New match or Next game and shall ignore taps, without showing progress (simplification, #6).
