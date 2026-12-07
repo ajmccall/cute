@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// The app's root destination: the match score, whose turn or result, the board with each colour's captures at its
+/// The local destination: the match score, whose turn or result, the board with each colour's captures at its
 /// edge, and the game actions.
 struct BoardScreen: View {
     let game: LocalGame
-    let online: OnlineAccess
     @AppStorage("automaticDoubles") private var automaticDoubles = false
 
     @State private var confirmation: Confirmation?
@@ -37,8 +36,6 @@ struct BoardScreen: View {
                 } else {
                     playSurface
                 }
-                NavigationLink("Online play") { OnlineEntryScreen(access: online) }
-                    .foregroundStyle(.primary)
             }
             .padding(.vertical)
         }
