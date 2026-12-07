@@ -9,7 +9,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         let endpoint = try XCTUnwrap(fixture["endpoint"]), id = try XCTUnwrap(fixture["id"]), credential = try XCTUnwrap(fixture["white"])
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "disconnect-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
-        app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Connection checkpoint"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Connection checkpoint"].tap()
         let endpointField = app.textFields["HTTPS endpoint"]
         XCTAssertTrue(endpointField.waitForExistence(timeout: 10)); endpointField.tap(); endpointField.typeText(endpoint)
         let idField = app.textFields["Game ID"]; idField.tap(); idField.typeText(id)
@@ -45,7 +45,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         let credential = try XCTUnwrap(fixture["oldBlack"]), invite = try XCTUnwrap(fixture["invite"])
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "real-reset-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_ENDPOINT": endpoint, "CUTE_UITEST_ONLINE_INVITE": invite]
-        app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Connection checkpoint"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Connection checkpoint"].tap()
         let endpointField = app.textFields["HTTPS endpoint"]
         XCTAssertTrue(endpointField.waitForExistence(timeout: 10)); endpointField.tap(); endpointField.typeText(endpoint)
         let idField = app.textFields["Game ID"]; idField.tap(); idField.typeText(id)
@@ -62,7 +62,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertGreaterThan(app.buttons["square-a8"].frame.midY, app.buttons["square-a1"].frame.midY)
         try app.performAccessibilityAudit(); attach("online-game-C12-fresh-join")
-        app.terminate(); app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.terminate(); app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 15))
         try app.performAccessibilityAudit()
     }
@@ -77,7 +77,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "evidence-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self)]
         if let accepted { app.launchEnvironment["CUTE_UITEST_ONLINE_MOVE_REPLY"] = String(decoding: try JSONSerialization.data(withJSONObject: accepted), as: UTF8.self) }
-        app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         return app
     }
 
@@ -93,7 +93,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         let accepted: [String: Any] = ["seat": "white", "acceptedRevision": 1, "game": game]
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "held-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self), "CUTE_UITEST_ONLINE_MOVE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: accepted), as: UTF8.self), "CUTE_UITEST_HOLD_ACTION": "1"]
-        app.launch(); app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         app.buttons["square-e2"].tap(); app.buttons["square-e4"].tap()
         XCTAssertTrue(app.staticTexts["Checking your action…"].waitForExistence(timeout: 5))
