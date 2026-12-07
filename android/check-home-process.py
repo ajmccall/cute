@@ -100,9 +100,13 @@ for fixture in ("local", "seat", "pending", "voluntary", "automatic-first", "aut
     # Background SIGKILL preserves the task's saved navigation bundle (unlike
     # force-stop). Verify death, then bring that same task forward at Home.
     adb("shell", "input", "keyevent", "HOME")
-    time.sleep(1)
-    stopped = adb("shell", "dumpsys", "activity", "activities", PACKAGE)
-    assert "mHaveState=true" in stopped and "mIcicle=Bundle" in stopped, "Task must have a saved state bundle"
+    deadline = time.monotonic() + 20
+    while True:
+        stopped = adb("shell", "dumpsys", "activity", "activities", PACKAGE)
+        if "mHaveState=true" in stopped and "mIcicle=Bundle" in stopped:
+            break
+        assert time.monotonic() < deadline, "Task must have a saved state bundle"
+        time.sleep(0.5)
     (EVIDENCE / f"home-C1-{fixture}-saved-task.txt").write_text(stopped)
     adb("shell", "run-as", PACKAGE, "kill", "-9", pid)
     for _ in range(30):
