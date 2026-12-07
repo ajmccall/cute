@@ -55,6 +55,7 @@ class PortraitPlayTest {
     }
 
     @Test fun rotatedPhoneStaysPortraitAndBoardStillFacesEachPlayer() {
+        rule.onNodeWithText("Pass-and-play").performClick()
         rule.waitUntil(10_000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("White to move")

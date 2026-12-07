@@ -18,8 +18,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             CuteTheme {
                 CuteNavigation(
-                    local = { openOnline -> BoardRoute(onOnlinePlay = openOnline) },
-                    online = { resume -> OnlineEntryRoute(onResume = resume) },
+                    local = { BoardRoute() },
+                    online = { resume, up -> OnlineEntryRoute(onResume = resume, onUp = up) },
                     game = { OnlineGameRoute() }
                 )
             }

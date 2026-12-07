@@ -57,9 +57,9 @@ import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.ui.theme.CuteTheme
 import md.alasdair.cute.ui.theme.LocalBoardColors
 
-/** The Board destination: the app's root, which launch opens. */
+/** The pass-and-play board destination. */
 @Composable
-fun BoardRoute(viewModel: LocalGameViewModel = hiltViewModel(), onOnlinePlay: () -> Unit = {}) {
+fun BoardRoute(viewModel: LocalGameViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     BoardScreen(
         state = state,
@@ -78,8 +78,7 @@ fun BoardRoute(viewModel: LocalGameViewModel = hiltViewModel(), onOnlinePlay: ()
             onCancel = viewModel::onCancelled,
             onRetry = viewModel::onRetry,
             onAutomaticDoublesChanged = viewModel::onAutomaticDoublesChanged,
-            onAutomaticAnswer = viewModel::onAutomaticAnswer,
-            onOnlinePlay = onOnlinePlay
+            onAutomaticAnswer = viewModel::onAutomaticAnswer
         )
     )
 }
@@ -99,8 +98,7 @@ class BoardActions(
     val onCancel: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onAutomaticDoublesChanged: (Boolean) -> Unit = {},
-    val onAutomaticAnswer: (Boolean) -> Unit = {},
-    val onOnlinePlay: () -> Unit = {}
+    val onAutomaticAnswer: (Boolean) -> Unit = {}
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -141,9 +139,6 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                     )
                     CapturesLine(game, state.bottomSide)
                 }
-            }
-            OutlinedButton(onClick = actions.onOnlinePlay) {
-                Text(stringResource(R.string.online_play))
             }
             if (game != null &&
                 !game.matchOver &&

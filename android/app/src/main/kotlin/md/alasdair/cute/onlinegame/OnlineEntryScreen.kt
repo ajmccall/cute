@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +24,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import md.alasdair.cute.R
 
 @Composable
-fun OnlineEntryRoute(onResume: () -> Unit, viewModel: OnlineEntryViewModel = hiltViewModel()) {
+fun OnlineEntryRoute(
+    onResume: () -> Unit,
+    viewModel: OnlineEntryViewModel = hiltViewModel(),
+    onUp: () -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshOnReturn() }
     LaunchedEffect(state) {
@@ -32,7 +37,7 @@ fun OnlineEntryRoute(onResume: () -> Unit, viewModel: OnlineEntryViewModel = hil
             onResume()
         }
     }
-    OnlineEntryScreen(state, onResume, viewModel::retry, viewModel::join)
+    OnlineEntryScreen(state, onResume, viewModel::retry, viewModel::join, onUp)
 }
 
 @Composable
@@ -62,7 +67,8 @@ fun OnlineEntryScreen(
     state: OnlineEntryState,
     onResume: () -> Unit,
     onRetry: () -> Unit,
-    onJoin: (String) -> Unit = {}
+    onJoin: (String) -> Unit = {},
+    onUp: (() -> Unit)? = null
 ) {
     var joining by rememberSaveable { mutableStateOf(false) }
     var invite by remember { mutableStateOf("") }
@@ -71,6 +77,17 @@ fun OnlineEntryScreen(
         joining && (state == OnlineEntryState.NoSeat || state == OnlineEntryState.InvalidInvite)
     ) { joining = false }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        if (onUp != null) {
+            TextButton(onClick = {
+                if (joining &&
+                    (state == OnlineEntryState.NoSeat || state == OnlineEntryState.InvalidInvite)
+                ) {
+                    joining = false
+                } else {
+                    onUp()
+                }
+            }) { Text(stringResource(R.string.navigation_up)) }
+        }
         Text(stringResource(R.string.online_play))
         when (state) {
             OnlineEntryState.Checking -> Text(stringResource(R.string.online_checking))

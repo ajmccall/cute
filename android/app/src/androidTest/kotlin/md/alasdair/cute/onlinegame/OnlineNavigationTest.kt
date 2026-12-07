@@ -18,12 +18,14 @@ class OnlineNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun onlineEntryAndBackKeepTheLocalBoardDestination() {
+    fun onlineEntryAndBackReturnToHome() {
         rule.setContent {
             CuteTheme {
                 CuteNavigation(
-                    local = { open -> Button(onClick = open) { Text("Online play") } },
-                    online = { resume -> Button(onClick = resume) { Text("Resume online game") } },
+                    local = { Text("Local board") },
+                    online = { resume, _ ->
+                        Button(onClick = resume) { Text("Resume online game") }
+                    },
                     game = { Text("Online board") }
                 )
             }
