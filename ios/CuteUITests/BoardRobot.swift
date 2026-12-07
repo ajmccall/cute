@@ -16,6 +16,7 @@ struct BoardRobot {
         if let seedFile { app.launchEnvironment["CUTE_UITEST_SEED_FILE"] = seedFile }
         if let fault { app.launchEnvironment["CUTE_UITEST_FAULT"] = fault }
         app.launch()
+        app.staticTexts["Pass-and-play"].tap()
     }
 
     func square(_ coordinate: String) -> XCUIElement {
