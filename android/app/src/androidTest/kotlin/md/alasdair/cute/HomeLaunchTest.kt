@@ -38,6 +38,46 @@ class HomeLaunchTest {
     }
 
     @Test
+    fun sameProcessRecreationRetainsLocalDestination() {
+        rule.onNodeWithText("Pass-and-play").performClick()
+        rule.onNodeWithText("White to move").assertExists()
+        rule.activityRule.scenario.recreate()
+        rule.onNodeWithText("White to move").assertExists()
+        rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
+    }
+
+    @Test
+    fun sameProcessRecreationRetainsOnlineJoinDestination() {
+        rule.onNodeWithText("Online play").performClick()
+        rule.onNodeWithText("Join game").performClick()
+        rule.activityRule.scenario.recreate()
+        rule.onNodeWithText("Invite").assertExists()
+        rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
+    }
+
+    @Test
+    fun foregroundRetainsHome() {
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.onNodeWithText("Pass-and-play").assertExists()
+        rule.onNodeWithText("Chess Up To Eleven").assertExists()
+    }
+
+    @Test
+    fun foregroundRetainsJoinFormAndNativeBackDismissesItOneLevel() {
+        rule.onNodeWithText("Online play").performClick()
+        rule.onNodeWithText("Join game").performClick()
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.onNodeWithText("Invite").assertExists()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Join game").assertExists()
+        rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Pass-and-play").assertExists()
+    }
+
+    @Test
     fun foregroundRetainsOnlineEntry() {
         rule.onNodeWithText("Online play").performClick()
         rule.onNodeWithText("Join game").assertExists()
