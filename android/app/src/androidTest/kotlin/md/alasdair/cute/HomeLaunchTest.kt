@@ -9,7 +9,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import md.alasdair.cute.localgame.data.FileGameRepository
+import md.alasdair.cute.localgame.data.GameRecord
+import md.alasdair.cute.onlinegame.OnlineStoreModule
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +25,29 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class HomeLaunchTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    // This class drives production launch on the session's disposable emulator. Other
+    // scenarios use their own fixture folders; don't inherit the external process fixtures.
+    @Before fun seedFreshMatch() = runBlocking {
+        clearFixtures()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = FileGameRepository(
+            context.filesDir.resolve(FileGameRepository.FILE_NAME),
+            Dispatchers.IO
+        )
+        repository.save(GameRecord.New)
+        repository.saveAutomaticDoubles(false)
+    }
+
+    @After fun clearFixtures() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.filesDir.resolve(FileGameRepository.FILE_NAME).delete()
+        context.filesDir.resolve("automatic-doubles.txt").delete()
+        context.filesDir.resolve("online-seat.json").delete()
+        context.filesDir.resolve("online-endpoint.json").delete()
+        context.noBackupFilesDir.resolve("pending-join").delete()
+        context.deleteSharedPreferences(OnlineStoreModule.PREFERENCES_NAME)
+    }
 
     @Test
     fun localBoardReturnsHome() {
