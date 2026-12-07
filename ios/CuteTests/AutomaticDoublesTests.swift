@@ -82,7 +82,7 @@ import Testing
     func stakeCapConsumesMilestones(stake: Int) throws {
         let storage = try TemporaryStorage()
         let position = try #require(Position(fen: "4k2r/8/8/8/8/8/4P3/R3K3 w - -"))
-        try storage.store.save(SavedGame(position: position, result: nil, stake: stake, nextDoubler: .white))
+        try storage.store.save(SavedGame(position: position, result: nil, cube: .init(stake: stake, nextDoubler: .white)))
         let game = LocalGame(store: storage.store, automaticDoublesEnabled: { true })
         game.open(); game.tap("e2"); game.tap("e4")
         #expect(game.isAwaitingAutomaticResponse == (stake == 32))
@@ -127,7 +127,7 @@ import Testing
         let storage = try TemporaryStorage()
         var saved = SavedGame.opening
         saved.automaticPending = true
-        saved.doublePending = true
+        saved.cube.doublePending = true
         try storage.store.save(saved)
         let game = LocalGame(store: storage.store)
         game.open()
@@ -137,7 +137,7 @@ import Testing
     @Test func bothStopAtTwoPointsDrawsMatchAtFifteenAll() throws {
         let storage = try TemporaryStorage()
         let position = try #require(Position(fen: "4k2r/8/8/8/8/8/4P3/R3K3 w - -"))
-        try storage.store.save(SavedGame(position: position, result: nil, stake: 2, nextDoubler: .white,
+        try storage.store.save(SavedGame(position: position, result: nil, cube: .init(stake: 2, nextDoubler: .white),
                                          matchScore: MatchScore(white: 14, black: 14)))
         let game = LocalGame(store: storage.store, automaticDoublesEnabled: { true })
         game.open(); game.tap("e2"); game.tap("e4")

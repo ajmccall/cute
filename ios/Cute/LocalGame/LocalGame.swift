@@ -5,24 +5,21 @@ import Observation
 final class LocalGame {
     private let store: GameStore
     private let automaticDoublesEnabled: () -> Bool
-    private var openingMilestoneUsed = false
-    private var endgameMilestoneUsed = false
-    private var automaticPending = false
-    private var firstAutomaticAnswer: Bool?
+    /// The game as last opened or successfully saved. Nothing is shown while `couldNotReadSavedGame`.
+    private var committed: SavedGame = .opening
 
-    /// The last committed position. Not a game to show while `couldNotReadSavedGame`.
-    private(set) var position: Position = .opening
-    private(set) var result: GameResult?
-    /// The points this game is played for. Nil only for a game finished before the cube, which awards none.
-    private(set) var stake: Int? = 1
-    /// The side that took the last double and alone may offer the next; nil while either side may.
-    private(set) var nextDoubler: PieceColor?
-    /// The side to move offered a double, and the other side hasn't yet taken or declined it.
-    private var doublePending = false
-    /// White's and Black's totals in this match, including this game's award once it has finished.
-    private(set) var matchScore: MatchScore = .zero
-    /// The opponent's pieces each colour has captured in this game, as last committed.
-    private(set) var captures: Captures = .empty
+    var position: Position { committed.position }
+    var result: GameResult? { committed.result }
+    var stake: Int? { committed.cube.stake }
+    var nextDoubler: PieceColor? { committed.cube.nextDoubler }
+    private var doublePending: Bool { committed.cube.doublePending }
+    var matchScore: MatchScore { committed.matchScore }
+    var captures: Captures { committed.captures }
+    private var openingMilestoneUsed: Bool { committed.openingMilestoneUsed }
+    private var endgameMilestoneUsed: Bool { committed.endgameMilestoneUsed }
+    private var automaticPending: Bool { committed.automaticPending }
+    private var firstAutomaticAnswer: Bool? { committed.firstAutomaticAnswer }
+
     /// The saved game couldn't be read, and no game has been read or saved since.
     /// Nothing is playable and no board is shown until it is read or replaced.
     private(set) var couldNotReadSavedGame = false
@@ -114,18 +111,9 @@ final class LocalGame {
             if saved.result == nil, let automaticResult = saved.position.automaticResult {
                 saved = saved.ending(with: automaticResult)
             }
-            position = saved.position
-            result = saved.result
             // An ongoing game saved before the cube is played on at one point; a finished one awards nothing.
-            stake = saved.stake ?? (result == nil ? 1 : nil)
-            nextDoubler = saved.nextDoubler
-            doublePending = saved.doublePending
-            matchScore = saved.matchScore
-            captures = saved.captures
-            openingMilestoneUsed = saved.openingMilestoneUsed
-            endgameMilestoneUsed = saved.endgameMilestoneUsed
-            automaticPending = saved.automaticPending
-            firstAutomaticAnswer = saved.firstAutomaticAnswer
+            if saved.result == nil, saved.cube.stake == nil { saved.cube.stake = 1 }
+            committed = saved
             couldNotReadSavedGame = false
             unsavedChange = nil
         } catch {
@@ -188,7 +176,7 @@ final class LocalGame {
         guard canOfferDouble else { return }
         clearSelection()
         var change = committed
-        change.doublePending = true
+        change.cube.doublePending = true
         commit(change)
     }
 
@@ -197,9 +185,9 @@ final class LocalGame {
     func takeDouble() {
         guard isAwaitingDoubleResponse, let stake else { return }
         var change = committed
-        change.stake = stake * 2
-        change.nextDoubler = responder
-        change.doublePending = false
+        change.cube.stake = stake * 2
+        change.cube.nextDoubler = responder
+        change.cube.doublePending = false
         commit(change)
     }
 
@@ -216,7 +204,7 @@ final class LocalGame {
         if firstAutomaticAnswer == nil {
             change.firstAutomaticAnswer = continuePlaying
         } else if firstAutomaticAnswer == true && continuePlaying {
-            change.stake = (stake ?? 1) * 2
+            change.cube.stake = (stake ?? 1) * 2
             change.automaticPending = false
             change.firstAutomaticAnswer = nil
         } else if firstAutomaticAnswer != continuePlaying {
@@ -261,14 +249,6 @@ final class LocalGame {
         open()
     }
 
-    /// The game as last committed, the base for the next change.
-    private var committed: SavedGame {
-        SavedGame(position: position, result: result, stake: stake, nextDoubler: nextDoubler,
-                  doublePending: doublePending, matchScore: matchScore, captures: captures,
-                  openingMilestoneUsed: openingMilestoneUsed, endgameMilestoneUsed: endgameMilestoneUsed,
-                  automaticPending: automaticPending, firstAutomaticAnswer: firstAutomaticAnswer)
-    }
-
     private func play(_ move: Move) {
         var change = committed
         if let captured = position.capturedPiece(by: move) {
@@ -281,7 +261,7 @@ final class LocalGame {
                   change.position.pieces.values.filter({ $0.kind != .king && $0.kind != .pawn }).count <= 4 {
             change.endgameMilestoneUsed = true
             change.openingMilestoneUsed = true
-            change.automaticPending = (change.stake ?? 1) < SavedGame.maximumStake
+            change.automaticPending = (change.cube.stake ?? 1) < SavedGame.Cube.maximumStake
         } else if automaticDoublesEnabled(), !change.openingMilestoneUsed {
             let startingSquares: [(String, Piece)] = [
                 ("b1", Piece(color: .white, kind: .knight)), ("g1", Piece(color: .white, kind: .knight)),
@@ -291,7 +271,7 @@ final class LocalGame {
             ]
             if startingSquares.filter({ change.position[Square($0.0)!] != $0.1 }).count >= 6 {
                 change.openingMilestoneUsed = true
-                change.automaticPending = (change.stake ?? 1) < SavedGame.maximumStake
+                change.automaticPending = (change.cube.stake ?? 1) < SavedGame.Cube.maximumStake
             }
         }
         commit(change)
@@ -313,16 +293,6 @@ final class LocalGame {
         }
         unsavedChange = nil
         couldNotReadSavedGame = false
-        position = game.position
-        result = game.result
-        stake = game.stake
-        nextDoubler = game.nextDoubler
-        doublePending = game.doublePending
-        matchScore = game.matchScore
-        captures = game.captures
-        openingMilestoneUsed = game.openingMilestoneUsed
-        endgameMilestoneUsed = game.endgameMilestoneUsed
-        automaticPending = game.automaticPending
-        firstAutomaticAnswer = game.firstAutomaticAnswer
+        committed = game
     }
 }

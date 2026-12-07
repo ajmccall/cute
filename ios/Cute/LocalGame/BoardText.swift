@@ -110,7 +110,7 @@ enum BoardText {
 
     /// Who may offer the next double on their own turn.
     static func doubleRight(of game: LocalGame) -> String {
-        if let stake = game.stake, stake >= SavedGame.maximumStake {
+        if let stake = game.stake, stake >= SavedGame.Cube.maximumStake {
             return String(localized: "Maximum stake reached")
         }
         guard let nextDoubler = game.nextDoubler else { return String(localized: "Either player can offer") }
