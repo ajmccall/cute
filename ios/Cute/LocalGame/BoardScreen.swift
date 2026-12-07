@@ -25,21 +25,28 @@ struct BoardScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if game.hasUnsavedChange {
-                    WriteFailureBanner(retry: game.retrySave)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 16) {
+                    if game.hasUnsavedChange {
+                        WriteFailureBanner(retry: game.retrySave)
+                    }
+                    // While the saved game is unread there is no board or turn to show.
+                    if game.couldNotReadSavedGame {
+                        ReadFailureView(retry: game.retryRead, newMatch: { confirmation = .replace })
+                    } else {
+                        playSurface
+                    }
                 }
-                // While the saved game is unread there is no board or turn to show.
-                if game.couldNotReadSavedGame {
-                    ReadFailureView(retry: game.retryRead, newMatch: { confirmation = .replace })
-                } else {
-                    playSurface
-                }
+                .padding(.vertical)
             }
-            .padding(.vertical)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .clipped()
+        .navigationTitle("Pass-and-play")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color(.systemBackground), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .alert(confirmationTitle, isPresented: isConfirming, presenting: confirmation) { confirmation in
             Button("Confirm", role: confirmation.confirmRole) { perform(confirmation) }
             Button("Cancel", role: .cancel) {}

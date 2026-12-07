@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Cute": { "extractionState": "manual" },
+    "Chess Up To Eleven": { "extractionState": "manual" },
+    "Pass-and-play": { "extractionState": "manual" },
+    "Two players on one phone. Play a match to 15 points.": { "extractionState": "manual" },
+    "Two players on separate phones using the same Wi-Fi.": { "extractionState": "manual" },
     "Join game": { "extractionState": "manual" },
     "Join": { "extractionState": "manual" },
     "Invite": { "extractionState": "manual" },

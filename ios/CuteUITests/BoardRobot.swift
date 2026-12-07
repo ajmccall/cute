@@ -111,9 +111,13 @@ struct BoardRobot {
     func reveal(_ elements: [XCUIElement], file: StaticString = #filePath, line: UInt = #line) {
         let scrollView = app.scrollViews.firstMatch
         for _ in 0..<12 {
-            // Leave room for the system bars as well as the content's scroll clipping.
-            let viewport = scrollView.frame.intersection(app.windows.firstMatch.frame)
-                .insetBy(dx: 0, dy: 64)
+            let window = app.windows.firstMatch.frame
+            let scrollBounds = scrollView.frame.intersection(window)
+            let bar = app.navigationBars.firstMatch
+            let top = max(scrollBounds.minY, bar.exists ? bar.frame.maxY : scrollBounds.minY)
+            // The scroll view may fill the whole window, including underneath native chrome.
+            let bottom = min(scrollBounds.maxY, window.maxY - 34)
+            let viewport = CGRect(x: scrollBounds.minX, y: top, width: scrollBounds.width, height: bottom - top)
             let frames = elements.map(\.frame)
             if frames.allSatisfy({ !$0.isEmpty && viewport.contains($0) }) { return }
             let bounds = frames.reduce(CGRect.null) { $0.union($1) }
@@ -122,8 +126,9 @@ struct BoardRobot {
                 : max(viewport.maxY - bounds.maxY, -viewport.height / 2)
             let start = app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: viewport.midX, dy: viewport.midY))
-            // UIKit's scroll recognizer needs more than a tiny edge correction to begin dragging.
-            let drag = distance < 0 ? min(distance, -40) : max(distance, 40)
+            // Compensate for the recognizer's initial movement threshold without overshooting
+            // a small correction and clipping the next control at the opposite viewport edge.
+            let drag = distance < 0 ? distance - 12 : distance + 12
             let end = start.withOffset(CGVector(dx: 0, dy: drag))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
         }

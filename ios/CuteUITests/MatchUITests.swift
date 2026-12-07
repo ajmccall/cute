@@ -294,6 +294,7 @@ final class MatchUITests: XCTestCase {
         board.expectStatus("Black to move")
         board.expectText("matchScore", "White 13 points · Black 9 points · first to 15 points")
         XCTAssertFalse(board.app.staticTexts["matchResult"].exists)
+        board.reveal([board.app.staticTexts["writeFailureNotice"], board.app.buttons["retrySave"], board.app.buttons["New match"]])
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C5-ending", to: self)
 

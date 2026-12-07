@@ -44,9 +44,21 @@ final class OnlineInviteUITests: XCTestCase {
         app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap(); app.buttons["Join"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 15))
         app.terminate(); app.launchEnvironment.removeValue(forKey: "CUTE_UITEST_ONLINE_INVITE"); app.launch()
-        app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Resume online game"].exists)
+        app.staticTexts["Online play"].tap()
+        XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["White to move"].waitForExistence(timeout: 3),
+                       "Even an accepted, reachable claim waits on the entry for explicit Resume")
+        app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 15))
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Two players on separate phones using the same Wi-Fi."].exists)
+        XCTAssertFalse(app.buttons["Resume online game"].exists)
+        app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 15))
         try app.performAccessibilityAudit()
     }
 
@@ -54,7 +66,8 @@ final class OnlineInviteUITests: XCTestCase {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         var response = try XCTUnwrap(fixture["response"] as? [String: Any]); response["seat"] = "black"
-        let app = XCUIApplication()
+        let board = BoardRobot()
+        let app = board.app
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "separate-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_INVITE": "private-invite", "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
         app.launch(); app.staticTexts["Pass-and-play"].tap(); app.buttons["square-e2"].tap(); app.buttons["square-e4"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -68,6 +81,7 @@ final class OnlineInviteUITests: XCTestCase {
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
         app.terminate(); app.launch(); app.staticTexts["Pass-and-play"].tap()
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
+        board.reveal([app.buttons["New match"], app.buttons["Resign"], app.buttons["Agree draw"], app.buttons["Offer double"]])
         try app.performAccessibilityAudit()
     }
 
@@ -81,7 +95,24 @@ final class OnlineInviteUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Last confirmed position"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.buttons["Offer double"].exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
+        app.staticTexts["Pass-and-play"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["Last confirmed position"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        app.buttons["square-e2"].tap()
+        XCTAssertNotEqual(app.buttons["square-e2"].value as? String, "Selected")
+        XCTAssertFalse(app.buttons["Offer double"].exists)
         try app.performAccessibilityAudit()
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "home-C5-C8-online-game-C8-disconnected-return"
+        screenshot.lifetime = .keepAlways; add(screenshot)
     }
 
     @MainActor func testWhiteWaitsThenSeesOpeningWhenBlackJoins() throws {
