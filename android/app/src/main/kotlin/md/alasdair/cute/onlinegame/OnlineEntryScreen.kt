@@ -117,6 +117,9 @@ fun OnlineEntryScreen(
                     onRetry()
                 }) { Text(stringResource(R.string.online_join_game)) }
             }
+            OnlineEntryState.PendingJoin -> Button(onClick = onRetry) {
+                Text(stringResource(R.string.online_resume))
+            }
             OnlineEntryState.JoinChecking -> Text(stringResource(R.string.online_join_checking))
             OnlineEntryState.JoinDisconnected -> {
                 Text(stringResource(R.string.online_disconnected))

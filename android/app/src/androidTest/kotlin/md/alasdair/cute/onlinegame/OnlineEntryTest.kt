@@ -144,6 +144,8 @@ class OnlineEntryTest {
             ).load()!!
             org.junit.Assert.assertEquals("invite", pending.invite)
             val reopened = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.waitUntil(10000) { reopened.uiState.value == OnlineEntryState.PendingJoin }
+            rule.runOnUiThread { reopened.retry() }
             rule.waitUntil(10000) { reopened.uiState.value == OnlineEntryState.JoinDisconnected }
             org.junit.Assert.assertEquals(
                 pending,
@@ -176,6 +178,12 @@ class OnlineEntryTest {
             val seat = OnlineSeat(pending.baseUrl, "old-game", pending.credential)
             store.save(seat)
             val model = OnlineEntryViewModel(context, store, Dispatchers.IO)
+            rule.setContent {
+                val state by model.uiState.collectAsStateWithLifecycle()
+                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+            }
+            rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.PendingJoin }
+            rule.onNodeWithText("Resume online game").performClick()
             rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.JoinDisconnected }
             assertTrue(pending == pendingStore.load())
             assertTrue(seat == store.load())

@@ -7,6 +7,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -14,6 +15,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.serialization.Serializable
+import md.alasdair.cute.ui.theme.CuteTheme
 
 @Serializable private data object Home : NavKey
 
@@ -54,9 +56,19 @@ fun CuteNavigation(
 }
 
 @Composable
-private fun DestinationWithUp(onUp: () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.safeDrawingPadding()) {
+private fun DestinationWithUp(
+    onUp: () -> Unit,
+    content: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier.safeDrawingPadding()) {
         TextButton(onClick = onUp) { Text(stringResource(R.string.navigation_up)) }
         content()
     }
+}
+
+@Preview
+@Composable
+private fun DestinationWithUpPreview() {
+    CuteTheme { DestinationWithUp({}, { Text(stringResource(R.string.online_play)) }) }
 }

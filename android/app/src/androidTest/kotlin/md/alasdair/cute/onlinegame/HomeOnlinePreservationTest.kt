@@ -15,8 +15,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.Configurator
-import androidx.test.uiautomator.UiDevice
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -27,6 +25,7 @@ import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.BoardRoute
 import md.alasdair.cute.localgame.LocalGameViewModel
 import md.alasdair.cute.localgame.data.FileGameRepository
+import md.alasdair.cute.nativeBackGesture
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.After
@@ -125,21 +124,7 @@ class HomeOnlinePreservationTest {
     }
 
     private fun back() {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val config = Configurator.getInstance()
-        val previousTimeout = config.waitForIdleTimeout
-        config.setWaitForIdleTimeout(0)
-        try {
-            device.swipe(
-                1,
-                device.displayHeight / 2,
-                device.displayWidth * 3 / 4,
-                device.displayHeight / 2,
-                60
-            )
-        } finally {
-            config.setWaitForIdleTimeout(previousTimeout)
-        }
+        nativeBackGesture()
         rule.waitForIdle()
     }
 
@@ -248,6 +233,8 @@ class HomeOnlinePreservationTest {
         launch(pendingJoin = true)
         repeat(2) {
             rule.onNodeWithText("Online play").performClick()
+            await("Resume online game")
+            rule.onNodeWithText("Resume online game").performClick()
             await("Couldn’t confirm the latest game state.")
             rule.onNodeWithText("Invite").assertDoesNotExist()
             rule.onNodeWithText("Join game").assertDoesNotExist()
