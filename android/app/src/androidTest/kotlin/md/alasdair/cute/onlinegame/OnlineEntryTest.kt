@@ -55,8 +55,8 @@ class OnlineEntryTest {
             rule.setContent {
                 CuteTheme {
                     CuteNavigation(
-                        local = { open -> Button(onClick = open) { Text("Online play") } },
-                        online = { resume -> OnlineEntryRoute(resume, entry) },
+                        local = { Text("Local board") },
+                        online = { resume, up -> OnlineEntryRoute(resume, entry, up) },
                         game = {
                             Button(onClick = { gameEntry.removeConfirmedSeat(seat) }) {
                                 Text("Clear removed seat")
