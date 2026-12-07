@@ -90,7 +90,7 @@ for fixture in ("local", "seat", "pending", "voluntary", "automatic-first", "aut
         expected = local_expected
     else:
         tap("Online play")
-        expected = "Resume online game" if fixture == "seat" else "Couldn’t confirm the latest game state."
+        expected = "Resume online game"
     wait_for(expected)
     # A live process retains its destination.
     adb("shell", "input", "keyevent", "HOME")

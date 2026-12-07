@@ -11,9 +11,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.Configurator
-import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.Dispatchers
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.BoardRoute
@@ -64,21 +61,7 @@ class HomePreservationTest {
     }
 
     private fun nativeBack() {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        val config = Configurator.getInstance()
-        val previousTimeout = config.waitForIdleTimeout
-        config.setWaitForIdleTimeout(0)
-        try {
-            device.swipe(
-                1,
-                device.displayHeight / 2,
-                device.displayWidth * 3 / 4,
-                device.displayHeight / 2,
-                60
-            )
-        } finally {
-            config.setWaitForIdleTimeout(previousTimeout)
-        }
+        nativeBackGesture()
         board.awaitText("Pass-and-play")
     }
 
