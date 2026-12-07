@@ -17,11 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import md.alasdair.cute.ui.theme.CuteTheme
 
 @Composable
-fun HomeScreen(onLocal: () -> Unit, onOnline: () -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
+fun HomeScreen(onLocal: () -> Unit, onOnline: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .safeDrawingPadding().padding(16.dp),
@@ -55,4 +57,10 @@ fun HomeScreen(onLocal: () -> Unit, onOnline: () -> Unit) {
             }
         }
     }
+}
+
+@Preview
+@Composable
+private fun HomeScreenPreview() {
+    CuteTheme { HomeScreen({}, {}) }
 }

@@ -3,6 +3,7 @@ package md.alasdair.cute
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -12,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import md.alasdair.cute.localgame.boardAccessibilityValidator
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.onlinegame.OnlineStoreModule
@@ -30,6 +32,7 @@ class HomeLaunchTest {
     // scenarios use their own fixture folders; don't inherit the external process fixtures.
     @Before fun seedFreshMatch() = runBlocking {
         clearFixtures()
+        rule.enableAccessibilityChecks(boardAccessibilityValidator())
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val repository = FileGameRepository(
             context.filesDir.resolve(FileGameRepository.FILE_NAME),

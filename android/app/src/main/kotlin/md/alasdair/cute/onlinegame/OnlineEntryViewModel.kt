@@ -68,10 +68,12 @@ class OnlineEntryViewModel @Inject constructor(
     private var busy = false
 
     init {
-        retry()
+        load(resumePending = false)
     }
 
-    fun retry() {
+    fun retry() = load(resumePending = true)
+
+    private fun load(resumePending: Boolean) {
         if (busy) return
         if (state.value == OnlineEntryState.GameRemoved) {
             startNewJoin()
@@ -83,7 +85,7 @@ class OnlineEntryViewModel @Inject constructor(
             try {
                 val pending = withContext(dispatcher) { pendingStore.load() }
                 if (pending != null) {
-                    send(pending)
+                    if (resumePending) send(pending) else state.value = OnlineEntryState.PendingJoin
                 } else {
                     val seat = withContext(dispatcher) {
                         val saved = store.load()
@@ -109,7 +111,7 @@ class OnlineEntryViewModel @Inject constructor(
     }
 
     fun refreshOnReturn() {
-        if (state.value is OnlineEntryState.Ready) retry()
+        if (state.value is OnlineEntryState.Ready) load(resumePending = false)
     }
 
     fun join(invite: String) {
@@ -233,6 +235,7 @@ sealed interface OnlineEntryState {
     data object Checking : OnlineEntryState
     data object NoSeat : OnlineEntryState
     data object Unreadable : OnlineEntryState
+    data object PendingJoin : OnlineEntryState
     data object JoinChecking : OnlineEntryState
     data object JoinDisconnected : OnlineEntryState
     data object InvalidInvite : OnlineEntryState
