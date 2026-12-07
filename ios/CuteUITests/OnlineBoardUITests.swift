@@ -185,9 +185,14 @@ final class OnlineBoardUITests: XCTestCase {
         app.launch()
         app.staticTexts["Online play"].tap()
         app.buttons["Resume online game"].tap()
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
+        // The first GET serves the opening; subsequent GETs serve e2-e4. Automation may
+        // attach after a poll, so observing the transient White turn is not a requirement.
+        // Entry alone cannot satisfy the latest-state assertions: with routine refresh
+        // disabled they fail on the opening board (verified by the negative-control run).
+        XCTAssertTrue(app.staticTexts["online-status"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Black to move"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
+        XCTAssertEqual(app.buttons["square-e2"].label, "e2, Empty")
         try app.performAccessibilityAudit()
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = "online-game-C7"
