@@ -54,13 +54,14 @@ Both platforms of a feature build at once, and several features may be in flight
 - `docs/conventions/ios.md`, `docs/conventions/android.md`: read your platform's before building or reviewing it. Rule numbers in this file cite them.
 - `docs/schema-template.md`: read it before writing or changing a schema file. It has the schema's rules, its index and the nine sections of a feature file.
 - `docs/testing.md`: the interaction checks every build runs on a device.
+- `docs/one-platform-first.md`: read it when the product owner lets one platform of a feature land before the other.
 - `scripts/hooks/`: the commit checks on whitespace, each schema file's shape and the template's files. A new clone turns them on with `scripts/hooks/install`.
 
 ## The template's files
 
 These files are copies from the template `ajmccall/dual-native`, the same in every app:
 
-- `docs/process.md`, `docs/testing.md`, `docs/schema-template.md`
+- `docs/process.md`, `docs/testing.md`, `docs/schema-template.md`, `docs/one-platform-first.md`
 - `docs/conventions/`: both references and their sources files
 - `scripts/hooks/`
 
