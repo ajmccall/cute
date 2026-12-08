@@ -5,15 +5,16 @@ import javax.inject.Inject
 
 /**
  * The Online game destination's view of this phone's Seat: the Game to show, or what stands in
- * its place once its Game was removed and the player selected Join game. The Seat is the one the
- * repository already holds. Only a destination that opens before anything was read, as one
- * restored into a new process does, reads what is saved.
+ * its place once its Game was removed and the player selected Join game.
+ *
+ * A Seat the repository holds is shown at once. Anything else it holds may be what an earlier
+ * step left there, so the destination reads what is saved before it shows it.
  */
 @HiltViewModel
 class OnlineGameSeatViewModel @Inject constructor(repository: OnlineSeatRepository) :
     OnlineSeatViewModel(repository, repository.status.value.toGameDestinationState()) {
     init {
-        if (repository.status.value == OnlineSeatStatus.Checking) step { repository.load() }
+        if (repository.status.value !is OnlineSeatStatus.Seat) step { repository.load() }
         observe { state.value = it.toGameDestinationState() }
     }
 

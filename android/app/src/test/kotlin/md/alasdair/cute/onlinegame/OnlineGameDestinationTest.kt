@@ -1,6 +1,8 @@
 package md.alasdair.cute.onlinegame
 
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -41,6 +43,89 @@ class OnlineGameDestinationTest {
 
         val destination = OnlineGameSeatViewModel(phone.launch())
         assertEquals(OnlineEntryState.Checking, destination.uiState.value)
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.Ready(SEAT), destination.uiState.value)
+    }
+
+    @Test
+    fun `a destination opened after a join's destination left offers Resume for the kept join`() =
+        runTest {
+            val online = phone.launch()
+            online.load()
+            val left = OnlineGameSeatViewModel(online)
+            advanceUntilIdle()
+            phone.service.answer = {
+                left.viewModelScope.cancel()
+                JoinResult.NoAnswer
+            }
+            left.join("invite-1")
+            advanceUntilIdle()
+
+            val destination = OnlineGameSeatViewModel(online)
+            advanceUntilIdle()
+
+            assertEquals(OnlineEntryState.PendingJoin, destination.uiState.value)
+            assertEquals(phone.service.joins.single(), phone.pendingJoins.saved)
+        }
+
+    @Test
+    fun `a destination opened after one left before its join was saved offers Join game`() =
+        runTest {
+            phone.seats.saved = SEAT
+            val online = phone.launch()
+            online.load()
+            val left = OnlineGameSeatViewModel(online)
+            left.removeConfirmedSeat(SEAT)
+            advanceUntilIdle()
+            left.join("invite-1")
+            left.viewModelScope.cancel()
+
+            val destination = OnlineGameSeatViewModel(online)
+            advanceUntilIdle()
+
+            assertEquals(OnlineEntryState.NoSeat, destination.uiState.value)
+            assertNull(phone.pendingJoins.saved)
+            assertEquals(emptyList<PendingJoin>(), phone.service.joins)
+        }
+
+    @Test
+    fun `a destination opened after a refused Invite reads again and offers Join game`() = runTest {
+        phone.service.answer = { JoinResult.Refused }
+        val online = phone.launch()
+        online.join("invite-1")
+        assertEquals(OnlineSeatStatus.InviteRefused, online.status.value)
+
+        val destination = OnlineGameSeatViewModel(online)
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.NoSeat, destination.uiState.value)
+    }
+
+    @Test
+    fun `a destination opened after an unanswered join reads again and offers Resume`() = runTest {
+        val online = phone.launch()
+        online.join("invite-1")
+        assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer), online.status.value)
+
+        val destination = OnlineGameSeatViewModel(online)
+        assertEquals(OnlineEntryState.Checking, destination.uiState.value)
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.PendingJoin, destination.uiState.value)
+        assertEquals(1, phone.service.joins.size)
+    }
+
+    @Test
+    fun `a destination opened after a failed read reads again`() = runTest {
+        phone.seats.saved = SEAT
+        phone.seats.unreadable = true
+        val online = phone.launch()
+        online.load()
+        assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
+        phone.seats.unreadable = false
+
+        val destination = OnlineGameSeatViewModel(online)
         advanceUntilIdle()
 
         assertEquals(OnlineEntryState.Ready(SEAT), destination.uiState.value)
