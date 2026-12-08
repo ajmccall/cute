@@ -30,35 +30,29 @@ fun OnlineEntryRoute(
     onUp: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val openGame = {
+        viewModel.gameOpened()
+        onResume()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshOnReturn() }
     LaunchedEffect(state) {
-        if (state is OnlineEntryState.Joined) {
-            viewModel.joinedHandled()
-            onResume()
-        }
+        if (state is OnlineEntryState.Joined) openGame()
     }
-    OnlineEntryScreen(state, onResume, viewModel::retry, viewModel::join, onUp)
+    OnlineEntryScreen(state, openGame, viewModel::retry, viewModel::join, onUp)
 }
 
 @Composable
-fun OnlineGameRoute(entry: OnlineEntryViewModel = hiltViewModel()) {
-    val state by entry.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(state) {
-        if (state is OnlineEntryState.Joined) entry.joinedHandled()
-    }
-    if (state is OnlineEntryState.Ready) {
-        val seat = (state as OnlineEntryState.Ready).seat
-        val client = remember(seat.baseUrl) { OnlineServiceClient(seat.baseUrl) }
-        val initialReply = remember(seat.gameId) { entry.joinSnapshots.take(seat.gameId) }
+fun OnlineGameRoute(viewModel: OnlineGameSeatViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val seat = (state as? OnlineEntryState.Ready)?.seat
+    if (seat != null) {
         val game = hiltViewModel<OnlineGameViewModel, OnlineGameViewModel.Factory>(
             key = seat.gameId,
-            creationCallback = { factory ->
-                factory.create(client, seat, entry.store, initialReply)
-            }
+            creationCallback = { factory -> factory.create(seat.gameId) }
         )
-        OnlineGameScreen(game) { entry.removeConfirmedSeat(seat) }
+        OnlineGameScreen(game) { viewModel.removeConfirmedSeat(seat) }
     } else {
-        OnlineEntryScreen(state, {}, entry::retry, entry::join)
+        OnlineEntryScreen(state, {}, viewModel::retry, viewModel::join)
     }
 }
 

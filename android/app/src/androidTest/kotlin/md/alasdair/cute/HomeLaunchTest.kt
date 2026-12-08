@@ -53,7 +53,7 @@ class HomeLaunchTest {
         context.filesDir.resolve("automatic-doubles.txt").delete()
         context.filesDir.resolve("online-seat.json").delete()
         context.filesDir.resolve("online-endpoint.json").delete()
-        context.noBackupFilesDir.resolve("pending-join").delete()
+        context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_JOIN_FILE).delete()
         context.deleteSharedPreferences(OnlineStoreModule.PREFERENCES_NAME)
     }
 

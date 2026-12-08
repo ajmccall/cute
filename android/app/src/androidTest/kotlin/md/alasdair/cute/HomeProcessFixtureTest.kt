@@ -59,7 +59,7 @@ class HomeProcessFixtureTest {
         val name = OnlineStoreModule.PREFERENCES_NAME
         context.deleteSharedPreferences(name)
         context.filesDir.resolve("online-seat.json").delete()
-        val pendingFile = context.noBackupFilesDir.resolve("pending-join")
+        val pendingFile = context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_JOIN_FILE)
         pendingFile.delete()
         if (fixture == "seat") {
             PreferencesOnlineSeatStore(
@@ -67,7 +67,7 @@ class HomeProcessFixtureTest {
                 context.dataDir.resolve("shared_prefs/$name.xml")
             ).save(OnlineSeat("https://127.0.0.1:9", "home-process", "fixture"))
         } else if (fixture == "pending") {
-            SecurePendingJoinStore(pendingFile, "cute-pending-join").save(
+            SecurePendingJoinStore(pendingFile, OnlineStoreModule.PENDING_JOIN_KEY).save(
                 PendingJoin("https://127.0.0.1:9", "fixture-invite", "fixture-credential")
             )
         }

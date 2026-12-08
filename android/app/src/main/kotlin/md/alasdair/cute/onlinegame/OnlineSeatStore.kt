@@ -35,26 +35,6 @@ class PreferencesOnlineSeatStore(
     private val preferences: SharedPreferences,
     private val backingFile: File
 ) : OnlineSeatStore {
-    /** Import a debug test-install seat without replacing an existing or unreadable seat. */
-    @Synchronized
-    fun importPreassigned(file: File): OnlineSeat? {
-        val existing = load()
-        if (existing != null) return existing
-        if (Files.notExists(file.toPath())) return null
-        val input = JSONObject(file.readText())
-        val seat =
-            OnlineSeat(
-                input.getString("baseUrl"),
-                input.getString("gameId"),
-                input.getString("credential")
-            )
-        require(seat.gameId.isNotBlank() && seat.credential.isNotBlank())
-        OnlineServiceClient(seat.baseUrl)
-        save(seat)
-        check(file.delete()) { "Could not remove provisioning input" }
-        return seat
-    }
-
     @Synchronized
     override fun load(): OnlineSeat? {
         val saved = readDiskRecord() ?: return null

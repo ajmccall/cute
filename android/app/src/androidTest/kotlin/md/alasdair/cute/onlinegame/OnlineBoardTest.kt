@@ -21,6 +21,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
@@ -41,18 +42,10 @@ class OnlineBoardTest {
 
     @After fun cleanup() = board.cleanUp()
 
-    private fun modelFor(client: OnlineServiceClient): OnlineGameViewModel {
-        val initial = OnlineSeat("https://example.test", "game-example", "seat")
-        val store = object : OnlineSeatStore {
-            override fun clearRemoved(baseUrl: String, credential: String) = Unit
-            var saved = initial
-            override fun load() = saved
-            override fun save(seat: OnlineSeat) {
-                saved = seat
-            }
-        }
-        return OnlineGameViewModel(client, initial, store)
-    }
+    private fun modelFor(transport: ServiceTransport): OnlineGameViewModel = onlineGameViewModel(
+        MemorySeatStore(OnlineSeat("https://example.test", "game-example", "seat")),
+        transport
+    )
 
     @Test
     fun confirmedJoinBoardRemainsVisibleWhenFirstRefreshFails() {
@@ -60,21 +53,16 @@ class OnlineBoardTest {
         val response = JSONObject(
             context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response").put("seat", "black").toString()
-        val joinReply = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ -> HttpResponse(200, response) }
-        ).getGame("game-example", "seat") as ServiceReply.Game
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ -> throw java.io.IOException("offline") }
+        val repository = onlineSeatRepository(
+            MemorySeatStore(),
+            transport = ServiceTransport { _, url, _, _ ->
+                if (!url.endsWith("/v1/game-joins")) throw java.io.IOException("offline")
+                HttpResponse(200, response)
+            },
+            address = { "https://example.test" }
         )
-        val seat = OnlineSeat("https://example.test", "game-example", "seat")
-        val store = object : OnlineSeatStore {
-            override fun clearRemoved(baseUrl: String, credential: String) = Unit
-            override fun load() = seat
-            override fun save(seat: OnlineSeat) = Unit
-        }
-        val model = OnlineGameViewModel(client, seat, store, initialReply = joinReply)
+        runBlocking { repository.join("invite") }
+        val model = OnlineGameViewModel("game-example", repository)
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) { model.uiState.value.connection == Connection.Disconnected }
         rule.onNodeWithText("Last confirmed position").assertExists()
@@ -91,20 +79,17 @@ class OnlineBoardTest {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val requests = AtomicInteger()
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ ->
-                if (requests.incrementAndGet() == 1) {
-                    started.countDown()
-                    release.await(10, TimeUnit.SECONDS)
-                    HttpResponse(200, response)
-                } else {
-                    HttpResponse(410, "{\"error\":\"gameRemoved\"}")
-                }
+        val transport = ServiceTransport { _, _, _, _ ->
+            if (requests.incrementAndGet() == 1) {
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                HttpResponse(200, response)
+            } else {
+                HttpResponse(410, "{\"error\":\"gameRemoved\"}")
             }
-        )
+        }
         try {
-            val model = modelFor(client)
+            val model = modelFor(transport)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             assertTrue(started.await(5, TimeUnit.SECONDS))
             rule.runOnUiThread { model.retry() }
@@ -127,17 +112,14 @@ class OnlineBoardTest {
             context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { method, _, _, body ->
-                if (method == "POST") {
-                    submitted.set(body)
-                    throw java.io.IOException("reply lost")
-                }
-                HttpResponse(200, fixture.toString())
+        val transport = ServiceTransport { method, _, _, body ->
+            if (method == "POST") {
+                submitted.set(body)
+                throw java.io.IOException("reply lost")
             }
-        )
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+            HttpResponse(200, fixture.toString())
+        }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("White to move"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -161,19 +143,16 @@ class OnlineBoardTest {
         ).getJSONObject("response").toString()
         val submitted = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { method, _, _, _ ->
-                if (method == "POST") {
-                    submitted.countDown()
-                    release.await(10, TimeUnit.SECONDS)
-                    throw java.io.IOException("reply lost")
-                }
-                HttpResponse(200, response)
+        val transport = ServiceTransport { method, _, _, _ ->
+            if (method == "POST") {
+                submitted.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                throw java.io.IOException("reply lost")
             }
-        )
+            HttpResponse(200, response)
+        }
         try {
-            val model = modelFor(client)
+            val model = modelFor(transport)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(5000) {
                 rule.onAllNodes(androidx.compose.ui.test.hasText("White to move"))
@@ -200,18 +179,15 @@ class OnlineBoardTest {
             .put("fen", "4r1k1/8/8/8/8/8/8/4K3 w - - 0 1")
             .put("inCheck", true)
         val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, body ->
-                    if (method == "POST") {
-                        submitted.set(body)
-                        throw java.io.IOException("reply lost")
-                    }
-                    HttpResponse(200, fixture.toString())
+        val transport =
+            ServiceTransport { method, _, _, body ->
+                if (method == "POST") {
+                    submitted.set(body)
+                    throw java.io.IOException("reply lost")
                 }
-            )
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+                HttpResponse(200, fixture.toString())
+            }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("White to move · Check"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -228,13 +204,10 @@ class OnlineBoardTest {
             context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         fixture.getJSONObject("game").put("stake", 64)
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ ->
-                HttpResponse(200, fixture.toString())
-            }
-        )
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        val transport = ServiceTransport { _, _, _, _ ->
+            HttpResponse(200, fixture.toString())
+        }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Maximum stake reached"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -257,13 +230,10 @@ class OnlineBoardTest {
                 JSONObject().put("winner", JSONObject.NULL).put("reason", "insufficientMaterial")
                     .put("awardHalfPoints", JSONObject().put("white", 1).put("black", 1))
             )
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ ->
-                HttpResponse(200, fixture.toString())
-            }
-        )
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        val transport = ServiceTransport { _, _, _, _ ->
+            HttpResponse(200, fixture.toString())
+        }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Draw · Insufficient material"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -285,18 +255,15 @@ class OnlineBoardTest {
         fixture.getJSONObject("game").put("state", "awaitingDouble")
             .put("pendingDouble", JSONObject().put("offerer", "white").put("responder", "black"))
         val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, body ->
-                    if (method == "POST") {
-                        submitted.set(body)
-                        throw java.io.IOException("reply lost")
-                    }
-                    HttpResponse(200, fixture.toString())
+        val transport =
+            ServiceTransport { method, _, _, body ->
+                if (method == "POST") {
+                    submitted.set(body)
+                    throw java.io.IOException("reply lost")
                 }
-            )
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+                HttpResponse(200, fixture.toString())
+            }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Black, answer the double"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -318,18 +285,15 @@ class OnlineBoardTest {
         fixture.getJSONObject("game").put("state", "awaitingDouble")
             .put("pendingDouble", JSONObject().put("offerer", "white").put("responder", "black"))
         val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, body ->
-                    if (method == "POST") {
-                        submitted.set(body)
-                        throw java.io.IOException("reply lost")
-                    }
-                    HttpResponse(200, fixture.toString())
+        val transport =
+            ServiceTransport { method, _, _, body ->
+                if (method == "POST") {
+                    submitted.set(body)
+                    throw java.io.IOException("reply lost")
                 }
-            )
-        var model by mutableStateOf(modelFor(client))
+                HttpResponse(200, fixture.toString())
+            }
+        var model by mutableStateOf(modelFor(transport))
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
@@ -343,7 +307,7 @@ class OnlineBoardTest {
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         rule.runOnIdle {
             fixture.put("seat", "black")
-            model = modelFor(client)
+            model = modelFor(transport)
         }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Black, answer the double"))
@@ -365,13 +329,10 @@ class OnlineBoardTest {
             JSONObject().put("winner", JSONObject.NULL).put("reason", "stalemate")
                 .put("awardHalfPoints", JSONObject().put("white", 1).put("black", 1))
         )
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ ->
-                HttpResponse(200, fixture.toString())
-            }
-        )
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        val transport = ServiceTransport { _, _, _, _ ->
+            HttpResponse(200, fixture.toString())
+        }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Draw · Stalemate"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -389,18 +350,15 @@ class OnlineBoardTest {
             context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, body ->
-                    if (method == "POST") {
-                        submitted.set(body)
-                        throw java.io.IOException("reply lost")
-                    }
-                    HttpResponse(200, fixture.toString())
+        val transport =
+            ServiceTransport { method, _, _, body ->
+                if (method == "POST") {
+                    submitted.set(body)
+                    throw java.io.IOException("reply lost")
                 }
-            )
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+                HttpResponse(200, fixture.toString())
+            }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("White to move"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -418,14 +376,11 @@ class OnlineBoardTest {
     @Test
     fun confirmedResetExplainsRemovalAndOffersFreshJoin() {
         var joinRequested = false
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ ->
-                HttpResponse(410, "{\"error\":\"gameRemoved\"}")
-            }
-        )
+        val transport = ServiceTransport { _, _, _, _ ->
+            HttpResponse(410, "{\"error\":\"gameRemoved\"}")
+        }
         rule.setContent {
-            CuteTheme { OnlineGameScreen(modelFor(client)) { joinRequested = true } }
+            CuteTheme { OnlineGameScreen(modelFor(transport)) { joinRequested = true } }
         }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("This game is no longer available."))
@@ -443,11 +398,8 @@ class OnlineBoardTest {
         ).getJSONObject("response")
         fixture.getJSONObject("game").put("state", "waiting").put("fen", JSONObject.NULL)
             .put("inCheck", JSONObject.NULL).put("legalMoves", org.json.JSONArray())
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
-        )
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(client)) } }
+        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Waiting for Black"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -466,18 +418,15 @@ class OnlineBoardTest {
         val reads = AtomicInteger()
         val refreshStarted = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ ->
-                if (reads.incrementAndGet() == 2) {
-                    refreshStarted.countDown()
-                    release.await(10, TimeUnit.SECONDS)
-                }
-                HttpResponse(200, fixture.getJSONObject("response").toString())
+        val transport = ServiceTransport { _, _, _, _ ->
+            if (reads.incrementAndGet() == 2) {
+                refreshStarted.countDown()
+                release.await(10, TimeUnit.SECONDS)
             }
-        )
+            HttpResponse(200, fixture.getJSONObject("response").toString())
+        }
         try {
-            val model = modelFor(client)
+            val model = modelFor(transport)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(5000) {
                 rule.onAllNodes(
@@ -508,19 +457,16 @@ class OnlineBoardTest {
             JSONObject(context.assets.open(name).bufferedReader().use { it.readText() })
                 .getJSONObject("response").toString()
         val writes = AtomicInteger()
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, _ ->
-                    if (method == "GET") {
-                        HttpResponse(200, response("preassigned-seat.json"))
-                    } else {
-                        if (writes.incrementAndGet() == 1) throw java.io.IOException("reply lost")
-                        HttpResponse(200, response("lost-reply-retry.json"))
-                    }
+        val transport =
+            ServiceTransport { method, _, _, _ ->
+                if (method == "GET") {
+                    HttpResponse(200, response("preassigned-seat.json"))
+                } else {
+                    if (writes.incrementAndGet() == 1) throw java.io.IOException("reply lost")
+                    HttpResponse(200, response("lost-reply-retry.json"))
                 }
-            )
-        val model = modelFor(client)
+            }
+        val model = modelFor(transport)
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
@@ -551,18 +497,15 @@ class OnlineBoardTest {
             JSONObject(context.assets.open(name).bufferedReader().use { it.readText() })
                 .getJSONObject("response").toString()
         val submitted = java.util.Collections.synchronizedList(mutableListOf<String?>())
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, body ->
-                    if (method == "GET") {
-                        HttpResponse(200, response("preassigned-seat.json"))
-                    } else {
-                        submitted.add(body)
-                        HttpResponse(200, response("move-accepted.json"))
-                    }
+        val transport =
+            ServiceTransport { method, _, _, body ->
+                if (method == "GET") {
+                    HttpResponse(200, response("preassigned-seat.json"))
+                } else {
+                    submitted.add(body)
+                    HttpResponse(200, response("move-accepted.json"))
                 }
-            )
+            }
         val seat = OnlineSeat("https://example.test", "game-example", "seat")
         val store = object : OnlineSeatStore {
             override fun clearRemoved(baseUrl: String, credential: String) = Unit
@@ -577,7 +520,7 @@ class OnlineBoardTest {
                 saved = seat
             }
         }
-        val model = OnlineGameViewModel(client, seat, store)
+        val model = onlineGameViewModel(store, transport)
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
@@ -612,19 +555,16 @@ class OnlineBoardTest {
             JSONObject(assets.open(name).bufferedReader().use { it.readText() })
                 .getJSONObject("response").toString()
         val submitted = java.util.Collections.synchronizedList(mutableListOf<String?>())
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, body ->
-                    if (method == "GET") {
-                        HttpResponse(200, response("preassigned-seat.json"))
-                    } else {
-                        submitted.add(body)
-                        if (submitted.size == 1) throw java.io.IOException("reply lost")
-                        HttpResponse(200, response("lost-reply-retry.json"))
-                    }
+        val transport =
+            ServiceTransport { method, _, _, body ->
+                if (method == "GET") {
+                    HttpResponse(200, response("preassigned-seat.json"))
+                } else {
+                    submitted.add(body)
+                    if (submitted.size == 1) throw java.io.IOException("reply lost")
+                    HttpResponse(200, response("lost-reply-retry.json"))
                 }
-            )
+            }
         val name = "online-board-test-${java.util.UUID.randomUUID()}"
         try {
             val store =
@@ -634,7 +574,7 @@ class OnlineBoardTest {
                 )
             val seat = OnlineSeat("https://example.test", "game-example", "seat")
             store.save(seat)
-            var model by mutableStateOf(OnlineGameViewModel(client, seat, store))
+            var model by mutableStateOf(onlineGameViewModel(store, transport))
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(5000) {
                 rule.onAllNodes(
@@ -650,7 +590,7 @@ class OnlineBoardTest {
             }
             rule.runOnIdle {
                 model =
-                    OnlineGameViewModel(client, requireNotNull(store.load()), store)
+                    onlineGameViewModel(store, transport)
             }
             rule.waitUntil(5000) {
                 rule.onAllNodes(
@@ -674,21 +614,18 @@ class OnlineBoardTest {
                 }
             )
         val writes = AtomicInteger()
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, _ ->
-                    if (method == "POST") writes.incrementAndGet()
-                    HttpResponse(200, fixture.getJSONObject("response").toString())
-                }
-            )
+        val transport =
+            ServiceTransport { method, _, _, _ ->
+                if (method == "POST") writes.incrementAndGet()
+                HttpResponse(200, fixture.getJSONObject("response").toString())
+            }
         val store = object : OnlineSeatStore {
             override fun clearRemoved(baseUrl: String, credential: String) = Unit
             override fun load() = OnlineSeat("https://example.test", "game-example", "seat")
             override fun save(seat: OnlineSeat): Unit =
                 throw java.io.IOException("disk unavailable")
         }
-        val model = OnlineGameViewModel(client, store.load(), store)
+        val model = onlineGameViewModel(store, transport)
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
@@ -805,30 +742,27 @@ class OnlineBoardTest {
                 .getJSONObject("response").toString()
         val reads = AtomicInteger()
         val writes = AtomicInteger()
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, _ ->
-                    if (method == "GET") {
-                        HttpResponse(
-                            200,
-                            response(
-                                if (reads.incrementAndGet() ==
-                                    1
-                                ) {
-                                    "preassigned-seat.json"
-                                } else {
-                                    "move-accepted.json"
-                                }
-                            )
+        val transport =
+            ServiceTransport { method, _, _, _ ->
+                if (method == "GET") {
+                    HttpResponse(
+                        200,
+                        response(
+                            if (reads.incrementAndGet() ==
+                                1
+                            ) {
+                                "preassigned-seat.json"
+                            } else {
+                                "move-accepted.json"
+                            }
                         )
-                    } else {
-                        writes.incrementAndGet()
-                        HttpResponse(409, response("stale-revision.json"))
-                    }
+                    )
+                } else {
+                    writes.incrementAndGet()
+                    HttpResponse(409, response("stale-revision.json"))
                 }
-            )
-        val model = modelFor(client)
+            }
+        val model = modelFor(transport)
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
@@ -859,20 +793,17 @@ class OnlineBoardTest {
         val initial = response("preassigned-seat.json")
         val moved = response("move-accepted.json")
         val submitted = java.util.Collections.synchronizedList(mutableListOf<String?>())
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, body ->
-                    if (method == "GET") {
-                        HttpResponse(200, initial)
-                    } else {
-                        submitted.add(body)
-                        if (submitted.size == 1) throw java.io.IOException("reply lost")
-                        HttpResponse(200, moved)
-                    }
+        val transport =
+            ServiceTransport { method, _, _, body ->
+                if (method == "GET") {
+                    HttpResponse(200, initial)
+                } else {
+                    submitted.add(body)
+                    if (submitted.size == 1) throw java.io.IOException("reply lost")
+                    HttpResponse(200, moved)
                 }
-            )
-        val model = modelFor(client)
+            }
+        val model = modelFor(transport)
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
@@ -908,14 +839,11 @@ class OnlineBoardTest {
                 }
             )
         val reads = AtomicInteger()
-        val client = OnlineServiceClient(
-            "https://example.test",
-            ServiceTransport { _, _, _, _ ->
-                reads.incrementAndGet()
-                HttpResponse(200, fixture.getJSONObject("response").toString())
-            }
-        )
-        val model = modelFor(client)
+        val transport = ServiceTransport { _, _, _, _ ->
+            reads.incrementAndGet()
+            HttpResponse(200, fixture.getJSONObject("response").toString())
+        }
+        val model = modelFor(transport)
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) { reads.get() >= 1 }
         rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
@@ -937,23 +865,20 @@ class OnlineBoardTest {
         val refreshStarted = CountDownLatch(1)
         val releaseOldRefresh = CountDownLatch(1)
         val reads = AtomicInteger()
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { method, _, _, _ ->
-                    if (method == "POST") {
-                        HttpResponse(200, moved)
-                    } else {
-                        if (reads.incrementAndGet() > 1) {
-                            refreshStarted.countDown()
-                            releaseOldRefresh.await(10, TimeUnit.SECONDS)
-                        }
-                        HttpResponse(200, initial)
+        val transport =
+            ServiceTransport { method, _, _, _ ->
+                if (method == "POST") {
+                    HttpResponse(200, moved)
+                } else {
+                    if (reads.incrementAndGet() > 1) {
+                        refreshStarted.countDown()
+                        releaseOldRefresh.await(10, TimeUnit.SECONDS)
                     }
+                    HttpResponse(200, initial)
                 }
-            )
+            }
         try {
-            val model = modelFor(client)
+            val model = modelFor(transport)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(5000) { reads.get() >= 1 }
             rule.waitUntil(5000) { refreshStarted.count == 0L }

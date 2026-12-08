@@ -38,7 +38,7 @@ class OnlineResetNavigationRealServiceTest {
         val name = OnlineStoreModule.PREFERENCES_NAME
         val file = context.dataDir.resolve("shared_prefs/$name.xml")
         val endpoint = context.filesDir.resolve("online-endpoint.json")
-        val pending = context.noBackupFilesDir.resolve("pending-join")
+        val pending = context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_JOIN_FILE)
         check(!file.exists() && !endpoint.exists() && !pending.exists()) {
             "Refusing to replace online data"
         }

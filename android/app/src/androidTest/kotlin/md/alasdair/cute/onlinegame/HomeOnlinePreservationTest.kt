@@ -1,7 +1,6 @@
 package md.alasdair.cute.onlinegame
 
 import android.content.Context
-import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -45,16 +44,21 @@ class HomeOnlinePreservationTest {
         target.getSharedPreferences(name, Context.MODE_PRIVATE),
         target.dataDir.resolve("shared_prefs/$name.xml")
     )
-    private val context = object : ContextWrapper(target) {
-        override fun getFilesDir() = board.folder
-        override fun getNoBackupFilesDir() = board.folder
-    }
+    private val pendingJoins = SecurePendingJoinStore(
+        board.folder.resolve("pending-join"),
+        OnlineStoreModule.PENDING_JOIN_KEY
+    )
     private val offline = AtomicBoolean(false)
     private val response = AtomicReference(fixture("preassigned-seat.json"))
-    private val client = OnlineServiceClient(
-        "https://example.test",
-        ServiceTransport { _, _, _, _ ->
-            if (offline.get()) throw IOException("fixture disconnected")
+
+    /** The fixture game's service. A Pending join's own address is never reached. */
+    private val repository = onlineSeatRepository(
+        store,
+        pendingJoins,
+        ServiceTransport { _, url, _, _ ->
+            if (offline.get() || !url.startsWith("https://example.test/")) {
+                throw IOException("fixture disconnected")
+            }
             HttpResponse(200, response.get())
         }
     )
@@ -79,8 +83,7 @@ class HomeOnlinePreservationTest {
             10
         )
         if (pendingJoin) {
-            SecurePendingJoinStore(board.folder.resolve("pending-join"), "cute-pending-join")
-                .save(PendingJoin("https://127.0.0.1:9", "fixture", "candidate"))
+            pendingJoins.save(PendingJoin("https://127.0.0.1:9", "fixture", "candidate"))
         } else {
             store.save(OnlineSeat("https://example.test", "game-example", "seat", pending))
         }
@@ -97,13 +100,12 @@ class HomeOnlinePreservationTest {
                         )
                     },
                     online = { resume, up ->
-                        val entry =
-                            remember { OnlineEntryViewModel(context, store, Dispatchers.IO) }
+                        val entry = remember { OnlineEntryViewModel(repository) }
                         OnlineEntryRoute(resume, entry, up)
                     },
                     game = {
                         val model = remember {
-                            OnlineGameViewModel(client, requireNotNull(store.load()), store)
+                            OnlineGameViewModel(requireNotNull(store.load()).gameId, repository)
                         }
                         OnlineGameScreen(model)
                     }
