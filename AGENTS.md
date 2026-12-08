@@ -20,6 +20,16 @@ What Matt Pocock's skills ask a project to tell them:
 - **Triage label:** `ready-for-agent` on a published feature or ticket.
 - **Domain docs:** `GLOSSARY.md` at the root; decision records in `docs/adr/`, created when the first one is written.
 
+### Loading the skills
+
+The workflow names above refer to the installed Matt Pocock skill definitions. Before following a named skill, read its `SKILL.md` from the shared Pi profile:
+
+```bash
+SKILLS_ROOT="$PI_CODING_AGENT_DIR/git/github.com/mattpocock/skills/skills"
+```
+
+For example, the `to-spec` definition is at `$SKILLS_ROOT/engineering/to-spec/SKILL.md`. The same applies to `grill-with-docs`, `to-tickets`, `implement-spec`, `tdd`, and `code-review`, including any skills they delegate to. If `PI_CODING_AGENT_DIR` or the requested `SKILL.md` is unavailable, stop and report that the skill cannot be loaded rather than reconstructing it from memory.
+
 ## App settings
 
 - **Android emulator** (`docs/process.md`, Working in parallel): the shared emulator is `cute-api36`.
