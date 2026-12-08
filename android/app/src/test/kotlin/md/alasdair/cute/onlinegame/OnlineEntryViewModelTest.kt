@@ -258,4 +258,22 @@ class OnlineEntryViewModelTest {
             assertEquals(OnlineEntryState.PendingJoin, entry.uiState.value)
             assertEquals(1, phone.service.joins.size)
         }
+
+    @Test
+    fun `returning from an Online game opened while the screen was reading reads again`() =
+        runTest {
+            phone.seats.saved = SEAT
+            val entry = OnlineEntryViewModel(phone.launch())
+            advanceUntilIdle()
+
+            entry.refreshOnReturn()
+            entry.gameOpened()
+            advanceUntilIdle()
+            phone.seats.saved = SEAT.copy(pending = ACTION)
+            entry.refreshOnReturn()
+            assertEquals(OnlineEntryState.Checking, entry.uiState.value)
+            advanceUntilIdle()
+
+            assertEquals(OnlineEntryState.Ready(SEAT.copy(pending = ACTION)), entry.uiState.value)
+        }
 }

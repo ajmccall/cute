@@ -8,7 +8,7 @@ import javax.inject.Inject
 class OnlineEntryViewModel @Inject constructor(repository: OnlineSeatRepository) :
     OnlineSeatViewModel(repository, OnlineEntryState.Checking) {
     /**
-     * The Online game is in front. This screen keeps showing its Seat until it returns, when
+     * The Online game is in front. This screen keeps what it showed until it returns, when
      * [refreshOnReturn] reads again whatever the game's destination did meanwhile.
      */
     private var away = false
@@ -18,8 +18,12 @@ class OnlineEntryViewModel @Inject constructor(repository: OnlineSeatRepository)
         observe { if (!away) state.value = it.toEntryState() }
     }
 
+    /**
+     * The screen is in front again. Back from the Online game it always reads again; otherwise
+     * only a screen that shows a Seat does.
+     */
     fun refreshOnReturn() {
-        if (state.value !is OnlineEntryState.Ready) return
+        if (!away && state.value !is OnlineEntryState.Ready) return
         away = false
         step { repository.load() }
         state.value = repository.status.value.toEntryState()
