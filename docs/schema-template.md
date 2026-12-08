@@ -14,9 +14,9 @@ Copy each part below without its heading.
 - **Fixed sections.** Every feature file has the nine `##` headings below, in this order, spelled exactly as here. Write "None" under a heading with nothing to record. **States** holds either a state machine or a line that starts "No lifecycle:". Keep to these exact forms: the commit check in `scripts/hooks/` looks for them.
 - **One owner.** Each data type, rule and interface text key is owned by one feature, and is written only in that feature's file. Another feature that relies on it lists it under **Links to other features** and doesn't repeat it.
 - **Criterion IDs.** Each acceptance criterion has an ID, `C1`, `C2` and so on, unique within its feature file. An ID is never renumbered, and never reused once its criterion is removed: give a new criterion the next number after the highest ever used, and leave a removed one's ID out. Other files cite a criterion as `<feature>#C<n>`, for example `saved-items#C3`. Screenshots are named after these IDs (each convention reference, rule 8.5).
-- **Not yet on a platform.** When the product owner lets one platform land first (`docs/adopting/one-platform-first.md`), mark each criterion the other platform doesn't meet yet with `*(not yet on <iOS or Android>: #<follow-up feature>)*` at its end. When the whole feature is missing on that platform, add the same marker to the feature's line in the index. The follow-up feature removes the marker when it lands.
+- **Not yet on a platform.** When the product owner lets one platform land first (`docs/one-platform-first.md`), mark each criterion the other platform doesn't meet yet with `*(not yet on <iOS or Android>: #<follow-up feature>)*` at its end. When the whole feature is missing on that platform, add the same marker to the feature's line in the index. The follow-up feature removes the marker when it lands.
 - **Format.** Markdown with small tables and lists.
-- **A new app** with no shipped features starts the schema in its first feature. An app that already ships features writes its whole schema first (`docs/adopting/existing-apps.md`).
+- **A new app** with no shipped features starts the schema in its first feature. An app that already ships features writes its whole schema first (`docs/adopting/existing-apps.md` in the template, `ajmccall/dual-native`).
 
 ## Part 1: index
 
