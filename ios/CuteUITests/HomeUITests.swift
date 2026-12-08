@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class HomeUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
@@ -182,12 +183,49 @@ final class HomeUITests: XCTestCase {
     }
 
     @MainActor private func backgroundAndReturn(_ app: XCUIApplication) {
+        let window = app.windows.firstMatch
+        let bar = app.navigationBars.firstMatch
+        let back = bar.buttons.firstMatch
+        let expectedWindow = window.frame
+        let expectedBar = bar.exists ? bar.frame : nil
+        let expectedBack = back.exists ? back.frame : nil
+        let screens = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .map { $0.screen.bounds }
+        guard let screen = screens.first, screens.allSatisfy({ $0 == screen }),
+              !expectedWindow.isEmpty, expectedWindow == screen else {
+            XCTFail("Cannot capture full-screen geometry before backgrounding: \(expectedWindow), screens=\(screens)")
+            return
+        }
         XCUIDevice.shared.press(.home)
         app.activate()
+
+        // Existence and foreground state can precede the end of the system's inset
+        // app-switch animation. Match native chrome as well as the window twice.
+        var consecutiveMatches = 0
+        var observed = ""
+        let ready = NSPredicate { _, _ in
+            MainActor.assumeIsolated {
+                let windowFrame = window.frame
+                let barFrame = bar.exists ? bar.frame : nil
+                let backFrame = back.exists ? back.frame : nil
+                let usableBack = expectedBack == nil || (back.exists && back.isHittable)
+                observed = "window=\(windowFrame), bar=\(String(describing: barFrame)), back=\(String(describing: backFrame))"
+                let matches = app.state == .runningForeground && windowFrame == expectedWindow
+                    && barFrame == expectedBar && backFrame == expectedBack && usableBack
+                consecutiveMatches = matches ? consecutiveMatches + 1 : 0
+                return consecutiveMatches >= 2
+            }
+        }
+        let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: app)], timeout: 10)
+        print("Foreground geometry: expected window=\(expectedWindow), bar=\(String(describing: expectedBar)), back=\(String(describing: expectedBack)); observed \(observed)")
+        XCTAssertEqual(result, .completed, "Foreground geometry did not settle: \(observed)")
+        attach("home-foreground-settled-before-interaction")
     }
 
     @MainActor private func back(_ app: XCUIApplication, swipe: Bool = false) {
         if swipe {
+            print("Before native edge: window=\(app.windows.firstMatch.frame), bar=\(app.navigationBars.firstMatch.frame), back=\(app.navigationBars.buttons.firstMatch.frame)")
+            attach("home-before-native-edge")
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
                 .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
         } else {
