@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.UUID
 import md.alasdair.cute.localgame.BoardRoute
 import md.alasdair.cute.onlinegame.OnlineEntryRoute
 import md.alasdair.cute.onlinegame.OnlineGameRoute
@@ -13,16 +14,28 @@ import md.alasdair.cute.ui.theme.CuteTheme
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // Android can restore a stopped task after killing its process. That is a fresh
+        // launch, not a foreground return: only restore UI state from this same process.
+        super.onCreate(savedInstanceState?.takeIf { it.getString(PROCESS_KEY) == processInstance })
         enableEdgeToEdge()
         setContent {
             CuteTheme {
                 CuteNavigation(
-                    local = { openOnline -> BoardRoute(onOnlinePlay = openOnline) },
-                    online = { resume -> OnlineEntryRoute(onResume = resume) },
+                    local = { BoardRoute() },
+                    online = { resume, up -> OnlineEntryRoute(onResume = resume, onUp = up) },
                     game = { OnlineGameRoute() }
                 )
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(PROCESS_KEY, processInstance)
+        super.onSaveInstanceState(outState)
+    }
+
+    private companion object {
+        const val PROCESS_KEY = "cute-process-instance"
+        val processInstance = UUID.randomUUID().toString()
     }
 }

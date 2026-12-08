@@ -1,6 +1,6 @@
 # Online game
 
-Two people play one private, untimed chess game with a voluntary doubling cube, one seat per phone. Cute is already installed on both phones. For this playtest, the server runs on the operator’s Mac and both phones use the same Wi‑Fi. Pass-and-play still opens at launch and its saved match is separate.
+Two people play one private, untimed chess game with a voluntary doubling cube, one seat per phone. Cute is already installed on both phones. For this playtest, the server runs on the operator’s Mac and both phones use the same Wi‑Fi. Home opens at launch and offers Pass-and-play or Online play. The saved local match remains separate.
 
 ## Data
 
@@ -59,9 +59,9 @@ A join with no conclusive reply stays pending. On Retry or reopen, check that sa
 
 | Destination | Kind | Opens from | Returns to |
 |---|---|---|---|
-| Online play | entry | Local board | Local board |
+| Online play | entry | Home, Online play | Home |
 | Join game | form | Online play without a seat; previous game confirmed removed | Online play |
-| Waiting for Black / Online board | destination | Open a provisioned or saved seat, or complete Join | Online play or Local board using the platform’s back navigation |
+| Waiting for Black / Online board | destination | Open a provisioned or saved seat, or complete Join | Online play using the platform’s back navigation, then Home |
 | Promotion choice | dialog | Online board, legal promotion destination | Online board |
 | Resign confirmation | dialog | Online board, eligible seat | Online board |
 
@@ -70,11 +70,13 @@ A join with no conclusive reply stays pending. On Retry or reopen, check that sa
 | Double response | Online board | awaiting double response | Both see the named responder, unchanged position, stake and consequences. Only the responder can Take or Decline. |
 | Checking or retry status | Online play, Join game, Waiting for Black or Online board | join, refresh or action unresolved; retry needed | Distinguish merely checking from unconfirmed or unavailable. A cached board is not presented as current after a failed refresh. |
 
+Native back remains available through the online hierarchy to Home, including during a pending double or unresolved join/action. Navigation does not give up a seat, resolve a request or answer a double; the existing return and retry rules still apply.
+
 ## Component roles
 
 | Element | Role | Meaning | Content and behaviour |
 |---|---|---|---|
-| Online play entry | navigation | Open the online playtest | One entry from the existing board; no new launch screen. Offer Join game when there is no seat and Resume online game when there is one. Resume a pending join without asking for the invite again. |
+| Online play entry | navigation | Open the online playtest | One entry from Home, not from the local board. Offer Join game when there is no seat and Resume online game when there is one. Resume a pending join without asking for the invite again. |
 | Join invite field | text input | Paste a private invite | Paste is user-initiated; entering the invite is not a claim until Join. Ignore surrounding whitespace. |
 | Online board position | chessboard | Play the confirmed position | Keep the local seat’s colour at the bottom, even while waiting for the other seat or answering a double. Label squares by coordinate and occupant; show selection and legal destinations without relying on colour alone. Only an eligible seat can select and move. Promotion offers queen, rook, bishop or knight and can be cancelled before submission. |
 | Online board status, stake and actions | game status, stake and game actions | Identify turn, check, waiting for a response or final result | Show the current stake and who can offer on their turn. Show the result, reason and award on the final, non-playable board. No online match score, Next game or New match. |
@@ -111,11 +113,12 @@ Remote internet hosting, play from different networks, public discovery, matchma
 
 ## Links to other features
 
+- [Home](home.md): owns launch and mode selection. Online play opens here from Home, and native back returns through this flow to Home.
 - [Local game](local-game.md): the online board carries over its chess interactions, captures and material conventions, but not its board handoff, automatic doubles, agreed draw, saves, or match flow. Both games remain separate.
 
 ## Acceptance criteria
 
-- **C1.** Both phones shall still launch into pass-and-play with its own match. Entering, joining, resuming or leaving Online play shall not replace or alter the saved local match. Turning a phone shall keep Online play in portrait and playable.
+- **C1.** Both phones shall launch into Home, with Online play entered from Home rather than the local board. Pass-and-play shall retain its own match. Entering, joining, resuming or leaving Online play shall not replace or alter the saved local match. Turning a phone shall keep Online play in portrait and playable.
 - **C2.** With the server running on the operator’s Mac on the same Wi‑Fi as the two phones, the operator shall be able to set up White’s seat and one private game. White shall see Waiting for Black until Black explicitly joins. After a valid pasted invite is claimed, both shall see one game start at the standard opening, one point and White to move, without a Ready step. Pasting without tapping Join shall not claim the seat.
 - **C3.** An unused invite shall stop accepting new claims 24 hours after issue, or sooner if replaced. Replacement shall leave White’s seat intact. Concurrent claims shall grant Black to exactly one phone. An invalid, expired or spent invite shall not grant a new seat or board access; an unseated phone shall not be able to read or change the game.
 - **C4.** If the first join reply is lost after the claim commits, reopening the claiming phone or retrying shall confirm the same seat and current game without another invite, even after invite expiry or server restart. White shall see only one start. If the phone cannot save the pending claim, it shall not submit it.

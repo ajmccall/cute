@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// The app's root destination: the match score, whose turn or result, the board with each colour's captures at its
+/// The local destination: the match score, whose turn or result, the board with each colour's captures at its
 /// edge, and the game actions.
 struct BoardScreen: View {
     let game: LocalGame
-    let online: OnlineAccess
     @AppStorage("automaticDoubles") private var automaticDoubles = false
 
     @State private var confirmation: Confirmation?
@@ -26,23 +25,28 @@ struct BoardScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                if game.hasUnsavedChange {
-                    WriteFailureBanner(retry: game.retrySave)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 16) {
+                    if game.hasUnsavedChange {
+                        WriteFailureBanner(retry: game.retrySave)
+                    }
+                    // While the saved game is unread there is no board or turn to show.
+                    if game.couldNotReadSavedGame {
+                        ReadFailureView(retry: game.retryRead, newMatch: { confirmation = .replace })
+                    } else {
+                        playSurface
+                    }
                 }
-                // While the saved game is unread there is no board or turn to show.
-                if game.couldNotReadSavedGame {
-                    ReadFailureView(retry: game.retryRead, newMatch: { confirmation = .replace })
-                } else {
-                    playSurface
-                }
-                NavigationLink("Online play") { OnlineEntryScreen(access: online) }
-                    .foregroundStyle(.primary)
+                .padding(.vertical)
             }
-            .padding(.vertical)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .clipped()
+        .navigationTitle("Pass-and-play")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color(.systemBackground), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .alert(confirmationTitle, isPresented: isConfirming, presenting: confirmation) { confirmation in
             Button("Confirm", role: confirmation.confirmRole) { perform(confirmation) }
             Button("Cancel", role: .cancel) {}

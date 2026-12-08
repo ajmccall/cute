@@ -1,7 +1,13 @@
 <resources>
+    <string name="navigation_up">Navigate up</string>
     <string name="app_name">Cute</string>
 
     <string name="online_play">Online play</string>
+    <string name="home_title">Cute</string>
+    <string name="home_subtitle">Chess Up To Eleven</string>
+    <string name="home_local">Pass-and-play</string>
+    <string name="home_local_description">Two players on one phone. Play a match to 15 points.</string>
+    <string name="home_online_description">Two players on separate phones using the same Wi-Fi.</string>
     <string name="online_resume">Resume online game</string>
     <string name="online_seat_unreadable">Couldn’t open your saved seat.</string>
     <string name="online_checking">Checking game…</string>

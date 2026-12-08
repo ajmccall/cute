@@ -23,7 +23,7 @@ struct CuteApp: App {
     var body: some Scene {
         WindowGroup {
             NavigationStack {
-                BoardScreen(game: game, online: online)
+                HomeScreen(game: game, online: online)
             }
             .defaultAppStorage(defaults)
         }
