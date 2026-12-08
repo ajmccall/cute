@@ -4,6 +4,10 @@
 #   scripts/run-both <branch>          build, install and open both apps
 #   scripts/run-both --stop <branch>   remove what the first form made
 #
+# Uses the selected Xcode, or discovers one in /Applications or ~/Applications.
+# To choose explicitly: DEVELOPER_DIR=/path/to/Xcode.app/Contents/Developer scripts/run-both <branch>
+# No machine-wide developer selection is changed.
+#
 # It works in its own worktree, simulator and emulator instance, as AGENTS.md
 # (Working in parallel) says, and leaves the checkout it is run from alone.
 set -euo pipefail
@@ -19,23 +23,88 @@ stop=false
 if [ "${1:-}" = "--stop" ]; then stop=true; shift; fi
 branch="${1:?usage: scripts/run-both [--stop] <branch>}"
 
+fail() { echo "run-both: $*" >&2; exit 1; }
+
+developer_directory() {
+    local directory="$1"
+    [ -n "$directory" ] || return 1
+    # Apple also accepts the .app itself as an explicit developer choice.
+    if [ -d "$directory/Contents/Developer" ]; then directory="$directory/Contents/Developer"; fi
+    [ -x "$directory/usr/bin/xcodebuild" ] || return 1
+    (cd "$directory" && pwd -P)
+}
+
+# DEVELOPER_DIR is process-local: never change the machine's xcode-select setting.
+if [ "${DEVELOPER_DIR+x}" = x ]; then
+    choice="$DEVELOPER_DIR"
+    DEVELOPER_DIR="$(developer_directory "$choice")" ||
+        fail "Invalid DEVELOPER_DIR '$choice'; set it to Xcode.app/Contents/Developer."
+else
+    DEVELOPER_DIR="$(developer_directory "$(xcode-select -p 2>/dev/null || true)")" || DEVELOPER_DIR=""
+    if [ -z "$DEVELOPER_DIR" ]; then
+        candidates=()
+        while IFS= read -r candidate; do
+            candidate="$(developer_directory "$candidate")" || continue
+            candidates[${#candidates[@]}]="$candidate"
+        done < <(find /Applications "$HOME/Applications" -maxdepth 3 \
+            -type d -path '*/Contents/Developer' 2>/dev/null || true)
+        if [ "${#candidates[@]}" -ne 1 ]; then
+            if [ "${#candidates[@]}" -gt 0 ]; then printf '  %s\n' "${candidates[@]}" >&2; fi
+            fail "Found ${#candidates[@]} installed Xcodes; set DEVELOPER_DIR to the chosen Xcode.app/Contents/Developer."
+        fi
+        DEVELOPER_DIR="${candidates[0]}"
+    fi
+fi
+export DEVELOPER_DIR
+command -v xcrun >/dev/null 2>&1 ||
+    fail "xcrun is missing; install Apple's command-line tools and set DEVELOPER_DIR to a full Xcode."
+for tool in xcodebuild simctl; do
+    resolved="$(xcrun --find "$tool")" ||
+        fail "Cannot resolve $tool with DEVELOPER_DIR='$DEVELOPER_DIR'; check the Xcode installation."
+    [ -x "$resolved" ] ||
+        fail "Invalid $tool executable '$resolved' with DEVELOPER_DIR='$DEVELOPER_DIR'."
+    if [ "$tool" = xcodebuild ]; then XCODEBUILD="$resolved"; fi
+done
+DEVICE_HUB="$DEVELOPER_DIR/../Applications/DeviceHub.app"
+[ -d "$DEVICE_HUB" ] ||
+    fail "Missing DeviceHub.app at '$DEVICE_HUB'; set DEVELOPER_DIR to an Xcode with Device Hub."
+
 repo="$(git rev-parse --show-toplevel)"
 name="cute-$(echo "$branch" | tr '/' '-')-accept"
 tree="$(dirname "$repo")/$name"
 port_file="$tree/.build/emulator-port"
 
-simulator() { xcrun simctl list devices -j | python3 -c '
+simulator() {
+    local devices_json
+    devices_json="$(xcrun simctl list devices -j)" ||
+        fail "simctl list devices failed with DEVELOPER_DIR='$DEVELOPER_DIR'; check Xcode and CoreSimulator."
+    printf '%s\n' "$devices_json" | python3 -c '
 import json, sys
-for devices in json.load(sys.stdin)["devices"].values():
-    for d in devices:
-        if d["name"] == sys.argv[1]:
-            print(d["udid"]); sys.exit()' "$name"; }
+try:
+    groups = json.load(sys.stdin)["devices"]
+    if not isinstance(groups, dict):
+        raise ValueError("expected a devices object")
+    match = ""
+    for devices in groups.values():
+        if not isinstance(devices, list):
+            raise ValueError("expected a device array")
+        for d in devices:
+            if not isinstance(d["name"], str) or not isinstance(d["udid"], str):
+                raise ValueError("expected device name and udid strings")
+            if d["name"] == sys.argv[1]:
+                match = d["udid"]
+    print(match)
+except (ValueError, KeyError, TypeError) as error:
+    sys.exit(f"run-both: Invalid JSON from simctl list devices: {error}; check Xcode and CoreSimulator.")' "$name"
+}
+
+# Check the device lookup before changing a worktree or starting/stopping devices.
+udid="$(simulator)"
 
 if $stop; then
     if [ -f "$port_file" ]; then
         "$ADB" -s "emulator-$(cat "$port_file")" emu kill >/dev/null 2>&1 || true
     fi
-    udid="$(simulator)"
     if [ -n "$udid" ]; then
         xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
         xcrun simctl delete "$udid"
@@ -47,11 +116,39 @@ fi
 
 "$SDK/emulator/emulator" -list-avds | grep -qx "$AVD" ||
     { echo "The Android emulator $AVD doesn't exist; ask the product owner." >&2; exit 1; }
-runtime="$(xcrun simctl list runtimes -j | python3 -c '
+runtime_json="$(xcrun simctl list runtimes -j)" ||
+    fail "simctl list runtimes failed with DEVELOPER_DIR='$DEVELOPER_DIR'; check Xcode and its simulator runtimes."
+runtime="$(printf '%s\n' "$runtime_json" | python3 -c '
 import json, sys
-ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
-print(ios[-1]["identifier"] if ios else "")')"
+try:
+    runtimes = json.load(sys.stdin)["runtimes"]
+    if not isinstance(runtimes, list):
+        raise ValueError("expected a runtimes array")
+    ios = []
+    for r in runtimes:
+        if not isinstance(r["platform"], str) or not isinstance(r["isAvailable"], bool):
+            raise ValueError("expected runtime platform and availability")
+        if r["platform"] == "iOS" and r["isAvailable"]:
+            if not isinstance(r["identifier"], str) or not r["identifier"]:
+                raise ValueError("expected a runtime identifier string")
+            ios.append(r["identifier"])
+    print(ios[-1] if ios else "")
+except (ValueError, KeyError, TypeError) as error:
+    sys.exit(f"run-both: Invalid JSON from simctl list runtimes: {error}; check Xcode and its simulator runtimes.")')"
 [ -n "$runtime" ] || { echo "No iOS simulator runtime is installed; ask the product owner." >&2; exit 1; }
+
+types_json="$(xcrun simctl list devicetypes -j)" ||
+    fail "simctl list devicetypes failed with DEVELOPER_DIR='$DEVELOPER_DIR'; check Xcode."
+printf '%s\n' "$types_json" | python3 -c '
+import json, sys
+try:
+    types = json.load(sys.stdin)["devicetypes"]
+    if not isinstance(types, list):
+        raise ValueError("expected a devicetypes array")
+    if sys.argv[1] not in [d["identifier"] for d in types]:
+        sys.exit(f"run-both: Simulator device type {sys.argv[1]} is not installed; ask the product owner.")
+except (ValueError, KeyError, TypeError) as error:
+    sys.exit(f"run-both: Invalid JSON from simctl list devicetypes: {error}; check Xcode.")' "$DEVICE_TYPE"
 
 git -C "$repo" fetch -q origin
 if [ ! -d "$tree" ]; then
@@ -75,18 +172,17 @@ fi
 export ANDROID_SERIAL="emulator-$(cat "$port_file")"
 
 # iOS: a simulator of this session's own.
-udid="$(simulator)"
 [ -n "$udid" ] || udid="$(xcrun simctl create "$name" "$DEVICE_TYPE" "$runtime")"
 xcrun simctl bootstatus "$udid" -b >/dev/null
 (
     cd "$tree/ios"
-    xcodebuild -project Cute.xcodeproj -scheme Cute -destination "id=$udid" \
+    "$XCODEBUILD" -project Cute.xcodeproj -scheme Cute -destination "id=$udid" \
         -derivedDataPath "$tree/.build/DerivedData" build -quiet
 )
 app="$(find "$tree/.build/DerivedData/Build/Products" -maxdepth 2 -name Cute.app | head -1)"
 xcrun simctl install "$udid" "$app"
 xcrun simctl launch "$udid" "$APP_ID" >/dev/null
-open "$(xcode-select -p)/../Applications/DeviceHub.app"
+open "$DEVICE_HUB"
 echo "iOS: running on simulator $name; pick it in Device Hub."
 
 (
