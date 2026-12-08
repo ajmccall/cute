@@ -3,7 +3,8 @@ import XCTest
 final class OnlineCheckpointUITests: XCTestCase {
     @MainActor func testEnteringSeatDoesNotOfferToSaveItInPasswords() throws {
         let board = BoardRobot(); board.launch(); let app = board.app
-        app.swipeUp(); app.buttons["Online play"].tap(); app.buttons["Connection checkpoint"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.staticTexts["Online play"].tap(); app.buttons["Connection checkpoint"].tap()
         let endpoint = app.textFields["HTTPS endpoint"]
         XCTAssertTrue(endpoint.waitForExistence(timeout: 10))
         endpoint.tap(); endpoint.typeText("https://example.test:8443")
@@ -19,8 +20,8 @@ final class OnlineCheckpointUITests: XCTestCase {
         let board = BoardRobot()
         board.launch()
         let app = board.app
-        app.swipeUp()
-        app.buttons["Online play"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.staticTexts["Online play"].tap()
         let entry = app.buttons["Connection checkpoint"]
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
         entry.tap()
@@ -45,6 +46,7 @@ final class OnlineCheckpointUITests: XCTestCase {
         add(screenshot)
         app.buttons["Cancel"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.staticTexts["Pass-and-play"].tap()
         board.expectStatus("White to move")
     }
 }

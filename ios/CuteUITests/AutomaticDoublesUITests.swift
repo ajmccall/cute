@@ -110,9 +110,14 @@ final class AutomaticDoublesUITests: XCTestCase {
     @MainActor func testOpeningMilestoneAndStakeCapOnRealBoard() throws {
         let board = BoardRobot()
         board.launch(seed: "r2qk2r/pppppppp/2n2n2/8/8/2N2N2/PPPPPPPP/R1BQKB1R w KQkq -")
+        board.app.swipeUp() // The native navigation bar reduces the board's visible viewport.
         board.app.switches["Automatic doubles"].tap()
+        XCTAssertEqual(board.app.switches["Automatic doubles"].value as? String, "1")
         board.tap("g2", "g3")
         board.expectStatus("White, continue at 2 points?")
+        board.reveal([board.app.staticTexts["matchScore"], board.app.staticTexts["status"],
+                      board.app.staticTexts["automaticEffects"], board.app.buttons["Continue"], board.app.buttons["Stop"]])
+        board.attachScreenshot(named: "home-C5-local-game-C25-opening-visible", to: self)
         try board.auditAccessibility()
         board.app.buttons["Continue"].tap(); board.app.buttons["Continue"].tap()
         board.tap("g7", "g6")
