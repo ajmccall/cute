@@ -1,6 +1,6 @@
 import XCTest
 
-/// docs/testing.md, End and replace: local-game C4 and C13 on the running board.
+/// docs/scenarios.md, End and replace: local-game C4 and C13 on the running board.
 final class EndAndReplaceUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
