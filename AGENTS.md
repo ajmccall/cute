@@ -40,3 +40,9 @@ For example, the `to-spec` definition is at `$SKILLS_ROOT/engineering/to-spec/SK
 - **Android colour** (Android rule 3.5): dynamic colour where supported.
 - **Service** (`docs/process.md`, A feature with a service): `server/`, with its contract in `server/contract/` and its technical spec in `docs/online-game-service.md`. Test it with `npm ci && npm test` in `server/`. `server/README.md` says how to start a local instance over HTTPS and how each app is pointed at it. It isn't deployed: for a playtest it runs on the operator's Mac.
 - **Design:** each platform's standard components.
+
+## Deviations
+
+Each place where the whole app departs from a required rule of a convention reference, with what the app does instead and the product owner's decision behind it. A departure only one feature makes goes in that feature's schema file, under **Deliberate platform differences**.
+
+- None.
