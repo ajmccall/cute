@@ -25,6 +25,9 @@ abstract class OnlineStoreModule {
     @Binds
     abstract fun bindService(service: ClientOnlineGameService): OnlineGameService
 
+    @Binds
+    abstract fun bindTransport(transport: HttpsServiceTransport): ServiceTransport
+
     companion object {
         const val PREFERENCES_NAME = "online-play"
         const val PENDING_JOIN_FILE = "pending-join"

@@ -28,9 +28,8 @@ sealed interface JoinResult {
 }
 
 /** The service over HTTPS, at each Seat's or Pending join's own address. */
-class ClientOnlineGameService(private val transport: ServiceTransport) : OnlineGameService {
-    @Inject constructor() : this(HttpsServiceTransport())
-
+class ClientOnlineGameService @Inject constructor(private val transport: ServiceTransport) :
+    OnlineGameService {
     override fun join(pending: PendingJoin): JoinResult {
         val reply = client(pending.baseUrl).join(pending.invite, pending.credential)
         return when {

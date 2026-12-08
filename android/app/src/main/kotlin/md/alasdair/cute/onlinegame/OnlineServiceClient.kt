@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.core.net.toUri
 import java.io.IOException
 import java.net.URL
+import javax.inject.Inject
 import javax.net.ssl.HttpsURLConnection
 import org.json.JSONException
 import org.json.JSONObject
@@ -155,7 +156,7 @@ fun interface ServiceTransport {
     fun request(method: String, url: String, credential: String?, body: String?): HttpResponse
 }
 
-class HttpsServiceTransport : ServiceTransport {
+class HttpsServiceTransport @Inject constructor() : ServiceTransport {
     override fun request(
         method: String,
         url: String,
