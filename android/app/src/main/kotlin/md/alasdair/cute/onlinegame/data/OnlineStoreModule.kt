@@ -1,4 +1,4 @@
-package md.alasdair.cute.onlinegame
+package md.alasdair.cute.onlinegame.data
 
 import android.content.Context
 import dagger.Binds
@@ -8,6 +8,12 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import md.alasdair.cute.onlinegame.HttpsServiceTransport
+import md.alasdair.cute.onlinegame.OnlineSeatStore
+import md.alasdair.cute.onlinegame.PendingJoinStore
+import md.alasdair.cute.onlinegame.PreferencesOnlineSeatStore
+import md.alasdair.cute.onlinegame.SecurePendingJoinStore
+import md.alasdair.cute.onlinegame.ServiceTransport
 
 /**
  * What [OnlineSeatRepository] is given in the app. The server address and the preassigned Seat

@@ -3,6 +3,8 @@ package md.alasdair.cute.onlinegame
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
+import md.alasdair.cute.onlinegame.data.ClientOnlineGameService
+import md.alasdair.cute.onlinegame.data.JoinResult
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test

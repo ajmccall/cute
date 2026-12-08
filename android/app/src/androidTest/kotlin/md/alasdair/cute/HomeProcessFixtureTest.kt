@@ -11,10 +11,10 @@ import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.OnlineSeat
-import md.alasdair.cute.onlinegame.OnlineStoreModule
 import md.alasdair.cute.onlinegame.PendingJoin
 import md.alasdair.cute.onlinegame.PreferencesOnlineSeatStore
 import md.alasdair.cute.onlinegame.SecurePendingJoinStore
+import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith

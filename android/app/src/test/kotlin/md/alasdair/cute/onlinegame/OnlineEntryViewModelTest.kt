@@ -5,6 +5,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import md.alasdair.cute.localgame.MainDispatcherRule
+import md.alasdair.cute.onlinegame.data.JoinResult
+import md.alasdair.cute.onlinegame.data.ServerAddressSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule

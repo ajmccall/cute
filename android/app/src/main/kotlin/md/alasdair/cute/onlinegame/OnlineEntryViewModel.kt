@@ -2,6 +2,7 @@ package md.alasdair.cute.onlinegame
 
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
 
 /** The Online play screen: what this phone holds, read when the screen opens. */
 @HiltViewModel

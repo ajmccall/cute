@@ -15,6 +15,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.localgame.BoardHarness
+import md.alasdair.cute.onlinegame.data.OnlineEndpointFile
+import md.alasdair.cute.onlinegame.data.OnlineStoreModule
+import md.alasdair.cute.onlinegame.data.PreassignedSeatFile
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
 import org.junit.Assert.assertTrue

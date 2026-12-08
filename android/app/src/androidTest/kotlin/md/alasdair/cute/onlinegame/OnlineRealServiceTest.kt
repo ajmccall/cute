@@ -20,6 +20,8 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
+import md.alasdair.cute.onlinegame.data.OnlineEndpointFile
+import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

@@ -1,9 +1,10 @@
-package md.alasdair.cute.onlinegame
+package md.alasdair.cute.onlinegame.data
 
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import md.alasdair.cute.onlinegame.OnlineSeat
 
 /** A release build has no operator tools: no server address, and no preassigned Seat. */
 @Module

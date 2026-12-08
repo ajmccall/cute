@@ -1,4 +1,4 @@
-package md.alasdair.cute.onlinegame
+package md.alasdair.cute.onlinegame.data
 
 import android.content.Context
 import dagger.Module
@@ -8,6 +8,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.nio.file.Files
+import md.alasdair.cute.onlinegame.OnlineSeat
+import md.alasdair.cute.onlinegame.OnlineServiceClient
 import org.json.JSONObject
 
 /** The debug build's operator tools: files an operator streams into the app's sandbox. */

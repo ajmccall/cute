@@ -1,6 +1,12 @@
-package md.alasdair.cute.onlinegame
+package md.alasdair.cute.onlinegame.data
 
 import javax.inject.Inject
+import md.alasdair.cute.onlinegame.MoveAction
+import md.alasdair.cute.onlinegame.OnlineSeat
+import md.alasdair.cute.onlinegame.OnlineServiceClient
+import md.alasdair.cute.onlinegame.PendingJoin
+import md.alasdair.cute.onlinegame.ServiceReply
+import md.alasdair.cute.onlinegame.ServiceTransport
 
 /** This phone's route to the online game service. Its calls block: never the main thread. */
 interface OnlineGameService {

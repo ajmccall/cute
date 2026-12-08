@@ -1,4 +1,4 @@
-package md.alasdair.cute.onlinegame
+package md.alasdair.cute.onlinegame.data
 
 import java.security.SecureRandom
 import java.util.Base64
@@ -12,6 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import md.alasdair.cute.localgame.data.IoDispatcher
+import md.alasdair.cute.onlinegame.MoveAction
+import md.alasdair.cute.onlinegame.OnlineSeat
+import md.alasdair.cute.onlinegame.OnlineSeatStore
+import md.alasdair.cute.onlinegame.PendingJoin
+import md.alasdair.cute.onlinegame.PendingJoinStore
+import md.alasdair.cute.onlinegame.ServiceReply
 
 /** Where a new join is sent. */
 fun interface ServerAddressSource {

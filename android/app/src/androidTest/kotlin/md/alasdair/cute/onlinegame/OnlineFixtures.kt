@@ -3,6 +3,11 @@ package md.alasdair.cute.onlinegame
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import md.alasdair.cute.onlinegame.data.ClientOnlineGameService
+import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
+import md.alasdair.cute.onlinegame.data.OnlineSeatStatus
+import md.alasdair.cute.onlinegame.data.PreassignedSeatSource
+import md.alasdair.cute.onlinegame.data.ServerAddressSource
 
 /** A Seat record in memory, for a test of what is shown rather than of what reaches the disk. */
 internal class MemorySeatStore(var saved: OnlineSeat? = null) : OnlineSeatStore {

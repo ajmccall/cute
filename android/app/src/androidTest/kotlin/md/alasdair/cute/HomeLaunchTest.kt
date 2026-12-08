@@ -21,7 +21,7 @@ import kotlinx.coroutines.runBlocking
 import md.alasdair.cute.localgame.boardAccessibilityValidator
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.localgame.data.GameRecord
-import md.alasdair.cute.onlinegame.OnlineStoreModule
+import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before

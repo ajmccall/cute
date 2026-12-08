@@ -1,6 +1,11 @@
 package md.alasdair.cute.onlinegame
 
 import kotlinx.coroutines.CoroutineDispatcher
+import md.alasdair.cute.onlinegame.data.JoinResult
+import md.alasdair.cute.onlinegame.data.OnlineGameService
+import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
+import md.alasdair.cute.onlinegame.data.PreassignedSeatSource
+import md.alasdair.cute.onlinegame.data.ServerAddressSource
 
 /**
  * One phone's online storage and its route to the online game service, all in memory.

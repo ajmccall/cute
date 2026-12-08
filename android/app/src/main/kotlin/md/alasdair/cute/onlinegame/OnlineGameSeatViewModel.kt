@@ -2,6 +2,8 @@ package md.alasdair.cute.onlinegame
 
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
+import md.alasdair.cute.onlinegame.data.OnlineSeatStatus
 
 /**
  * The Online game destination's view of this phone's Seat: the Game to show, or what stands in

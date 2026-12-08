@@ -26,6 +26,7 @@ import md.alasdair.cute.localgame.BoardRoute
 import md.alasdair.cute.localgame.LocalGameViewModel
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.nativeBackGesture
+import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.After
