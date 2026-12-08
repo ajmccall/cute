@@ -10,7 +10,7 @@ import Security
         case noSeat
         /// A new join was not sent, and the phone holds nothing.
         case joinNotSent(JoinProblem)
-        case pendingJoin(PendingJoin)
+        case pendingJoin(PendingJoinStep)
         /// The service refused the Invite, and the Pending join is removed.
         case inviteRefused
         /// The service said the Invite's game is gone, and the Pending join is removed.
@@ -27,9 +27,12 @@ import Security
         case couldNotSave
     }
 
-    enum PendingJoin {
+    /// How far this launch has got with the Pending join.
+    enum PendingJoinStep {
+        /// Read from the saved record, and not sent in this launch.
+        case notSent
         case checking
-        /// The service has not confirmed the join's outcome, in this launch or an earlier one.
+        /// Tried in this launch, and the service has not confirmed its outcome.
         case noAnswer
         /// The service settled the join, but the Pending join could not be removed.
         case couldNotSave
@@ -56,7 +59,7 @@ import Security
         open()
     }
 
-    /// Reads what the phone has saved.
+    /// Reads what the phone has saved. A Pending join keeps the step this launch has reached with it.
     func open() {
         open(initialReply: nil)
     }
@@ -65,7 +68,13 @@ import Security
         do {
             let join = try store.pendingJoin()
             guard let seat = try store.seat() else {
-                status = join == nil ? .noSeat : .pendingJoin(.noAnswer)
+                if join == nil {
+                    status = .noSeat
+                } else if case .pendingJoin = status {
+                    // Already known: reading it again does not undo what this launch did with it.
+                } else {
+                    status = .pendingJoin(.notSent)
+                }
                 return
             }
             status = .seat(OnlineGame(service: route.service(at: seat.endpoint), gameID: seat.gameID, credential: seat.credential,
@@ -110,13 +119,21 @@ import Security
             do { try store.acceptJoin(seat) } catch { status = .pendingJoin(.noAnswer); return }
             open(initialReply: reply)
         case .refused:
-            do { try store.discardJoin() } catch { status = .pendingJoin(.couldNotSave); return }
-            status = .inviteRefused
+            discardJoin(settledAs: .inviteRefused)
         case .removed:
-            do { try store.discardJoin() } catch { status = .pendingJoin(.couldNotSave); return }
-            status = .gameRemoved
+            discardJoin(settledAs: .gameRemoved)
         case .noAnswer:
             status = .pendingJoin(.noAnswer)
+        }
+    }
+
+    /// The service settled the join without a Seat, so the Pending join is removed. If it cannot be, it is kept.
+    private func discardJoin(settledAs settled: Status) {
+        do {
+            try store.discardJoin()
+            status = settled
+        } catch {
+            status = .pendingJoin(.couldNotSave)
         }
     }
 

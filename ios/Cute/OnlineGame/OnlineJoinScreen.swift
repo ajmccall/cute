@@ -43,7 +43,7 @@ private struct OnlineJoinForm: View {
                 Button("Join") { Task { await join(invite) } }
             }
             switch access.status {
-            case .checking, .noSeat, .seat, .cannotRead:
+            case .checking, .noSeat, .seat, .cannotRead, .pendingJoin(.notSent):
                 EmptyView()
             case .pendingJoin(.checking):
                 Text("Checking join…")

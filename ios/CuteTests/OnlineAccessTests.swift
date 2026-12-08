@@ -132,7 +132,7 @@ import Testing
 
         phone.address.url = URL(string: "https://elsewhere.test")
         let relaunched = phone.launch()
-        #expect(relaunched.held == "Pending join: no answer")
+        #expect(relaunched.held == "Pending join: not sent")
         #expect(phone.service.joins.count == 1)
 
         await relaunched.join()
@@ -144,6 +144,32 @@ import Testing
         #expect(relaunched.held == "Seat")
         #expect(phone.store.savedSeat == OnlineSeat(endpoint: serviceAddress, gameID: "game-7", credential: first.credential))
         #expect(phone.store.savedJoin == nil)
+    }
+
+    @Test func aPendingJoinReadOnceTheRecordCanBeReadIsNotYetSent() async {
+        let phone = Phone()
+        phone.address.url = serviceAddress
+        phone.service.reachable = false
+        await phone.launch().join("invite-1")
+
+        phone.store.unreadable = true
+        let relaunched = phone.launch()
+        #expect(relaunched.held == "cannot read")
+        phone.store.unreadable = false
+        relaunched.open()
+        #expect(relaunched.held == "Pending join: not sent")
+        #expect(phone.service.joins.count == 1)
+    }
+
+    @Test func aJoinLeftUnansweredInThisLaunchIsStillUnansweredWhenTheRecordIsReadAgain() async {
+        let phone = Phone()
+        phone.address.url = serviceAddress
+        phone.service.reachable = false
+        let access = phone.launch()
+        await access.join("invite-1")
+        access.open()
+        #expect(access.held == "Pending join: no answer")
+        #expect(phone.service.joins.count == 1)
     }
 
     @Test(arguments: [(nil, true), ("", true), (" \n", true), ("invite-1", false)] as [(String?, Bool)])
@@ -466,6 +492,7 @@ private extension OnlineAccess {
         case .noSeat: "no Seat"
         case .joinNotSent(.noAnswer): "join not sent: no answer"
         case .joinNotSent(.couldNotSave): "join not sent: could not save"
+        case .pendingJoin(.notSent): "Pending join: not sent"
         case .pendingJoin(.checking): "Pending join: checking"
         case .pendingJoin(.noAnswer): "Pending join: no answer"
         case .pendingJoin(.couldNotSave): "Pending join: could not save"
