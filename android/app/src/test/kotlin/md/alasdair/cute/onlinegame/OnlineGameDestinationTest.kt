@@ -20,11 +20,6 @@ class OnlineGameDestinationTest {
 
     private val phone = OnlinePhone(StandardTestDispatcher(main.dispatcher.scheduler))
 
-    private fun joined(pending: PendingJoin) = JoinResult.Joined(
-        OnlineSeat(pending.baseUrl, "game-2", pending.credential),
-        reply("game-2")
-    )
-
     @Test
     fun `the destination shows the Seat's Game at once, without reading the Seat again`() =
         runTest {
@@ -70,7 +65,7 @@ class OnlineGameDestinationTest {
     @Test
     fun `a join confirmed in the destination shows the new Game there`() = runTest {
         phone.seats.saved = SEAT
-        phone.service.answer = ::joined
+        phone.service.answer = { joined(it, "game-2") }
         val online = phone.launch()
         online.load()
         val destination = OnlineGameSeatViewModel(online)
@@ -84,8 +79,7 @@ class OnlineGameDestinationTest {
         destination.join("invite-2")
         advanceUntilIdle()
 
-        val seat =
-            OnlineSeat(OnlinePhone.ADDRESS, "game-2", phone.service.joins.single().credential)
+        val seat = seatFor(phone.service.joins.single(), "game-2")
         assertEquals(
             listOf(
                 OnlineEntryState.NoSeat,
@@ -94,7 +88,8 @@ class OnlineGameDestinationTest {
             ),
             shown
         )
-        assertEquals(reply("game-2").game, OnlineGameViewModel("game-2", online).uiState.value.game)
+        val game = OnlineGameViewModel("game-2", online).uiState.value.game
+        assertEquals(gameReply("game-2").game, game)
     }
 
     @Test
@@ -118,13 +113,13 @@ class OnlineGameDestinationTest {
 
     @Test
     fun `the Online game opens on the board its join confirmed, as the Seat it won`() = runTest {
-        phone.service.answer = ::joined
+        phone.service.answer = { joined(it, "game-2") }
         val online = phone.launch()
         online.join("invite-2")
 
         val game = OnlineGameViewModel("game-2", online).uiState.value
 
-        assertEquals(reply("game-2").game, game.game)
+        assertEquals(gameReply("game-2").game, game.game)
         assertEquals("black", game.seat)
     }
 
@@ -132,7 +127,7 @@ class OnlineGameDestinationTest {
     fun `an action left unresolved is sent again when the Online game opens, then cleared`() =
         runTest {
             phone.seats.saved = SEAT.copy(pending = ACTION)
-            phone.service.game = reply("game-1")
+            phone.service.game = gameReply()
             val online = phone.launch()
             online.load()
 
@@ -148,7 +143,7 @@ class OnlineGameDestinationTest {
     @Test
     fun `an action that cannot be saved is not sent`() = runTest {
         phone.seats.saved = SEAT
-        phone.service.game = reply("game-1")
+        phone.service.game = gameReply()
         val online = phone.launch()
         online.load()
         val game = OnlineGameViewModel("game-1", online)
@@ -160,20 +155,5 @@ class OnlineGameDestinationTest {
 
         assertEquals(emptyList<MoveAction>(), phone.service.actions)
         assertEquals(Connection.Disconnected, game.uiState.value.connection)
-    }
-
-    private companion object {
-        val SEAT = OnlineSeat(OnlinePhone.ADDRESS, "game-1", "seat-credential")
-        val ACTION = MoveAction("action-1", 1, "e2", "e4")
-
-        fun reply(gameId: String) = ServiceReply.Game(
-            "black",
-            Snapshot(
-                gameId, 1, "playing",
-                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", false, 1, null,
-                emptyList(), emptyList(), listOf(LegalMove("e2", "e4", null))
-            ),
-            null
-        )
     }
 }

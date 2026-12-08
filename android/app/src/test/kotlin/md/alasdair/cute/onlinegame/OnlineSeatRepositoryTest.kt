@@ -279,8 +279,7 @@ class OnlineSeatRepositoryTest {
     fun `a removed Game's Pending join and Seat are discarded only when Join game is selected`() =
         runTest {
             val phone = phone()
-            val pending = PendingJoin(OnlinePhone.ADDRESS, "invite-1", "seat-credential")
-            phone.pendingJoins.saved = pending
+            phone.pendingJoins.saved = PENDING
             phone.seats.saved = SEAT
             phone.service.answer = { JoinResult.Removed }
             val online = phone.launch()
@@ -288,7 +287,7 @@ class OnlineSeatRepositoryTest {
             online.resume()
 
             assertEquals(OnlineSeatStatus.GameRemoved, online.status.value)
-            assertEquals(pending, phone.pendingJoins.saved)
+            assertEquals(PENDING, phone.pendingJoins.saved)
             assertEquals(SEAT, phone.seats.saved)
 
             online.startNewJoin()
@@ -448,11 +447,9 @@ class OnlineSeatRepositoryTest {
     fun `a preassigned Seat never replaces a saved Seat, an unreadable one or a Pending join`() =
         runTest {
             val other = OnlineSeat(OnlinePhone.ADDRESS, "game-2", "other-credential")
-            val pending = PendingJoin(OnlinePhone.ADDRESS, "invite-1", "seat-credential")
-
             val seated = phone().apply { seats.saved = other }
             val unreadable = phone().apply { seats.unreadable = true }
-            val joining = phone().apply { pendingJoins.saved = pending }
+            val joining = phone().apply { pendingJoins.saved = PENDING }
             val statuses = listOf(seated, unreadable, joining).map { phone ->
                 phone.preassigned.waiting = SEAT
                 phone.launch().also { it.load() }.status.value
@@ -492,7 +489,7 @@ class OnlineSeatRepositoryTest {
     @Test
     fun `the status says checking while a resumed join is sent`() = runTest {
         val phone = phone()
-        phone.pendingJoins.saved = PendingJoin(OnlinePhone.ADDRESS, "invite-1", "seat-credential")
+        phone.pendingJoins.saved = PENDING
         phone.service.answer = ::joined
         val online = phone.launch()
         online.load()
@@ -533,25 +530,5 @@ class OnlineSeatRepositoryTest {
         val relaunched = phone.launch()
         relaunched.load()
         assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.Waiting), relaunched.status.value)
-    }
-
-    private fun joined(pending: PendingJoin) = JoinResult.Joined(seatFor(pending), JOIN_REPLY)
-
-    /** The Seat the service gives for [pending]: in `game-1`, under the join's own credential. */
-    private fun seatFor(pending: PendingJoin) =
-        OnlineSeat(OnlinePhone.ADDRESS, "game-1", pending.credential)
-
-    private companion object {
-        val SEAT = OnlineSeat(OnlinePhone.ADDRESS, "game-1", "seat-credential")
-        val ACTION = MoveAction("action-1", 1, "e2", "e4")
-        val JOIN_REPLY = ServiceReply.Game(
-            "black",
-            Snapshot(
-                "game-1", 1, "playing",
-                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", false, 1, null,
-                emptyList(), emptyList(), emptyList()
-            ),
-            null
-        )
     }
 }

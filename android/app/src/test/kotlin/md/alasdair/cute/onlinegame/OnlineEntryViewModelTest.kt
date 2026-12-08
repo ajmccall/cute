@@ -17,9 +17,6 @@ class OnlineEntryViewModelTest {
 
     private val phone = OnlinePhone(StandardTestDispatcher(main.dispatcher.scheduler))
 
-    private fun joined(pending: PendingJoin) =
-        JoinResult.Joined(OnlineSeat(pending.baseUrl, "game-1", pending.credential), JOIN_REPLY)
-
     @Test
     fun `opening Online play checks first, then offers Join game when nothing is saved`() =
         runTest {
@@ -88,8 +85,7 @@ class OnlineEntryViewModelTest {
         assertEquals(OnlineEntryState.JoinChecking, entry.uiState.value)
         advanceUntilIdle()
 
-        val seat =
-            OnlineSeat(OnlinePhone.ADDRESS, "game-1", phone.service.joins.single().credential)
+        val seat = seatFor(phone.service.joins.single())
         assertEquals(OnlineEntryState.Joined(seat), entry.uiState.value)
     }
 
@@ -134,7 +130,8 @@ class OnlineEntryViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf("old-invite", "invite-1"), phone.service.joins.map { it.invite })
-        assertEquals(OnlineEntryState.Joined(phone.seats.saved!!), entry.uiState.value)
+        val seat = seatFor(phone.service.joins.last())
+        assertEquals(OnlineEntryState.Joined(seat), entry.uiState.value)
     }
 
     @Test
@@ -261,18 +258,4 @@ class OnlineEntryViewModelTest {
             assertEquals(OnlineEntryState.PendingJoin, entry.uiState.value)
             assertEquals(1, phone.service.joins.size)
         }
-
-    private companion object {
-        val SEAT = OnlineSeat(OnlinePhone.ADDRESS, "game-1", "seat-credential")
-        val PENDING = PendingJoin(OnlinePhone.ADDRESS, "invite-1", "seat-credential")
-        val JOIN_REPLY = ServiceReply.Game(
-            "black",
-            Snapshot(
-                "game-1", 1, "playing",
-                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", false, 1, null,
-                emptyList(), emptyList(), emptyList()
-            ),
-            null
-        )
-    }
 }

@@ -99,3 +99,31 @@ class InMemoryPreassignedSeat : PreassignedSeatSource {
         waiting = null
     }
 }
+
+/** This phone's Seat in `game-1`, as [PENDING] wins it. */
+val SEAT = OnlineSeat(OnlinePhone.ADDRESS, "game-1", "seat-credential")
+
+val PENDING = PendingJoin(OnlinePhone.ADDRESS, "invite-1", "seat-credential")
+
+val ACTION = MoveAction("action-1", 1, "e2", "e4")
+
+/** The Game as the service confirms it to Black, with one legal move. */
+fun gameReply(gameId: String = "game-1") = ServiceReply.Game(
+    "black",
+    Snapshot(
+        gameId, 1, "playing",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", false, 1, null,
+        emptyList(), emptyList(), listOf(LegalMove("e2", "e4", null))
+    ),
+    null
+)
+
+val JOIN_REPLY = gameReply()
+
+/** The Seat the service gives for [pending]: in [gameId], under the join's own credential. */
+fun seatFor(pending: PendingJoin, gameId: String = "game-1") =
+    OnlineSeat(pending.baseUrl, gameId, pending.credential)
+
+/** The service's answer that confirms [pending]. */
+fun joined(pending: PendingJoin, gameId: String = "game-1") =
+    JoinResult.Joined(seatFor(pending, gameId), gameReply(gameId))
