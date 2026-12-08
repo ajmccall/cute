@@ -13,6 +13,8 @@ internal class MemorySeatStore(var saved: OnlineSeat? = null) : OnlineSeatStore 
     }
 
     override fun clearRemoved(baseUrl: String, credential: String) {
+        val seat = saved ?: return
+        check(seat.baseUrl == baseUrl && seat.credential == credential) { "Another Seat is saved" }
         saved = null
     }
 }
