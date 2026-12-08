@@ -1,5 +1,7 @@
 package md.alasdair.cute.onlinegame
 
+import javax.inject.Inject
+
 /** This phone's route to the online game service. Its calls block: never the main thread. */
 interface OnlineGameService {
     /** Sends a Pending join. Sending the same one again is answered as the first was. */
@@ -23,4 +25,34 @@ sealed interface JoinResult {
 
     /** Nothing that settles the join: it may or may not have reached the service. */
     data object NoAnswer : JoinResult
+}
+
+/** The service over HTTPS, at each Seat's or Pending join's own address. */
+class ClientOnlineGameService(private val transport: ServiceTransport) : OnlineGameService {
+    @Inject constructor() : this(HttpsServiceTransport())
+
+    override fun join(pending: PendingJoin): JoinResult {
+        val reply = client(pending.baseUrl).join(pending.invite, pending.credential)
+        return when {
+            reply is ServiceReply.Game && reply.seat == "black" && reply.game.id.isNotBlank() ->
+                JoinResult.Joined(
+                    OnlineSeat(pending.baseUrl, reply.game.id, pending.credential),
+                    reply
+                )
+            reply is ServiceReply.Error &&
+                reply.status == 403 &&
+                reply.code == "inviteUnavailable" -> JoinResult.Refused
+            reply is ServiceReply.Error && reply.status == 410 && reply.code == "gameRemoved" ->
+                JoinResult.Removed
+            else -> JoinResult.NoAnswer
+        }
+    }
+
+    override fun game(seat: OnlineSeat): ServiceReply =
+        client(seat.baseUrl).getGame(seat.gameId, seat.credential)
+
+    override fun act(seat: OnlineSeat, action: MoveAction): ServiceReply =
+        client(seat.baseUrl).move(seat.gameId, seat.credential, action)
+
+    private fun client(baseUrl: String) = OnlineServiceClient(baseUrl, transport)
 }
