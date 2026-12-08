@@ -210,7 +210,7 @@ class OnlineSeatRepository @Inject constructor(
             withContext(dispatcher) {
                 seats.save(saved)
                 state.update { held ->
-                    if (held is OnlineSeatStatus.Seat && held.seat.copy(pending = action) == saved) {
+                    if (held is OnlineSeatStatus.Seat && held.isSeat(saved)) {
                         held.copy(seat = saved)
                     } else {
                         held
@@ -218,6 +218,10 @@ class OnlineSeatRepository @Inject constructor(
                 }
             }
         }
+
+        /** Whether this holds [other], whatever action each has pending. */
+        private fun OnlineSeatStatus.Seat.isSeat(other: OnlineSeat) =
+            seat.copy(pending = other.pending) == other
     }
 
     private fun newCredential(): String {
