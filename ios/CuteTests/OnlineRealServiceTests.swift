@@ -57,14 +57,15 @@ import Testing
         let store = KeychainOnlineSeatStore(account: UUID().uuidString)
         defer { try? store.removeForTesting() }
         try store.provision(OnlineSeat(endpoint: endpoint, gameID: oldID, credential: oldCredential))
-        let access = OnlineAccess(store: store)
-        let removed = try #require(access.game)
+        let access = OnlineAccess(store: store, route: HTTPOnlineServiceRoute(transport: URLSessionOnlineTransport()),
+                                  address: SavedOnlineServerAddress(defaults: .standard))
+        guard case .seat(let removed) = access.status else { Issue.record("The provisioned Seat was not opened"); return }
         await removed.refresh()
         #expect(removed.connection == .unavailable)
-        #expect(access.discardRemovedGame(removed))
+        guard case .discarded = access.discardRemovedGame(removed) else { Issue.record("The removed Seat was not discarded"); return }
         #expect(access.configureEndpoint(endpoint.absoluteString))
         await access.join(invite)
-        let newGame = try #require(access.game)
+        guard case .seat(let newGame) = access.status else { Issue.record("The fresh Invite did not give a Seat"); return }
         await newGame.refresh()
         #expect(newGame.reply?.seat == "black")
         #expect(newGame.reply?.game.id == newID)
