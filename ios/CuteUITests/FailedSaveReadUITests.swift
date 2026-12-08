@@ -1,6 +1,6 @@
 import XCTest
 
-/// docs/testing.md, Failed save/read: local-game C5 on the running board, with failures injected by launch setup.
+/// docs/scenarios.md, Failed save/read: local-game C5 on the running board, with failures injected by launch setup.
 final class FailedSaveReadUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false

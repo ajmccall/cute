@@ -1,24 +1,30 @@
 #!/bin/sh
 # Turn on the commit checks for this clone and every worktree of it. Run once.
 #
-# Git's hook setting is one per clone, but branches differ in where they keep
-# their hooks. So this installs a small hook in the clone itself that runs
-# whichever hook the checked-out branch carries, and runs nothing where a
-# branch carries none.
+# Git's hook setting is one per clone, but a branch may predate the hooks. So
+# this installs a small hook in the clone itself that runs the hook the
+# checked-out branch carries, and runs nothing where a branch carries none.
 set -eu
+if path="$(git config core.hooksPath)"; then
+    echo "core.hooksPath is set to $path, so this clone has hooks of its own." >&2
+    echo "Call scripts/hooks/pre-commit from its pre-commit and pre-merge-commit instead." >&2
+    exit 1
+fi
 hooks="$(git rev-parse --path-format=absolute --git-common-dir)/hooks"
 mkdir -p "$hooks"
 for name in pre-commit pre-merge-commit; do
+    if [ -e "$hooks/$name" ] && ! grep -q 'Installed by scripts/hooks/install' "$hooks/$name"; then
+        echo "$hooks/$name is a hook of this clone's own." >&2
+        echo "Call scripts/hooks/$name from it instead." >&2
+        exit 1
+    fi
     cat > "$hooks/$name" <<HOOK
 #!/bin/sh
 # Installed by scripts/hooks/install: runs the hook this branch carries.
 top="\$(git rev-parse --show-toplevel)" || exit 0
-for dir in scripts/hooks framework/hooks; do
-    if [ -x "\$top/\$dir/$name" ]; then exec "\$top/\$dir/$name" "\$@"; fi
-done
+if [ -x "\$top/scripts/hooks/$name" ]; then exec "\$top/scripts/hooks/$name" "\$@"; fi
 exit 0
 HOOK
     chmod +x "$hooks/$name"
 done
-git config --unset core.hooksPath || true
 echo "Commit checks installed in $hooks"

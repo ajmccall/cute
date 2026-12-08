@@ -20,7 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The interaction checks in docs/testing.md, one or more per local-game criterion, on the
+ * The interaction checks in docs/scenarios.md, one or more per local-game criterion, on the
  * running board, with accessibility checks on every action
  * (BoardHarness.enableAccessibilityChecks).
  */
