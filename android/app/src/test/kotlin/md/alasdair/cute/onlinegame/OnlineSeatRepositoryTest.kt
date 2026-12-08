@@ -290,7 +290,7 @@ class OnlineSeatRepositoryTest {
             assertEquals(PENDING, phone.pendingJoins.saved)
             assertEquals(SEAT, phone.seats.saved)
 
-            online.startNewJoin()
+            online.discardRemovedJoin()
 
             assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
             assertNull(phone.pendingJoins.saved)
@@ -298,7 +298,7 @@ class OnlineSeatRepositoryTest {
         }
 
     @Test
-    fun `starting a new join keeps a Seat that is not the removed Game's`() = runTest {
+    fun `discarding a removed join keeps a Seat that is not the removed Game's`() = runTest {
         val phone = phone()
         val pending = PendingJoin(OnlinePhone.ADDRESS, "invite-1", "another-credential")
         phone.pendingJoins.saved = pending
@@ -307,7 +307,7 @@ class OnlineSeatRepositoryTest {
         val online = phone.launch()
         online.resume()
 
-        online.startNewJoin()
+        online.discardRemovedJoin()
 
         assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
         assertEquals(pending, phone.pendingJoins.saved)

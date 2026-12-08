@@ -24,7 +24,7 @@ abstract class OnlineSeatViewModel(
     /** Retry, Resume for a Pending join, and Join game where a Game was removed. */
     fun retry() = step {
         if (state.value == OnlineEntryState.GameRemoved) {
-            repository.startNewJoin()
+            repository.discardRemovedJoin()
         } else {
             repository.resume()
         }

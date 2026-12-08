@@ -146,7 +146,7 @@ class OnlineSeatRepository @Inject constructor(
      * The player selected Join game after the service said the joined Game was removed:
      * discards that Game's Pending join, and its Seat if one was saved.
      */
-    suspend fun startNewJoin() {
+    suspend fun discardRemovedJoin() {
         state.value = OnlineSeatStatus.Checking
         attempt {
             withContext(dispatcher) {
