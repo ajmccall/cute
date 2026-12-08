@@ -44,6 +44,7 @@ class OnlineBoardTest {
     private fun modelFor(client: OnlineServiceClient): OnlineGameViewModel {
         val initial = OnlineSeat("https://example.test", "game-example", "seat")
         val store = object : OnlineSeatStore {
+            override fun clearRemoved(baseUrl: String, credential: String) = Unit
             var saved = initial
             override fun load() = saved
             override fun save(seat: OnlineSeat) {
@@ -69,6 +70,7 @@ class OnlineBoardTest {
         )
         val seat = OnlineSeat("https://example.test", "game-example", "seat")
         val store = object : OnlineSeatStore {
+            override fun clearRemoved(baseUrl: String, credential: String) = Unit
             override fun load() = seat
             override fun save(seat: OnlineSeat) = Unit
         }
@@ -563,6 +565,7 @@ class OnlineBoardTest {
             )
         val seat = OnlineSeat("https://example.test", "game-example", "seat")
         val store = object : OnlineSeatStore {
+            override fun clearRemoved(baseUrl: String, credential: String) = Unit
             var saved = seat
             var failClear = true
             override fun load() = saved
@@ -680,6 +683,7 @@ class OnlineBoardTest {
                 }
             )
         val store = object : OnlineSeatStore {
+            override fun clearRemoved(baseUrl: String, credential: String) = Unit
             override fun load() = OnlineSeat("https://example.test", "game-example", "seat")
             override fun save(seat: OnlineSeat): Unit =
                 throw java.io.IOException("disk unavailable")
