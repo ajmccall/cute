@@ -35,7 +35,7 @@ def wait_for(text):
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         tree = hierarchy()
-        if any(text == node.get("text") for node in ET.fromstring(tree).iter("node")):
+        if any(text in (node.get("text"), node.get("content-desc")) for node in ET.fromstring(tree).iter("node")):
             return tree
         time.sleep(0.2)
     raise AssertionError(f"Missing {text}")
@@ -43,7 +43,7 @@ def wait_for(text):
 
 def tap(text):
     tree = wait_for(text)
-    node = next(n for n in ET.fromstring(tree).iter("node") if n.get("text") == text)
+    node = next(n for n in ET.fromstring(tree).iter("node") if text in (n.get("text"), n.get("content-desc")))
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
@@ -122,7 +122,7 @@ for fixture in ("local", "seat", "pending", "voluntary", "automatic-first", "aut
     if fixture in ("seat", "pending"):
         tap("Online play")
         wait_for(expected)
-        tap("Up")
+        tap("Navigate up")
     tap("Pass-and-play")
     tree = wait_for(local_expected)
     assert "White stopped" not in tree and "White continued" not in tree
