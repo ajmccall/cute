@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cute online game API",
-    "version": "1.0.0",
-    "description": "HTTPS only. Seat credentials are 32 random bytes encoded as unpadded base64url. All responses are no-store. Reset is an operator operation, not an HTTP API."
+    "version": "1.1.0",
+    "description": "HTTPS only. All responses are no-store. Existing v1 invite, game and action routes remain compatible. Installation and seat credentials are separate 32-byte random secrets."
   },
   "servers": [
     {
@@ -318,8 +318,8 @@
               }
             }
           },
-          "410": {
-            "description": "Game removed after reset",
+          "409": {
+            "description": "staleRevision or actionIdReused",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -336,8 +336,8 @@
               }
             }
           },
-          "409": {
-            "description": "staleRevision or actionIdReused",
+          "410": {
+            "description": "Game removed after reset",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -374,6 +374,355 @@
           }
         }
       }
+    },
+    "/v1/matchmaking/joins": {
+      "post": {
+        "summary": "Join oldest waiting game or create one",
+        "description": "Bearer is the persistent installation secret. Save it and the exact joinId and newly generated seat credential securely before sending. Retry the identical request after timeout or restart; it returns the same seat and latest snapshot. No secret is returned. Once a game ends, use a new joinId and a new seat credential. Legacy seats must first be associated.",
+        "security": [
+          {
+            "installationSecret": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchJoin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed or retry confirmed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatGame"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalidRequest",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalidCredential",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "activeGame, credentialReused, or actionIdReused",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "gameExpired, gameCancelled, or gameRemoved",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/games/{id}/associate": {
+      "post": {
+        "summary": "Associate an existing seat with an installation",
+        "description": "Authenticate with the existing seat credential and provide the persistent installation secret. Repeat safely; do this before attempting matchmaking when upgrading a legacy saved seat. An active associated game prevents another join.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Associate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed or retry confirmed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatGame"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalidRequest",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalidCredential",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "activeGame or seatAssociated",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "gameExpired, gameCancelled, or gameRemoved",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/games/{id}/cancel-waiting": {
+      "post": {
+        "summary": "Cancel a waiting game or learn matching won",
+        "description": "Only the waiting game creator may cancel. Persist cancelId before sending; retry the identical request after an uncertain reply. If matching wins, matched includes the current game; if cancellation wins, no opponent can join. A cancelled receipt remains retryable across restart.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelWaiting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Committed or retry confirmed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cancellation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalidRequest",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalidCredential",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "gameExpired, gameCancelled, or gameRemoved",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "actionNotAllowed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -381,6 +730,11 @@
       "seatCredential": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "installationSecret": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Persistent client-generated installation secret, separate from every seat credential."
       }
     },
     "schemas": {
@@ -816,13 +1170,92 @@
               "actionIdReused",
               "gameRemoved",
               "actionNotAllowed",
-              "tryLater"
+              "tryLater",
+              "gameExpired",
+              "gameCancelled",
+              "activeGame",
+              "credentialReused",
+              "seatAssociated"
             ]
           }
         },
         "required": [
           "error"
         ]
+      },
+      "Cancellation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "cancelled",
+              "matched"
+            ]
+          },
+          "seat": {
+            "$ref": "#/components/schemas/Color"
+          },
+          "game": {
+            "$ref": "#/components/schemas/Game"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "description": "cancelled means the game is no longer matchable; matched means matching won and the included seat and current game must be shown."
+      },
+      "Color": {
+        "type": "string",
+        "enum": [
+          "white",
+          "black"
+        ]
+      },
+      "MatchJoin": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "joinId",
+          "credential"
+        ],
+        "properties": {
+          "joinId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "credential": {
+            "type": "string",
+            "description": "32 cryptographically random bytes, canonical unpadded base64url; generate independently and persist securely."
+          }
+        }
+      },
+      "Associate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "installation"
+        ],
+        "properties": {
+          "installation": {
+            "type": "string",
+            "description": "32 cryptographically random bytes, canonical unpadded base64url; generate independently and persist securely."
+          }
+        }
+      },
+      "CancelWaiting": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cancelId"
+        ],
+        "properties": {
+          "cancelId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        }
       }
     }
   }

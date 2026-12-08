@@ -20,11 +20,17 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version:number };
-    if (version.user_version > 1) throw new Error('Unsupported database version');
+    if (version.user_version > 2) throw new Error('Unsupported database version');
     if (version.user_version === 0) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE games (id TEXT PRIMARY KEY, white TEXT NOT NULL, black TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0, invite TEXT, expires INTEGER, claimInvite TEXT);
       CREATE TABLE receipts (game TEXT NOT NULL, seat TEXT NOT NULL, actionId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(game, seat, actionId));
       PRAGMA user_version=1; COMMIT;`);
+    if (version.user_version <= 1) this.db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE matchmaking (game TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, reason TEXT);
+      CREATE TABLE installations (installation TEXT PRIMARY KEY, game TEXT NOT NULL, seat TEXT NOT NULL, UNIQUE(game,seat));
+      CREATE TABLE joins (installation TEXT NOT NULL, joinId TEXT NOT NULL, credential TEXT NOT NULL, game TEXT NOT NULL, seat TEXT NOT NULL, PRIMARY KEY(installation,joinId));
+      CREATE TABLE cancellations (game TEXT NOT NULL, seat TEXT NOT NULL, cancelId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(game,seat,cancelId));
+      PRAGMA user_version=2; COMMIT;`);
   }
   transaction<T>(f:()=>T):T { this.db.exec('BEGIN IMMEDIATE'); try { const r=f(); this.db.exec('COMMIT'); return r; } catch(e) { this.db.exec('ROLLBACK'); throw e; } }
   get(id:string):Row|undefined { return this.db.prepare('SELECT * FROM games WHERE id = ?').get(id) as Row|undefined; }
@@ -40,7 +46,7 @@ export class Store {
   }
   issueInvite(id:string) {
     return this.transaction(()=>{
-      const row=this.get(id); if (!row || row.removed || row.black) throw new Error('Game has no open Black seat');
+      const row=this.get(id); if (!row || row.removed || row.black || this.db.prepare('SELECT game FROM matchmaking WHERE game=?').get(id)) throw new Error('Game has no open legacy Black seat');
       const invite=secret(16); const expires=Date.now()+24*60*60*1000;
       this.db.prepare('UPDATE games SET invite=?, expires=? WHERE id=?').run(digest(invite,16),expires,id);
       return {invite,expires};

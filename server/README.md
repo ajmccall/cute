@@ -43,3 +43,9 @@ node --import tsx src/cli.ts invite --db "$PRIVATE/game.sqlite" --game "$GAME_ID
 Deliver only the invite value to Black through a private channel; White's credential stays private. Running `invite` again replaces the unused invite without changing White's seat. Invites expire after 24 hours. Reset removes the old game and its board, and is distinct from restarting. Destroy private files and revoke/remove test CA trust after the playtest.
 
 Before the shared-board checkpoint, each actual test build must perform an authenticated GET over the same Wi-Fi, a missing credential must fail, and normal certificate validation must remain active. The automated local HTTPS test does not replace this two-phone evidence.
+
+## Matchmaking (#93)
+
+New clients join automatically over the existing HTTPS connection; the operator no longer needs to provision seats or invites for them. Start the service with the `serve` command above, using a private persistent database and the same CA/certificate setup. Restarting preserves games and retries; reset remains a private explicit operator action. The provisioning and invite commands above remain available for legacy clients and the original connection checkpoint, not for the new player-facing flow.
+
+On first startup with a version 1 database the service migrates it transactionally, retaining existing games, credentials, accepted claims and action receipts. Back up the database safely before upgrade; older service versions refuse the migrated version. Updated clients with legacy seats must first associate them using the seat credential, as specified in [the matchmaking contract](../docs/online-game-service.md#matchmaking-extension-for-93). Protect the database, TLS keys and all credentials as before.
