@@ -43,11 +43,27 @@ import Testing
         #expect(phone.service.joins.count == 1)
         #expect(sent.endpoint == serviceAddress)
         #expect(sent.invite == "invite-1")
-        #expect(!sent.credential.isEmpty)
         #expect(savedWhenSent?.endpoint == serviceAddress)
         #expect(savedWhenSent?.invite == "invite-1")
         #expect(savedWhenSent?.credential == sent.credential)
         #expect(heldWhenSent == "Pending join: checking")
+    }
+
+    @Test func eachNewJoinCarriesItsOwnCredentialOf32RandomBytes() async {
+        let phone = Phone()
+        phone.address.url = serviceAddress
+        let access = phone.launch()
+        await access.join("no-such-invite")
+        await access.join("no-such-invite")
+        let credentials = phone.service.joins.map(\.credential)
+        #expect(credentials.count == 2)
+        #expect(Set(credentials).count == 2)
+        for credential in credentials {
+            // Unpadded base64url: only its alphabet, and 43 characters for 32 bytes.
+            #expect(credential.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
+            let base64 = credential.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+            #expect(Data(base64Encoded: base64 + "=")?.count == 32)
+        }
     }
 
     @Test func aJoinThatCannotBeSavedIsNotSent() async {
@@ -273,14 +289,14 @@ import Testing
         #expect(phone.store.savedSeat == seat)
     }
 
-    @Test func aSecondJoinWhileOneIsBeingCheckedSendsNothingMore() async {
+    @Test(.timeLimit(.minutes(1))) func aSecondJoinWhileOneIsBeingCheckedSendsNothingMore() async {
         let phone = Phone()
         phone.address.url = serviceAddress
         phone.service.invites["invite-1"] = "game-7"
         phone.service.holdsNextJoin = true
         let access = phone.launch()
         let first = Task { await access.join("invite-1") }
-        while phone.service.joins.isEmpty { await Task.yield() }
+        await phone.service.joinArrives()
         await access.join()
         #expect(phone.service.joins.count == 1)
         #expect(access.held == "Pending join: checking")
@@ -597,6 +613,13 @@ private extension OnlineAccess {
     /// Every action a Seat's game sent, in order, whether or not it was answered.
     private(set) var actionsSent: [OnlineAction] = []
     private var heldJoin: CheckedContinuation<Void, Never>?
+    private let arrivals = AsyncStream.makeStream(of: Void.self)
+
+    /// Returns when a join arrives that no earlier call returned for, or at once if the test is
+    /// cancelled, as its time limit does.
+    func joinArrives() async {
+        for await _ in arrivals.stream { return }
+    }
 
     func releaseJoin() {
         heldJoin?.resume()
@@ -605,6 +628,7 @@ private extension OnlineAccess {
 
     func join(_ join: OnlinePendingJoin) async -> OnlineJoinResult {
         joins.append(join)
+        arrivals.continuation.yield()
         whenJoinArrives()
         if holdsNextJoin {
             holdsNextJoin = false

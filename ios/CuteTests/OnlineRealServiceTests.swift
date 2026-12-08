@@ -57,8 +57,11 @@ import Testing
         let store = KeychainOnlineSeatStore(account: UUID().uuidString)
         defer { try? store.removeForTesting() }
         try store.provision(OnlineSeat(endpoint: endpoint, gameID: oldID, credential: oldCredential))
+        let suite = "OnlineRealServiceTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let access = OnlineAccess(store: store, route: HTTPOnlineServiceRoute(transport: URLSessionOnlineTransport()),
-                                  address: SavedOnlineServerAddress(defaults: .standard))
+                                  address: SavedOnlineServerAddress(defaults: defaults))
         guard case .seat(let removed) = access.status else { Issue.record("The provisioned Seat was not opened"); return }
         await removed.refresh()
         #expect(removed.connection == .unavailable)
