@@ -32,6 +32,9 @@ The right to play as White or Black in one **Online game**. Leaving the board do
 **Invite**:
 A single-use invitation to claim an open **Seat** in a private **Online game**. It is not needed to return to a seat already claimed.
 
+**Pending join**:
+A join this phone saved and then sent, whose outcome the online game service has not yet confirmed. It is kept until the service answers, and is never treated as absent. At most one per phone, and never with a **Seat**.
+
 **Captures**:
 The opponent's pieces one colour has taken in the current game, each as the piece that stood on the captured square.
 _Avoid_: Graveyard, taken pieces
