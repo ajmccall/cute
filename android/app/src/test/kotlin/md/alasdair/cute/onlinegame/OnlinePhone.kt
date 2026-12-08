@@ -26,6 +26,9 @@ class InMemorySeatStore : OnlineSeatStore {
     var unreadable = false
     var failsSaves = false
 
+    /** Runs when a write has just happened, before the store returns to its caller. */
+    var afterWrite: () -> Unit = {}
+
     override fun load(): OnlineSeat? {
         check(!unreadable) { "Unreadable Seat record" }
         return saved
@@ -34,12 +37,14 @@ class InMemorySeatStore : OnlineSeatStore {
     override fun save(seat: OnlineSeat) {
         check(!unreadable && !failsSaves) { "Could not save the Seat" }
         saved = seat
+        afterWrite()
     }
 
     override fun clearRemoved(baseUrl: String, credential: String) {
         val seat = load() ?: return
         check(seat.baseUrl == baseUrl && seat.credential == credential) { "Another Seat is saved" }
         saved = null
+        afterWrite()
     }
 }
 
@@ -49,6 +54,9 @@ class InMemoryPendingJoinStore : PendingJoinStore {
     var failsSaves = false
     var failsClears = false
 
+    /** Runs when a write has just happened, before the store returns to its caller. */
+    var afterWrite: () -> Unit = {}
+
     override fun load(): PendingJoin? {
         check(!unreadable) { "Unreadable Pending join record" }
         return saved
@@ -57,11 +65,13 @@ class InMemoryPendingJoinStore : PendingJoinStore {
     override fun save(pending: PendingJoin) {
         check(!unreadable && !failsSaves) { "Could not save the Pending join" }
         saved = pending
+        afterWrite()
     }
 
     override fun clear() {
         check(!unreadable && !failsClears) { "Could not clear the Pending join" }
         saved = null
+        afterWrite()
     }
 }
 

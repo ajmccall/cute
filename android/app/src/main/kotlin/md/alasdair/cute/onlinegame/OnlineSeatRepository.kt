@@ -65,7 +65,14 @@ enum class JoinStep {
     NotSaved
 }
 
-/** The one owner of this phone's Seat and Pending join. */
+/**
+ * The one owner of this phone's Seat and Pending join.
+ *
+ * Each step runs for its caller and ends with it. What a step saves, [status] holds: the status
+ * is set where the write is made, so a caller that leaves as the write happens loses neither. A
+ * caller that leaves earlier can leave a status that still says checking, so only a held Seat
+ * can be shown without reading again.
+ */
 @Singleton
 class OnlineSeatRepository @Inject constructor(
     private val seats: OnlineSeatStore,
@@ -87,17 +94,21 @@ class OnlineSeatRepository @Inject constructor(
     private suspend fun read(sendPendingJoin: Boolean) {
         state.value = OnlineSeatStatus.Checking
         attempt {
-            val pending = withContext(dispatcher) { pendingJoins.load() }
-            if (pending == null) {
-                val seat = withContext(dispatcher) { seats.load() ?: importPreassigned() }
-                state.value =
-                    if (seat == null) OnlineSeatStatus.NoSeat else OnlineSeatStatus.Seat(seat)
-            } else if (sendPendingJoin) {
+            val pending = withContext(dispatcher) {
+                pendingJoins.load().also { if (it == null) state.value = readSeat() }
+            }
+            if (pending == null) return@attempt
+            if (sendPendingJoin) {
                 send(pending)
             } else {
                 state.value = OnlineSeatStatus.PendingJoin(JoinStep.Waiting)
             }
         }
+    }
+
+    private fun readSeat(): OnlineSeatStatus {
+        val seat = seats.load() ?: importPreassigned()
+        return if (seat == null) OnlineSeatStatus.NoSeat else OnlineSeatStatus.Seat(seat)
     }
 
     /** Saves an operator's preassigned Seat before removing its input. */
@@ -126,15 +137,13 @@ class OnlineSeatRepository @Inject constructor(
     private suspend fun send(pending: PendingJoin) {
         state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
         when (val result = withContext(dispatcher) { service.join(pending) }) {
-            is JoinResult.Joined -> {
-                withContext(dispatcher) {
-                    seats.save(result.seat)
-                    pendingJoins.clear()
-                }
+            is JoinResult.Joined -> withContext(dispatcher) {
+                seats.save(result.seat)
+                pendingJoins.clear()
                 state.value = OnlineSeatStatus.Seat(result.seat, result.reply)
             }
-            JoinResult.Refused -> {
-                withContext(dispatcher) { pendingJoins.clear() }
+            JoinResult.Refused -> withContext(dispatcher) {
+                pendingJoins.clear()
                 state.value = OnlineSeatStatus.InviteRefused
             }
             JoinResult.Removed -> state.value = OnlineSeatStatus.GameRemoved
@@ -153,8 +162,8 @@ class OnlineSeatRepository @Inject constructor(
                 val pending = checkNotNull(pendingJoins.load())
                 seats.clearRemoved(pending.baseUrl, pending.credential)
                 pendingJoins.clear()
+                state.value = OnlineSeatStatus.NoSeat
             }
-            state.value = OnlineSeatStatus.NoSeat
         }
     }
 
@@ -165,8 +174,10 @@ class OnlineSeatRepository @Inject constructor(
     suspend fun removeSeat(seat: OnlineSeat) {
         state.value = OnlineSeatStatus.Checking
         attempt {
-            withContext(dispatcher) { seats.clearRemoved(seat.baseUrl, seat.credential) }
-            state.value = OnlineSeatStatus.NoSeat
+            withContext(dispatcher) {
+                seats.clearRemoved(seat.baseUrl, seat.credential)
+                state.value = OnlineSeatStatus.NoSeat
+            }
         }
     }
 
@@ -196,12 +207,14 @@ class OnlineSeatRepository @Inject constructor(
         /** Returns only after [action], or its absence, is saved with the Seat. */
         suspend fun savePendingAction(action: MoveAction?) {
             val saved = seat.copy(pending = action)
-            withContext(dispatcher) { seats.save(saved) }
-            state.update { held ->
-                if (held is OnlineSeatStatus.Seat && held.seat.copy(pending = action) == saved) {
-                    held.copy(seat = saved)
-                } else {
-                    held
+            withContext(dispatcher) {
+                seats.save(saved)
+                state.update { held ->
+                    if (held is OnlineSeatStatus.Seat && held.seat.copy(pending = action) == saved) {
+                        held.copy(seat = saved)
+                    } else {
+                        held
+                    }
                 }
             }
         }

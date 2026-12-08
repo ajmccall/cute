@@ -531,4 +531,145 @@ class OnlineSeatRepositoryTest {
         relaunched.load()
         assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.Waiting), relaunched.status.value)
     }
+
+    @Test
+    fun `a confirmed join whose caller leaves as its Seat is saved is held as that Seat`() =
+        runTest {
+            val phone = phone()
+            phone.pendingJoins.saved = PENDING
+            phone.service.answer = ::joined
+            val online = phone.launch()
+
+            leavingWhen({ phone.seats.afterWrite = it }) { online.resume() }
+
+            assertEquals(SEAT, phone.seats.saved)
+            assertNull(phone.pendingJoins.saved)
+            assertEquals(OnlineSeatStatus.Seat(SEAT, JOIN_REPLY), online.status.value)
+            assertEquals(OnlineSeatStatus.Seat(SEAT), phone.relaunched())
+        }
+
+    @Test
+    fun `a refused Invite whose caller leaves as its Pending join is cleared is held as refused`() =
+        runTest {
+            val phone = phone()
+            phone.pendingJoins.saved = PENDING
+            phone.service.answer = { JoinResult.Refused }
+            val online = phone.launch()
+
+            leavingWhen({ phone.pendingJoins.afterWrite = it }) { online.resume() }
+
+            assertNull(phone.pendingJoins.saved)
+            assertNull(phone.seats.saved)
+            assertEquals(OnlineSeatStatus.InviteRefused, online.status.value)
+            assertEquals(OnlineSeatStatus.NoSeat, phone.relaunched())
+        }
+
+    @Test
+    fun `a removed join discarded as its caller leaves is held as no Seat`() = runTest {
+        val phone = phone()
+        phone.pendingJoins.saved = PENDING
+        phone.seats.saved = SEAT
+        phone.service.answer = { JoinResult.Removed }
+        val online = phone.launch()
+        online.resume()
+
+        leavingWhen({ phone.seats.afterWrite = it }) { online.discardRemovedJoin() }
+
+        assertNull(phone.seats.saved)
+        assertNull(phone.pendingJoins.saved)
+        assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
+        assertEquals(OnlineSeatStatus.NoSeat, phone.relaunched())
+    }
+
+    @Test
+    fun `a Seat removed as its caller leaves is held as no Seat`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        val online = phone.launch()
+        online.load()
+
+        leavingWhen({ phone.seats.afterWrite = it }) { online.removeSeat(SEAT) }
+
+        assertNull(phone.seats.saved)
+        assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
+        assertEquals(OnlineSeatStatus.NoSeat, phone.relaunched())
+    }
+
+    @Test
+    fun `a preassigned Seat saved as its caller leaves is held as the Seat`() = runTest {
+        val phone = phone()
+        phone.preassigned.waiting = SEAT
+        val online = phone.launch()
+
+        leavingWhen({ phone.seats.afterWrite = it }) { online.load() }
+
+        assertEquals(SEAT, phone.seats.saved)
+        assertNull(phone.preassigned.waiting)
+        assertEquals(OnlineSeatStatus.Seat(SEAT), online.status.value)
+        assertEquals(OnlineSeatStatus.Seat(SEAT), phone.relaunched())
+    }
+
+    @Test
+    fun `a pending action saved as its caller leaves is held with the Seat`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        val online = phone.launch()
+        online.load()
+        val game = online.openGame("game-1")
+        val acting = SEAT.copy(pending = ACTION)
+
+        leavingWhen({ phone.seats.afterWrite = it }) { game.savePendingAction(ACTION) }
+
+        assertEquals(acting, phone.seats.saved)
+        assertEquals(OnlineSeatStatus.Seat(acting), online.status.value)
+        assertEquals(ACTION, online.openGame("game-1").seat.pending)
+        assertEquals(OnlineSeatStatus.Seat(acting), phone.relaunched())
+    }
+
+    @Test
+    fun `a pending action cleared as its caller leaves is held as cleared`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT.copy(pending = ACTION)
+        val online = phone.launch()
+        online.load()
+        val game = online.openGame("game-1")
+
+        leavingWhen({ phone.seats.afterWrite = it }) { game.savePendingAction(null) }
+
+        assertEquals(SEAT, phone.seats.saved)
+        assertEquals(OnlineSeatStatus.Seat(SEAT), online.status.value)
+        assertEquals(OnlineSeatStatus.Seat(SEAT), phone.relaunched())
+    }
+
+    @Test
+    fun `a join whose caller leaves as its Pending join is saved is held as a Pending join`() =
+        runTest {
+            val phone = phone()
+            val online = phone.launch()
+
+            leavingWhen({ phone.pendingJoins.afterWrite = it }) { online.join("invite-1") }
+
+            assertEquals("invite-1", phone.pendingJoins.saved?.invite)
+            assertEquals(emptyList<PendingJoin>(), phone.service.joins)
+            assertTrue(online.status.value is OnlineSeatStatus.PendingJoin)
+            assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.Waiting), phone.relaunched())
+        }
+
+    /**
+     * Runs [step] for a caller that leaves at the moment [arm]'s hook runs: just after a write
+     * has happened, and before the repository's `withContext` returns to the caller.
+     */
+    private suspend fun TestScope.leavingWhen(
+        arm: (leave: () -> Unit) -> Unit,
+        step: suspend () -> Unit
+    ) {
+        lateinit var caller: Job
+        arm { caller.cancel() }
+        caller = launch { step() }
+        caller.join()
+        assertTrue(caller.isCancelled)
+    }
+
+    /** What a new repository over the same stores holds once it has read them. */
+    private suspend fun OnlinePhone.relaunched() = launch().also { it.load() }.status.value
 }
