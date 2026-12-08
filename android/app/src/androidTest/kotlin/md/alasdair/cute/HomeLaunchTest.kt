@@ -1,13 +1,18 @@
 package md.alasdair.cute
 
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -65,10 +70,18 @@ class HomeLaunchTest {
         rule.onNodeWithText("Online play").performClick()
         rule.onNodeWithText("Join game").performClick()
         rule.onNodeWithText("Invite").assertExists()
-        rule.onNodeWithText("Up").performClick()
+        rule.onNodeWithText("Up").assertDoesNotExist()
+        rule.onNodeWithText("Navigate up").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Navigate up")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         rule.onNodeWithText("Join game").assertExists()
-        rule.onNodeWithText("Up").performClick()
+        rule.onNodeWithText("Invite").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         rule.onNodeWithText("Pass-and-play").assertExists()
+        rule.onNodeWithContentDescription("Navigate up").assertDoesNotExist()
     }
 
     @Test
@@ -145,10 +158,18 @@ class HomeLaunchTest {
     }
 
     @Test
-    fun localBoardUpReturnsHome() {
+    fun localBoardUpIsAccessibleIconAndReturnsHome() {
+        rule.onNodeWithContentDescription("Navigate up").assertDoesNotExist()
         rule.onNodeWithText("Pass-and-play").performClick()
-        rule.onNodeWithText("Up").performClick()
+        rule.onNodeWithText("Up").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Navigate up")
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         rule.onNodeWithText("Pass-and-play").assertExists()
+        rule.onNodeWithContentDescription("Navigate up").assertDoesNotExist()
     }
 
     @Test

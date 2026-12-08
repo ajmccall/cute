@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
@@ -123,7 +124,8 @@ class OnlineInviteRealServiceTest {
                 val before = client.getGame(id, white) as ServiceReply.Game
                 assertEquals(if (committed) "playing" else "waiting", before.game.state)
                 assertEquals(if (committed) 1L else 0L, before.game.revision)
-                if (it == 0) rule.onNodeWithText("Up").performClick()
+                rule.onNodeWithText("Up").assertDoesNotExist()
+                if (it == 0) rule.onNodeWithContentDescription("Navigate up").performClick()
             }
             rule.onNodeWithText("Resume online game").performClick()
             await("White to move")

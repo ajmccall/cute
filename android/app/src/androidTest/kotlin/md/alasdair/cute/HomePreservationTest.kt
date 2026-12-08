@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -55,9 +56,7 @@ class HomePreservationTest {
     }
 
     private fun choose(text: String) {
-        val node = rule.onNodeWithText(text)
-        if (text != "Up") node.performScrollTo()
-        node.performClick()
+        rule.onNodeWithText(text).performScrollTo().performClick()
     }
 
     private fun nativeBack() {
@@ -86,7 +85,7 @@ class HomePreservationTest {
         board.awaitText("White to move")
         board.tap("e2", "e4")
         board.awaitText("Black to move")
-        choose("Up")
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         visitOtherMode()
         board.awaitText("Black to move")
         board.assertSquare("e4", "e4, White pawn")
@@ -110,7 +109,7 @@ class HomePreservationTest {
         board.awaitText("White to move")
         board.tap("e2", "e4")
         board.awaitText("White, continue at 2 points?")
-        choose("Up")
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         visitOtherMode()
         board.awaitText("White, continue at 2 points?")
         board.assertSquare("e4", "e4, White pawn")
@@ -136,7 +135,7 @@ class HomePreservationTest {
         board.awaitText("White to move")
         choose("Offer double")
         board.awaitText("Black, answer the double")
-        nativeBack()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         visitOtherMode()
         board.awaitText("Black, answer the double")
         rule.onNodeWithText("Stake: 1 point").assertExists()
@@ -154,7 +153,7 @@ class HomePreservationTest {
         choose("Pass-and-play")
         board.awaitText("Couldn’t open the saved game.")
         rule.onNodeWithTag("square-e2").assertDoesNotExist()
-        choose("Up")
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         visitOtherMode()
         board.awaitText("Couldn’t open the saved game.")
         rule.onNodeWithTag("square-e2").assertDoesNotExist()

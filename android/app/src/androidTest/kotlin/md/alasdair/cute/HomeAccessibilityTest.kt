@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -79,10 +80,21 @@ class HomeAccessibilityTest {
         }
         local.performScrollTo().performClick()
         rule.onNodeWithText("Local destination").assertIsDisplayed()
-        rule.onNodeWithText("Up").performClick()
+        rule.onNodeWithText("Up").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Navigate up")
+            .assertHasClickAction()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         rule.onNodeWithText("Online play").performScrollTo().performClick()
         rule.onNodeWithText("Join game").assertIsDisplayed()
-        rule.onNodeWithText("Up").performClick()
+        rule.onNodeWithText("Up").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Navigate up")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         rule.onNodeWithText("Pass-and-play").assertExists()
+        rule.onNodeWithContentDescription("Navigate up").assertDoesNotExist()
     }
 }

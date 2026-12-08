@@ -1,5 +1,5 @@
 <resources>
-    <string name="navigation_up">Up</string>
+    <string name="navigation_up">Navigate up</string>
     <string name="app_name">Cute</string>
 
     <string name="online_play">Online play</string>

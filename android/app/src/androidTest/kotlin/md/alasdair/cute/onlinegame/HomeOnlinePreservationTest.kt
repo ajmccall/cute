@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -129,10 +130,11 @@ class HomeOnlinePreservationTest {
     }
 
     private fun homeViaEntry() {
-        back()
+        rule.onNodeWithText("Up").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         await("Resume online game")
         rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
-        rule.onNodeWithText("Up").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
         rule.onNodeWithText("Pass-and-play").assertExists()
     }
 
@@ -141,7 +143,7 @@ class HomeOnlinePreservationTest {
         await("Black to move")
         rule.onNodeWithText("White 3 points · Black 5 points · first to 15 points").assertExists()
         rule.onNodeWithTag("square-e4").assertContentDescriptionEquals("e4, White pawn")
-        rule.onNodeWithText("Up").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
     }
 
     private fun roundTrip(expected: String) {
