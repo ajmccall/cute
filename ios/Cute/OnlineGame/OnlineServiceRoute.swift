@@ -16,8 +16,13 @@ enum OnlineJoinResult {
 protocol OnlineServiceRoute {
     /// Sends a Pending join and says what the service answered.
     func join(_ join: OnlinePendingJoin) async -> OnlineJoinResult
+    func matchmake(_ join: OnlineMatchmakingJoin) async -> OnlineJoinResult
     /// The service a Seat's game talks to.
     func service(at endpoint: URL) -> OnlineService
+}
+
+extension OnlineServiceRoute {
+    func matchmake(_ join: OnlineMatchmakingJoin) async -> OnlineJoinResult { .noAnswer }
 }
 
 /// The route over HTTPS: it turns `OnlineService`'s replies and errors into join results.
@@ -26,6 +31,15 @@ struct HTTPOnlineServiceRoute: OnlineServiceRoute {
 
     func service(at endpoint: URL) -> OnlineService {
         OnlineService(baseURL: endpoint, transport: transport)
+    }
+
+    func matchmake(_ join: OnlineMatchmakingJoin) async -> OnlineJoinResult {
+        do {
+            let reply = try await service(at: join.endpoint).matchmake(joinID: join.joinID, credential: join.credential, installation: join.installation)
+            return .joined(OnlineSeat(endpoint: join.endpoint, gameID: reply.game.id, credential: join.credential), reply)
+        } catch {
+            return .noAnswer
+        }
     }
 
     func join(_ join: OnlinePendingJoin) async -> OnlineJoinResult {

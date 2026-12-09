@@ -67,8 +67,9 @@ import Security
     private func open(initialReply: OnlineGameReply?) {
         do {
             let join = try store.pendingJoin()
+            let matchmakingJoin = try store.matchmakingJoin()
             guard let seat = try store.seat() else {
-                if join == nil {
+                if join == nil && matchmakingJoin == nil {
                     status = .noSeat
                 } else if case .pendingJoin = status {
                     // Already known: reading it again does not undo what this launch did with it.
@@ -81,6 +82,46 @@ import Security
                                       pendingStore: store, initialReply: initialReply))
         } catch {
             status = .cannotRead
+        }
+    }
+
+    /// Retry the exact durable matchmaking request; never send before the Keychain write succeeds.
+    func matchmake() async {
+        guard !joining else { return }
+        if case .seat = status { return }
+        joining = true
+        defer { joining = false }
+        let join: OnlineMatchmakingJoin
+        do {
+            guard try store.seat() == nil, try store.pendingJoin() == nil else { return }
+            if let saved = try store.matchmakingJoin() {
+                join = saved
+            } else {
+                guard let endpoint = address.current() else { status = .joinNotSent(.noAnswer); return }
+                guard let installation = try store.installationSecret() ?? Self.newCredential(),
+                      let credential = Self.newCredential() else { status = .joinNotSent(.couldNotSave); return }
+                join = OnlineMatchmakingJoin(endpoint: endpoint, installation: installation,
+                                             joinID: UUID().uuidString.lowercased(), credential: credential)
+                try store.saveMatchmakingJoin(join)
+            }
+        } catch {
+            status = .joinNotSent(.couldNotSave)
+            return
+        }
+        status = .pendingJoin(.checking)
+        switch await route.matchmake(join) {
+        case .joined(let seat, let reply):
+            guard ["white", "black"].contains(reply.seat), !reply.game.id.isEmpty,
+                  reply.game.revision >= 0, ["waiting", "playing", "awaitingDouble", "finished"].contains(reply.game.state),
+                  reply.game.fen.flatMap(Position.init(fen:)) != nil else {
+                status = .pendingJoin(.noAnswer)
+                return
+            }
+            do { try store.acceptMatchmakingJoin(seat) } catch { status = .pendingJoin(.couldNotSave); return }
+            open(initialReply: reply)
+        case .refused, .removed, .noAnswer:
+            // A separate slice must settle authenticated removal without losing identity.
+            status = .pendingJoin(.noAnswer)
         }
     }
 

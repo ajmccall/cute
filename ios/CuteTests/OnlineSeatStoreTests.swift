@@ -3,6 +3,46 @@ import Testing
 @testable import Cute
 
 @MainActor @Suite struct OnlineSeatStoreTests {
+    @Test func matchmakingRetriesThePersistedRequestAfterReopen() async throws {
+        let account = UUID().uuidString
+        let store = KeychainOnlineSeatStore(account: account)
+        defer { try? store.removeForTesting() }
+        let transport = MatchmakingFailureTransport()
+        let route = HTTPOnlineServiceRoute(transport: transport)
+        let address = MatchmakingAddress()
+        let access = OnlineAccess(store: store, route: route, address: address)
+        await access.matchmake()
+        let stored = try store.matchmakingJoin()
+        let saved = try #require(stored)
+        #expect(transport.requests.count == 1)
+        let reopened = OnlineAccess(store: store, route: route, address: address)
+        await reopened.matchmake()
+        #expect(transport.requests.count == 2)
+        let first = try JSONSerialization.jsonObject(with: #require(transport.requests[0].httpBody)) as? [String: String]
+        let second = try JSONSerialization.jsonObject(with: #require(transport.requests[1].httpBody)) as? [String: String]
+        #expect(first == second)
+        #expect(transport.requests[0].value(forHTTPHeaderField: "Authorization") == "Bearer \(saved.installation)")
+        #expect(try store.matchmakingJoin() == saved)
+    }
+
+    @Test func matchmakingIdentityAndPendingJoinSurviveReopenAndSeatRemoval() throws {
+        let account = UUID().uuidString
+        let store = KeychainOnlineSeatStore(account: account)
+        defer { try? store.removeForTesting() }
+        let endpoint = URL(string: "https://example.test")!
+        let join = OnlineMatchmakingJoin(endpoint: endpoint, installation: "installation-secret", joinID: UUID().uuidString, credential: "seat-secret")
+        try store.saveMatchmakingJoin(join)
+        let reopened = KeychainOnlineSeatStore(account: account)
+        #expect(try reopened.matchmakingJoin() == join)
+        let seat = OnlineSeat(endpoint: endpoint, gameID: "game", credential: join.credential)
+        try reopened.acceptMatchmakingJoin(seat)
+        #expect(try reopened.matchmakingJoin() == nil)
+        #expect(try reopened.installationSecret() == join.installation)
+        try reopened.removeSeat(seat)
+        #expect(try reopened.installationSecret() == join.installation)
+        #expect(try reopened.seat() == nil)
+    }
+
     @Test func removingAConfirmedSeatCannotEraseADifferentSeat() throws {
         let store = KeychainOnlineSeatStore(account: UUID().uuidString)
         defer { try? store.removeForTesting() }
@@ -58,5 +98,21 @@ import Testing
         try reopened.clear()
         #expect(try reopened.load() == nil)
         #expect(try reopened.seat() == seat)
+    }
+}
+
+private struct MatchmakingAddress: OnlineServerAddress {
+    func current() -> URL? { URL(string: "https://example.test") }
+    #if DEBUG
+    var saved: String { "https://example.test" }
+    func save(_ address: String) {}
+    #endif
+}
+
+private final class MatchmakingFailureTransport: OnlineTransport {
+    var requests: [URLRequest] = []
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        requests.append(request)
+        throw URLError(.timedOut)
     }
 }
