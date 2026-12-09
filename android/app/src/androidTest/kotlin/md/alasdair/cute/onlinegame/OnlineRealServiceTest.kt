@@ -1,8 +1,8 @@
 package md.alasdair.cute.onlinegame
 
-import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -19,7 +19,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import md.alasdair.cute.onlinegame.data.OnlineEndpointFile
+import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -58,22 +60,19 @@ class OnlineRealServiceTest {
         )
         val real = HttpsServiceTransport()
         val drop = AtomicBoolean(true)
-        val client =
-            OnlineServiceClient(
-                seat.baseUrl,
-                ServiceTransport { method, url, credential, body ->
-                    val reply = real.request(method, url, credential, body)
-                    if (method == "POST" &&
-                        drop.getAndSet(false)
-                    ) {
-                        throw IOException("reply dropped")
-                    }
-                    reply
-                }
-            )
+        val transport = ServiceTransport { method, url, credential, body ->
+            val reply = real.request(method, url, credential, body)
+            if (method == "POST" &&
+                drop.getAndSet(false)
+            ) {
+                throw IOException("reply dropped")
+            }
+            reply
+        }
+        val client = OnlineServiceClient(seat.baseUrl, transport)
         try {
             store.save(seat)
-            val model = OnlineGameViewModel(client, seat, store)
+            val model = onlineGameViewModel(store, transport)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(10000) {
                 rule.onAllNodes(hasText("White to move")).fetchSemanticsNodes().isNotEmpty()
@@ -151,7 +150,7 @@ class OnlineRealServiceTest {
             ) as ServiceReply.Game
             assertEquals(1L, offered.game.revision)
             var model by androidx.compose.runtime.mutableStateOf(
-                OnlineGameViewModel(client, seat, store)
+                onlineGameViewModel(store)
             )
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(10000) {
@@ -161,7 +160,7 @@ class OnlineRealServiceTest {
             }
             rule.runOnIdle {
                 model =
-                    OnlineGameViewModel(client, requireNotNull(store.load()), store)
+                    onlineGameViewModel(store)
             }
             rule.waitUntil(10000) {
                 rule.onAllNodes(
@@ -181,7 +180,7 @@ class OnlineRealServiceTest {
             }
             rule.runOnIdle {
                 model =
-                    OnlineGameViewModel(client, requireNotNull(store.load()), store)
+                    onlineGameViewModel(store)
             }
             rule.waitUntil(10000) {
                 rule.onAllNodes(
@@ -242,7 +241,7 @@ class OnlineRealServiceTest {
             val seat = requireNotNull(store.load())
             val action = requireNotNull(seat.pending)
             val client = OnlineServiceClient(seat.baseUrl)
-            val model = OnlineGameViewModel(client, seat, store)
+            val model = onlineGameViewModel(store)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             val expected = if (action.kind ==
                 "resign"
@@ -274,10 +273,6 @@ class OnlineRealServiceTest {
         }
         val folder = target.noBackupFilesDir.resolve("online-reset-test-${UUID.randomUUID()}")
         check(folder.mkdir())
-        val context = object : ContextWrapper(target) {
-            override fun getFilesDir() = folder
-            override fun getNoBackupFilesDir() = folder
-        }
         folder.resolve(
             "online-endpoint.json"
         ).writeText(JSONObject().put("baseUrl", json.getString("baseUrl")).toString())
@@ -294,15 +289,27 @@ class OnlineRealServiceTest {
                     json.getString("oldBlack")
                 )
             store.save(oldSeat)
-            val entry = OnlineEntryViewModel(context, store, Dispatchers.IO)
-            val game = OnlineGameViewModel(OnlineServiceClient(oldSeat.baseUrl), oldSeat, store)
+            val repository = onlineSeatRepository(
+                store,
+                SecurePendingJoinStore(
+                    folder.resolve("pending-join"),
+                    OnlineStoreModule.PENDING_JOIN_KEY
+                ),
+                HttpsServiceTransport(),
+                OnlineEndpointFile(folder.resolve("online-endpoint.json"))
+            )
+            runBlocking { repository.load() }
+            val destination = OnlineGameSeatViewModel(repository)
             rule.setContent {
-                val state by entry.uiState.collectAsStateWithLifecycle()
+                val state by destination.uiState.collectAsStateWithLifecycle()
+                val seat = (state as? OnlineEntryState.Ready)?.seat
                 CuteTheme {
-                    if (state is OnlineEntryState.Ready) {
-                        OnlineGameScreen(game) { entry.removeConfirmedSeat(oldSeat) }
+                    if (seat != null) {
+                        val game =
+                            remember(seat.gameId) { OnlineGameViewModel(seat.gameId, repository) }
+                        OnlineGameScreen(game) { destination.removeConfirmedSeat(seat) }
                     } else {
-                        OnlineEntryScreen(state, {}, entry::retry, entry::join)
+                        OnlineEntryScreen(state, {}, destination::retry, destination::join)
                     }
                 }
             }
@@ -318,7 +325,10 @@ class OnlineRealServiceTest {
             rule.onNodeWithText("Join game").performClick()
             rule.onNodeWithText("Invite").performTextInput(json.getString("invite"))
             rule.onNodeWithText("Join").performClick()
-            rule.waitUntil(10000) { entry.uiState.value is OnlineEntryState.Joined }
+            rule.waitUntil(10000) {
+                val shown = destination.uiState.value as? OnlineEntryState.Ready
+                shown?.seat?.gameId == json.getString("newGameId")
+            }
             val fresh = requireNotNull(store.load())
             assertEquals(json.getString("newGameId"), fresh.gameId)
             assertTrue(fresh.credential != oldSeat.credential)
@@ -386,7 +396,7 @@ class OnlineRealServiceTest {
             assertEquals(whiteState.fen, blackState.fen)
             assertEquals(GameResult("black", "checkmate", 0, 2), whiteState.result)
             assertEquals(whiteState.result, blackState.result)
-            val model = OnlineGameViewModel(client, seat, store)
+            val model = onlineGameViewModel(store)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(10000) {
                 rule.onAllNodes(
@@ -448,7 +458,7 @@ class OnlineRealServiceTest {
             val blackState = (client.getGame(seat.gameId, black) as ServiceReply.Game).game
             assertEquals(listOf("pawn"), whiteState.whiteCaptures)
             assertEquals(whiteState.whiteCaptures, blackState.whiteCaptures)
-            val model = OnlineGameViewModel(client, seat, store)
+            val model = onlineGameViewModel(store)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(10000) {
                 rule.onAllNodes(hasText("Black to move")).fetchSemanticsNodes().isNotEmpty()
@@ -502,7 +512,7 @@ class OnlineRealServiceTest {
         try {
             val seat = OnlineSeat(base, gameId, black)
             store.save(seat)
-            val model = OnlineGameViewModel(client, seat, store)
+            val model = onlineGameViewModel(store)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(10000) {
                 rule.onAllNodes(hasText("Black to move · Check")).fetchSemanticsNodes().isNotEmpty()
@@ -580,7 +590,7 @@ class OnlineRealServiceTest {
         try {
             val seat = OnlineSeat(base, gameId, black)
             store.save(seat)
-            val model = OnlineGameViewModel(client, seat, store)
+            val model = onlineGameViewModel(store)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(10000) {
                 rule.onAllNodes(hasText("Maximum stake reached")).fetchSemanticsNodes().isNotEmpty()
@@ -654,7 +664,7 @@ class OnlineRealServiceTest {
         try {
             val seat = OnlineSeat(base, gameId, black)
             store.save(seat)
-            val model = OnlineGameViewModel(client, seat, store)
+            val model = onlineGameViewModel(store)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(10000) {
                 rule.onAllNodes(
@@ -704,22 +714,19 @@ class OnlineRealServiceTest {
             )
         val real = HttpsServiceTransport()
         val drop = AtomicBoolean(true)
-        val client =
-            OnlineServiceClient(
-                seat.baseUrl,
-                ServiceTransport { method, url, credential, body ->
-                    val reply = real.request(method, url, credential, body)
-                    if (method == "POST" &&
-                        drop.getAndSet(false)
-                    ) {
-                        throw IOException("reply deliberately dropped")
-                    }
-                    reply
-                }
-            )
+        val transport = ServiceTransport { method, url, credential, body ->
+            val reply = real.request(method, url, credential, body)
+            if (method == "POST" &&
+                drop.getAndSet(false)
+            ) {
+                throw IOException("reply deliberately dropped")
+            }
+            reply
+        }
+        val client = OnlineServiceClient(seat.baseUrl, transport)
         try {
             store.save(seat)
-            val model = OnlineGameViewModel(client, seat, store)
+            val model = onlineGameViewModel(store, transport)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(10000) {
                 rule.onAllNodes(hasText("White to move")).fetchSemanticsNodes().isNotEmpty()

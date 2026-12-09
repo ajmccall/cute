@@ -22,6 +22,12 @@ interface OnlineSeatStore {
 
     /** Returns only after the single record is committed to disk. */
     fun save(seat: OnlineSeat)
+
+    /**
+     * Discards the Seat with this address and credential, and its pending action with it.
+     * Throws when a different Seat is saved; does nothing when none is.
+     */
+    fun clearRemoved(baseUrl: String, credential: String)
 }
 
 /** Private key/value storage. Encryption of credentials is a deferred security gate. */
@@ -29,26 +35,6 @@ class PreferencesOnlineSeatStore(
     private val preferences: SharedPreferences,
     private val backingFile: File
 ) : OnlineSeatStore {
-    /** Import a debug test-install seat without replacing an existing or unreadable seat. */
-    @Synchronized
-    fun importPreassigned(file: File): OnlineSeat? {
-        val existing = load()
-        if (existing != null) return existing
-        if (Files.notExists(file.toPath())) return null
-        val input = JSONObject(file.readText())
-        val seat =
-            OnlineSeat(
-                input.getString("baseUrl"),
-                input.getString("gameId"),
-                input.getString("credential")
-            )
-        require(seat.gameId.isNotBlank() && seat.credential.isNotBlank())
-        OnlineServiceClient(seat.baseUrl)
-        save(seat)
-        check(file.delete()) { "Could not remove provisioning input" }
-        return seat
-    }
-
     @Synchronized
     override fun load(): OnlineSeat? {
         val saved = readDiskRecord() ?: return null
@@ -103,7 +89,7 @@ class PreferencesOnlineSeatStore(
     /** Clear only the seat identified by the server-confirmed removed pending claim. */
     @SuppressLint("UseKtx")
     @Synchronized
-    fun clearRemoved(baseUrl: String, credential: String) {
+    override fun clearRemoved(baseUrl: String, credential: String) {
         val seat = load() ?: return
         check(seat.baseUrl == baseUrl && seat.credential == credential) {
             "Saved seat does not match the removed claim"

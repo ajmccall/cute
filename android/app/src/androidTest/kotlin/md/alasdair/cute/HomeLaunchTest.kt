@@ -21,7 +21,7 @@ import kotlinx.coroutines.runBlocking
 import md.alasdair.cute.localgame.boardAccessibilityValidator
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.localgame.data.GameRecord
-import md.alasdair.cute.onlinegame.OnlineStoreModule
+import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -53,7 +53,7 @@ class HomeLaunchTest {
         context.filesDir.resolve("automatic-doubles.txt").delete()
         context.filesDir.resolve("online-seat.json").delete()
         context.filesDir.resolve("online-endpoint.json").delete()
-        context.noBackupFilesDir.resolve("pending-join").delete()
+        context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_JOIN_FILE).delete()
         context.deleteSharedPreferences(OnlineStoreModule.PREFERENCES_NAME)
     }
 

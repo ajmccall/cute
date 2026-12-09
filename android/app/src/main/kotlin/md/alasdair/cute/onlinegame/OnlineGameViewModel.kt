@@ -8,43 +8,34 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import md.alasdair.cute.localgame.data.IoDispatcher
+import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
 
-/** Only confirmed snapshots are rendered. An unresolved action is saved before it is sent. */
+/**
+ * Only confirmed snapshots are rendered. An unresolved action is saved before it is sent. The
+ * repository gives this Game its Seat, its route to the service and the storage for that action.
+ */
 @HiltViewModel(assistedFactory = OnlineGameViewModel.Factory::class)
 class OnlineGameViewModel @AssistedInject constructor(
-    @Assisted private val client: OnlineServiceClient,
-    @Assisted private val seat: OnlineSeat,
-    @Assisted private val store: OnlineSeatStore,
-    @Assisted initialReply: ServiceReply.Game? = null,
-    @IoDispatcher private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+    @Assisted gameId: String,
+    repository: OnlineSeatRepository
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(
-            client: OnlineServiceClient,
-            seat: OnlineSeat,
-            store: OnlineSeatStore,
-            initialReply: ServiceReply.Game?
-        ): OnlineGameViewModel
+        fun create(gameId: String): OnlineGameViewModel
     }
 
+    private val online = repository.openGame(gameId)
+    private val seat = online.seat
+
     private val state = MutableStateFlow(
-        if (initialReply != null &&
-            initialReply.game.id == seat.gameId &&
-            initialReply.seat in setOf("white", "black")
-        ) {
-            OnlineGameState(game = initialReply.game, seat = initialReply.seat)
-        } else {
-            OnlineGameState()
-        }
+        online.joinReply
+            ?.takeIf { it.game.id == seat.gameId && it.seat in setOf("white", "black") }
+            ?.let { OnlineGameState(game = it.game, seat = it.seat) }
+            ?: OnlineGameState()
     )
     val uiState = state.asStateFlow()
     private var generation = 0L
@@ -67,7 +58,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     suspend fun refresh() {
         if (pending != null || state.value.connection == Connection.Removed) return
         val started = generation
-        val reply = withContext(dispatcher) { client.getGame(seat.gameId, seat.credential) }
+        val reply = online.fetch()
         if (started != generation || pending != null) return
         when (reply) {
             is ServiceReply.Game -> accept(reply)
@@ -169,11 +160,8 @@ class OnlineGameViewModel @AssistedInject constructor(
         viewModelScope.launch {
             try {
                 // Re-save even on Retry: a previous commit or its acknowledgement can have failed.
-                withContext(dispatcher) { store.save(seat.copy(pending = action)) }
-                val reply =
-                    withContext(dispatcher) {
-                        client.move(seat.gameId, seat.credential, action)
-                    }
+                online.savePendingAction(action)
+                val reply = online.send(action)
                 when (reply) {
                     is ServiceReply.Game -> {
                         if (reply.game.id != seat.gameId ||
@@ -181,7 +169,7 @@ class OnlineGameViewModel @AssistedInject constructor(
                         ) {
                             state.update { it.copy(connection = Connection.Disconnected) }
                         } else {
-                            withContext(dispatcher) { store.save(seat.copy(pending = null)) }
+                            online.savePendingAction(null)
                             pending = null
                             accept(reply)
                         }
@@ -193,7 +181,7 @@ class OnlineGameViewModel @AssistedInject constructor(
                         } else if (reply.code == "staleRevision" ||
                             reply.code == "actionNotAllowed"
                         ) {
-                            withContext(dispatcher) { store.save(seat.copy(pending = null)) }
+                            online.savePendingAction(null)
                             pending = null
                             state.update {
                                 it.copy(connection = Connection.Disconnected, actionRejected = true)
