@@ -425,7 +425,26 @@ class OnlineBoardTest {
     }
 
     @Test
-    fun whiteSeesWaitingUntilBlackJoins() {
+    fun blackSeesAssignedColourWhileWaitingForAnOpponent() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.put("seat", "black")
+        fixture.getJSONObject("game").put("state", "waiting").put("fen", JSONObject.NULL)
+            .put("inCheck", JSONObject.NULL).put("legalMoves", org.json.JSONArray())
+        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("You are Black"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Waiting for an opponent").assertExists()
+        rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
+    }
+
+    @Test
+    fun whiteSeesAssignedColourWhileWaitingForAnOpponent() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
             context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
@@ -435,10 +454,11 @@ class OnlineBoardTest {
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText("Waiting for Black"))
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Waiting for an opponent"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("You are White").assertExists()
+        rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
     }
 
     @Test

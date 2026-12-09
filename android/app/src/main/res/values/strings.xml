@@ -141,7 +141,7 @@
     <string name="online_invalid_invite">This invite can’t be used. Ask for a new one.</string>
     <string name="online_game_removed">This game is no longer available.</string>
     <string name="online_assigned_colour">You are %1$s</string>
-    <string name="online_waiting">Waiting for Black</string>
+    <string name="online_waiting">Waiting for an opponent</string>
     <string name="online_wait_double">Waiting for %1$s to answer the double</string>
 
     <string name="promotion">Promote pawn</string>
