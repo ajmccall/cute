@@ -27,6 +27,17 @@ import Testing
         #expect(game.position == nil)
     }
 
+    @Test func expiredWaitingGameIsDistinguishedFromConnectionFailure() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        await game.refresh()
+        transport.removalCode = "gameExpired"
+        await game.refresh()
+        #expect(game.connection == .unavailable)
+        #expect(game.expired)
+        #expect(game.position == nil)
+    }
+
     @Test(arguments: ["take", "decline"])
     func responderSubmitsOnlyAnUnchangedPendingDouble(kind: String) async throws {
         var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
@@ -369,6 +380,7 @@ private final class OnlineGameTestTransport: OnlineTransport {
     var requests: [URLRequest] = []
     var rejectActions = false
     var removed = false
+    var removalCode: String?
     var failActions = false
     var holdFetch = false
     var holdAction = false
@@ -377,7 +389,10 @@ private final class OnlineGameTestTransport: OnlineTransport {
     init(body: Data) { self.body = body }
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         requests.append(request)
-        if removed { return (Data(#"{"error":"gameRemoved"}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!) }
+        if removed || removalCode != nil {
+            let body = try JSONSerialization.data(withJSONObject: ["error": removalCode ?? "gameRemoved"])
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
+        }
         if failActions && request.httpMethod == "POST" { throw URLError(.timedOut) }
         let captured = body
         if holdFetch && request.httpMethod != "POST" {

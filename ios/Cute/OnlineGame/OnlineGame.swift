@@ -18,6 +18,7 @@ protocol OnlinePendingStore {
     private var lifecycleGeneration = 0
     private(set) var reply: OnlineGameReply?
     private(set) var connection: Connection = .checking
+    private(set) var expired = false
     private(set) var selection: Square?
     private(set) var actionRejected = false
     private var promotionDestination: Square?
@@ -98,8 +99,9 @@ protocol OnlinePendingStore {
                 try accept(next)
                 connection = .current
             }
-        } catch OnlineServiceError.server(let status, let code) where status == 410 && code == "gameRemoved" {
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            expired = code == "gameExpired"
             reply = nil
             selection = nil
             cancelPromotion()

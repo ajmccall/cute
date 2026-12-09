@@ -70,7 +70,7 @@ extension UITestHarness {
                     data: Data(reply.utf8),
                     move: environment[Self.moveReplyKey].map { Data($0.utf8) },
                     poll: environment[Self.pollReplyKey].map { Data($0.utf8) },
-                    removed: environment[Self.gameRemovedKey] == "1",
+                    removed: environment[Self.gameRemovedKey],
                     holdsAction: environment[Self.holdActionKey] == "1")
             }
             if let status = environment[Self.joinStatusKey].flatMap(Int.init) {
@@ -110,11 +110,11 @@ private final class OnlineUITestTransport: OnlineTransport {
     private var current: Data
     private let move: Data?
     private let poll: Data?
-    private let removed: Bool
+    private let removed: String?
     private let holdsAction: Bool
     private var reads = 0
 
-    init(data: Data, move: Data?, poll: Data?, removed: Bool, holdsAction: Bool) {
+    init(data: Data, move: Data?, poll: Data?, removed: String?, holdsAction: Bool) {
         current = data
         self.move = move
         self.poll = poll
@@ -123,8 +123,10 @@ private final class OnlineUITestTransport: OnlineTransport {
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        if removed {
-            return (Data(#"{"error":"gameRemoved"}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
+        if let removed {
+            let code = removed == "expired" ? "gameExpired" : "gameRemoved"
+            let body = try JSONSerialization.data(withJSONObject: ["error": code])
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
         }
         let response: Data
         if request.httpMethod == "POST", let move {

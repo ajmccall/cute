@@ -203,7 +203,7 @@ struct OnlineBoardScreen: View {
         case .current: EmptyView()
         case .unavailable:
             VStack {
-                Text("This game is no longer available.")
+                Text(game.expired ? "Your waiting game expired." : "This game is no longer available.")
                 Button("Join game") {
                     switch access.discardRemovedGame(game) {
                     case .discarded:

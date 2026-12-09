@@ -14,6 +14,18 @@ final class OnlineBoardUITests: XCTestCase {
         try app.performAccessibilityAudit()
     }
 
+    @MainActor func testExpiredWaitingGameExplainsExpiryAndAllowsJoiningAgain() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let response = try XCTUnwrap(fixture["response"])
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "expired-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_GAME_REMOVED": "expired"]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
+        app.buttons["Join game"].tap()
+        XCTAssertTrue(app.navigationBars["Join game"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testFinishedDrawShowsAwardAndNoActions() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
