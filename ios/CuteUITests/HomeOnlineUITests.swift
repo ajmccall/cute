@@ -123,7 +123,7 @@ final class HomeOnlineUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_INVITE": "test-only-invite",
                                  "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(reply)]
         app.launch(); expectHome(app)
-        app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap(); app.buttons["Join"].tap()
+        app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         back(app, swipe: true)
         XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
