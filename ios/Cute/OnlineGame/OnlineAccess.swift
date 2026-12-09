@@ -85,6 +85,19 @@ import Security
         }
     }
 
+    /// Resume a legacy invite claim as saved; otherwise start or retry matchmaking.
+    func startOrResumeJoin() async {
+        do {
+            if try store.pendingJoin() != nil {
+                await join()
+            } else {
+                await matchmake()
+            }
+        } catch {
+            status = .cannotRead
+        }
+    }
+
     /// Retry the exact durable matchmaking request; never send before the Keychain write succeeds.
     func matchmake() async {
         guard !joining else { return }

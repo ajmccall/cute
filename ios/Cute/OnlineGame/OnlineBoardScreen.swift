@@ -53,6 +53,10 @@ struct OnlineBoardScreen: View {
                 connectionStatus
                 if game.actionRejected { Text("Action not applied.") }
                 if let reply = game.reply {
+                    if reply.game.state == "waiting" {
+                        Text("Waiting for an opponent")
+                        Text(reply.seat == "white" ? "You are White" : "You are Black")
+                    }
                     Text(BoardText.stake(reply.game.stake))
                     if reply.game.state != "finished" {
                         if reply.game.stake >= 64 {
