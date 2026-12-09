@@ -21,7 +21,8 @@ data class OnlineSeat(
     val baseUrl: String,
     val gameId: String,
     val credential: String,
-    val pending: MoveAction? = null
+    val pending: MoveAction? = null,
+    val cancelId: String? = null
 )
 
 interface OnlineSeatStore {
@@ -69,7 +70,8 @@ class PreferencesOnlineSeatStore(
             json.getString("baseUrl"),
             json.getString("gameId"),
             json.getString("credential"),
-            pending
+            pending,
+            if (!json.has("cancelId") || json.isNull("cancelId")) null else json.getString("cancelId")
         ).also(::validate)
         if (legacy) writeEncrypted(saved)
         return seat
@@ -92,6 +94,7 @@ class PreferencesOnlineSeatStore(
                 )
         }
         json.put("pending", pending ?: JSONObject.NULL)
+        json.put("cancelId", seat.cancelId ?: JSONObject.NULL)
         writeEncrypted(json.toString())
     }
 
@@ -177,6 +180,7 @@ class PreferencesOnlineSeatStore(
 
     private fun validate(seat: OnlineSeat) {
         require(seat.gameId.isNotBlank() && seat.credential.isNotBlank())
+        seat.cancelId?.let { require(java.util.UUID.fromString(it).toString() == it) }
         OnlineServiceClient(seat.baseUrl)
     }
 

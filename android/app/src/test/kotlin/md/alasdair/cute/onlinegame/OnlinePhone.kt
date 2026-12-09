@@ -50,6 +50,7 @@ class InMemorySeatStore : OnlineSeatStore {
     var saved: OnlineSeat? = null
     var unreadable = false
     var failsSaves = false
+    var failsClears = false
 
     /** Runs when a write has just happened, before the store returns to its caller. */
     var afterWrite: () -> Unit = {}
@@ -66,6 +67,7 @@ class InMemorySeatStore : OnlineSeatStore {
     }
 
     override fun clearRemoved(baseUrl: String, credential: String) {
+        check(!failsClears)
         val seat = load() ?: return
         check(seat.baseUrl == baseUrl && seat.credential == credential) { "Another Seat is saved" }
         saved = null
@@ -102,6 +104,13 @@ class InMemoryPendingJoinStore : PendingJoinStore {
 
 /** The online game service as a phone meets it: [answer] decides each join it receives. */
 class InMemoryService : OnlineGameService {
+    val cancellations = mutableListOf<String>()
+    var cancelAnswer: (OnlineSeat, String) -> CancelReply = { _, _ -> CancelReply.Other(ServiceReply.Uncertain) }
+    override fun cancelWaiting(seat: OnlineSeat, cancelId: String): CancelReply {
+        cancellations += cancelId
+        return cancelAnswer(seat, cancelId)
+    }
+
     val matches = mutableListOf<MatchmakingJoin>()
     var matchAnswer: (MatchmakingJoin) -> JoinResult = { JoinResult.NoAnswer }
     override fun matchmake(pending: MatchmakingJoin): JoinResult {

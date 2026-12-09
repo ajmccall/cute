@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import md.alasdair.cute.localgame.data.IoDispatcher
+import md.alasdair.cute.onlinegame.CancelReply
 import md.alasdair.cute.onlinegame.MatchmakingJoin
 import md.alasdair.cute.onlinegame.MatchmakingRecord
 import md.alasdair.cute.onlinegame.MatchmakingStore
@@ -108,6 +109,12 @@ class OnlineSeatRepository @Inject constructor(
     private suspend fun read(sendPendingJoin: Boolean) {
         state.value = OnlineSeatStatus.Checking
         attempt {
+            val seatWithCancellation = withContext(dispatcher) { seats.load()?.takeIf { it.cancelId != null } }
+            if (seatWithCancellation != null) {
+                if (sendPendingJoin) sendCancellation(seatWithCancellation)
+                else state.value = OnlineSeatStatus.PendingJoin(JoinStep.Waiting)
+                return@attempt
+            }
             val match = withContext(dispatcher) { matchmaking.load()?.pending }
             if (match != null) {
                 if (sendPendingJoin) {
@@ -186,6 +193,44 @@ class OnlineSeatRepository @Inject constructor(
             }
             JoinResult.Removed -> state.value = OnlineSeatStatus.GameRemoved
             else -> state.value = OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer)
+        }
+    }
+
+    /** Persist the exact cancellation with the seat before sending it. */
+    suspend fun cancelWaiting() = operations.withLock {
+        state.value = OnlineSeatStatus.Checking
+        attempt {
+            val seat = withContext(dispatcher) {
+                val saved = checkNotNull(seats.load())
+                check(saved.pending == null)
+                if (saved.cancelId != null) saved else saved.copy(cancelId = UUID.randomUUID().toString())
+                    .also(seats::save)
+            }
+            sendCancellation(seat)
+        }
+    }
+
+    private suspend fun sendCancellation(seat: OnlineSeat) {
+        state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
+        when (val result = withContext(dispatcher) { service.cancelWaiting(seat, checkNotNull(seat.cancelId)) }) {
+            CancelReply.Cancelled -> withContext(dispatcher) {
+                seats.clearRemoved(seat.baseUrl, seat.credential)
+                state.value = OnlineSeatStatus.NoSeat
+            }
+            is CancelReply.Other -> {
+                val reply = result.reply
+                if (reply is ServiceReply.Game && reply.game.id == seat.gameId &&
+                    reply.seat in listOf("white", "black") &&
+                    reply.game.state in listOf("playing", "awaitingDouble", "finished")) {
+                    withContext(dispatcher) {
+                        val cleared = seat.copy(cancelId = null)
+                        seats.save(cleared)
+                        state.value = OnlineSeatStatus.Seat(cleared, reply)
+                    }
+                } else {
+                    state.value = OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer)
+                }
+            }
         }
     }
 

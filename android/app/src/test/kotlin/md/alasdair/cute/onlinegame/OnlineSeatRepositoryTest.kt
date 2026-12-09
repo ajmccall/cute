@@ -23,6 +23,94 @@ class OnlineSeatRepositoryTest {
     private fun TestScope.phone() = OnlinePhone(StandardTestDispatcher(testScheduler))
 
     @Test
+    fun `failed removal after confirmation keeps the cancellation for an identical retry`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        phone.seats.failsClears = true
+        phone.service.cancelAnswer = { _, _ -> CancelReply.Cancelled }
+        val online = phone.launch()
+        online.load()
+        online.cancelWaiting()
+        val id = phone.seats.saved?.cancelId
+        assertTrue(id != null)
+        assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
+        phone.seats.failsClears = false
+        phone.launch().resume()
+        assertEquals(listOf(id, id), phone.service.cancellations)
+        assertNull(phone.seats.saved)
+    }
+
+    @Test
+    fun `confirmed cancellation removes the saved seat only after confirmation`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        phone.service.cancelAnswer = { _, _ ->
+            assertTrue(phone.seats.saved?.cancelId != null)
+            CancelReply.Cancelled
+        }
+        val online = phone.launch()
+        online.load()
+        online.cancelWaiting()
+        assertNull(phone.seats.saved)
+        assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
+    }
+
+    @Test
+    fun `matching wins cancellation and preserves the started game`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        phone.service.cancelAnswer = { _, _ -> CancelReply.Other(JOIN_REPLY) }
+        val online = phone.launch()
+        online.load()
+        online.cancelWaiting()
+        assertEquals(SEAT, phone.seats.saved)
+        assertEquals(OnlineSeatStatus.Seat(SEAT, JOIN_REPLY), online.status.value)
+    }
+
+    @Test
+    fun `failed cancellation save never sends or discards the seat`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        phone.seats.failsSaves = true
+        val online = phone.launch()
+        online.load()
+        online.cancelWaiting()
+        assertTrue(phone.service.cancellations.isEmpty())
+        assertEquals(SEAT, phone.seats.saved)
+        assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
+    }
+
+    @Test
+    fun `unrelated matched game cannot clear a pending cancellation`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        phone.service.cancelAnswer = { _, _ -> CancelReply.Other(gameReply("another")) }
+        val online = phone.launch()
+        online.load()
+        online.cancelWaiting()
+        assertTrue(phone.seats.saved?.cancelId != null)
+        assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer), online.status.value)
+    }
+
+    @Test
+    fun `cancellation is saved before send and retried unchanged after restart`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        phone.service.cancelAnswer = { seat, id ->
+            assertEquals(id, phone.seats.saved?.cancelId)
+            assertEquals(SEAT.gameId, seat.gameId)
+            CancelReply.Other(ServiceReply.Uncertain)
+        }
+        val online = phone.launch()
+        online.load()
+        online.cancelWaiting()
+        val id = phone.seats.saved?.cancelId
+        assertTrue(id != null)
+        phone.launch().resume()
+        assertEquals(listOf(id, id), phone.service.cancellations)
+    }
+
+    @Test
     fun `concurrent matchmaking requests do not replace the pending request`() = runTest {
         val phone = phone()
         val online = phone.launch()

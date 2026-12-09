@@ -21,7 +21,8 @@ class OnlineSeatStoreTest {
         val name = "online-store-test-${UUID.randomUUID()}"
         val file = context.dataDir.resolve("shared_prefs/$name.xml")
         try {
-            val seat = OnlineSeat("https://example.test", "game", "secret-credential")
+            val cancelId = "7ff76cbf-4863-4728-a83f-7f23c6d92d4c"
+            val seat = OnlineSeat("https://example.test", "game", "secret-credential", cancelId = cancelId)
             val store =
                 PreferencesOnlineSeatStore(
                     context.getSharedPreferences(name, Context.MODE_PRIVATE),
@@ -29,6 +30,7 @@ class OnlineSeatStoreTest {
                 )
             store.save(seat)
             org.junit.Assert.assertFalse(file.readText().contains("secret-credential"))
+            org.junit.Assert.assertFalse(file.readText().contains(cancelId))
             assertEquals(
                 seat,
                 PreferencesOnlineSeatStore(

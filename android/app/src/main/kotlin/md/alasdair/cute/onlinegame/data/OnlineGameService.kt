@@ -1,6 +1,7 @@
 package md.alasdair.cute.onlinegame.data
 
 import javax.inject.Inject
+import md.alasdair.cute.onlinegame.CancelReply
 import md.alasdair.cute.onlinegame.MatchmakingJoin
 import md.alasdair.cute.onlinegame.MoveAction
 import md.alasdair.cute.onlinegame.OnlineSeat
@@ -15,6 +16,8 @@ interface OnlineGameService {
     fun join(pending: PendingJoin): JoinResult
 
     fun matchmake(pending: MatchmakingJoin): JoinResult
+
+    fun cancelWaiting(seat: OnlineSeat, cancelId: String): CancelReply
 
     fun game(seat: OnlineSeat): ServiceReply
 
@@ -74,6 +77,9 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
             JoinResult.NoAnswer
         }
     }
+
+    override fun cancelWaiting(seat: OnlineSeat, cancelId: String): CancelReply =
+        client(seat.baseUrl).cancelWaiting(seat.gameId, seat.credential, cancelId)
 
     override fun game(seat: OnlineSeat): ServiceReply =
         client(seat.baseUrl).getGame(seat.gameId, seat.credential)
