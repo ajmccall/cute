@@ -229,6 +229,20 @@ class OnlineGameDestinationTest {
         }
 
     @Test
+    fun `an expired game discovered while retrying an action is explained without discarding the seat`() = runTest {
+        phone.seats.saved = SEAT.copy(pending = ACTION)
+        phone.service.game = ServiceReply.Error(410, "gameExpired")
+        val online = phone.launch()
+        online.load()
+
+        val game = OnlineGameViewModel("game-1", online)
+        advanceUntilIdle()
+
+        assertEquals(Connection.Expired, game.uiState.value.connection)
+        assertEquals(SEAT.copy(pending = ACTION), phone.seats.saved)
+    }
+
+    @Test
     fun `an action that cannot be saved is not sent`() = runTest {
         phone.seats.saved = SEAT
         phone.service.game = gameReply()

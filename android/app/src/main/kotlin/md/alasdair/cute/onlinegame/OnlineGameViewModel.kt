@@ -180,9 +180,14 @@ class OnlineGameViewModel @AssistedInject constructor(
                         }
                     }
                     is ServiceReply.Error -> {
-                        if (reply.status == 410 && reply.code == "gameRemoved") {
+                        if (reply.status == 410 && reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")) {
                             generation++
-                            state.update { it.copy(connection = Connection.Removed, game = null) }
+                            val connection = when (reply.code) {
+                                "gameExpired" -> Connection.Expired
+                                "gameCancelled" -> Connection.Cancelled
+                                else -> Connection.Removed
+                            }
+                            state.update { it.copy(connection = connection, game = null) }
                         } else if (reply.code == "staleRevision" ||
                             reply.code == "actionNotAllowed"
                         ) {
