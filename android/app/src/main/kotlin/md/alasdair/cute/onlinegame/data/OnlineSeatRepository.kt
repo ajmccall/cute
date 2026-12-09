@@ -48,13 +48,20 @@ sealed interface OnlineSeatStatus {
 
     data object NoSeat : OnlineSeatStatus
 
+    data object CancellationConfirmed : OnlineSeatStatus
+    data object WaitingExpired : OnlineSeatStatus
+    data object SeatRemoved : OnlineSeatStatus
+
     data class PendingJoin(val step: JoinStep) : OnlineSeatStatus
+
+    data class PendingCancellation(val step: JoinStep) : OnlineSeatStatus
 
     /** The service refused the Invite. The Pending join is gone. */
     data object InviteRefused : OnlineSeatStatus
 
     /** The service said the joined Game was removed. The Pending join is kept until Join game. */
     data object GameRemoved : OnlineSeatStatus
+    data object JoinExpired : OnlineSeatStatus
 
     /** [joinReply] is the service's answer to the join, until the Online game takes it. */
     data class Seat(val seat: OnlineSeat, val joinReply: ServiceReply.Game? = null) :
@@ -112,7 +119,7 @@ class OnlineSeatRepository @Inject constructor(
             val seatWithCancellation = withContext(dispatcher) { seats.load()?.takeIf { it.cancelId != null } }
             if (seatWithCancellation != null) {
                 if (sendPendingJoin) sendCancellation(seatWithCancellation)
-                else state.value = OnlineSeatStatus.PendingJoin(JoinStep.Waiting)
+                else state.value = OnlineSeatStatus.PendingCancellation(JoinStep.Waiting)
                 return@attempt
             }
             val match = withContext(dispatcher) { matchmaking.load()?.pending }
@@ -149,7 +156,7 @@ class OnlineSeatRepository @Inject constructor(
 
     /** Starts a matchmaking join only after the identity and exact request are durable. */
     suspend fun matchmake() = operations.withLock {
-        if (state.value is OnlineSeatStatus.PendingJoin || state.value is OnlineSeatStatus.Seat) {
+        if (state.value is OnlineSeatStatus.PendingJoin || state.value is OnlineSeatStatus.PendingCancellation || state.value is OnlineSeatStatus.Seat) {
             return@withLock
         }
         state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
@@ -192,6 +199,7 @@ class OnlineSeatRepository @Inject constructor(
                 state.value = OnlineSeatStatus.Seat(result.seat, result.reply)
             }
             JoinResult.Removed -> state.value = OnlineSeatStatus.GameRemoved
+            JoinResult.Expired -> state.value = OnlineSeatStatus.JoinExpired
             else -> state.value = OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer)
         }
     }
@@ -211,15 +219,25 @@ class OnlineSeatRepository @Inject constructor(
     }
 
     private suspend fun sendCancellation(seat: OnlineSeat) {
-        state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
+        state.value = OnlineSeatStatus.PendingCancellation(JoinStep.Checking)
         when (val result = withContext(dispatcher) { service.cancelWaiting(seat, checkNotNull(seat.cancelId)) }) {
             CancelReply.Cancelled -> withContext(dispatcher) {
                 seats.clearRemoved(seat.baseUrl, seat.credential)
-                state.value = OnlineSeatStatus.NoSeat
+                state.value = OnlineSeatStatus.CancellationConfirmed
             }
             is CancelReply.Other -> {
                 val reply = result.reply
-                if (reply is ServiceReply.Game && reply.game.id == seat.gameId &&
+                if (reply is ServiceReply.Error && reply.status == 410 &&
+                    reply.code in setOf("gameExpired", "gameCancelled", "gameRemoved")) {
+                    withContext(dispatcher) {
+                        seats.clearRemoved(seat.baseUrl, seat.credential)
+                        state.value = when (reply.code) {
+                            "gameExpired" -> OnlineSeatStatus.WaitingExpired
+                            "gameCancelled" -> OnlineSeatStatus.CancellationConfirmed
+                            else -> OnlineSeatStatus.SeatRemoved
+                        }
+                    }
+                } else if (reply is ServiceReply.Game && reply.game.id == seat.gameId &&
                     reply.seat in listOf("white", "black") &&
                     reply.game.state in listOf("playing", "awaitingDouble", "finished")) {
                     withContext(dispatcher) {
@@ -228,7 +246,7 @@ class OnlineSeatRepository @Inject constructor(
                         state.value = OnlineSeatStatus.Seat(cleared, reply)
                     }
                 } else {
-                    state.value = OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer)
+                    state.value = OnlineSeatStatus.PendingCancellation(JoinStep.NoAnswer)
                 }
             }
         }
@@ -268,6 +286,7 @@ class OnlineSeatRepository @Inject constructor(
                 state.value = OnlineSeatStatus.InviteRefused
             }
             JoinResult.Removed -> state.value = OnlineSeatStatus.GameRemoved
+            JoinResult.Expired -> state.value = OnlineSeatStatus.JoinExpired
             JoinResult.NoAnswer -> state.value = OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer)
         }
     }

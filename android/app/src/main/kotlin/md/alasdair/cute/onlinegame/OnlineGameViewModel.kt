@@ -46,7 +46,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     suspend fun onForeground() {
-        if (state.value.connection == Connection.Removed) return
+        if (state.value.connection in setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)) return
         if (pending != null) {
             sendPending()
         } else {
@@ -56,15 +56,20 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     suspend fun refresh() {
-        if (pending != null || state.value.connection == Connection.Removed) return
+        if (pending != null || state.value.connection in setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)) return
         val started = generation
         val reply = online.fetch()
         if (started != generation || pending != null) return
         when (reply) {
             is ServiceReply.Game -> accept(reply)
-            is ServiceReply.Error -> if (reply.status == 410 && reply.code == "gameRemoved") {
+            is ServiceReply.Error -> if (reply.status == 410 && reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")) {
                 generation++
-                state.update { it.copy(connection = Connection.Removed, game = null) }
+                val connection = when (reply.code) {
+                    "gameExpired" -> Connection.Expired
+                    "gameCancelled" -> Connection.Cancelled
+                    else -> Connection.Removed
+                }
+                state.update { it.copy(connection = connection, game = null) }
             } else {
                 state.update { it.copy(connection = Connection.Disconnected) }
             }
@@ -225,4 +230,4 @@ data class OnlineGameState(
     val actionRejected: Boolean = false
 )
 
-enum class Connection { Checking, Current, ActionPending, Disconnected, Removed }
+enum class Connection { Checking, Current, ActionPending, Disconnected, Removed, Expired, Cancelled }

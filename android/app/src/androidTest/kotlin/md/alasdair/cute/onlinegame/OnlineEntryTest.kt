@@ -99,6 +99,25 @@ class OnlineEntryTest {
     }
 
     @Test
+    fun uncertainCancellationExplainsAndRetriesWithoutClaimingSuccess() {
+        var retries = 0
+        rule.setContent {
+            CuteTheme { OnlineEntryScreen(OnlineEntryState.CancelDisconnected, {}, { retries++ }) }
+        }
+        rule.onNodeWithText("Cancellation is unconfirmed.").assertExists()
+        rule.onNodeWithText("Your waiting game was cancelled.").assertDoesNotExist()
+        rule.onNodeWithText("Retry").performClick()
+        assertTrue(retries == 1)
+    }
+
+    @Test
+    fun confirmedCancellationIsExplainedAndOffersJoin() {
+        rule.setContent { CuteTheme { OnlineEntryScreen(OnlineEntryState.CancellationConfirmed, {}, {}) } }
+        rule.onNodeWithText("Your waiting game was cancelled.").assertExists()
+        rule.onNodeWithText("Join game").assertExists()
+    }
+
+    @Test
     fun invalidInviteIsExplainedWhenTheScreenOpensAfterRetry() {
         rule.setContent { CuteTheme { OnlineEntryScreen(OnlineEntryState.InvalidInvite, {}, {}) } }
         rule.onNodeWithText("This invite can’t be used. Ask for a new one.").assertExists()

@@ -98,7 +98,8 @@ class ClientOnlineGameServiceTest {
     @Test
     fun matchmakingRetainsUncertainAndOnlyAcceptsAuthenticatedRemovalErrors() {
         val pending = MatchmakingJoin("https://example.test", "installation", "join-id", "seat")
-        for (code in listOf("gameRemoved", "gameExpired", "gameCancelled")) {
+        assertEquals(JoinResult.Expired, service(410, error("gameExpired")).matchmake(pending))
+        for (code in listOf("gameRemoved", "gameCancelled")) {
             assertEquals(JoinResult.Removed, service(410, error(code)).matchmake(pending))
         }
         assertEquals(JoinResult.NoAnswer, service(409, error("activeGame")).matchmake(pending))

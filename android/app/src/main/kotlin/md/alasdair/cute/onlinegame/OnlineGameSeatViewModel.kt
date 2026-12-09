@@ -20,6 +20,8 @@ class OnlineGameSeatViewModel @Inject constructor(repository: OnlineSeatReposito
         observe { state.value = it.toGameDestinationState() }
     }
 
+    fun cancelWaiting() = step { repository.cancelWaiting() }
+
     fun removeConfirmedSeat(seat: OnlineSeat) = step { repository.removeSeat(seat) }
 }
 

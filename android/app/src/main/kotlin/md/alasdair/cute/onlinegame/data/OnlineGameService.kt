@@ -35,6 +35,8 @@ sealed interface JoinResult {
     /** The Game the Pending join claimed a Seat in has been removed. */
     data object Removed : JoinResult
 
+    data object Expired : JoinResult
+
     /** Nothing that settles the join: it may or may not have reached the service. */
     data object NoAnswer : JoinResult
 }
@@ -68,9 +70,11 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
             reply.game.id.isNotBlank()
         ) {
             JoinResult.Joined(OnlineSeat(pending.baseUrl, reply.game.id, pending.credential), reply)
+        } else if (reply is ServiceReply.Error && reply.status == 410 && reply.code == "gameExpired") {
+            JoinResult.Expired
         } else if (reply is ServiceReply.Error &&
             reply.status == 410 &&
-            reply.code in listOf("gameRemoved", "gameExpired", "gameCancelled")
+            reply.code in listOf("gameRemoved", "gameCancelled")
         ) {
             JoinResult.Removed
         } else {

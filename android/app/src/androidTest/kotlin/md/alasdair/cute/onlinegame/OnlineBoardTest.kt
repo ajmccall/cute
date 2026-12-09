@@ -48,6 +48,37 @@ class OnlineBoardTest {
     )
 
     @Test
+    fun waitingGameOffersExplicitCancellation() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val response = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        response.getJSONObject("game").put("state", "waiting")
+        var cancelled = false
+        val model = modelFor(ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) })
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onCancel = { cancelled = true }) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Cancel waiting"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Cancel waiting").performClick()
+        assertTrue(cancelled)
+    }
+
+    @Test
+    fun expiredWaitingGameIsExplainedAndCanBeReplaced() {
+        val model = modelFor(ServiceTransport { _, _, _, _ ->
+            HttpResponse(410, "{\"error\":\"gameExpired\"}")
+        })
+        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Your waiting game expired."))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Join game").assertExists()
+    }
+
+    @Test
     fun confirmedJoinBoardRemainsVisibleWhenFirstRefreshFails() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val response = JSONObject(

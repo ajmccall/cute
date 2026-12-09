@@ -155,4 +155,9 @@
     <string name="automatic_effects">If both continue, play for %1$s. If only one continues, they win %2$s. If both stop, it’s a draw and each earns %3$s.</string>
     <string name="automatic_continue">Continue</string>
     <string name="automatic_stop">Stop</string>
+    <string name="online_cancel_waiting">Cancel waiting</string>
+    <string name="online_cancelled">Your waiting game was cancelled.</string>
+    <string name="online_cancel_checking">Checking cancellation…</string>
+    <string name="online_cancel_unconfirmed">Cancellation is unconfirmed.</string>
+    <string name="online_expired">Your waiting game expired.</string>
 </resources>

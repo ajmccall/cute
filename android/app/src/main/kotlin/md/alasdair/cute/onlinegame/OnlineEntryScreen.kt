@@ -44,7 +44,9 @@ fun OnlineGameRoute(viewModel: OnlineGameSeatViewModel = hiltViewModel()) {
             key = seat.gameId,
             creationCallback = { factory -> factory.create(seat.gameId) }
         )
-        OnlineGameScreen(game) { viewModel.removeConfirmedSeat(seat) }
+        OnlineGameScreen(game, onCancel = viewModel::cancelWaiting) {
+            viewModel.removeConfirmedSeat(seat)
+        }
     } else {
         OnlineEntryScreen(state, {}, viewModel::retry, viewModel::matchmake)
     }
@@ -69,6 +71,14 @@ fun OnlineEntryScreen(
                     }
                     Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
                 }
+                OnlineEntryState.CancellationConfirmed -> {
+                    Text(stringResource(R.string.online_cancelled))
+                    Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
+                }
+                OnlineEntryState.WaitingExpired, OnlineEntryState.JoinExpired, OnlineEntryState.SeatRemoved -> {
+                    Text(stringResource(if (state != OnlineEntryState.SeatRemoved) R.string.online_expired else R.string.online_game_removed))
+                    Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
+                }
                 OnlineEntryState.GameRemoved -> {
                     Text(stringResource(R.string.online_game_removed))
                     Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
@@ -79,6 +89,11 @@ fun OnlineEntryScreen(
                 OnlineEntryState.JoinChecking -> Text(stringResource(R.string.online_join_checking))
                 OnlineEntryState.JoinDisconnected -> {
                     Text(stringResource(R.string.online_disconnected))
+                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                }
+                OnlineEntryState.CancelChecking -> Text(stringResource(R.string.online_cancel_checking))
+                OnlineEntryState.CancelDisconnected -> {
+                    Text(stringResource(R.string.online_cancel_unconfirmed))
                     Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                 }
                 OnlineEntryState.Unreadable -> {

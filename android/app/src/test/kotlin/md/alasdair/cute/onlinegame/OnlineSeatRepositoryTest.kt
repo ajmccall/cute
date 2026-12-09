@@ -23,6 +23,22 @@ class OnlineSeatRepositoryTest {
     private fun TestScope.phone() = OnlinePhone(StandardTestDispatcher(testScheduler))
 
     @Test
+    fun `uncertain cancellation is reported separately from a join and retried after reopening`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        val online = phone.launch()
+        online.load()
+        online.cancelWaiting()
+        assertEquals(OnlineSeatStatus.PendingCancellation(JoinStep.NoAnswer), online.status.value)
+        val id = phone.seats.saved?.cancelId
+        val reopened = phone.launch()
+        reopened.load()
+        assertEquals(OnlineSeatStatus.PendingCancellation(JoinStep.Waiting), reopened.status.value)
+        reopened.resume()
+        assertEquals(listOf(id, id), phone.service.cancellations)
+    }
+
+    @Test
     fun `failed removal after confirmation keeps the cancellation for an identical retry`() = runTest {
         val phone = phone()
         phone.seats.saved = SEAT
@@ -52,7 +68,19 @@ class OnlineSeatRepositoryTest {
         online.load()
         online.cancelWaiting()
         assertNull(phone.seats.saved)
-        assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
+        assertEquals(OnlineSeatStatus.CancellationConfirmed, online.status.value)
+    }
+
+    @Test
+    fun `expired waiting game during cancellation is explained and the seat released`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        phone.service.cancelAnswer = { _, _ -> CancelReply.Other(ServiceReply.Error(410, "gameExpired")) }
+        val online = phone.launch()
+        online.load()
+        online.cancelWaiting()
+        assertNull(phone.seats.saved)
+        assertEquals(OnlineSeatStatus.WaitingExpired, online.status.value)
     }
 
     @Test
@@ -89,7 +117,7 @@ class OnlineSeatRepositoryTest {
         online.load()
         online.cancelWaiting()
         assertTrue(phone.seats.saved?.cancelId != null)
-        assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer), online.status.value)
+        assertEquals(OnlineSeatStatus.PendingCancellation(JoinStep.NoAnswer), online.status.value)
     }
 
     @Test
@@ -108,6 +136,18 @@ class OnlineSeatRepositoryTest {
         assertTrue(id != null)
         phone.launch().resume()
         assertEquals(listOf(id, id), phone.service.cancellations)
+    }
+
+    @Test
+    fun `expired accepted matchmaking retry explains expiry without losing pending join`() = runTest {
+        val phone = phone()
+        phone.service.matchAnswer = { JoinResult.Expired }
+        val online = phone.launch()
+        online.matchmake()
+        assertEquals(OnlineSeatStatus.JoinExpired, online.status.value)
+        assertTrue(phone.matchmaking.pending != null)
+        online.discardRemovedJoin()
+        assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
     }
 
     @Test

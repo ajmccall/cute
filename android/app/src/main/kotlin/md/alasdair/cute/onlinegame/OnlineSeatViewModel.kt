@@ -26,7 +26,7 @@ abstract class OnlineSeatViewModel(
 
     /** Retry, Resume for a Pending join, and Join game where a Game was removed. */
     fun retry() = step {
-        if (state.value == OnlineEntryState.GameRemoved) {
+        if (state.value == OnlineEntryState.GameRemoved || state.value == OnlineEntryState.JoinExpired) {
             repository.discardRemovedJoin()
         } else {
             repository.resume()
@@ -37,14 +37,21 @@ abstract class OnlineSeatViewModel(
         val shown = state.value
         if (shown != OnlineEntryState.NoSeat &&
             shown != OnlineEntryState.InvalidInvite &&
-            shown != OnlineEntryState.GameRemoved
+            shown != OnlineEntryState.GameRemoved &&
+            shown != OnlineEntryState.CancellationConfirmed &&
+            shown != OnlineEntryState.WaitingExpired &&
+            shown != OnlineEntryState.SeatRemoved &&
+            shown != OnlineEntryState.JoinExpired
         ) {
             return
         }
         step {
-            if (shown == OnlineEntryState.GameRemoved) repository.discardRemovedJoin()
+            if (shown == OnlineEntryState.GameRemoved || shown == OnlineEntryState.JoinExpired) repository.discardRemovedJoin()
             if (repository.status.value == OnlineSeatStatus.NoSeat ||
-                repository.status.value == OnlineSeatStatus.InviteRefused
+                repository.status.value == OnlineSeatStatus.InviteRefused ||
+                repository.status.value == OnlineSeatStatus.CancellationConfirmed ||
+                repository.status.value == OnlineSeatStatus.WaitingExpired ||
+                repository.status.value == OnlineSeatStatus.SeatRemoved
             ) {
                 repository.matchmake()
             }
@@ -85,14 +92,23 @@ abstract class OnlineSeatViewModel(
 internal fun OnlineSeatStatus.toEntryState(): OnlineEntryState = when (this) {
     OnlineSeatStatus.Checking -> OnlineEntryState.Checking
     OnlineSeatStatus.NoSeat -> OnlineEntryState.NoSeat
+    OnlineSeatStatus.CancellationConfirmed -> OnlineEntryState.CancellationConfirmed
+    OnlineSeatStatus.WaitingExpired -> OnlineEntryState.WaitingExpired
+    OnlineSeatStatus.SeatRemoved -> OnlineEntryState.SeatRemoved
     is OnlineSeatStatus.PendingJoin -> when (step) {
         JoinStep.Waiting -> OnlineEntryState.PendingJoin
         JoinStep.Checking -> OnlineEntryState.JoinChecking
         JoinStep.NoAnswer -> OnlineEntryState.JoinDisconnected
         JoinStep.NotSaved -> OnlineEntryState.Unreadable
     }
+    is OnlineSeatStatus.PendingCancellation -> when (step) {
+        JoinStep.Waiting, JoinStep.NoAnswer -> OnlineEntryState.CancelDisconnected
+        JoinStep.Checking -> OnlineEntryState.CancelChecking
+        JoinStep.NotSaved -> OnlineEntryState.Unreadable
+    }
     OnlineSeatStatus.InviteRefused -> OnlineEntryState.InvalidInvite
     OnlineSeatStatus.GameRemoved -> OnlineEntryState.GameRemoved
+    OnlineSeatStatus.JoinExpired -> OnlineEntryState.JoinExpired
     is OnlineSeatStatus.Seat ->
         if (joinReply == null) OnlineEntryState.Ready(seat) else OnlineEntryState.Joined(seat)
     OnlineSeatStatus.CannotRead -> OnlineEntryState.Unreadable
@@ -101,12 +117,18 @@ internal fun OnlineSeatStatus.toEntryState(): OnlineEntryState = when (this) {
 sealed interface OnlineEntryState {
     data object Checking : OnlineEntryState
     data object NoSeat : OnlineEntryState
+    data object CancellationConfirmed : OnlineEntryState
+    data object WaitingExpired : OnlineEntryState
+    data object SeatRemoved : OnlineEntryState
     data object Unreadable : OnlineEntryState
     data object PendingJoin : OnlineEntryState
     data object JoinChecking : OnlineEntryState
     data object JoinDisconnected : OnlineEntryState
+    data object CancelChecking : OnlineEntryState
+    data object CancelDisconnected : OnlineEntryState
     data object InvalidInvite : OnlineEntryState
     data object GameRemoved : OnlineEntryState
+    data object JoinExpired : OnlineEntryState
     data class Ready(val seat: OnlineSeat) : OnlineEntryState
 
     /** A join was just confirmed: the route opens the Online game and reports it. */
