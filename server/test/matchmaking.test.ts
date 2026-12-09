@@ -123,3 +123,33 @@ test('legacy operator invite cannot bypass matchmaking seat ownership',async()=>
   const attempt=spawnSync(process.execPath,['--import','tsx','src/cli.ts','invite','--db',db,'--game',candidate.game.id],{encoding:'utf8'});assert.notEqual(attempt.status,0);
  }finally{await app.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('a removed legacy seat gives definitive association evidence and permits a fresh join after restart',async()=>{
+ const {spawnSync}=await import('node:child_process');const dir=mkdtempSync(join(tmpdir(),'removed-legacy-')),db=join(dir,'db');
+ const provision=spawnSync(process.execPath,['--import','tsx','src/cli.ts','provision','--db',db,'--preassigned'],{encoding:'utf8'});assert.equal(provision.status,0);const old=JSON.parse(provision.stdout);
+ const reset=spawnSync(process.execPath,['--import','tsx','src/cli.ts','reset','--db',db,'--game',old.id],{encoding:'utf8'});assert.equal(reset.status,0);
+ const installation=secret();let app=createServer(db);
+ const associate=(credential:string)=>app.inject({method:'POST',url:`/v1/games/${old.id}/associate`,headers:{authorization:`Bearer ${credential}`},payload:{installation}});
+ try {
+  const denied=await associate(secret());assert.equal(denied.statusCode,401);assert.equal(denied.json().error,'invalidCredential');
+  const removed=await associate(old.white);assert.equal(removed.statusCode,410);assert.deepEqual(removed.json(),{error:'gameRemoved'});
+  await app.close();app=createServer(db);
+  assert.deepEqual((await associate(old.white)).json(),{error:'gameRemoved'});
+  const next=await app.inject({method:'POST',url:'/v1/matchmaking/joins',headers:{authorization:`Bearer ${installation}`},payload:{joinId:randomUUID(),credential:secret()}});assert.equal(next.statusCode,200);assert.notEqual(next.json().game.id,old.id);
+ }finally{await app.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('expired and cancelled seats yield definitive association errors and allow a fresh join',async()=>{
+ for(const reason of ['gameExpired','gameCancelled'] as const) {
+  const dir=mkdtempSync(join(tmpdir(),'removed-association-')),db=join(dir,'db');let now=1000,app=createServer(db,()=>now);
+  const installation=secret(),credential=secret();
+  try {
+   const first=await app.inject({method:'POST',url:'/v1/matchmaking/joins',headers:{authorization:`Bearer ${installation}`},payload:{joinId:randomUUID(),credential}});assert.equal(first.statusCode,200);const id=first.json().game.id;
+   if(reason==='gameExpired') now+=86400000;
+   else {const cancel=await app.inject({method:'POST',url:`/v1/games/${id}/cancel-waiting`,headers:{authorization:`Bearer ${credential}`},payload:{cancelId:randomUUID()}});assert.equal(cancel.json().outcome,'cancelled');}
+   await app.close();app=createServer(db,()=>now);
+   const associate=await app.inject({method:'POST',url:`/v1/games/${id}/associate`,headers:{authorization:`Bearer ${credential}`},payload:{installation}});assert.equal(associate.statusCode,410);assert.deepEqual(associate.json(),{error:reason});
+   const next=await app.inject({method:'POST',url:'/v1/matchmaking/joins',headers:{authorization:`Bearer ${installation}`},payload:{joinId:randomUUID(),credential:secret()}});assert.equal(next.statusCode,200);assert.notEqual(next.json().game.id,id);
+  }finally{await app.close();rmSync(dir,{recursive:true,force:true});}
+ }
+});
