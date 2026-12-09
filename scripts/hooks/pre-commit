@@ -5,6 +5,9 @@
 2. Schema: each staged feature file in `docs/schema/` has the nine sections
    in order, a well-formed States section, and well-formed, unique criterion
    IDs; and each `<feature>#C<n>` citation in it names a criterion that exists.
+3. Template: each file `.dual-native` lists is the copy it records. The
+   template's `scripts/sync-template` writes that file; a repository without
+   one, such as the template itself, skips this check.
 
 Everything is read from the index, never from the working tree.
 
@@ -18,6 +21,7 @@ import subprocess
 import sys
 
 SCHEMA_DIR = "docs/schema"
+TEMPLATE_STAMP = ".dual-native"
 SCHEMA_HEADINGS = [
     "Data",
     "States",
@@ -144,7 +148,7 @@ def check_feature_file(path, text, cache):
                 parts.append("missing: " + ", ".join(missing))
             if extra:
                 parts.append("unexpected: " + ", ".join(extra))
-            problem("schema", path, "## sections %s (local-game.md has the nine)" % "; ".join(parts))
+            problem("schema", path, "## sections %s (docs/schema-template.md has the nine)" % "; ".join(parts))
 
     if "States" in bodies:
         states = [(n, l) for n, l in bodies["States"] if l.strip()]
@@ -206,6 +210,45 @@ def check_schema(staged):
             check_feature_file(path, text, cache)
 
 
+def blob_id(path):
+    """The ID of the staged content of `path` (in range mode, at HEAD), or
+    None when it isn't there."""
+    rev = "" if range_base is None else "HEAD"
+    out = git("rev-parse", "--verify", "-q", rev + ":" + path)
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def check_template(staged):
+    stamp = index_text(TEMPLATE_STAMP)
+    if stamp is None:
+        return
+    recorded = {}
+    for n, line in enumerate(stamp.splitlines(), 1):
+        fields = line.split(None, 1)
+        if not line.strip() or line.startswith("#") or fields[0] == "commit":
+            continue
+        if len(fields) != 2 or not re.fullmatch(r"[0-9a-f]{40,64}", fields[0]):
+            problem("template", "%s:%d" % (TEMPLATE_STAMP, n), 'expected "<blob ID> <path>"')
+            continue
+        recorded[fields[1]] = fields[0]
+    # A commit that touches neither the record nor a file in it has nothing new to check.
+    if TEMPLATE_STAMP not in staged and not any(p in recorded for p in staged):
+        deleted = git("diff", *diff_against(), "--name-only", "--diff-filter=D", "-z")
+        if not any(p in recorded for p in deleted.stdout.split("\0")):
+            return
+    for path, recorded_id in sorted(recorded.items()):
+        found = blob_id(path)
+        if found == recorded_id:
+            continue
+        problem(
+            "template", path,
+            "%s %s records. It is the template's file: change it in "
+            "ajmccall/dual-native, then run that repository's scripts/sync-template "
+            "(docs/process.md, The template's files)"
+            % ("isn't here, though" if found is None else "differs from the copy", TEMPLATE_STAMP),
+        )
+
+
 def main(args):
     global range_base
     if args[:1] == ["--range"] and len(args) == 2:
@@ -223,7 +266,9 @@ def main(args):
     os.chdir(top.stdout.strip())
 
     check_whitespace()
-    check_schema(staged_paths())
+    staged = staged_paths()
+    check_schema(staged)
+    check_template(staged)
 
     if problems:
         for line in problems:

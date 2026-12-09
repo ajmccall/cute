@@ -7,15 +7,18 @@ struct OnlineEntryScreen: View {
     #endif
     var body: some View {
         List {
-            if let game = access.game {
+            switch access.status {
+            case .seat(let game):
                 NavigationLink("Resume online game") { OnlineBoardScreen(game: game, access: access) }
-            } else if access.seatUnreadable {
+            case .cannotRead:
                 Text("Couldn’t open your saved seat.")
                 Button("Retry") { access.open() }
-            } else if access.hasPendingJoin {
+            case .pendingJoin:
                 NavigationLink("Resume online game") { OnlineJoinScreen(access: access) }
-            } else {
+            case .noSeat, .joinNotSent, .inviteRefused, .gameRemoved:
                 NavigationLink("Join game") { OnlineJoinScreen(access: access) }
+            case .checking:
+                EmptyView()
             }
             #if DEBUG
             Button("Connection checkpoint") { showingCheckpoint = true }
@@ -34,6 +37,7 @@ struct OnlineBoardScreen: View {
     let access: OnlineAccess
     @Environment(\.scenePhase) private var scenePhase
     @State private var joiningFreshGame = false
+    @State private var discardFailed = false
     @State private var confirmingResignation = false
 
     private var rows: [[Square]] {
@@ -196,9 +200,17 @@ struct OnlineBoardScreen: View {
         case .unavailable:
             VStack {
                 Text("This game is no longer available.")
-                Button("Join game") { if access.discardRemovedGame(game) { joiningFreshGame = true } }
-                    .buttonStyle(.bordered).tint(.primary)
-                if access.seatUnreadable { Text("Couldn’t open your saved seat.") }
+                Button("Join game") {
+                    switch access.discardRemovedGame(game) {
+                    case .discarded:
+                        discardFailed = false
+                        joiningFreshGame = true
+                    case .failed: discardFailed = true
+                    case .notRemoved: break
+                    }
+                }
+                .buttonStyle(.bordered).tint(.primary)
+                if discardFailed { Text("Couldn’t open your saved seat.") }
             }
         case .disconnected:
             VStack {

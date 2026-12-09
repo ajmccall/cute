@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import md.alasdair.cute.R
+import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -169,55 +170,6 @@ class OnlineSeatStoreTest {
             }
             assertNull(store.load())
         } finally {
-            context.deleteSharedPreferences(name)
-        }
-    }
-
-    @Test
-    fun provisionDoesNotOverwriteUnreadableSavedSeatOrDeleteInput() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val name = "online-store-test-${UUID.randomUUID()}"
-        val input = context.cacheDir.resolve("online-input-${UUID.randomUUID()}")
-        try {
-            input.writeText(
-                """{"baseUrl":"https://example.test","gameId":"game-example","credential":"test-seat"}"""
-            )
-            val preferences = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-            check(preferences.edit().putString("seat", "invalid-record").commit())
-            val store =
-                PreferencesOnlineSeatStore(
-                    preferences,
-                    context.dataDir.resolve("shared_prefs/$name.xml")
-                )
-            assertThrows(Exception::class.java) { store.importPreassigned(input) }
-            assertEquals("invalid-record", preferences.getString("seat", null))
-            org.junit.Assert.assertTrue(input.isFile)
-        } finally {
-            input.delete()
-            context.deleteSharedPreferences(name)
-        }
-    }
-
-    @Test
-    fun provisionedSeatIsSavedBeforePrivateInputIsRemoved() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val name = "online-store-test-${UUID.randomUUID()}"
-        val input = context.cacheDir.resolve("online-input-${UUID.randomUUID()}")
-        try {
-            input.writeText(
-                """{"baseUrl":"https://example.test","gameId":"game-example","credential":"test-seat"}"""
-            )
-            val store =
-                PreferencesOnlineSeatStore(
-                    context.getSharedPreferences(name, Context.MODE_PRIVATE),
-                    context.dataDir.resolve("shared_prefs/$name.xml")
-                )
-            val seat = store.importPreassigned(input)
-            assertEquals(OnlineSeat("https://example.test", "game-example", "test-seat"), seat)
-            assertEquals(seat, store.load())
-            org.junit.Assert.assertFalse(input.exists())
-        } finally {
-            input.delete()
             context.deleteSharedPreferences(name)
         }
     }

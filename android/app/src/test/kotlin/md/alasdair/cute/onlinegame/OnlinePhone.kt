@@ -1,0 +1,144 @@
+package md.alasdair.cute.onlinegame
+
+import kotlinx.coroutines.CoroutineDispatcher
+import md.alasdair.cute.onlinegame.data.JoinResult
+import md.alasdair.cute.onlinegame.data.OnlineGameService
+import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
+import md.alasdair.cute.onlinegame.data.PreassignedSeatSource
+import md.alasdair.cute.onlinegame.data.ServerAddressSource
+
+/**
+ * One phone's online storage and its route to the online game service, all in memory.
+ * [launch] opens them again as a relaunch does: a new repository over what was saved.
+ */
+class OnlinePhone(private val dispatcher: CoroutineDispatcher) {
+    val seats = InMemorySeatStore()
+    val pendingJoins = InMemoryPendingJoinStore()
+    val service = InMemoryService()
+    var address = ServerAddressSource { ADDRESS }
+    val preassigned = InMemoryPreassignedSeat()
+
+    fun launch() =
+        OnlineSeatRepository(seats, pendingJoins, service, address, preassigned, dispatcher)
+
+    companion object {
+        const val ADDRESS = "https://play.example"
+    }
+}
+
+class InMemorySeatStore : OnlineSeatStore {
+    var saved: OnlineSeat? = null
+    var unreadable = false
+    var failsSaves = false
+
+    /** Runs when a write has just happened, before the store returns to its caller. */
+    var afterWrite: () -> Unit = {}
+
+    override fun load(): OnlineSeat? {
+        check(!unreadable) { "Unreadable Seat record" }
+        return saved
+    }
+
+    override fun save(seat: OnlineSeat) {
+        check(!unreadable && !failsSaves) { "Could not save the Seat" }
+        saved = seat
+        afterWrite()
+    }
+
+    override fun clearRemoved(baseUrl: String, credential: String) {
+        val seat = load() ?: return
+        check(seat.baseUrl == baseUrl && seat.credential == credential) { "Another Seat is saved" }
+        saved = null
+        afterWrite()
+    }
+}
+
+class InMemoryPendingJoinStore : PendingJoinStore {
+    var saved: PendingJoin? = null
+    var unreadable = false
+    var failsSaves = false
+    var failsClears = false
+
+    /** Runs when a write has just happened, before the store returns to its caller. */
+    var afterWrite: () -> Unit = {}
+
+    override fun load(): PendingJoin? {
+        check(!unreadable) { "Unreadable Pending join record" }
+        return saved
+    }
+
+    override fun save(pending: PendingJoin) {
+        check(!unreadable && !failsSaves) { "Could not save the Pending join" }
+        saved = pending
+        afterWrite()
+    }
+
+    override fun clear() {
+        check(!unreadable && !failsClears) { "Could not clear the Pending join" }
+        saved = null
+        afterWrite()
+    }
+}
+
+/** The online game service as a phone meets it: [answer] decides each join it receives. */
+class InMemoryService : OnlineGameService {
+    val joins = mutableListOf<PendingJoin>()
+    val seats = mutableListOf<OnlineSeat>()
+    val actions = mutableListOf<MoveAction>()
+    var answer: (PendingJoin) -> JoinResult = { JoinResult.NoAnswer }
+    var game: ServiceReply = ServiceReply.Uncertain
+
+    override fun join(pending: PendingJoin): JoinResult {
+        joins += pending
+        return answer(pending)
+    }
+
+    override fun game(seat: OnlineSeat): ServiceReply {
+        seats += seat
+        return game
+    }
+
+    override fun act(seat: OnlineSeat, action: MoveAction): ServiceReply {
+        seats += seat
+        actions += action
+        return game
+    }
+}
+
+class InMemoryPreassignedSeat : PreassignedSeatSource {
+    var waiting: OnlineSeat? = null
+
+    override fun read(): OnlineSeat? = waiting
+
+    override fun discard() {
+        waiting = null
+    }
+}
+
+/** This phone's Seat in `game-1`, as [PENDING] wins it. */
+val SEAT = OnlineSeat(OnlinePhone.ADDRESS, "game-1", "seat-credential")
+
+val PENDING = PendingJoin(OnlinePhone.ADDRESS, "invite-1", "seat-credential")
+
+val ACTION = MoveAction("action-1", 1, "e2", "e4")
+
+/** The Game as the service confirms it to Black, with one legal move. */
+fun gameReply(gameId: String = "game-1") = ServiceReply.Game(
+    "black",
+    Snapshot(
+        gameId, 1, "playing",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", false, 1, null,
+        emptyList(), emptyList(), listOf(LegalMove("e2", "e4", null))
+    ),
+    null
+)
+
+val JOIN_REPLY = gameReply()
+
+/** The Seat the service gives for [pending]: in [gameId], under the join's own credential. */
+fun seatFor(pending: PendingJoin, gameId: String = "game-1") =
+    OnlineSeat(pending.baseUrl, gameId, pending.credential)
+
+/** The service's answer that confirms [pending]. */
+fun joined(pending: PendingJoin, gameId: String = "game-1") =
+    JoinResult.Joined(seatFor(pending, gameId), gameReply(gameId))

@@ -14,12 +14,24 @@ import org.json.JSONObject
 
 data class PendingJoin(val baseUrl: String, val invite: String, val credential: String)
 
+interface PendingJoinStore {
+    /** Throws for an unreadable record; only a confirmed absence returns null. */
+    fun load(): PendingJoin?
+
+    /** Returns only after the record is committed. Never replaces a different Pending join. */
+    fun save(pending: PendingJoin)
+
+    /** Returns only after no record is left. */
+    fun clear()
+}
+
 /** A no-backup, authenticated encrypted record bound to this installation's Android Keystore. */
-class SecurePendingJoinStore(private val file: File, private val alias: String) {
+class SecurePendingJoinStore(private val file: File, private val alias: String) :
+    PendingJoinStore {
     private val atomic = AtomicFile(file)
 
     @Synchronized
-    fun load(): PendingJoin? {
+    override fun load(): PendingJoin? {
         if (Files.notExists(file.toPath()) && Files.notExists(File(file.path + ".bak").toPath())) {
             return null
         }
@@ -42,7 +54,7 @@ class SecurePendingJoinStore(private val file: File, private val alias: String) 
     }
 
     @Synchronized
-    fun save(pending: PendingJoin) {
+    override fun save(pending: PendingJoin) {
         val existing = load() // Never replace an unreadable or different claim.
         check(existing == null || existing == pending)
         validate(pending)
@@ -64,7 +76,7 @@ class SecurePendingJoinStore(private val file: File, private val alias: String) 
     }
 
     @Synchronized
-    fun clear() {
+    override fun clear() {
         atomic.delete()
         check(Files.notExists(file.toPath()) && Files.notExists(File(file.path + ".bak").toPath()))
     }

@@ -20,6 +20,17 @@ import Testing
         #expect(try store.seat() == other)
     }
 
+    @Test func removingASeatRemovesItsUnresolvedAction() throws {
+        let store = KeychainOnlineSeatStore(account: UUID().uuidString)
+        defer { try? store.removeForTesting() }
+        let seat = OnlineSeat(endpoint: URL(string: "https://example.test")!, gameID: "old", credential: "old-credential")
+        try store.provision(seat)
+        try store.save(OnlineAction(actionId: UUID().uuidString, expectedRevision: 0, kind: "resign", from: nil, to: nil, promotion: nil))
+        try store.removeSeat(seat)
+        try store.provision(OnlineSeat(endpoint: seat.endpoint, gameID: "new", credential: "new-credential"))
+        #expect(try store.load() == nil)
+    }
+
     @Test func provisioningAndSecondActionCannotReplaceAnExistingPendingRequest() throws {
         let store = KeychainOnlineSeatStore(account: UUID().uuidString)
         defer { try? store.removeForTesting() }

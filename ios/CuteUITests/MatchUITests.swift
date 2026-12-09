@@ -236,6 +236,9 @@ final class MatchUITests: XCTestCase {
         board.expectText("stake", "Stake: 1 point")
         board.expectText("matchScore", "White 0 points · Black 0 points · first to 15 points")
 
+        // Replacement changes the content height; finish scrolling before the single tap.
+        board.reveal([board.offerDouble])
+        board.attachScreenshot(named: "local-game-C13-before-offer", to: self)
         board.offerDouble.tap()
         board.expectStatus("Black, answer the double")
         XCTAssertFalse(board.app.buttons["New match"].exists)
@@ -294,6 +297,7 @@ final class MatchUITests: XCTestCase {
         board.expectStatus("Black to move")
         board.expectText("matchScore", "White 13 points · Black 9 points · first to 15 points")
         XCTAssertFalse(board.app.staticTexts["matchResult"].exists)
+        board.reveal([board.app.staticTexts["writeFailureNotice"], board.app.buttons["retrySave"], board.app.buttons["New match"]])
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C5-ending", to: self)
 

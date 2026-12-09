@@ -1,6 +1,6 @@
 import XCTest
 
-/// docs/testing.md, First handoff: local-game C1, C2 and C3 on the running board.
+/// docs/scenarios.md, First handoff: local-game C1, C2 and C3 on the running board.
 final class FirstHandoffUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false

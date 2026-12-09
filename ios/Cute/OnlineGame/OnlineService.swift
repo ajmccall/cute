@@ -127,12 +127,17 @@ struct OnlineService {
         return request
     }
 
+    /// The one check of a server address: HTTPS and a host, with no user, password, query, fragment or path.
+    /// Nothing secret is sent to an address that fails it.
+    static func accepts(_ address: URL) -> Bool {
+        guard let components = URLComponents(url: address, resolvingAgainstBaseURL: false) else { return false }
+        return components.scheme?.lowercased() == "https" && components.host != nil
+            && components.user == nil && components.password == nil && components.query == nil
+            && components.fragment == nil && (components.path.isEmpty || components.path == "/")
+    }
+
     private func makeRequest(path: String, credential: String?) throws -> URLRequest {
-        guard let components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
-              components.scheme?.lowercased() == "https", components.host != nil,
-              components.user == nil, components.password == nil, components.query == nil,
-              components.fragment == nil, components.path.isEmpty || components.path == "/"
-        else { throw OnlineServiceError.invalidURL }
+        guard Self.accepts(baseURL) else { throw OnlineServiceError.invalidURL }
         var request = URLRequest(url: baseURL.appending(path: path))
         if let credential {
             request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")

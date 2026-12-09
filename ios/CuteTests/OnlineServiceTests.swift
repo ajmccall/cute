@@ -103,6 +103,41 @@ import Testing
         #expect(reply.game.revision == 1)
     }
 
+    @Test func anAcceptedJoinGivesTheSeatThePendingJoinAskedFor() async throws {
+        let transport = RecordingTransport(status: 200, body: try fixtureResponse("preassigned-seat"))
+        let route = HTTPOnlineServiceRoute(transport: transport)
+        let endpoint = try #require(URL(string: "https://example.test"))
+        let result = await route.join(OnlinePendingJoin(endpoint: endpoint, invite: "private-invite", credential: "candidate-seat"))
+        guard case .joined(let seat, let reply) = result else {
+            Issue.record("A 200 reply to a join must be reported as joined")
+            return
+        }
+        #expect(seat == OnlineSeat(endpoint: endpoint, gameID: "game-example", credential: "candidate-seat"))
+        #expect(reply.game.id == "game-example")
+        #expect(transport.request?.url?.path == "/v1/game-joins")
+        #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer candidate-seat")
+    }
+
+    @Test(arguments: [(403, "inviteUnavailable", "refused"), (410, "gameRemoved", "removed"),
+                      (403, "gameRemoved", "no answer"), (410, "inviteUnavailable", "no answer"),
+                      (429, "rateLimited", "no answer"), (503, "inviteUnavailable", "no answer")])
+    func aJoinsAnswerIsReadFromTheContractsStatusAndError(status: Int, code: String, expected: String) async throws {
+        let transport = RecordingTransport(status: status, body: Data(#"{"error":"\#(code)"}"#.utf8))
+        let route = HTTPOnlineServiceRoute(transport: transport)
+        let endpoint = try #require(URL(string: "https://example.test"))
+        let result = await route.join(OnlinePendingJoin(endpoint: endpoint, invite: "private-invite", credential: "candidate-seat"))
+        #expect(name(result) == expected)
+    }
+
+    @Test func aJoinToAnUnsafeAddressIsNotSentAndHasNoAnswer() async throws {
+        let transport = RecordingTransport(status: 200, body: try fixtureResponse("preassigned-seat"))
+        let route = HTTPOnlineServiceRoute(transport: transport)
+        let endpoint = try #require(URL(string: "http://example.test"))
+        let result = await route.join(OnlinePendingJoin(endpoint: endpoint, invite: "private-invite", credential: "candidate-seat"))
+        #expect(name(result) == "no answer")
+        #expect(transport.request == nil)
+    }
+
     @Test func authenticatedReadUsesContractAndReturnsConfirmedOpening() async throws {
         let fixture = try fixtureResponse("preassigned-seat")
         let transport = RecordingTransport(status: 200, body: fixture)
@@ -122,6 +157,15 @@ import Testing
         #expect(reply.game.result == nil)
         #expect(reply.game.fen == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
         #expect(reply.game.legalMoves.contains { $0.from == "e2" && $0.to == "e4" })
+    }
+}
+
+private func name(_ result: OnlineJoinResult) -> String {
+    switch result {
+    case .joined: "joined"
+    case .refused: "refused"
+    case .removed: "removed"
+    case .noAnswer: "no answer"
     }
 }
 

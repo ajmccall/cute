@@ -1,6 +1,6 @@
 import XCTest
 
-/// docs/testing.md, Rule positions: local-game C2 on the running board, from seeded positions.
+/// docs/scenarios.md, Rule positions: local-game C2 on the running board, from seeded positions.
 final class RulePositionsUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false

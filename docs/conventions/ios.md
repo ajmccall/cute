@@ -10,7 +10,7 @@ The rules an iOS builder follows and an iOS reviewer checks against. Cite a rule
 - A project never edits this reference. It departs from a required rule, including the section 9 third-party decision, by recording a deviation, which the product owner approves: in `AGENTS.md`'s **Deviations** for the whole app, or in the feature's **Deliberate platform differences** for one feature. Departing from an advisory rule needs no deviation.
 - Where a rule names an alternative ("Alternative: …"), a project that uses the alternative isn't departing from the rule, so it records no deviation.
 - A rule whose API needs a minimum OS is labelled with it, for example **iOS 17+**. The project decides its minimum OS. If that minimum is lower than a rule's label, the builder raises it as a decision rather than working around it. Rules without a label use APIs available from iOS 13.
-- `AGENTS.md` holds the rules both platforms share, such as parity and how sessions isolate their work, and they aren't repeated here. Section 9 holds the default dependencies.
+- `docs/process.md` holds the rules both platforms share, such as parity and how sessions isolate their work, and they aren't repeated here. Section 9 holds the default dependencies.
 
 ## Required rules
 

@@ -17,8 +17,8 @@ import java.io.File
 import md.alasdair.cute.MainActivity
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.onlinegame.OnlineSeat
-import md.alasdair.cute.onlinegame.OnlineStoreModule
 import md.alasdair.cute.onlinegame.PreferencesOnlineSeatStore
+import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -55,6 +55,7 @@ class PortraitPlayTest {
     }
 
     @Test fun rotatedPhoneStaysPortraitAndBoardStillFacesEachPlayer() {
+        rule.onNodeWithText("Pass-and-play").performClick()
         rule.waitUntil(10_000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("White to move")

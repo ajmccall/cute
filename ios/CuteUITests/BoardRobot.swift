@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Drives the running board the way a player does, in a scenario with its own current-game file.
 @MainActor
@@ -16,6 +17,7 @@ struct BoardRobot {
         if let seedFile { app.launchEnvironment["CUTE_UITEST_SEED_FILE"] = seedFile }
         if let fault { app.launchEnvironment["CUTE_UITEST_FAULT"] = fault }
         app.launch()
+        app.staticTexts["Pass-and-play"].tap()
     }
 
     func square(_ coordinate: String) -> XCUIElement {
@@ -110,9 +112,13 @@ struct BoardRobot {
     func reveal(_ elements: [XCUIElement], file: StaticString = #filePath, line: UInt = #line) {
         let scrollView = app.scrollViews.firstMatch
         for _ in 0..<12 {
-            // Leave room for the system bars as well as the content's scroll clipping.
-            let viewport = scrollView.frame.intersection(app.windows.firstMatch.frame)
-                .insetBy(dx: 0, dy: 64)
+            let window = app.windows.firstMatch.frame
+            let scrollBounds = scrollView.frame.intersection(window)
+            let bar = app.navigationBars.firstMatch
+            let top = max(scrollBounds.minY, bar.exists ? bar.frame.maxY : scrollBounds.minY)
+            // The scroll view may fill the whole window, including underneath native chrome.
+            let bottom = min(scrollBounds.maxY, window.maxY - 34)
+            let viewport = CGRect(x: scrollBounds.minX, y: top, width: scrollBounds.width, height: bottom - top)
             let frames = elements.map(\.frame)
             if frames.allSatisfy({ !$0.isEmpty && viewport.contains($0) }) { return }
             let bounds = frames.reduce(CGRect.null) { $0.union($1) }
@@ -121,21 +127,63 @@ struct BoardRobot {
                 : max(viewport.maxY - bounds.maxY, -viewport.height / 2)
             let start = app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: viewport.midX, dy: viewport.midY))
-            // UIKit's scroll recognizer needs more than a tiny edge correction to begin dragging.
-            let drag = distance < 0 ? min(distance, -40) : max(distance, 40)
+            // Compensate for the recognizer's initial movement threshold without overshooting
+            // a small correction and clipping the next control at the opposite viewport edge.
+            let drag = distance < 0 ? distance - 12 : distance + 12
             let end = start.withOffset(CGVector(dx: 0, dy: drag))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         XCTFail("Could not bring the complete group into view", file: file, line: line)
     }
 
+    /// The initial audit still checks every audit type. Contrast at a cropped scroll node is
+    /// deferred, never waived: bounded scrolling must reveal and re-audit that exact node.
+    /// Subsequent contrast passes may discover more edge nodes; all debts must be paid before
+    /// returning. Scrolling is the only interaction here (no control is activated).
     func auditAccessibility(scrolledEdgeText: [XCUIElement] = []) throws {
+        var coverage = ScrollContrastCoverage<ScrollAuditIdentity>()
+        try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage)
+        while let identity = try coverage.nextRecheck() {
+            guard let (element, scroll) = resolveScrollElement(identity) else {
+                throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.invalidRecheck
+            }
+            try revealForContrast(element, in: scroll)
+            let viewport = auditViewport(in: scroll)
+            guard ScrollContrastCoverage<ScrollAuditIdentity>.visibility(of: element.frame, in: viewport) == .full else {
+                throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.invalidRecheck
+            }
+            // Retain the fully shown label and the viewport used, including on successful tests.
+            XCTContext.runActivity(named: "Full-visibility contrast recheck: \(identity)") { activity in
+                let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                screenshot.name = "contrast-recheck-\(identity.identifier.isEmpty ? identity.label : identity.identifier)"
+                screenshot.lifetime = .keepAlways
+                activity.add(screenshot)
+                print("Contrast recheck \(identity): frame=\(element.frame), viewport=\(String(describing: viewport))")
+            }
+            try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, contrastOnly: true)
+            // Re-resolve and check geometry again: disappearance/relabelling or movement while
+            // the audit ran cannot discharge a debt merely because no issue was returned.
+            guard let (checked, checkedScroll) = resolveScrollElement(identity) else {
+                throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.invalidRecheck
+            }
+            try coverage.recordRecheck(of: identity, visibility: ScrollContrastCoverage<ScrollAuditIdentity>.visibility(
+                of: checked.frame, in: auditViewport(in: checkedScroll)), passed: true)
+            print("Covered deferred contrast \(identity): frame=\(checked.frame)")
+        }
+        try coverage.requireComplete()
+    }
+
+    private func performAudit(scrolledEdgeText: [XCUIElement], coverage: inout ScrollContrastCoverage<ScrollAuditIdentity>,
+                              contrastOnly: Bool = false) throws {
+        // XCTest's callback is escaping, but completes synchronously with this audit.
+        var currentCoverage = coverage
+        defer { coverage = currentCoverage }
         let window = app.windows.firstMatch.frame
         let hasClippedEdgeText = scrolledEdgeText.contains { element in
             let frame = element.frame
             return frame.intersects(window) && !window.contains(frame)
         }
-        try app.performAccessibilityAudit { issue in
+        try app.performAccessibilityAudit(for: contrastOnly ? .contrast : .all) { issue in
             // Stock bordered buttons are reported as "partially" supporting Dynamic Type, though their labels
             // grow and wrap up to the largest accessibility size (checked by screenshot at
             // accessibility-extra-extra-extra-large).
@@ -147,10 +195,8 @@ struct BoardRobot {
             // (`spokenHalves`): any other text on these lines reported clipped still fails the test.
             // The material lead is shown as +N and spoken in words, "{side} ahead by {N} in material", and is
             // reported clipped in the same way.
-            // A game action cut off by the bottom of the screen, which the player scrolls to (as when "Change not
-            // saved." and both colours' captures push the actions down), is measured against what the edge cuts off
-            // and reported as nearly passing contrast; scrolled into view, the audit reports nothing on it. Only that
-            // near miss is ignored: a contrast failure on a cut-off action still fails the test.
+            // Cropped contrast (including the former bottom-edge near-miss case) is handled
+            // below as deferred coverage, not as an exception to contrast requirements.
             // At largest text, showing the complete response scrolls the match score and captures
             // through the viewport edges. SwiftUI reports an unnamed container as clipped there.
             // Only allow that unnamed clipping result while one of the specifically checked edge
@@ -170,14 +216,98 @@ struct BoardRobot {
                 && issue.element?.label.hasSuffix(" in material") == true
             let ignored = isUnnamedScrollClipping || isSpokenHalfPoint || isSpokenLead || isGameAction && (
                 (issue.auditType == .dynamicType && issue.compactDescription.contains("partially"))
-                || (issue.auditType == .contrast && issue.element?.isEnabled == false)
-                || (issue.auditType == .contrast && issue.compactDescription.contains("nearly passed")
-                    && (issue.element?.frame.maxY ?? 0) > window.maxY))
-            if !ignored {
-                print("Accessibility audit issue: \(issue.compactDescription) on \(issue.element?.debugDescription ?? "no element")")
+                || (issue.auditType == .contrast && issue.element?.isEnabled == false))
+            if ignored { return true }
+            if issue.auditType == .contrast, let reported = issue.element,
+               let identity = ScrollAuditIdentity(reported),
+               let (element, scroll) = resolveScrollElement(identity) {
+                let viewport = auditViewport(in: scroll)
+                let visibility = ScrollContrastCoverage<ScrollAuditIdentity>.visibility(of: element.frame, in: viewport)
+                if currentCoverage.deferContrast(on: identity, visibility: visibility) {
+                    print("Deferred contrast \(identity): frame=\(element.frame), viewport=\(String(describing: viewport))")
+                    return true
+                }
             }
-            return ignored
+            print("Accessibility audit issue: \(issue.compactDescription) on \(issue.element?.debugDescription ?? "no element")")
+            return false
         }
+    }
+
+    /// An exact, unique type/identifier/label selector, retained across scrolling. Neither an
+    /// unnamed report nor an ambiguous match can be deferred. Labels must remain unchanged.
+    private struct ScrollAuditIdentity: Hashable, CustomStringConvertible {
+        let type: XCUIElement.ElementType
+        let identifier: String
+        let label: String
+
+        init?(_ element: XCUIElement) {
+            type = element.elementType
+            identifier = element.identifier
+            label = element.label
+            guard !identifier.isEmpty || !label.isEmpty else { return nil }
+        }
+
+        var predicate: NSPredicate {
+            NSPredicate(format: "identifier == %@ AND label == %@", identifier, label)
+        }
+        var description: String { "\(type.rawValue)/\(identifier)/\(label)" }
+    }
+
+    private func resolveScrollElement(_ identity: ScrollAuditIdentity) -> (XCUIElement, XCUIElement)? {
+        let matches = app.descendants(matching: identity.type).matching(identity.predicate)
+        guard matches.count == 1 else { return nil }
+        // Membership, not frame overlap: a native Back button can occupy the same rectangle
+        // as a hidden scroll node. Navigation controls are never treated as scroll children.
+        guard !app.navigationBars.allElementsBoundByIndex.contains(where: {
+            $0.descendants(matching: identity.type).matching(identity.predicate).count > 0
+        }) else { return nil }
+        let containers = app.scrollViews.allElementsBoundByIndex.filter {
+            $0.descendants(matching: identity.type).matching(identity.predicate).count == 1
+        }
+        guard containers.count == 1 else { return nil }
+        return (matches.element(boundBy: 0), containers[0])
+    }
+
+    private func auditViewport(in scroll: XCUIElement) -> CGRect? {
+        let window = app.windows.firstMatch.frame
+        // SwiftUI exposes a full-window ScrollView AX frame even when its rendering is
+        // clipped above the home indicator. Read the device's actual safe area from the
+        // runner's UIKit window on the same screen/portrait geometry, not a model-specific
+        // 34-point guess. Missing or disagreeing geometry fails closed. Navigation chrome
+        // is measured in the target app separately; it is NOT the runner's navigation bar.
+        let safeAreas = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).filter { $0.frame == window }
+            .map { $0.bounds.inset(by: $0.safeAreaInsets) }
+        guard let safeArea = safeAreas.first, safeAreas.allSatisfy({ $0 == safeArea }) else { return nil }
+        return ScrollContrastCoverage<ScrollAuditIdentity>.viewport(
+            window: window, scroll: scroll.frame, safeArea: safeArea,
+            navigationBars: app.navigationBars.allElementsBoundByIndex.map(\.frame))
+    }
+
+    private func revealForContrast(_ element: XCUIElement, in scroll: XCUIElement) throws {
+        var previousFrame: CGRect?
+        for _ in 0..<12 {
+            guard element.exists, let viewport = auditViewport(in: scroll) else {
+                throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.invalidRecheck
+            }
+            let frame = element.frame
+            let visibility = ScrollContrastCoverage<ScrollAuditIdentity>.visibility(of: frame, in: viewport)
+            if visibility == .full { return }
+            guard visibility == .cropped, frame != previousFrame,
+                  frame.width <= viewport.width, frame.height <= viewport.height else {
+                throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.invalidRecheck
+            }
+            previousFrame = frame
+            let distance = frame.minY < viewport.minY
+                ? min(viewport.minY - frame.minY, viewport.height / 2)
+                : max(viewport.maxY - frame.maxY, -viewport.height / 2)
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: viewport.midX, dy: viewport.midY))
+            let drag = distance < 0 ? distance - 12 : distance + 12
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: drag)),
+                        withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.budgetExhausted
     }
 
     static let gameActions: Set<String> = [
