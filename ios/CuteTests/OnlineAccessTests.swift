@@ -5,6 +5,67 @@ import Testing
 /// What this phone holds for online play, through `OnlineAccess`, with its saved record and the
 /// online game service both in memory.
 @MainActor @Suite struct OnlineAccessTests {
+    @Test func uncertainWaitingCancellationIsSavedBeforeSendingAndRetriedAfterLaunch() async throws {
+        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
+        let phone = Phone(seat: seat)
+        phone.service.joinedGame.state = "waiting"
+        let game = try #require(phone.launch().game)
+        await game.refresh()
+        phone.service.reachable = false
+        await game.cancelWaiting()
+        let first = try #require(phone.service.cancellations.first)
+        #expect(phone.store.savedCancellation == first)
+        let reopened = try #require(phone.launch().game)
+        phone.service.reachable = true
+        await reopened.refresh()
+        #expect(phone.service.cancellations == [first, first])
+        #expect(reopened.connection == .unavailable)
+    }
+
+    @Test func cancellationThatCannotBeSavedIsNotSent() async throws {
+        let phone = Phone(seat: OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
+        phone.service.joinedGame.state = "waiting"
+        let game = try #require(phone.launch().game)
+        await game.refresh()
+        phone.store.failing = [.saveCancellation]
+        await game.cancelWaiting()
+        #expect(phone.service.cancellations.isEmpty)
+        #expect(game.connection == .disconnected)
+    }
+
+    @Test func matchingWinsWhileCancellationIsPending() async throws {
+        let phone = Phone(seat: OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
+        phone.service.joinedGame.state = "waiting"
+        let game = try #require(phone.launch().game)
+        await game.refresh()
+        phone.service.cancellationMatched = true
+        await game.cancelWaiting()
+        #expect(game.connection == .current)
+        #expect(game.reply?.game.state == "playing")
+        #expect(phone.store.savedCancellation == nil)
+    }
+
+    @Test func cancellationSurvivesReopeningTheKeychainRecord() async throws {
+        let account = UUID().uuidString
+        let store = KeychainOnlineSeatStore(account: account)
+        defer { try? store.removeForTesting() }
+        try store.provision(OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
+        let service = InMemoryOnlineService()
+        service.joinedGame.state = "waiting"
+        let address = TestServerAddress()
+        let access = OnlineAccess(store: store, route: service, address: address)
+        let game = try #require(access.game)
+        await game.refresh()
+        service.reachable = false
+        await game.cancelWaiting()
+        let first = try #require(service.cancellations.first)
+        let reopened = OnlineAccess(store: KeychainOnlineSeatStore(account: account), route: service, address: address)
+        service.reachable = true
+        await (try #require(reopened.game)).refresh()
+        #expect(service.cancellations == [first, first])
+        #expect(try #require(reopened.game).connection == .unavailable)
+    }
+
     @Test func aPhoneWithNothingSavedHoldsNoSeat() {
         let phone = Phone()
         #expect(phone.launch().held == "no Seat")
@@ -528,10 +589,11 @@ private extension OnlineAccess {
 /// action, or a Pending join, never both, and nothing saved over what is already there.
 @MainActor private final class InMemorySeatStore: OnlineSeatStore {
     struct Failure: Error {}
-    enum Write { case saveJoin, acceptJoin, discardJoin, removeSeat }
+    enum Write { case saveJoin, acceptJoin, discardJoin, removeSeat, saveCancellation }
 
     private(set) var savedSeat: OnlineSeat?
     private(set) var savedJoin: OnlinePendingJoin?
+    private(set) var savedCancellation: String?
     private(set) var savedAction: OnlineAction?
     /// The writes that fail.
     var failing: Set<Write> = []
@@ -547,6 +609,12 @@ private extension OnlineAccess {
         return value
     }
 
+    func cancellation() throws -> String? { try read(savedCancellation) }
+    func saveCancellation(_ id: String) throws {
+        guard !failing.contains(.saveCancellation) else { throw Failure() }
+        savedCancellation = id
+    }
+    func clearCancellation() throws { savedCancellation = nil }
     func seat() throws -> OnlineSeat? { try read(savedSeat) }
     func pendingJoin() throws -> OnlinePendingJoin? { try read(savedJoin) }
     func load() throws -> OnlineAction? { try read(savedAction) }
@@ -612,6 +680,8 @@ private extension OnlineAccess {
     private(set) var joins: [OnlinePendingJoin] = []
     /// Every action a Seat's game sent, in order, whether or not it was answered.
     private(set) var actionsSent: [OnlineAction] = []
+    private(set) var cancellations: [String] = []
+    var cancellationMatched = false
     private var heldJoin: CheckedContinuation<Void, Never>?
     private let arrivals = AsyncStream.makeStream(of: Void.self)
 
@@ -653,6 +723,18 @@ private extension OnlineAccess {
 
     /// A Seat's game reads its state with `GET /v1/games/<id>` and acts with `POST /v1/games/<id>/actions`.
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if request.url?.lastPathComponent == "cancel-waiting" {
+            let body = try JSONDecoder().decode([String: String].self, from: request.httpBody!)
+            cancellations.append(body["cancelId"]!)
+            guard reachable else { throw URLError(.cannotConnectToHost) }
+            let data: Data
+            if cancellationMatched {
+                var matched = try JSONSerialization.jsonObject(with: gameReply(JoinedGame(seat: "white", id: "game-1", revision: 1))) as! [String: Any]
+                matched["outcome"] = "matched"
+                data = try JSONSerialization.data(withJSONObject: matched)
+            } else { data = Data(#"{"outcome":"cancelled"}"#.utf8) }
+            return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
         let action = try request.httpBody.map { try JSONDecoder().decode(OnlineAction.self, from: $0) }
         if let action { actionsSent.append(action) }
         guard reachable, let url = request.url, url.pathComponents.count > 3 else { throw URLError(.cannotConnectToHost) }
@@ -663,7 +745,7 @@ private extension OnlineAccess {
         if removedGames.contains(id) { return answer(410, Data(#"{"error":"gameRemoved"}"#.utf8)) }
         let credential = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "")
         let seat = claims.values.contains { $0 == credential } ? "black" : "white"
-        guard let action else { return answer(200, gameReply(JoinedGame(seat: seat, id: id))) }
+        guard let action else { return answer(200, gameReply(JoinedGame(seat: seat, id: id, state: joinedGame.state))) }
         var reply = try JSONSerialization.jsonObject(with: gameReply(JoinedGame(seat: seat, id: id, revision: action.expectedRevision + 1))) as! [String: Any]
         reply["acceptedRevision"] = action.expectedRevision + 1
         return answer(200, try JSONSerialization.data(withJSONObject: reply))

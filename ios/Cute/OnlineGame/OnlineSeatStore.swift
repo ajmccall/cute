@@ -57,6 +57,7 @@ struct KeychainOnlineSeatStore: OnlineSeatStore {
         var join: OnlinePendingJoin?
         var installation: String? = nil
         var matchmakingJoin: OnlineMatchmakingJoin? = nil
+        var cancellation: String? = nil
     }
     struct StoreError: Error { let status: OSStatus }
     private let account: String
@@ -139,6 +140,7 @@ struct KeychainOnlineSeatStore: OnlineSeatStore {
             var retained = record
             retained.seat = nil
             retained.pending = nil
+            retained.cancellation = nil
             try update(retained)
         } else {
             let status = SecItemDelete(query as CFDictionary)
@@ -146,9 +148,26 @@ struct KeychainOnlineSeatStore: OnlineSeatStore {
         }
     }
 
+    func cancellation() throws -> String? { try read()?.cancellation }
+
+    func saveCancellation(_ id: String) throws {
+        guard var record = try read(), record.seat != nil, record.pending == nil,
+              record.cancellation == nil else { throw StoreError(status: errSecDuplicateItem) }
+        record.cancellation = id
+        try update(record)
+    }
+
+    func clearCancellation() throws {
+        guard var record = try read(), record.seat != nil, record.cancellation != nil else {
+            throw StoreError(status: errSecItemNotFound)
+        }
+        record.cancellation = nil
+        try update(record)
+    }
+
     func save(_ action: OnlineAction) throws {
         guard var record = try read() else { throw StoreError(status: errSecItemNotFound) }
-        guard record.pending == nil else { throw StoreError(status: errSecDuplicateItem) }
+        guard record.pending == nil, record.cancellation == nil else { throw StoreError(status: errSecDuplicateItem) }
         record.pending = action
         try update(record)
     }
