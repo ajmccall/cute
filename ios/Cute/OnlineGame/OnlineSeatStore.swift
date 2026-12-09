@@ -13,8 +13,25 @@ struct OnlinePendingJoin: Codable {
     let credential: String
 }
 
+/// What this phone has saved for online play: its Seat with that Seat's unresolved action, or its
+/// Pending join, never both.
+protocol OnlineSeatStore: OnlinePendingStore {
+    func seat() throws -> OnlineSeat?
+    func pendingJoin() throws -> OnlinePendingJoin?
+    /// Saves a Pending join. Fails when anything is already saved.
+    func saveJoin(_ join: OnlinePendingJoin) throws
+    /// Saves the Seat the Pending join became and removes that Pending join, in one write.
+    func acceptJoin(_ seat: OnlineSeat) throws
+    /// Removes the Pending join.
+    func discardJoin() throws
+    /// Saves a Seat issued outside the app. Fails when anything is already saved.
+    func provision(_ seat: OnlineSeat) throws
+    /// Removes this Seat, and its unresolved action with it.
+    func removeSeat(_ seat: OnlineSeat) throws
+}
+
 /// One private record keeps the seat and its unresolved action together, separate from the local match.
-struct KeychainOnlineSeatStore: OnlinePendingStore {
+struct KeychainOnlineSeatStore: OnlineSeatStore {
     private struct Record: Codable {
         var seat: OnlineSeat?
         var pending: OnlineAction?
@@ -36,9 +53,6 @@ struct KeychainOnlineSeatStore: OnlinePendingStore {
     func load() throws -> OnlineAction? { try read()?.pending }
 
     func saveJoin(_ join: OnlinePendingJoin) throws {
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["CUTE_UITEST_ONLINE_JOIN_SAVE_FAIL"] == "1" { throw StoreError(status: errSecNotAvailable) }
-        #endif
         var attributes = query
         attributes[kSecValueData as String] = try JSONEncoder().encode(Record(seat: nil, pending: nil, join: join))
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly

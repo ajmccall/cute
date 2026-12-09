@@ -4,8 +4,9 @@ import SwiftUI
 @main
 struct CuteApp: App {
     @State private var game: LocalGame
-    @State private var online = OnlineAccess()
+    @State private var online: OnlineAccess
     private let defaults: UserDefaults
+    private let onlineInviteDraft: String
 
     init() {
         #if DEBUG
@@ -18,6 +19,20 @@ struct CuteApp: App {
         let game = LocalGame(store: Self.makeStore(), automaticDoublesEnabled: { defaults.bool(forKey: "automaticDoubles") })
         game.open()
         _game = State(initialValue: game)
+        #if DEBUG
+        let harness = UITestHarness.Online(environment: ProcessInfo.processInfo.environment)
+        _online = State(initialValue: OnlineAccess(
+            store: harness.makeSeatStore(),
+            route: harness.makeRoute(),
+            address: harness.makeAddress(saved: SavedOnlineServerAddress(defaults: defaults))))
+        onlineInviteDraft = harness.invite
+        #else
+        _online = State(initialValue: OnlineAccess(
+            store: KeychainOnlineSeatStore(),
+            route: HTTPOnlineServiceRoute(transport: URLSessionOnlineTransport()),
+            address: NoOnlineServerAddress()))
+        onlineInviteDraft = ""
+        #endif
     }
 
     var body: some Scene {
@@ -26,6 +41,7 @@ struct CuteApp: App {
                 HomeScreen(game: game, online: online)
             }
             .defaultAppStorage(defaults)
+            .environment(\.onlineInviteDraft, onlineInviteDraft)
         }
     }
 
