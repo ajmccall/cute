@@ -49,15 +49,16 @@ class OnlineEntryTest {
         "online-entry-$name"
     )
 
-    /** The app's stores and debug operator files in this test's folder, and the real transport. */
-    private fun repository() = onlineSeatRepository(
-        seats,
-        pendingJoins,
-        HttpsServiceTransport(),
-        OnlineEndpointFile(folder.resolve("online-endpoint.json")),
-        PreassignedSeatFile(folder.resolve("online-seat.json")),
-        matchmaking
-    )
+    /** The app's stores and debug operator files in this test's folder. */
+    private fun repository(transport: ServiceTransport = HttpsServiceTransport()) =
+        onlineSeatRepository(
+            seats,
+            pendingJoins,
+            transport,
+            OnlineEndpointFile(folder.resolve("online-endpoint.json")),
+            PreassignedSeatFile(folder.resolve("online-seat.json")),
+            matchmaking
+        )
 
     @After fun removeSavedData() {
         target.deleteSharedPreferences(name)
@@ -68,7 +69,13 @@ class OnlineEntryTest {
     fun returningAfterRemovedSeatWasClearedOffersJoinInsteadOfStaleResume() {
         val seat = OnlineSeat("https://example.test", "old-game", "seat")
         seats.save(seat)
-        val repository = repository()
+        val repository = repository(
+            ServiceTransport { method, url, credential, _ ->
+                check(method == "POST" && url == "https://example.test/v1/games/old-game/associate")
+                check(credential == "seat")
+                HttpResponse(410, "{\"error\":\"gameRemoved\"}")
+            }
+        )
         val entry = OnlineEntryViewModel(repository)
         val game = OnlineGameSeatViewModel(repository)
         rule.setContent {
@@ -112,7 +119,9 @@ class OnlineEntryTest {
 
     @Test
     fun confirmedCancellationIsExplainedAndOffersJoin() {
-        rule.setContent { CuteTheme { OnlineEntryScreen(OnlineEntryState.CancellationConfirmed, {}, {}) } }
+        rule.setContent {
+            CuteTheme { OnlineEntryScreen(OnlineEntryState.CancellationConfirmed, {}, {}) }
+        }
         rule.onNodeWithText("Your waiting game was cancelled.").assertExists()
         rule.onNodeWithText("Join game").assertExists()
     }

@@ -75,7 +75,10 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
             reply.game.id.isNotBlank()
         ) {
             JoinResult.Joined(OnlineSeat(pending.baseUrl, reply.game.id, pending.credential), reply)
-        } else if (reply is ServiceReply.Error && reply.status == 410 && reply.code == "gameExpired") {
+        } else if (reply is ServiceReply.Error &&
+            reply.status == 410 &&
+            reply.code == "gameExpired"
+        ) {
             JoinResult.Expired
         } else if (reply is ServiceReply.Error &&
             reply.status == 410 &&

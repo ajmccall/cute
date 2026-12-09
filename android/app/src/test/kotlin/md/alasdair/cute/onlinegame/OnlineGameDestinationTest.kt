@@ -229,7 +229,7 @@ class OnlineGameDestinationTest {
         }
 
     @Test
-    fun `an expired game discovered while retrying an action is explained without discarding the seat`() = runTest {
+    fun `expiry while retrying an action is explained without discarding the seat`() = runTest {
         phone.seats.saved = SEAT.copy(pending = ACTION)
         phone.service.game = ServiceReply.Error(410, "gameExpired")
         val online = phone.launch()

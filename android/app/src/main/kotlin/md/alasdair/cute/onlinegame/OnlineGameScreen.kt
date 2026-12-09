@@ -66,11 +66,15 @@ fun OnlineGameScreen(
                 Button(onClick = viewModel::retry) { Text(stringResource(R.string.retry)) }
             }
             Connection.Removed, Connection.Expired, Connection.Cancelled -> {
-                Text(stringResource(when (state.connection) {
-                    Connection.Expired -> R.string.online_expired
-                    Connection.Cancelled -> R.string.online_cancelled
-                    else -> R.string.online_game_removed
-                }))
+                Text(
+                    stringResource(
+                        when (state.connection) {
+                            Connection.Expired -> R.string.online_expired
+                            Connection.Cancelled -> R.string.online_cancelled
+                            else -> R.string.online_game_removed
+                        }
+                    )
+                )
                 Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
             }
             Connection.Current -> Unit
@@ -78,6 +82,22 @@ fun OnlineGameScreen(
         val game = state.game
         val seat = state.seat
         if (game?.state == "waiting") {
+            if (seat == "white" || seat == "black") {
+                Text(
+                    stringResource(
+                        R.string.online_assigned_colour,
+                        stringResource(
+                            if (seat ==
+                                "white"
+                            ) {
+                                R.string.side_white
+                            } else {
+                                R.string.side_black
+                            }
+                        )
+                    )
+                )
+            }
             Text(stringResource(R.string.online_waiting))
             if (state.connection == Connection.Current) {
                 Button(onClick = onCancel) { Text(stringResource(R.string.online_cancel_waiting)) }

@@ -46,7 +46,11 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     suspend fun onForeground() {
-        if (state.value.connection in setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)) return
+        if (state.value.connection in
+            setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)
+        ) {
+            return
+        }
         if (pending != null) {
             sendPending()
         } else {
@@ -56,13 +60,20 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     suspend fun refresh() {
-        if (pending != null || state.value.connection in setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)) return
+        if (pending != null ||
+            state.value.connection in
+            setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)
+        ) {
+            return
+        }
         val started = generation
         val reply = online.fetch()
         if (started != generation || pending != null) return
         when (reply) {
             is ServiceReply.Game -> accept(reply)
-            is ServiceReply.Error -> if (reply.status == 410 && reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")) {
+            is ServiceReply.Error -> if (reply.status == 410 &&
+                reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")
+            ) {
                 generation++
                 val connection = when (reply.code) {
                     "gameExpired" -> Connection.Expired
@@ -180,7 +191,9 @@ class OnlineGameViewModel @AssistedInject constructor(
                         }
                     }
                     is ServiceReply.Error -> {
-                        if (reply.status == 410 && reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")) {
+                        if (reply.status == 410 &&
+                            reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")
+                        ) {
                             generation++
                             val connection = when (reply.code) {
                                 "gameExpired" -> Connection.Expired
@@ -235,4 +248,12 @@ data class OnlineGameState(
     val actionRejected: Boolean = false
 )
 
-enum class Connection { Checking, Current, ActionPending, Disconnected, Removed, Expired, Cancelled }
+enum class Connection {
+    Checking,
+    Current,
+    ActionPending,
+    Disconnected,
+    Removed,
+    Expired,
+    Cancelled
+}

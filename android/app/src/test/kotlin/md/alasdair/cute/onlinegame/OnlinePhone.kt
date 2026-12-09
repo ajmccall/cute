@@ -105,14 +105,20 @@ class InMemoryPendingJoinStore : PendingJoinStore {
 /** The online game service as a phone meets it: [answer] decides each join it receives. */
 class InMemoryService : OnlineGameService {
     val associations = mutableListOf<Pair<OnlineSeat, String>>()
-    var associationAnswer: (OnlineSeat, String) -> ServiceReply = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
+    var associationAnswer: (
+        OnlineSeat,
+        String
+    ) -> ServiceReply = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
     override fun associate(seat: OnlineSeat, installation: String): ServiceReply {
         associations += seat to installation
         return associationAnswer(seat, installation)
     }
 
     val cancellations = mutableListOf<String>()
-    var cancelAnswer: (OnlineSeat, String) -> CancelReply = { _, _ -> CancelReply.Other(ServiceReply.Uncertain) }
+    var cancelAnswer: (
+        OnlineSeat,
+        String
+    ) -> CancelReply = { _, _ -> CancelReply.Other(ServiceReply.Uncertain) }
     override fun cancelWaiting(seat: OnlineSeat, cancelId: String): CancelReply {
         cancellations += cancelId
         return cancelAnswer(seat, cancelId)

@@ -23,22 +23,31 @@ class OnlineSeatRepositoryTest {
     private fun TestScope.phone() = OnlinePhone(StandardTestDispatcher(testScheduler))
 
     @Test
-    fun `removing a legacy seat retries uncertain association with the saved installation`() = runTest {
-        val phone = phone()
-        phone.seats.saved = SEAT.copy(pending = ACTION)
-        phone.service.associationAnswer = { _, _ -> ServiceReply.Uncertain }
-        val online = phone.launch()
-        online.load()
-        online.removeSeat(SEAT)
-        val installation = phone.matchmaking.installation
-        assertTrue(installation != null)
-        assertEquals(SEAT.copy(pending = ACTION), phone.seats.saved)
-        assertEquals(listOf(SEAT.copy(pending = ACTION) to installation), phone.service.associations)
-        phone.service.associationAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
-        phone.launch().removeSeat(SEAT)
-        assertEquals(listOf(installation, installation), phone.service.associations.map { it.second })
-        assertNull(phone.seats.saved)
-    }
+    fun `removing a legacy seat retries uncertain association with the saved installation`() =
+        runTest {
+            val phone = phone()
+            phone.seats.saved = SEAT.copy(pending = ACTION)
+            phone.service.associationAnswer = { _, _ -> ServiceReply.Uncertain }
+            val online = phone.launch()
+            online.load()
+            online.removeSeat(SEAT)
+            val installation = phone.matchmaking.installation
+            assertTrue(installation != null)
+            assertEquals(SEAT.copy(pending = ACTION), phone.seats.saved)
+            assertEquals(
+                listOf(SEAT.copy(pending = ACTION) to installation),
+                phone.service.associations
+            )
+            phone.service.associationAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
+            phone.launch().removeSeat(SEAT)
+            assertEquals(
+                listOf(installation, installation),
+                phone.service.associations.map {
+                    it.second
+                }
+            )
+            assertNull(phone.seats.saved)
+        }
 
     @Test
     fun `finished legacy seat is associated before joining another game`() = runTest {
@@ -52,32 +61,41 @@ class OnlineSeatRepositoryTest {
         assertNull(phone.seats.saved)
         assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
         online.matchmake()
-        assertEquals(phone.service.associations.single().second, phone.service.matches.single().installation)
+        assertEquals(
+            phone.service.associations.single().second,
+            phone.service.matches.single().installation
+        )
     }
 
     @Test
-    fun `confirmed cancellation retains legacy seat until association resolves across restart`() = runTest {
-        val phone = phone()
-        phone.seats.saved = SEAT
-        phone.service.cancelAnswer = { _, _ -> CancelReply.Cancelled }
-        phone.service.associationAnswer = { _, _ -> ServiceReply.Uncertain }
-        val online = phone.launch()
-        online.load()
-        online.cancelWaiting()
-        val cancelId = phone.seats.saved?.cancelId
-        val installation = phone.matchmaking.installation
-        assertTrue(cancelId != null && installation != null)
-        assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
-        assertTrue(phone.service.matches.isEmpty())
-        phone.service.associationAnswer = { _, _ -> ServiceReply.Error(410, "gameCancelled") }
-        val reopened = phone.launch()
-        reopened.resume()
-        assertEquals(listOf(cancelId, cancelId), phone.service.cancellations)
-        assertEquals(listOf(installation, installation), phone.service.associations.map { it.second })
-        assertNull(phone.seats.saved)
-        reopened.matchmake()
-        assertEquals(installation, phone.service.matches.single().installation)
-    }
+    fun `confirmed cancellation retains legacy seat until association resolves across restart`() =
+        runTest {
+            val phone = phone()
+            phone.seats.saved = SEAT
+            phone.service.cancelAnswer = { _, _ -> CancelReply.Cancelled }
+            phone.service.associationAnswer = { _, _ -> ServiceReply.Uncertain }
+            val online = phone.launch()
+            online.load()
+            online.cancelWaiting()
+            val cancelId = phone.seats.saved?.cancelId
+            val installation = phone.matchmaking.installation
+            assertTrue(cancelId != null && installation != null)
+            assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
+            assertTrue(phone.service.matches.isEmpty())
+            phone.service.associationAnswer = { _, _ -> ServiceReply.Error(410, "gameCancelled") }
+            val reopened = phone.launch()
+            reopened.resume()
+            assertEquals(listOf(cancelId, cancelId), phone.service.cancellations)
+            assertEquals(
+                listOf(installation, installation),
+                phone.service.associations.map {
+                    it.second
+                }
+            )
+            assertNull(phone.seats.saved)
+            reopened.matchmake()
+            assertEquals(installation, phone.service.matches.single().installation)
+        }
 
     @Test
     fun `removed legacy pending join retains saved seat until association is resolved`() = runTest {
@@ -97,42 +115,55 @@ class OnlineSeatRepositoryTest {
         phone.launch().discardRemovedJoin()
         assertNull(phone.seats.saved)
         assertNull(phone.pendingJoins.saved)
-        assertEquals(listOf(installation, installation), phone.service.associations.map { it.second })
+        assertEquals(
+            listOf(installation, installation),
+            phone.service.associations.map {
+                it.second
+            }
+        )
     }
 
     @Test
-    fun `uncertain cancellation is reported separately from a join and retried after reopening`() = runTest {
-        val phone = phone()
-        phone.seats.saved = SEAT
-        val online = phone.launch()
-        online.load()
-        online.cancelWaiting()
-        assertEquals(OnlineSeatStatus.PendingCancellation(JoinStep.NoAnswer), online.status.value)
-        val id = phone.seats.saved?.cancelId
-        val reopened = phone.launch()
-        reopened.load()
-        assertEquals(OnlineSeatStatus.PendingCancellation(JoinStep.Waiting), reopened.status.value)
-        reopened.resume()
-        assertEquals(listOf(id, id), phone.service.cancellations)
-    }
+    fun `uncertain cancellation is reported separately from a join and retried after reopening`() =
+        runTest {
+            val phone = phone()
+            phone.seats.saved = SEAT
+            val online = phone.launch()
+            online.load()
+            online.cancelWaiting()
+            assertEquals(
+                OnlineSeatStatus.PendingCancellation(JoinStep.NoAnswer),
+                online.status.value
+            )
+            val id = phone.seats.saved?.cancelId
+            val reopened = phone.launch()
+            reopened.load()
+            assertEquals(
+                OnlineSeatStatus.PendingCancellation(JoinStep.Waiting),
+                reopened.status.value
+            )
+            reopened.resume()
+            assertEquals(listOf(id, id), phone.service.cancellations)
+        }
 
     @Test
-    fun `failed removal after confirmation keeps the cancellation for an identical retry`() = runTest {
-        val phone = phone()
-        phone.seats.saved = SEAT
-        phone.seats.failsClears = true
-        phone.service.cancelAnswer = { _, _ -> CancelReply.Cancelled }
-        val online = phone.launch()
-        online.load()
-        online.cancelWaiting()
-        val id = phone.seats.saved?.cancelId
-        assertTrue(id != null)
-        assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
-        phone.seats.failsClears = false
-        phone.launch().resume()
-        assertEquals(listOf(id, id), phone.service.cancellations)
-        assertNull(phone.seats.saved)
-    }
+    fun `failed removal after confirmation keeps the cancellation for an identical retry`() =
+        runTest {
+            val phone = phone()
+            phone.seats.saved = SEAT
+            phone.seats.failsClears = true
+            phone.service.cancelAnswer = { _, _ -> CancelReply.Cancelled }
+            val online = phone.launch()
+            online.load()
+            online.cancelWaiting()
+            val id = phone.seats.saved?.cancelId
+            assertTrue(id != null)
+            assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
+            phone.seats.failsClears = false
+            phone.launch().resume()
+            assertEquals(listOf(id, id), phone.service.cancellations)
+            assertNull(phone.seats.saved)
+        }
 
     @Test
     fun `confirmed cancellation removes the saved seat only after confirmation`() = runTest {
@@ -153,7 +184,8 @@ class OnlineSeatRepositoryTest {
     fun `expired waiting game during cancellation is explained and the seat released`() = runTest {
         val phone = phone()
         phone.seats.saved = SEAT
-        phone.service.cancelAnswer = { _, _ -> CancelReply.Other(ServiceReply.Error(410, "gameExpired")) }
+        phone.service.cancelAnswer =
+            { _, _ -> CancelReply.Other(ServiceReply.Error(410, "gameExpired")) }
         val online = phone.launch()
         online.load()
         online.cancelWaiting()
@@ -217,16 +249,17 @@ class OnlineSeatRepositoryTest {
     }
 
     @Test
-    fun `expired accepted matchmaking retry explains expiry without losing pending join`() = runTest {
-        val phone = phone()
-        phone.service.matchAnswer = { JoinResult.Expired }
-        val online = phone.launch()
-        online.matchmake()
-        assertEquals(OnlineSeatStatus.JoinExpired, online.status.value)
-        assertTrue(phone.matchmaking.pending != null)
-        online.discardRemovedJoin()
-        assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
-    }
+    fun `expired accepted matchmaking retry explains expiry without losing pending join`() =
+        runTest {
+            val phone = phone()
+            phone.service.matchAnswer = { JoinResult.Expired }
+            val online = phone.launch()
+            online.matchmake()
+            assertEquals(OnlineSeatStatus.JoinExpired, online.status.value)
+            assertTrue(phone.matchmaking.pending != null)
+            online.discardRemovedJoin()
+            assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
+        }
 
     @Test
     fun `concurrent matchmaking requests do not replace the pending request`() = runTest {

@@ -71,7 +71,13 @@ class PreferencesOnlineSeatStore(
             json.getString("gameId"),
             json.getString("credential"),
             pending,
-            if (!json.has("cancelId") || json.isNull("cancelId")) null else json.getString("cancelId")
+            if (!json.has("cancelId") ||
+                json.isNull("cancelId")
+            ) {
+                null
+            } else {
+                json.getString("cancelId")
+            }
         ).also(::validate)
         if (legacy) writeEncrypted(saved)
         return seat

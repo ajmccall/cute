@@ -22,7 +22,8 @@ class OnlineSeatStoreTest {
         val file = context.dataDir.resolve("shared_prefs/$name.xml")
         try {
             val cancelId = "7ff76cbf-4863-4728-a83f-7f23c6d92d4c"
-            val seat = OnlineSeat("https://example.test", "game", "secret-credential", cancelId = cancelId)
+            val seat =
+                OnlineSeat("https://example.test", "game", "secret-credential", cancelId = cancelId)
             val store =
                 PreferencesOnlineSeatStore(
                     context.getSharedPreferences(name, Context.MODE_PRIVATE),

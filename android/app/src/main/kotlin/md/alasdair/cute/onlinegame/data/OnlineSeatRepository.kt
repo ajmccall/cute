@@ -116,10 +116,19 @@ class OnlineSeatRepository @Inject constructor(
     private suspend fun read(sendPendingJoin: Boolean) {
         state.value = OnlineSeatStatus.Checking
         attempt {
-            val seatWithCancellation = withContext(dispatcher) { seats.load()?.takeIf { it.cancelId != null } }
+            val seatWithCancellation =
+                withContext(dispatcher) {
+                    seats.load()?.takeIf {
+                        it.cancelId !=
+                            null
+                    }
+                }
             if (seatWithCancellation != null) {
-                if (sendPendingJoin) sendCancellation(seatWithCancellation)
-                else state.value = OnlineSeatStatus.PendingCancellation(JoinStep.Waiting)
+                if (sendPendingJoin) {
+                    sendCancellation(seatWithCancellation)
+                } else {
+                    state.value = OnlineSeatStatus.PendingCancellation(JoinStep.Waiting)
+                }
                 return@attempt
             }
             val match = withContext(dispatcher) { matchmaking.load()?.pending }
@@ -156,7 +165,10 @@ class OnlineSeatRepository @Inject constructor(
 
     /** Starts a matchmaking join only after the identity and exact request are durable. */
     suspend fun matchmake() = operations.withLock {
-        if (state.value is OnlineSeatStatus.PendingJoin || state.value is OnlineSeatStatus.PendingCancellation || state.value is OnlineSeatStatus.Seat) {
+        if (state.value is OnlineSeatStatus.PendingJoin ||
+            state.value is OnlineSeatStatus.PendingCancellation ||
+            state.value is OnlineSeatStatus.Seat
+        ) {
             return@withLock
         }
         state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
@@ -211,8 +223,14 @@ class OnlineSeatRepository @Inject constructor(
             val seat = withContext(dispatcher) {
                 val saved = checkNotNull(seats.load())
                 check(saved.pending == null)
-                if (saved.cancelId != null) saved else saved.copy(cancelId = UUID.randomUUID().toString())
-                    .also(seats::save)
+                if (saved.cancelId !=
+                    null
+                ) {
+                    saved
+                } else {
+                    saved.copy(cancelId = UUID.randomUUID().toString())
+                        .also(seats::save)
+                }
             }
             sendCancellation(seat)
         }
@@ -220,7 +238,10 @@ class OnlineSeatRepository @Inject constructor(
 
     private suspend fun sendCancellation(seat: OnlineSeat) {
         state.value = OnlineSeatStatus.PendingCancellation(JoinStep.Checking)
-        when (val result = withContext(dispatcher) { service.cancelWaiting(seat, checkNotNull(seat.cancelId)) }) {
+        when (
+            val result =
+                withContext(dispatcher) { service.cancelWaiting(seat, checkNotNull(seat.cancelId)) }
+        ) {
             CancelReply.Cancelled -> {
                 confirmAssociation(seat)
                 withContext(dispatcher) {
@@ -230,8 +251,10 @@ class OnlineSeatRepository @Inject constructor(
             }
             is CancelReply.Other -> {
                 val reply = result.reply
-                if (reply is ServiceReply.Error && reply.status == 410 &&
-                    reply.code in setOf("gameExpired", "gameCancelled", "gameRemoved")) {
+                if (reply is ServiceReply.Error &&
+                    reply.status == 410 &&
+                    reply.code in setOf("gameExpired", "gameCancelled", "gameRemoved")
+                ) {
                     confirmAssociation(seat)
                     withContext(dispatcher) {
                         seats.clearRemoved(seat.baseUrl, seat.credential)
@@ -241,9 +264,11 @@ class OnlineSeatRepository @Inject constructor(
                             else -> OnlineSeatStatus.SeatRemoved
                         }
                     }
-                } else if (reply is ServiceReply.Game && reply.game.id == seat.gameId &&
+                } else if (reply is ServiceReply.Game &&
+                    reply.game.id == seat.gameId &&
                     reply.seat in listOf("white", "black") &&
-                    reply.game.state in listOf("playing", "awaitingDouble", "finished")) {
+                    reply.game.state in listOf("playing", "awaitingDouble", "finished")
+                ) {
                     withContext(dispatcher) {
                         val cleared = seat.copy(cancelId = null)
                         seats.save(cleared)
@@ -266,8 +291,13 @@ class OnlineSeatRepository @Inject constructor(
         }
         return withContext(dispatcher) { service.associate(seat, installation) }.also { reply ->
             when (reply) {
-                is ServiceReply.Game -> check(reply.game.id == seat.gameId && reply.seat in listOf("white", "black"))
-                is ServiceReply.Error -> check(reply.status == 410 && reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled"))
+                is ServiceReply.Game -> check(
+                    reply.game.id == seat.gameId && reply.seat in listOf("white", "black")
+                )
+                is ServiceReply.Error -> check(
+                    reply.status == 410 &&
+                        reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")
+                )
                 else -> error("Association is unresolved")
             }
         }
@@ -326,7 +356,10 @@ class OnlineSeatRepository @Inject constructor(
                 val legacy = checkNotNull(pending)
                 check(saved.baseUrl == legacy.baseUrl && saved.credential == legacy.credential)
                 val reply = confirmAssociation(saved)
-                check(reply is ServiceReply.Error || (reply is ServiceReply.Game && reply.game.state == "finished"))
+                check(
+                    reply is ServiceReply.Error ||
+                        (reply is ServiceReply.Game && reply.game.state == "finished")
+                )
             }
             withContext(dispatcher) {
                 if (match?.pending != null) {
@@ -351,8 +384,11 @@ class OnlineSeatRepository @Inject constructor(
         attempt {
             val saved = withContext(dispatcher) {
                 val saved = checkNotNull(seats.load())
-                check(saved.baseUrl == seat.baseUrl && saved.gameId == seat.gameId &&
-                    saved.credential == seat.credential)
+                check(
+                    saved.baseUrl == seat.baseUrl &&
+                        saved.gameId == seat.gameId &&
+                        saved.credential == seat.credential
+                )
                 val record = matchmaking.load()
                 check(record?.pending == null)
                 val installation = record?.installation ?: newCredential().also {
@@ -360,16 +396,26 @@ class OnlineSeatRepository @Inject constructor(
                 }
                 saved to installation
             }
-            when (val reply = withContext(dispatcher) { service.associate(saved.first, saved.second) }) {
+            when (
+                val reply = withContext(dispatcher) {
+                    service.associate(saved.first, saved.second)
+                }
+            ) {
                 is ServiceReply.Error -> {
-                    check(reply.status == 410 && reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled"))
+                    check(
+                        reply.status == 410 &&
+                            reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")
+                    )
                     withContext(dispatcher) {
                         seats.clearRemoved(saved.first.baseUrl, saved.first.credential)
                         state.value = OnlineSeatStatus.NoSeat
                     }
                 }
                 is ServiceReply.Game -> {
-                    check(reply.game.id == saved.first.gameId && reply.seat in listOf("white", "black"))
+                    check(
+                        reply.game.id == saved.first.gameId &&
+                            reply.seat in listOf("white", "black")
+                    )
                     if (reply.game.state == "finished") {
                         withContext(dispatcher) {
                             seats.clearRemoved(saved.first.baseUrl, saved.first.credential)

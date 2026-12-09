@@ -75,8 +75,20 @@ fun OnlineEntryScreen(
                     Text(stringResource(R.string.online_cancelled))
                     Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
                 }
-                OnlineEntryState.WaitingExpired, OnlineEntryState.JoinExpired, OnlineEntryState.SeatRemoved -> {
-                    Text(stringResource(if (state != OnlineEntryState.SeatRemoved) R.string.online_expired else R.string.online_game_removed))
+                OnlineEntryState.WaitingExpired,
+                OnlineEntryState.JoinExpired,
+                OnlineEntryState.SeatRemoved -> {
+                    Text(
+                        stringResource(
+                            if (state !=
+                                OnlineEntryState.SeatRemoved
+                            ) {
+                                R.string.online_expired
+                            } else {
+                                R.string.online_game_removed
+                            }
+                        )
+                    )
                     Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
                 }
                 OnlineEntryState.GameRemoved -> {
@@ -91,7 +103,9 @@ fun OnlineEntryScreen(
                     Text(stringResource(R.string.online_disconnected))
                     Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                 }
-                OnlineEntryState.CancelChecking -> Text(stringResource(R.string.online_cancel_checking))
+                OnlineEntryState.CancelChecking -> Text(
+                    stringResource(R.string.online_cancel_checking)
+                )
                 OnlineEntryState.CancelDisconnected -> {
                     Text(stringResource(R.string.online_cancel_unconfirmed))
                     Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }

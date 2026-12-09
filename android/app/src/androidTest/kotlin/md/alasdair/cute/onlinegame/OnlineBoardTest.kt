@@ -55,7 +55,8 @@ class OnlineBoardTest {
         ).getJSONObject("response")
         response.getJSONObject("game").put("state", "waiting")
         var cancelled = false
-        val model = modelFor(ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) })
+        val model =
+            modelFor(ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) })
         rule.setContent { CuteTheme { OnlineGameScreen(model, onCancel = { cancelled = true }) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Cancel waiting"))
@@ -67,9 +68,11 @@ class OnlineBoardTest {
 
     @Test
     fun expiredWaitingGameIsExplainedAndCanBeReplaced() {
-        val model = modelFor(ServiceTransport { _, _, _, _ ->
-            HttpResponse(410, "{\"error\":\"gameExpired\"}")
-        })
+        val model = modelFor(
+            ServiceTransport { _, _, _, _ ->
+                HttpResponse(410, "{\"error\":\"gameExpired\"}")
+            }
+        )
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Your waiting game expired."))
@@ -435,6 +438,7 @@ class OnlineBoardTest {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Waiting for Black"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        rule.onNodeWithText("You are White").assertExists()
     }
 
     @Test

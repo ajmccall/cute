@@ -26,7 +26,9 @@ abstract class OnlineSeatViewModel(
 
     /** Retry, Resume for a Pending join, and Join game where a Game was removed. */
     fun retry() = step {
-        if (state.value == OnlineEntryState.GameRemoved || state.value == OnlineEntryState.JoinExpired) {
+        if (state.value == OnlineEntryState.GameRemoved ||
+            state.value == OnlineEntryState.JoinExpired
+        ) {
             repository.discardRemovedJoin()
         } else {
             repository.resume()
@@ -46,7 +48,11 @@ abstract class OnlineSeatViewModel(
             return
         }
         step {
-            if (shown == OnlineEntryState.GameRemoved || shown == OnlineEntryState.JoinExpired) repository.discardRemovedJoin()
+            if (shown == OnlineEntryState.GameRemoved ||
+                shown == OnlineEntryState.JoinExpired
+            ) {
+                repository.discardRemovedJoin()
+            }
             if (repository.status.value == OnlineSeatStatus.NoSeat ||
                 repository.status.value == OnlineSeatStatus.InviteRefused ||
                 repository.status.value == OnlineSeatStatus.CancellationConfirmed ||
