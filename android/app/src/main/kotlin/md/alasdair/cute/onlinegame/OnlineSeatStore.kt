@@ -2,9 +2,17 @@ package md.alasdair.cute.onlinegame
 
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Xml
 import java.io.File
 import java.nio.file.Files
+import java.security.KeyStore
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 
@@ -30,7 +38,7 @@ interface OnlineSeatStore {
     fun clearRemoved(baseUrl: String, credential: String)
 }
 
-/** Private key/value storage. Encryption of credentials is a deferred security gate. */
+/** An authenticated encrypted record; legacy plaintext is migrated only after validation. */
 class PreferencesOnlineSeatStore(
     private val preferences: SharedPreferences,
     private val backingFile: File
@@ -39,7 +47,8 @@ class PreferencesOnlineSeatStore(
     override fun load(): OnlineSeat? {
         val saved = readDiskRecord() ?: return null
         if (saved == REMOVED) return null
-        val json = JSONObject(saved)
+        val legacy = !saved.startsWith(ENCRYPTED)
+        val json = JSONObject(if (legacy) saved else decrypt(saved))
         check(json.has("pending")) { "Online action status is missing" }
         val pending = if (json.isNull("pending")) {
             null
@@ -56,12 +65,14 @@ class PreferencesOnlineSeatStore(
                 )
             }
         }
-        return OnlineSeat(
+        val seat = OnlineSeat(
             json.getString("baseUrl"),
             json.getString("gameId"),
             json.getString("credential"),
             pending
         ).also(::validate)
+        if (legacy) writeEncrypted(saved)
+        return seat
     }
 
     // The KTX helper discards commit's Boolean, which we must check before sending an action.
@@ -81,9 +92,7 @@ class PreferencesOnlineSeatStore(
                 )
         }
         json.put("pending", pending ?: JSONObject.NULL)
-        check(preferences.edit().putString(KEY, json.toString()).commit()) {
-            "Could not save online seat"
-        }
+        writeEncrypted(json.toString())
     }
 
     /** Clear only the seat identified by the server-confirmed removed pending claim. */
@@ -124,6 +133,48 @@ class PreferencesOnlineSeatStore(
         }
     }
 
+    @SuppressLint("UseKtx")
+    private fun writeEncrypted(plain: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key(true))
+        val encoded = ENCRYPTED + Base64.getEncoder().encodeToString(
+            cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        )
+        check(preferences.edit().putString(KEY, encoded).commit()) { "Could not save online seat" }
+        check(readDiskRecord() == encoded && decrypt(encoded) == plain) {
+            "Online seat was not committed"
+        }
+    }
+
+    private fun decrypt(record: String): String {
+        val bytes = Base64.getDecoder().decode(record.removePrefix(ENCRYPTED))
+        require(bytes.size > 12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            key(false),
+            GCMParameterSpec(128, bytes.copyOfRange(0, 12))
+        )
+        return String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
+    }
+
+    private fun key(create: Boolean): SecretKey {
+        val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keys.getKey(KEY_ALIAS, null)
+        if (existing != null) return existing as SecretKey
+        check(create) { "Online seat key is unavailable" }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(
+                KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build()
+            )
+            generateKey()
+        }
+    }
+
     private fun validate(seat: OnlineSeat) {
         require(seat.gameId.isNotBlank() && seat.credential.isNotBlank())
         OnlineServiceClient(seat.baseUrl)
@@ -131,6 +182,8 @@ class PreferencesOnlineSeatStore(
 
     companion object {
         private const val KEY = "seat"
+        private const val KEY_ALIAS = "cute-online-seat"
+        private const val ENCRYPTED = "encrypted-v1:"
         private const val REMOVED = "confirmed-removed"
     }
 }

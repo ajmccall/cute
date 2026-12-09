@@ -16,6 +16,115 @@ import org.xmlpull.v1.XmlPullParser
 @RunWith(AndroidJUnit4::class)
 class OnlineSeatStoreTest {
     @Test
+    fun savedSeatIsEncryptedAndReopens() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "online-store-test-${UUID.randomUUID()}"
+        val file = context.dataDir.resolve("shared_prefs/$name.xml")
+        try {
+            val seat = OnlineSeat("https://example.test", "game", "secret-credential")
+            val store =
+                PreferencesOnlineSeatStore(
+                    context.getSharedPreferences(name, Context.MODE_PRIVATE),
+                    file
+                )
+            store.save(seat)
+            org.junit.Assert.assertFalse(file.readText().contains("secret-credential"))
+            assertEquals(
+                seat,
+                PreferencesOnlineSeatStore(
+                    context.getSharedPreferences(name, Context.MODE_PRIVATE),
+                    file
+                ).load()
+            )
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
+    fun legacySeatAndPendingActionMigrateAndReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "online-store-test-${UUID.randomUUID()}"
+        val file = context.dataDir.resolve("shared_prefs/$name.xml")
+        try {
+            val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val legacy = """{"baseUrl":"https://example.test","gameId":"game",""" +
+                """"credential":"legacy-secret","pending":{"actionId":"action",""" +
+                """"expectedRevision":7,"kind":"move","from":"e2","to":"e4","promotion":null}}"""
+            check(prefs.edit().putString("seat", legacy).commit())
+            val seat =
+                OnlineSeat(
+                    "https://example.test",
+                    "game",
+                    "legacy-secret",
+                    MoveAction("action", 7, "e2", "e4")
+                )
+            assertEquals(seat, PreferencesOnlineSeatStore(prefs, file).load())
+            org.junit.Assert.assertFalse(file.readText().contains("legacy-secret"))
+            assertEquals(seat, PreferencesOnlineSeatStore(prefs, file).load())
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
+    fun failedMigrationKeepsLegacyRecordForRetry() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "online-store-test-${UUID.randomUUID()}"
+        val file = context.dataDir.resolve("shared_prefs/$name.xml")
+        try {
+            val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val legacy = """{"baseUrl":"https://example.test","gameId":"game",""" +
+                """"credential":"legacy-secret","pending":null}"""
+            check(prefs.edit().putString("seat", legacy).commit())
+            val before = file.readBytes()
+            val failing = object : android.content.SharedPreferences by prefs {
+                override fun edit(): android.content.SharedPreferences.Editor {
+                    val editor = prefs.edit()
+                    return object : android.content.SharedPreferences.Editor by editor {
+                        override fun putString(key: String?, value: String?) = apply {
+                            editor.putString(key, value)
+                        }
+
+                        override fun commit() = false
+                    }
+                }
+            }
+            assertThrows(Exception::class.java) { PreferencesOnlineSeatStore(failing, file).load() }
+            org.junit.Assert.assertArrayEquals(before, file.readBytes())
+            assertEquals(
+                OnlineSeat("https://example.test", "game", "legacy-secret"),
+                PreferencesOnlineSeatStore(prefs, file).load()
+            )
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
+    fun damagedEncryptedSeatCannotBeOverwrittenOrCleared() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "online-store-test-${UUID.randomUUID()}"
+        val file = context.dataDir.resolve("shared_prefs/$name.xml")
+        try {
+            val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val store = PreferencesOnlineSeatStore(prefs, file)
+            val seat = OnlineSeat("https://example.test", "game", "credential")
+            store.save(seat)
+            check(prefs.edit().putString("seat", "encrypted-v1:AAAA").commit())
+            val damaged = file.readBytes()
+            assertThrows(Exception::class.java) { store.load() }
+            assertThrows(Exception::class.java) { store.save(seat) }
+            assertThrows(Exception::class.java) {
+                store.clearRemoved(seat.baseUrl, seat.credential)
+            }
+            org.junit.Assert.assertArrayEquals(damaged, file.readBytes())
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
     fun pendingDoubleActionSurvivesStoreReopen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "online-store-test-${UUID.randomUUID()}"
