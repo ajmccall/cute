@@ -378,7 +378,7 @@
     "/v1/matchmaking/joins": {
       "post": {
         "summary": "Join oldest waiting game or create one",
-        "description": "Bearer is the persistent installation secret. Save it and the exact joinId and newly generated seat credential securely before sending. Retry the identical request after timeout or restart; it returns the same seat and latest snapshot. No secret is returned. Once a game ends, use a new joinId and a new seat credential. Legacy seats must first be associated.",
+        "description": "Bearer is the persistent installation secret. Save it and the exact joinId and newly generated seat credential securely before sending. Retry the identical request after timeout or restart; it returns the same seat and latest snapshot. No secret is returned. Once a game ends, use a new joinId and a new seat credential. Resolve a legacy seat association before joining: 200 confirms its binding; authenticated 410 confirms removal and permits a fresh join. Uncertain outcomes do not.",
         "security": [
           {
             "installationSecret": []
@@ -491,7 +491,7 @@
     "/v1/games/{id}/associate": {
       "post": {
         "summary": "Associate an existing seat with an installation",
-        "description": "Authenticate with the existing seat credential and provide the persistent installation secret. Repeat safely; do this before attempting matchmaking when upgrading a legacy saved seat. An active associated game prevents another join.",
+        "description": "Authenticate with the existing seat credential and provide the persistent installation secret. Resolve this before matchmaking when upgrading a legacy saved seat. A 200 confirms association; an authenticated 410 gameRemoved, gameExpired, or gameCancelled confirms removal and permits a fresh join with a new join ID and credential. Retry uncertain outcomes; other errors do not confirm removal. An active associated game prevents another join.",
         "parameters": [
           {
             "name": "id",
