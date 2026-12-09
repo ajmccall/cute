@@ -15,14 +15,34 @@ class OnlinePhone(private val dispatcher: CoroutineDispatcher) {
     val seats = InMemorySeatStore()
     val pendingJoins = InMemoryPendingJoinStore()
     val service = InMemoryService()
+    val matchmaking = InMemoryMatchmakingStore()
     var address = ServerAddressSource { ADDRESS }
     val preassigned = InMemoryPreassignedSeat()
 
-    fun launch() =
-        OnlineSeatRepository(seats, pendingJoins, service, address, preassigned, dispatcher)
+    fun launch() = OnlineSeatRepository(
+        seats,
+        pendingJoins,
+        service,
+        address,
+        preassigned,
+        matchmaking,
+        dispatcher
+    )
 
     companion object {
         const val ADDRESS = "https://play.example"
+    }
+}
+
+class InMemoryMatchmakingStore : MatchmakingStore {
+    var record: MatchmakingRecord? = null
+    var failsSaves = false
+    val installation get() = record?.installation
+    val pending get() = record?.pending
+    override fun load() = record
+    override fun save(record: MatchmakingRecord) {
+        check(!failsSaves)
+        this.record = record
     }
 }
 
@@ -82,6 +102,13 @@ class InMemoryPendingJoinStore : PendingJoinStore {
 
 /** The online game service as a phone meets it: [answer] decides each join it receives. */
 class InMemoryService : OnlineGameService {
+    val matches = mutableListOf<MatchmakingJoin>()
+    var matchAnswer: (MatchmakingJoin) -> JoinResult = { JoinResult.NoAnswer }
+    override fun matchmake(pending: MatchmakingJoin): JoinResult {
+        matches += pending
+        return matchAnswer(pending)
+    }
+
     val joins = mutableListOf<PendingJoin>()
     val seats = mutableListOf<OnlineSeat>()
     val actions = mutableListOf<MoveAction>()

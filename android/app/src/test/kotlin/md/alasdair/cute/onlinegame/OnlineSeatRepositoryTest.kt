@@ -23,6 +23,124 @@ class OnlineSeatRepositoryTest {
     private fun TestScope.phone() = OnlinePhone(StandardTestDispatcher(testScheduler))
 
     @Test
+    fun `matchmaking saves the installation and exact join before sending`() = runTest {
+        val phone = phone()
+        phone.service.matchAnswer = { pending ->
+            assertEquals(pending, phone.matchmaking.pending)
+            assertEquals(pending.installation, phone.matchmaking.installation)
+            JoinResult.NoAnswer
+        }
+        phone.launch().matchmake()
+        assertEquals(1, phone.service.matches.size)
+    }
+
+    @Test
+    fun `a matchmaking join that cannot be saved is never sent`() = runTest {
+        val phone = phone()
+        phone.matchmaking.failsSaves = true
+        val online = phone.launch()
+        online.matchmake()
+        assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.NotSaved), online.status.value)
+        assertTrue(phone.service.matches.isEmpty())
+    }
+
+    @Test
+    fun `a mismatched reply cannot replace an unrelated saved seat`() = runTest {
+        val phone = phone()
+        phone.launch().matchmake()
+        phone.seats.saved = SEAT
+        phone.service.matchAnswer = { pending ->
+            JoinResult.Joined(
+                OnlineSeat(pending.baseUrl, "another", pending.credential),
+                gameReply("another")
+            )
+        }
+        val online = phone.launch()
+        online.resume()
+        assertEquals(SEAT, phone.seats.saved)
+        assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
+        assertEquals(phone.service.matches.first(), phone.matchmaking.pending)
+    }
+
+    @Test
+    fun `an uncertain matchmaking join retries exactly after restart and saves the seat`() =
+        runTest {
+            val phone = phone()
+            phone.launch().matchmake()
+            val original = phone.service.matches.single()
+            assertTrue(Regex("[A-Za-z0-9_-]{43}").matches(original.installation))
+            assertTrue(Regex("[A-Za-z0-9_-]{43}").matches(original.credential))
+            assertNotEquals(original.installation, original.credential)
+            assertEquals(original.joinId, java.util.UUID.fromString(original.joinId).toString())
+            phone.service.matchAnswer = { pending ->
+                JoinResult.Joined(
+                    OnlineSeat(pending.baseUrl, "game-1", pending.credential),
+                    gameReply()
+                )
+            }
+            val restarted = phone.launch()
+            restarted.load()
+            assertEquals(1, phone.service.matches.size)
+            assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.Waiting), restarted.status.value)
+            restarted.resume()
+            assertEquals(listOf(original, original), phone.service.matches)
+            assertEquals(
+                OnlineSeat(original.baseUrl, "game-1", original.credential),
+                phone.seats.saved
+            )
+            assertNull(phone.matchmaking.pending)
+            assertEquals(original.installation, phone.matchmaking.installation)
+            assertEquals(
+                OnlineSeatStatus.Seat(phone.seats.saved!!, gameReply()),
+                restarted.status.value
+            )
+        }
+
+    @Test
+    fun `a matchmaking reply whose seat cannot be saved leaves the exact join pending`() = runTest {
+        val phone = phone()
+        phone.seats.failsSaves = true
+        phone.service.matchAnswer = { pending ->
+            JoinResult.Joined(
+                OnlineSeat(pending.baseUrl, "game-1", pending.credential),
+                gameReply()
+            )
+        }
+        val online = phone.launch()
+        online.matchmake()
+        assertEquals(phone.service.matches.single(), phone.matchmaking.pending)
+        assertNull(phone.seats.saved)
+        assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
+    }
+
+    @Test
+    fun `failure clearing a confirmed matchmaking join leaves the saved seat and request`() =
+        runTest {
+            val phone = phone()
+            phone.service.matchAnswer = { pending ->
+                phone.matchmaking.failsSaves = true
+                JoinResult.Joined(
+                    OnlineSeat(pending.baseUrl, "game-1", pending.credential),
+                    gameReply()
+                )
+            }
+            val online = phone.launch()
+            online.matchmake()
+            assertEquals(phone.service.matches.single(), phone.matchmaking.pending)
+            assertEquals(phone.service.matches.single().credential, phone.seats.saved?.credential)
+            assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
+            phone.matchmaking.failsSaves = false
+            phone.service.matchAnswer = { pending ->
+                JoinResult.Joined(
+                    OnlineSeat(pending.baseUrl, "game-1", pending.credential),
+                    gameReply()
+                )
+            }
+            phone.launch().resume()
+            assertNull(phone.matchmaking.pending)
+        }
+
+    @Test
     fun `a phone with nothing saved has no Seat`() = runTest {
         val online = phone().launch()
 

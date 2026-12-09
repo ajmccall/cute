@@ -61,6 +61,13 @@ internal fun onlineSeatRepository(
     ClientOnlineGameService(transport),
     address,
     preassigned,
+    object : MatchmakingStore {
+        private var record: MatchmakingRecord? = null
+        override fun load() = record
+        override fun save(record: MatchmakingRecord) {
+            this.record = record
+        }
+    },
     Dispatchers.IO
 )
 

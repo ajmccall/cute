@@ -2,6 +2,7 @@ package md.alasdair.cute.onlinegame.data
 
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -12,6 +13,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import md.alasdair.cute.localgame.data.IoDispatcher
+import md.alasdair.cute.onlinegame.MatchmakingJoin
+import md.alasdair.cute.onlinegame.MatchmakingRecord
+import md.alasdair.cute.onlinegame.MatchmakingStore
 import md.alasdair.cute.onlinegame.MoveAction
 import md.alasdair.cute.onlinegame.OnlineSeat
 import md.alasdair.cute.onlinegame.OnlineSeatStore
@@ -86,6 +90,7 @@ class OnlineSeatRepository @Inject constructor(
     private val service: OnlineGameService,
     private val address: ServerAddressSource,
     private val preassigned: PreassignedSeatSource,
+    private val matchmaking: MatchmakingStore,
     @IoDispatcher private val dispatcher: CoroutineDispatcher
 ) {
     private val state = MutableStateFlow<OnlineSeatStatus>(OnlineSeatStatus.Checking)
@@ -100,6 +105,15 @@ class OnlineSeatRepository @Inject constructor(
     private suspend fun read(sendPendingJoin: Boolean) {
         state.value = OnlineSeatStatus.Checking
         attempt {
+            val match = withContext(dispatcher) { matchmaking.load()?.pending }
+            if (match != null) {
+                if (sendPendingJoin) {
+                    sendMatchmaking(match)
+                } else {
+                    state.value = OnlineSeatStatus.PendingJoin(JoinStep.Waiting)
+                }
+                return@attempt
+            }
             val pending = withContext(dispatcher) {
                 pendingJoins.load().also { if (it == null) state.value = readSeat() }
             }
@@ -123,12 +137,62 @@ class OnlineSeatRepository @Inject constructor(
         preassigned.discard()
     }
 
+    /** Starts a matchmaking join only after the identity and exact request are durable. */
+    suspend fun matchmake() {
+        state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
+        val pending = try {
+            withContext(dispatcher) {
+                check(seats.load() == null && pendingJoins.load() == null)
+                val record = matchmaking.load()
+                check(record?.pending == null)
+                val installation = record?.installation ?: newCredential()
+                MatchmakingJoin(
+                    address.read(),
+                    installation,
+                    UUID.randomUUID().toString(),
+                    newCredential()
+                )
+                    .also { matchmaking.save(MatchmakingRecord(installation, it)) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            state.value = OnlineSeatStatus.PendingJoin(JoinStep.NotSaved)
+            return
+        }
+        attempt { sendMatchmaking(pending) }
+    }
+
+    private suspend fun sendMatchmaking(pending: MatchmakingJoin) {
+        state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
+        when (val result = withContext(dispatcher) { service.matchmake(pending) }) {
+            is JoinResult.Joined -> withContext(dispatcher) {
+                check(
+                    result.seat.baseUrl == pending.baseUrl &&
+                        result.seat.credential == pending.credential
+                )
+                check(result.reply.game.id == result.seat.gameId)
+                val existing = seats.load()
+                check(existing == null || existing == result.seat)
+                seats.save(result.seat)
+                matchmaking.save(MatchmakingRecord(pending.installation, null))
+                state.value = OnlineSeatStatus.Seat(result.seat, result.reply)
+            }
+            JoinResult.Removed -> state.value = OnlineSeatStatus.GameRemoved
+            else -> state.value = OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer)
+        }
+    }
+
     /** Starts a new join with [invite]: saved as a Pending join first, then sent. */
     suspend fun join(invite: String) {
         state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
         val pending = try {
             withContext(dispatcher) {
-                check(seats.load() == null && pendingJoins.load() == null)
+                check(
+                    seats.load() == null &&
+                        pendingJoins.load() == null &&
+                        matchmaking.load()?.pending == null
+                )
                 PendingJoin(address.read(), invite.trim(), newCredential()).also(pendingJoins::save)
             }
         } catch (e: CancellationException) {

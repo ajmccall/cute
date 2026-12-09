@@ -1,6 +1,7 @@
 package md.alasdair.cute.onlinegame.data
 
 import javax.inject.Inject
+import md.alasdair.cute.onlinegame.MatchmakingJoin
 import md.alasdair.cute.onlinegame.MoveAction
 import md.alasdair.cute.onlinegame.OnlineSeat
 import md.alasdair.cute.onlinegame.OnlineServiceClient
@@ -12,6 +13,8 @@ import md.alasdair.cute.onlinegame.ServiceTransport
 interface OnlineGameService {
     /** Sends a Pending join. Sending the same one again is answered as the first was. */
     fun join(pending: PendingJoin): JoinResult
+
+    fun matchmake(pending: MatchmakingJoin): JoinResult
 
     fun game(seat: OnlineSeat): ServiceReply
 
@@ -50,6 +53,25 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
             reply is ServiceReply.Error && reply.status == 410 && reply.code == "gameRemoved" ->
                 JoinResult.Removed
             else -> JoinResult.NoAnswer
+        }
+    }
+
+    override fun matchmake(pending: MatchmakingJoin): JoinResult {
+        val reply = client(
+            pending.baseUrl
+        ).matchmake(pending.installation, pending.joinId, pending.credential)
+        return if (reply is ServiceReply.Game &&
+            reply.seat in listOf("white", "black") &&
+            reply.game.id.isNotBlank()
+        ) {
+            JoinResult.Joined(OnlineSeat(pending.baseUrl, reply.game.id, pending.credential), reply)
+        } else if (reply is ServiceReply.Error &&
+            reply.status == 410 &&
+            reply.code in listOf("gameRemoved", "gameExpired", "gameCancelled")
+        ) {
+            JoinResult.Removed
+        } else {
+            JoinResult.NoAnswer
         }
     }
 
