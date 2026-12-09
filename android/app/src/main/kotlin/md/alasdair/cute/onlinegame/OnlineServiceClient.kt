@@ -32,6 +32,12 @@ class OnlineServiceClient(
         transport.request("POST", "$base/v1/game-joins", credential, body)
     }
 
+    fun matchmake(installation: String, joinId: String, credential: String): ServiceReply =
+        execute {
+            val body = JSONObject().put("joinId", joinId).put("credential", credential).toString()
+            transport.request("POST", "$base/v1/matchmaking/joins", installation, body)
+        }
+
     fun getGame(id: String, credential: String?): ServiceReply =
         execute { transport.request("GET", "$base/v1/games/${Uri.encode(id)}", credential, null) }
 
