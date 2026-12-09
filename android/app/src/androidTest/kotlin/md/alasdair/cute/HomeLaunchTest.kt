@@ -69,7 +69,12 @@ class HomeLaunchTest {
     fun onlineJoinUpReturnsThroughEntryToHome() {
         rule.onNodeWithText("Online play").performClick()
         rule.onNodeWithText("Join game").performClick()
-        rule.onNodeWithText("Invite").assertExists()
+        rule.waitUntil(5000) {
+            rule.onAllNodes(
+                hasText("Couldn’t open your saved seat.")
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Invite").assertDoesNotExist()
         rule.onNodeWithText("Up").assertDoesNotExist()
         rule.onNodeWithText("Navigate up").assertDoesNotExist()
         rule.onNodeWithContentDescription("Navigate up")
@@ -77,9 +82,6 @@ class HomeLaunchTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        rule.onNodeWithText("Join game").assertExists()
-        rule.onNodeWithText("Invite").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Navigate up").performClick()
         rule.onNodeWithText("Pass-and-play").assertExists()
         rule.onNodeWithContentDescription("Navigate up").assertDoesNotExist()
     }
@@ -98,7 +100,10 @@ class HomeLaunchTest {
         rule.onNodeWithText("Online play").performClick()
         rule.onNodeWithText("Join game").performClick()
         rule.activityRule.scenario.recreate()
-        rule.onNodeWithText("Invite").assertExists()
+        rule.waitUntil(5000) {
+            rule.onAllNodes(hasText("Retry")).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Invite").assertDoesNotExist()
         rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
     }
 
@@ -111,15 +116,17 @@ class HomeLaunchTest {
     }
 
     @Test
-    fun foregroundRetainsJoinFormAndNativeBackDismissesItOneLevel() {
+    fun foregroundRetainsFailedJoinAndNativeBackReturnsHome() {
         rule.onNodeWithText("Online play").performClick()
         rule.onNodeWithText("Join game").performClick()
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        rule.onNodeWithText("Invite").assertExists()
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithText("Join game").assertExists()
-        rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
+        rule.waitUntil(5000) {
+            rule.onAllNodes(
+                hasText("Couldn’t open your saved seat.")
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Invite").assertDoesNotExist()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithText("Pass-and-play").assertExists()
     }

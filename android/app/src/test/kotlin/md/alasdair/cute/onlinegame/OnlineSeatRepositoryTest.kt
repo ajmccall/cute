@@ -23,6 +23,40 @@ class OnlineSeatRepositoryTest {
     private fun TestScope.phone() = OnlinePhone(StandardTestDispatcher(testScheduler))
 
     @Test
+    fun `concurrent matchmaking requests do not replace the pending request`() = runTest {
+        val phone = phone()
+        val online = phone.launch()
+        val first = launch { online.matchmake() }
+        val second = launch { online.matchmake() }
+        first.join()
+        second.join()
+        assertEquals(1, phone.service.matches.size)
+        assertEquals(phone.service.matches.single(), phone.matchmaking.pending)
+        assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.NoAnswer), online.status.value)
+    }
+
+    @Test
+    fun `loading while a matchmaking request is in flight cannot replace its status`() = runTest {
+        val phone = OnlinePhone(kotlinx.coroutines.Dispatchers.IO)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        phone.service.matchAnswer = {
+            entered.countDown()
+            check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            JoinResult.NoAnswer
+        }
+        val online = phone.launch()
+        val joining = launch(kotlinx.coroutines.Dispatchers.IO) { online.matchmake() }
+        check(entered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        val loading = launch(kotlinx.coroutines.Dispatchers.IO) { online.load() }
+        kotlinx.coroutines.delay(100)
+        assertEquals(OnlineSeatStatus.PendingJoin(JoinStep.Checking), online.status.value)
+        release.countDown()
+        joining.join()
+        loading.join()
+    }
+
+    @Test
     fun `matchmaking saves the installation and exact join before sending`() = runTest {
         val phone = phone()
         phone.service.matchAnswer = { pending ->

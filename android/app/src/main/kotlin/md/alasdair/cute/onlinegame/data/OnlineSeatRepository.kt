@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import md.alasdair.cute.localgame.data.IoDispatcher
 import md.alasdair.cute.onlinegame.MatchmakingJoin
@@ -93,14 +95,15 @@ class OnlineSeatRepository @Inject constructor(
     private val matchmaking: MatchmakingStore,
     @IoDispatcher private val dispatcher: CoroutineDispatcher
 ) {
+    private val operations = Mutex()
     private val state = MutableStateFlow<OnlineSeatStatus>(OnlineSeatStatus.Checking)
     val status: StateFlow<OnlineSeatStatus> = state.asStateFlow()
 
     /** Reads what is saved. A Pending join waits for [resume]: reading never sends it. */
-    suspend fun load() = read(sendPendingJoin = false)
+    suspend fun load() = operations.withLock { read(sendPendingJoin = false) }
 
     /** Reads what is saved, and sends a Pending join again: the same request as before. */
-    suspend fun resume() = read(sendPendingJoin = true)
+    suspend fun resume() = operations.withLock { read(sendPendingJoin = true) }
 
     private suspend fun read(sendPendingJoin: Boolean) {
         state.value = OnlineSeatStatus.Checking
@@ -138,7 +141,10 @@ class OnlineSeatRepository @Inject constructor(
     }
 
     /** Starts a matchmaking join only after the identity and exact request are durable. */
-    suspend fun matchmake() {
+    suspend fun matchmake() = operations.withLock {
+        if (state.value is OnlineSeatStatus.PendingJoin || state.value is OnlineSeatStatus.Seat) {
+            return@withLock
+        }
         state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
         val pending = try {
             withContext(dispatcher) {
@@ -158,7 +164,7 @@ class OnlineSeatRepository @Inject constructor(
             throw e
         } catch (_: Exception) {
             state.value = OnlineSeatStatus.PendingJoin(JoinStep.NotSaved)
-            return
+            return@withLock
         }
         attempt { sendMatchmaking(pending) }
     }
@@ -184,7 +190,7 @@ class OnlineSeatRepository @Inject constructor(
     }
 
     /** Starts a new join with [invite]: saved as a Pending join first, then sent. */
-    suspend fun join(invite: String) {
+    suspend fun join(invite: String) = operations.withLock {
         state.value = OnlineSeatStatus.PendingJoin(JoinStep.Checking)
         val pending = try {
             withContext(dispatcher) {
@@ -199,7 +205,7 @@ class OnlineSeatRepository @Inject constructor(
             throw e
         } catch (_: Exception) {
             state.value = OnlineSeatStatus.PendingJoin(JoinStep.NotSaved)
-            return
+            return@withLock
         }
         attempt { send(pending) }
     }
@@ -225,13 +231,20 @@ class OnlineSeatRepository @Inject constructor(
      * The player selected Join game after the service said the joined Game was removed:
      * discards that Game's Pending join, and its Seat if one was saved.
      */
-    suspend fun discardRemovedJoin() {
+    suspend fun discardRemovedJoin() = operations.withLock {
         state.value = OnlineSeatStatus.Checking
         attempt {
             withContext(dispatcher) {
-                val pending = checkNotNull(pendingJoins.load())
-                seats.clearRemoved(pending.baseUrl, pending.credential)
-                pendingJoins.clear()
+                val match = matchmaking.load()
+                val pending = pendingJoins.load()
+                if (match?.pending != null) {
+                    seats.clearRemoved(match.pending.baseUrl, match.pending.credential)
+                    matchmaking.save(MatchmakingRecord(match.installation, null))
+                } else {
+                    val legacy = checkNotNull(pending)
+                    seats.clearRemoved(legacy.baseUrl, legacy.credential)
+                    pendingJoins.clear()
+                }
                 state.value = OnlineSeatStatus.NoSeat
             }
         }
@@ -241,7 +254,7 @@ class OnlineSeatRepository @Inject constructor(
      * The player selected Join game on the board of a Game the service said was removed:
      * discards [seat], and its pending action with it.
      */
-    suspend fun removeSeat(seat: OnlineSeat) {
+    suspend fun removeSeat(seat: OnlineSeat) = operations.withLock {
         state.value = OnlineSeatStatus.Checking
         attempt {
             withContext(dispatcher) {
@@ -275,7 +288,7 @@ class OnlineSeatRepository @Inject constructor(
             withContext(dispatcher) { service.act(seat, action) }
 
         /** Returns only after [action], or its absence, is saved with the Seat. */
-        suspend fun savePendingAction(action: MoveAction?) {
+        suspend fun savePendingAction(action: MoveAction?) = operations.withLock {
             val saved = seat.copy(pending = action)
             withContext(dispatcher) {
                 seats.save(saved)

@@ -54,20 +54,21 @@ internal fun onlineSeatRepository(
     pendingJoins: PendingJoinStore = MemoryPendingJoinStore(),
     transport: ServiceTransport = Unreachable,
     address: ServerAddressSource = NoServerAddress,
-    preassigned: PreassignedSeatSource = NoPreassignedSeat
+    preassigned: PreassignedSeatSource = NoPreassignedSeat,
+    matchmaking: MatchmakingStore = object : MatchmakingStore {
+        private var record: MatchmakingRecord? = null
+        override fun load() = record
+        override fun save(record: MatchmakingRecord) {
+            this.record = record
+        }
+    }
 ) = OnlineSeatRepository(
     seats,
     pendingJoins,
     ClientOnlineGameService(transport),
     address,
     preassigned,
-    object : MatchmakingStore {
-        private var record: MatchmakingRecord? = null
-        override fun load() = record
-        override fun save(record: MatchmakingRecord) {
-            this.record = record
-        }
-    },
+    matchmaking,
     Dispatchers.IO
 )
 

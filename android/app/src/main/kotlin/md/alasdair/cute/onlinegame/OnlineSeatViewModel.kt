@@ -33,6 +33,24 @@ abstract class OnlineSeatViewModel(
         }
     }
 
+    fun matchmake() {
+        val shown = state.value
+        if (shown != OnlineEntryState.NoSeat &&
+            shown != OnlineEntryState.InvalidInvite &&
+            shown != OnlineEntryState.GameRemoved
+        ) {
+            return
+        }
+        step {
+            if (shown == OnlineEntryState.GameRemoved) repository.discardRemovedJoin()
+            if (repository.status.value == OnlineSeatStatus.NoSeat ||
+                repository.status.value == OnlineSeatStatus.InviteRefused
+            ) {
+                repository.matchmake()
+            }
+        }
+    }
+
     fun join(invite: String) {
         val shown = state.value
         if ((shown != OnlineEntryState.NoSeat && shown != OnlineEntryState.InvalidInvite) ||
