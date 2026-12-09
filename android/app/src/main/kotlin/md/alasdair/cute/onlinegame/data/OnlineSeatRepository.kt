@@ -221,14 +221,18 @@ class OnlineSeatRepository @Inject constructor(
     private suspend fun sendCancellation(seat: OnlineSeat) {
         state.value = OnlineSeatStatus.PendingCancellation(JoinStep.Checking)
         when (val result = withContext(dispatcher) { service.cancelWaiting(seat, checkNotNull(seat.cancelId)) }) {
-            CancelReply.Cancelled -> withContext(dispatcher) {
-                seats.clearRemoved(seat.baseUrl, seat.credential)
-                state.value = OnlineSeatStatus.CancellationConfirmed
+            CancelReply.Cancelled -> {
+                confirmAssociation(seat)
+                withContext(dispatcher) {
+                    seats.clearRemoved(seat.baseUrl, seat.credential)
+                    state.value = OnlineSeatStatus.CancellationConfirmed
+                }
             }
             is CancelReply.Other -> {
                 val reply = result.reply
                 if (reply is ServiceReply.Error && reply.status == 410 &&
                     reply.code in setOf("gameExpired", "gameCancelled", "gameRemoved")) {
+                    confirmAssociation(seat)
                     withContext(dispatcher) {
                         seats.clearRemoved(seat.baseUrl, seat.credential)
                         state.value = when (reply.code) {
@@ -248,6 +252,23 @@ class OnlineSeatRepository @Inject constructor(
                 } else {
                     state.value = OnlineSeatStatus.PendingCancellation(JoinStep.NoAnswer)
                 }
+            }
+        }
+    }
+
+    private suspend fun confirmAssociation(seat: OnlineSeat): ServiceReply {
+        val installation = withContext(dispatcher) {
+            val record = matchmaking.load()
+            check(record?.pending == null)
+            record?.installation ?: newCredential().also {
+                matchmaking.save(MatchmakingRecord(it, null))
+            }
+        }
+        return withContext(dispatcher) { service.associate(seat, installation) }.also { reply ->
+            when (reply) {
+                is ServiceReply.Game -> check(reply.game.id == seat.gameId && reply.seat in listOf("white", "black"))
+                is ServiceReply.Error -> check(reply.status == 410 && reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled"))
+                else -> error("Association is unresolved")
             }
         }
     }
@@ -298,9 +319,16 @@ class OnlineSeatRepository @Inject constructor(
     suspend fun discardRemovedJoin() = operations.withLock {
         state.value = OnlineSeatStatus.Checking
         attempt {
+            val (match, pending, saved) = withContext(dispatcher) {
+                Triple(matchmaking.load(), pendingJoins.load(), seats.load())
+            }
+            if (match?.pending == null && saved != null) {
+                val legacy = checkNotNull(pending)
+                check(saved.baseUrl == legacy.baseUrl && saved.credential == legacy.credential)
+                val reply = confirmAssociation(saved)
+                check(reply is ServiceReply.Error || (reply is ServiceReply.Game && reply.game.state == "finished"))
+            }
             withContext(dispatcher) {
-                val match = matchmaking.load()
-                val pending = pendingJoins.load()
                 if (match?.pending != null) {
                     seats.clearRemoved(match.pending.baseUrl, match.pending.credential)
                     matchmaking.save(MatchmakingRecord(match.installation, null))
@@ -342,7 +370,14 @@ class OnlineSeatRepository @Inject constructor(
                 }
                 is ServiceReply.Game -> {
                     check(reply.game.id == saved.first.gameId && reply.seat in listOf("white", "black"))
-                    state.value = OnlineSeatStatus.Seat(saved.first, reply)
+                    if (reply.game.state == "finished") {
+                        withContext(dispatcher) {
+                            seats.clearRemoved(saved.first.baseUrl, saved.first.credential)
+                            state.value = OnlineSeatStatus.NoSeat
+                        }
+                    } else {
+                        state.value = OnlineSeatStatus.Seat(saved.first, reply)
+                    }
                 }
                 else -> error("Association is unresolved")
             }

@@ -41,6 +41,66 @@ class OnlineSeatRepositoryTest {
     }
 
     @Test
+    fun `finished legacy seat is associated before joining another game`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        val finished = JOIN_REPLY.copy(game = JOIN_REPLY.game.copy(state = "finished"))
+        phone.service.associationAnswer = { _, _ -> finished }
+        val online = phone.launch()
+        online.load()
+        online.removeSeat(SEAT)
+        assertNull(phone.seats.saved)
+        assertEquals(OnlineSeatStatus.NoSeat, online.status.value)
+        online.matchmake()
+        assertEquals(phone.service.associations.single().second, phone.service.matches.single().installation)
+    }
+
+    @Test
+    fun `confirmed cancellation retains legacy seat until association resolves across restart`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        phone.service.cancelAnswer = { _, _ -> CancelReply.Cancelled }
+        phone.service.associationAnswer = { _, _ -> ServiceReply.Uncertain }
+        val online = phone.launch()
+        online.load()
+        online.cancelWaiting()
+        val cancelId = phone.seats.saved?.cancelId
+        val installation = phone.matchmaking.installation
+        assertTrue(cancelId != null && installation != null)
+        assertEquals(OnlineSeatStatus.CannotRead, online.status.value)
+        assertTrue(phone.service.matches.isEmpty())
+        phone.service.associationAnswer = { _, _ -> ServiceReply.Error(410, "gameCancelled") }
+        val reopened = phone.launch()
+        reopened.resume()
+        assertEquals(listOf(cancelId, cancelId), phone.service.cancellations)
+        assertEquals(listOf(installation, installation), phone.service.associations.map { it.second })
+        assertNull(phone.seats.saved)
+        reopened.matchmake()
+        assertEquals(installation, phone.service.matches.single().installation)
+    }
+
+    @Test
+    fun `removed legacy pending join retains saved seat until association is resolved`() = runTest {
+        val phone = phone()
+        phone.pendingJoins.saved = PENDING
+        phone.seats.saved = SEAT
+        phone.service.answer = { JoinResult.Removed }
+        phone.service.associationAnswer = { _, _ -> ServiceReply.Uncertain }
+        val online = phone.launch()
+        online.resume()
+        online.discardRemovedJoin()
+        assertEquals(SEAT, phone.seats.saved)
+        assertEquals(PENDING, phone.pendingJoins.saved)
+        val installation = phone.matchmaking.installation
+        assertTrue(installation != null)
+        phone.service.associationAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
+        phone.launch().discardRemovedJoin()
+        assertNull(phone.seats.saved)
+        assertNull(phone.pendingJoins.saved)
+        assertEquals(listOf(installation, installation), phone.service.associations.map { it.second })
+    }
+
+    @Test
     fun `uncertain cancellation is reported separately from a join and retried after reopening`() = runTest {
         val phone = phone()
         phone.seats.saved = SEAT
