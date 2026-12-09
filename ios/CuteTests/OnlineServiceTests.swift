@@ -203,6 +203,8 @@ private func name(_ result: OnlineJoinResult) -> String {
     case .joined: "joined"
     case .refused: "refused"
     case .removed: "removed"
+    case .expired: "expired"
+
     case .noAnswer: "no answer"
     }
 }

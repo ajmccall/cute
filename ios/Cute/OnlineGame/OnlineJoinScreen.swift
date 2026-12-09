@@ -19,6 +19,8 @@ struct OnlineJoinScreen: View {
                         Text("Checking join…")
                     case .inviteRefused:
                         Text("This invite can’t be used. Ask for a new one.")
+                    case .gameExpired:
+                        Text("Your waiting game expired.")
                     case .gameRemoved:
                         Text("This game is no longer available.")
                     case .joinNotSent(.noAnswer), .pendingJoin(.noAnswer):

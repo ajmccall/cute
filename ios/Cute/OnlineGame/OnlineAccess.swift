@@ -15,6 +15,7 @@ import Security
         case inviteRefused
         /// The service said the Invite's game is gone, and the Pending join is removed.
         case gameRemoved
+        case gameExpired
         case seat(OnlineGame)
         /// The saved record cannot be read. It is not treated as absent.
         case cannotRead
@@ -122,7 +123,8 @@ import Security
             return
         }
         status = .pendingJoin(.checking)
-        switch await route.matchmake(join) {
+        let awaitResult = await route.matchmake(join)
+        switch awaitResult {
         case .joined(let seat, let reply):
             guard ["white", "black"].contains(reply.seat), !reply.game.id.isEmpty,
                   reply.game.revision >= 0, ["waiting", "playing", "awaitingDouble", "finished"].contains(reply.game.state),
@@ -132,8 +134,11 @@ import Security
             }
             do { try store.acceptMatchmakingJoin(seat) } catch { status = .pendingJoin(.couldNotSave); return }
             open(initialReply: reply)
-        case .removed:
-            do { try store.discardMatchmakingJoin(); status = .gameRemoved }
+        case .removed, .expired:
+            do {
+                try store.discardMatchmakingJoin()
+                if case .expired = awaitResult { status = .gameExpired } else { status = .gameRemoved }
+            }
             catch { status = .pendingJoin(.couldNotSave) }
         case .refused, .noAnswer:
             status = .pendingJoin(.noAnswer)
@@ -154,7 +159,7 @@ import Security
             switch before {
             case .pendingJoin: status = .pendingJoin(.noAnswer)
             case .cannotRead: break
-            case .checking, .noSeat, .joinNotSent, .inviteRefused, .gameRemoved, .seat: status = .joinNotSent(.noAnswer)
+            case .checking, .noSeat, .joinNotSent, .inviteRefused, .gameRemoved, .gameExpired, .seat: status = .joinNotSent(.noAnswer)
             }
             return
         }
@@ -178,6 +183,8 @@ import Security
             discardJoin(settledAs: .inviteRefused)
         case .removed:
             discardJoin(settledAs: .gameRemoved)
+        case .expired:
+            discardJoin(settledAs: .gameExpired)
         case .noAnswer:
             status = .pendingJoin(.noAnswer)
         }

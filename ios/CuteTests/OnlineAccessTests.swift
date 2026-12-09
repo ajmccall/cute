@@ -652,6 +652,8 @@ private extension OnlineAccess {
         case .pendingJoin(.couldNotSave): "Pending join: could not save"
         case .inviteRefused: "Invite refused"
         case .gameRemoved: "Game removed"
+        case .gameExpired: "Game expired"
+
         case .seat: "Seat"
         case .cannotRead: "cannot read"
         }

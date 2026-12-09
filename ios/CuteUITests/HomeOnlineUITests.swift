@@ -18,6 +18,22 @@ final class HomeOnlineUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
     }
 
+    @MainActor func testExpiredPendingJoinExplainsExpiryAndAllowsJoiningAgain() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "expired-join-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+                                 "CUTE_UITEST_ONLINE_JOIN_STATUS": "503"]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
+        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
+        app.terminate()
+        app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "410"
+        app.launchEnvironment["CUTE_UITEST_ONLINE_GAME_REMOVED"] = "expired"
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Join game"].waitForExistence(timeout: 10))
+    }
+
     @MainActor func testSuccessfulJoinShowsWaitingAndAssignedColour() throws {
         var reply = try initialReply()
         reply["seat"] = "black"

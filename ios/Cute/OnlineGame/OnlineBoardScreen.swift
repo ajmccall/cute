@@ -15,7 +15,7 @@ struct OnlineEntryScreen: View {
                 Button("Retry") { access.open() }
             case .pendingJoin:
                 NavigationLink("Resume online game") { OnlineJoinScreen(access: access) }
-            case .noSeat, .joinNotSent, .inviteRefused, .gameRemoved:
+            case .noSeat, .joinNotSent, .inviteRefused, .gameRemoved, .gameExpired:
                 NavigationLink("Join game") { OnlineJoinScreen(access: access) }
             case .checking:
                 EmptyView()

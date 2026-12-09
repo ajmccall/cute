@@ -78,7 +78,8 @@ extension UITestHarness {
                 return OnlineUIJoinTransport(
                     status: status,
                     reply: environment[Self.joinReplyKey] ?? "{}",
-                    failsReads: environment[Self.getFailKey] == "1")
+                    failsReads: environment[Self.getFailKey] == "1",
+                    removalCode: environment[Self.gameRemovedKey])
             }
             return URLSessionOnlineTransport()
         }
@@ -99,10 +100,11 @@ private struct OnlineUIJoinTransport: OnlineTransport {
     let status: Int
     let reply: String
     let failsReads: Bool
+    let removalCode: String?
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if request.httpMethod == "GET", failsReads { throw URLError(.notConnectedToInternet) }
-        let body = status == 200 ? reply : (status == 410 ? #"{"error":"gameRemoved"}"# : #"{"error":"inviteUnavailable"}"#)
+        let body = status == 200 ? reply : (status == 410 ? (removalCode == "expired" ? #"{"error":"gameExpired"}"# : #"{"error":"gameRemoved"}"#) : #"{"error":"inviteUnavailable"}"#)
         return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 }

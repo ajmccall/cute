@@ -8,6 +8,8 @@ enum OnlineJoinResult {
     case refused
     /// The game the Invite was for is gone.
     case removed
+    /// The waiting game expired.
+    case expired
     /// Nothing that settles the join: the service may or may not have claimed the Seat.
     case noAnswer
 }
@@ -37,7 +39,9 @@ struct HTTPOnlineServiceRoute: OnlineServiceRoute {
         do {
             let reply = try await service(at: join.endpoint).matchmake(joinID: join.joinID, credential: join.credential, installation: join.installation)
             return .joined(OnlineSeat(endpoint: join.endpoint, gameID: reply.game.id, credential: join.credential), reply)
-        } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && code == "gameExpired" {
+            return .expired
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameCancelled"].contains(code) {
             return .removed
         } catch {
             return .noAnswer
