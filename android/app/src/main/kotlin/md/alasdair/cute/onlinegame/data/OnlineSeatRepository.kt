@@ -321,9 +321,30 @@ class OnlineSeatRepository @Inject constructor(
     suspend fun removeSeat(seat: OnlineSeat) = operations.withLock {
         state.value = OnlineSeatStatus.Checking
         attempt {
-            withContext(dispatcher) {
-                seats.clearRemoved(seat.baseUrl, seat.credential)
-                state.value = OnlineSeatStatus.NoSeat
+            val saved = withContext(dispatcher) {
+                val saved = checkNotNull(seats.load())
+                check(saved.baseUrl == seat.baseUrl && saved.gameId == seat.gameId &&
+                    saved.credential == seat.credential)
+                val record = matchmaking.load()
+                check(record?.pending == null)
+                val installation = record?.installation ?: newCredential().also {
+                    matchmaking.save(MatchmakingRecord(it, null))
+                }
+                saved to installation
+            }
+            when (val reply = withContext(dispatcher) { service.associate(saved.first, saved.second) }) {
+                is ServiceReply.Error -> {
+                    check(reply.status == 410 && reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled"))
+                    withContext(dispatcher) {
+                        seats.clearRemoved(saved.first.baseUrl, saved.first.credential)
+                        state.value = OnlineSeatStatus.NoSeat
+                    }
+                }
+                is ServiceReply.Game -> {
+                    check(reply.game.id == saved.first.gameId && reply.seat in listOf("white", "black"))
+                    state.value = OnlineSeatStatus.Seat(saved.first, reply)
+                }
+                else -> error("Association is unresolved")
             }
         }
     }

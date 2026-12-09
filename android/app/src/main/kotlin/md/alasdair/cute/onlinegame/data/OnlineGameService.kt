@@ -15,6 +15,8 @@ interface OnlineGameService {
     /** Sends a Pending join. Sending the same one again is answered as the first was. */
     fun join(pending: PendingJoin): JoinResult
 
+    fun associate(seat: OnlineSeat, installation: String): ServiceReply
+
     fun matchmake(pending: MatchmakingJoin): JoinResult
 
     fun cancelWaiting(seat: OnlineSeat, cancelId: String): CancelReply
@@ -60,6 +62,9 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
             else -> JoinResult.NoAnswer
         }
     }
+
+    override fun associate(seat: OnlineSeat, installation: String): ServiceReply =
+        client(seat.baseUrl).associate(seat.gameId, seat.credential, installation)
 
     override fun matchmake(pending: MatchmakingJoin): JoinResult {
         val reply = client(

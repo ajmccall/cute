@@ -23,6 +23,24 @@ class OnlineSeatRepositoryTest {
     private fun TestScope.phone() = OnlinePhone(StandardTestDispatcher(testScheduler))
 
     @Test
+    fun `removing a legacy seat retries uncertain association with the saved installation`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT.copy(pending = ACTION)
+        phone.service.associationAnswer = { _, _ -> ServiceReply.Uncertain }
+        val online = phone.launch()
+        online.load()
+        online.removeSeat(SEAT)
+        val installation = phone.matchmaking.installation
+        assertTrue(installation != null)
+        assertEquals(SEAT.copy(pending = ACTION), phone.seats.saved)
+        assertEquals(listOf(SEAT.copy(pending = ACTION) to installation), phone.service.associations)
+        phone.service.associationAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
+        phone.launch().removeSeat(SEAT)
+        assertEquals(listOf(installation, installation), phone.service.associations.map { it.second })
+        assertNull(phone.seats.saved)
+    }
+
+    @Test
     fun `uncertain cancellation is reported separately from a join and retried after reopening`() = runTest {
         val phone = phone()
         phone.seats.saved = SEAT
