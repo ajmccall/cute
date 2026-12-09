@@ -3,6 +3,18 @@ import Testing
 @testable import Cute
 
 @Suite struct OnlineServiceTests {
+    @Test func matchmakingJoinSendsInstallationAndPersistedJoinDetails() async throws {
+        let transport = RecordingTransport(status: 200, body: try fixtureResponse("preassigned-seat"))
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        _ = try await service.matchmake(joinID: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", credential: "seat-secret", installation: "installation-secret")
+        #expect(transport.request?.url?.path == "/v1/matchmaking/joins")
+        #expect(transport.request?.httpMethod == "POST")
+        #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer installation-secret")
+        let body = try #require(transport.request?.httpBody)
+        let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent == ["joinId": "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", "credential": "seat-secret"])
+    }
+
     @Test func joinSendsInviteAndCandidateCredentialToContractEndpoint() async throws {
         let transport = RecordingTransport(status: 200, body: try fixtureResponse("preassigned-seat"))
         let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)

@@ -94,6 +94,14 @@ struct OnlineService {
     let baseURL: URL
     let transport: any OnlineTransport
 
+    func matchmake(joinID: String, credential: String, installation: String) async throws -> OnlineGameReply {
+        var request = try makeRequest(path: "v1/matchmaking/joins", credential: installation)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["joinId": joinID, "credential": credential])
+        return try await send(request)
+    }
+
     func join(invite: String, credential: String) async throws -> OnlineGameReply {
         var request = try makeRequest(path: "v1/game-joins", credential: credential)
         request.httpMethod = "POST"
