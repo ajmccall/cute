@@ -3,6 +3,67 @@ import Testing
 @testable import Cute
 
 @MainActor @Suite struct OnlineGameTests {
+    @Test func uncertainCancellationRetriesSameRequestAndShowsMatchedGame() async throws {
+        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var waiting = try #require(response["game"] as? [String: Any])
+        waiting["state"] = "waiting"
+        response["game"] = waiting
+        let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
+        let store = PendingTestStore()
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let first = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await first.refresh()
+        transport.failActions = true
+        await first.cancelWaiting()
+        #expect(first.connection == .disconnected)
+        #expect(store.cancellationID != nil)
+        transport.failActions = false
+        waiting["state"] = "playing"
+        waiting["revision"] = 1
+        transport.body = try JSONSerialization.data(withJSONObject: ["outcome": "matched", "seat": "white", "game": waiting])
+        let reopened = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await reopened.refresh()
+        let posts = transport.requests.filter { $0.httpMethod == "POST" }
+        #expect(posts.count == 2)
+        #expect(posts.first?.httpBody == posts.last?.httpBody)
+        #expect(reopened.connection == .current)
+        #expect(reopened.reply?.game.state == "playing")
+        #expect(store.cancellationID == nil)
+    }
+
+    @Test(arguments: ["gameExpired", "gameRemoved"])
+    func cancellationReceivesDefinitiveRemoval(code: String) async throws {
+        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var snapshot = try #require(response["game"] as? [String: Any])
+        snapshot["state"] = "waiting"
+        response["game"] = snapshot
+        let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await game.refresh()
+        transport.removalCode = code
+        await game.cancelWaiting()
+        #expect(game.connection == .unavailable)
+        #expect(game.expired == (code == "gameExpired"))
+        #expect(game.position == nil)
+    }
+
+    @Test func cancellationConfirmsItsOwnOutcome() async throws {
+        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var snapshot = try #require(response["game"] as? [String: Any])
+        snapshot["state"] = "waiting"
+        response["game"] = snapshot
+        let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        await game.refresh()
+        transport.body = Data(#"{"outcome":"cancelled"}"#.utf8)
+        await game.cancelWaiting()
+        #expect(game.connection == .unavailable)
+        #expect(game.cancelled)
+        #expect(store.cancellationID != nil)
+    }
+
     @Test func lostResignationIsNotShownAsAFinalResult() async throws {
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let store = PendingTestStore()
@@ -418,6 +479,10 @@ private final class TestPollClock: OnlinePollingClock {
 }
 private final class PendingTestStore: OnlinePendingStore {
     var pending: OnlineAction?
+    var cancellationID: String?
+    func cancellation() throws -> String? { cancellationID }
+    func saveCancellation(_ id: String) throws { cancellationID = id }
+    func clearCancellation() throws { cancellationID = nil }
     var savedActions: [OnlineAction] = []
     var failSave = false
     func load() throws -> OnlineAction? { pending }

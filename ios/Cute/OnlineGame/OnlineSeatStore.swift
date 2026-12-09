@@ -23,6 +23,8 @@ struct OnlineMatchmakingJoin: Codable, Equatable {
 /// What this phone has saved for online play: its Seat with that Seat's unresolved action, or its
 /// Pending join, never both.
 protocol OnlineSeatStore: OnlinePendingStore {
+    func saveInstallationSecret(_ secret: String) throws
+    func discardMatchmakingJoin() throws
     func installationSecret() throws -> String?
     func matchmakingJoin() throws -> OnlineMatchmakingJoin?
     func saveMatchmakingJoin(_ join: OnlineMatchmakingJoin) throws
@@ -43,6 +45,8 @@ protocol OnlineSeatStore: OnlinePendingStore {
 
 // Older test and provisioning stores cannot silently accept matchmaking records.
 extension OnlineSeatStore {
+    func saveInstallationSecret(_ secret: String) throws { throw KeychainOnlineSeatStore.StoreError(status: errSecUnimplemented) }
+    func discardMatchmakingJoin() throws { throw KeychainOnlineSeatStore.StoreError(status: errSecUnimplemented) }
     func installationSecret() throws -> String? { throw KeychainOnlineSeatStore.StoreError(status: errSecUnimplemented) }
     func matchmakingJoin() throws -> OnlineMatchmakingJoin? { nil }
     func saveMatchmakingJoin(_ join: OnlineMatchmakingJoin) throws { throw KeychainOnlineSeatStore.StoreError(status: errSecUnimplemented) }
@@ -68,6 +72,19 @@ struct KeychainOnlineSeatStore: OnlineSeatStore {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: "md.alasdair.cute.online-seat",
          kSecAttrAccount as String: account]
+    }
+
+    func saveInstallationSecret(_ secret: String) throws {
+        guard var record = try read(), record.seat != nil,
+              record.installation == nil || record.installation == secret else { throw StoreError(status: errSecDuplicateItem) }
+        record.installation = secret
+        try update(record)
+    }
+
+    func discardMatchmakingJoin() throws {
+        guard var record = try read(), record.matchmakingJoin != nil, record.seat == nil else { throw StoreError(status: errSecItemNotFound) }
+        record.matchmakingJoin = nil
+        try update(record)
     }
 
     func installationSecret() throws -> String? { try read()?.installation }

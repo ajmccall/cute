@@ -132,8 +132,10 @@ import Security
             }
             do { try store.acceptMatchmakingJoin(seat) } catch { status = .pendingJoin(.couldNotSave); return }
             open(initialReply: reply)
-        case .refused, .removed, .noAnswer:
-            // A separate slice must settle authenticated removal without losing identity.
+        case .removed:
+            do { try store.discardMatchmakingJoin(); status = .gameRemoved }
+            catch { status = .pendingJoin(.couldNotSave) }
+        case .refused, .noAnswer:
             status = .pendingJoin(.noAnswer)
         }
     }
@@ -204,6 +206,46 @@ import Security
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
         return Data(bytes).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    /// Retain the old seat until association is confirmed, including after an uncertain reply.
+    func joinAfterFinished(_ game: OnlineGame) async {
+        guard case .seat(let held) = status, held === game, game.connection == .current,
+              game.reply?.game.state == "finished", !joining else { return }
+        joining = true
+        defer { joining = false }
+        guard await resolveAssociationAndRemove(game, allowFinished: true) else { return }
+        status = .noSeat
+    }
+
+    func releaseRemovedGame(_ game: OnlineGame) async -> Discard {
+        guard case .seat(let held) = status, held === game, game.connection == .unavailable, !joining else { return .notRemoved }
+        joining = true
+        defer { joining = false }
+        guard await resolveAssociationAndRemove(game, allowFinished: false) else { return .failed }
+        status = .noSeat
+        return .discarded
+    }
+
+    private func resolveAssociationAndRemove(_ game: OnlineGame, allowFinished: Bool) async -> Bool {
+        do {
+            guard let seat = try store.seat(), game.isSeat(seat) else { return false }
+            let installation: String
+            if let saved = try store.installationSecret() { installation = saved }
+            else {
+                guard let generated = Self.newCredential() else { return false }
+                try store.saveInstallationSecret(generated)
+                installation = generated
+            }
+            do {
+                let reply = try await route.service(at: seat.endpoint).associate(gameID: seat.gameID, credential: seat.credential, installation: installation)
+                guard allowFinished, reply.game.id == seat.gameID, reply.game.state == "finished" else { return false }
+            } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
+                // Authenticated removal settles association without discarding the installation identity.
+            }
+            try store.removeSeat(seat)
+            return true
+        } catch { return false }
     }
 
     func discardRemovedGame(_ removed: OnlineGame) -> Discard {

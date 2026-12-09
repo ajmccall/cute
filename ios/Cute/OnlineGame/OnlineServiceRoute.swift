@@ -37,6 +37,8 @@ struct HTTPOnlineServiceRoute: OnlineServiceRoute {
         do {
             let reply = try await service(at: join.endpoint).matchmake(joinID: join.joinID, credential: join.credential, installation: join.installation)
             return .joined(OnlineSeat(endpoint: join.endpoint, gameID: reply.game.id, credential: join.credential), reply)
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
+            return .removed
         } catch {
             return .noAnswer
         }

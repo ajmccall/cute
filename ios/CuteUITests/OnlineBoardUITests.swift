@@ -1,6 +1,22 @@
 import XCTest
 
 final class OnlineBoardUITests: XCTestCase {
+    @MainActor func testWaitingPlayerCanCancelAndSeeConfirmation() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var response = try XCTUnwrap(fixture["response"] as? [String: Any])
+        var game = try XCTUnwrap(response["game"] as? [String: Any])
+        game["state"] = "waiting"
+        response["game"] = game
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "cancel-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_CANCEL": "cancelled"]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10))
+        app.buttons["Cancel waiting"].tap()
+        XCTAssertTrue(app.staticTexts["Your waiting game was cancelled."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Join game"].exists)
+    }
+
     @MainActor func testRemovedGameAllowsJoiningFreshInvite() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])

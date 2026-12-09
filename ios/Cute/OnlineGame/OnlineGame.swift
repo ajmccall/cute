@@ -28,6 +28,7 @@ extension OnlinePendingStore {
     private(set) var reply: OnlineGameReply?
     private(set) var connection: Connection = .checking
     private(set) var expired = false
+    private(set) var cancelled = false
     private(set) var selection: Square?
     private(set) var actionRejected = false
     private var promotionDestination: Square?
@@ -112,11 +113,7 @@ extension OnlinePendingStore {
             }
         } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
-            expired = code == "gameExpired"
-            reply = nil
-            selection = nil
-            cancelPromotion()
-            connection = .unavailable
+            markRemoved(code)
         } catch {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
             selection = nil
@@ -142,18 +139,30 @@ extension OnlinePendingStore {
             }
             connection = .unconfirmed
             try await sendCancellation(id, generation: generation)
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
+            guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            markRemoved(code)
         } catch {
             guard generation == lifecycleGeneration else { return }
             connection = .disconnected
         }
     }
 
+    private func markRemoved(_ code: String?) {
+        expired = code == "gameExpired"
+        cancelled = code == "gameCancelled"
+        reply = nil
+        selection = nil
+        cancelPromotion()
+        connection = .unavailable
+    }
+
     private func sendCancellation(_ id: String, generation: Int) async throws {
         let result = try await service.cancelWaiting(gameID: gameID, credential: credential, cancelID: id)
         switch result.outcome {
         case "cancelled":
-            try pendingStore.clearCancellation()
-            guard generation == lifecycleGeneration else { return }
+            guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            cancelled = true
             reply = nil
             connection = .unavailable
         case "matched":

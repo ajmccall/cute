@@ -71,7 +71,8 @@ extension UITestHarness {
                     move: environment[Self.moveReplyKey].map { Data($0.utf8) },
                     poll: environment[Self.pollReplyKey].map { Data($0.utf8) },
                     removed: environment[Self.gameRemovedKey],
-                    holdsAction: environment[Self.holdActionKey] == "1")
+                    holdsAction: environment[Self.holdActionKey] == "1",
+                    cancellation: environment["CUTE_UITEST_ONLINE_CANCEL"])
             }
             if let status = environment[Self.joinStatusKey].flatMap(Int.init) {
                 return OnlineUIJoinTransport(
@@ -112,14 +113,16 @@ private final class OnlineUITestTransport: OnlineTransport {
     private let poll: Data?
     private let removed: String?
     private let holdsAction: Bool
+    private let cancellation: String?
     private var reads = 0
 
-    init(data: Data, move: Data?, poll: Data?, removed: String?, holdsAction: Bool) {
+    init(data: Data, move: Data?, poll: Data?, removed: String?, holdsAction: Bool, cancellation: String?) {
         current = data
         self.move = move
         self.poll = poll
         self.removed = removed
         self.holdsAction = holdsAction
+        self.cancellation = cancellation
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -127,6 +130,10 @@ private final class OnlineUITestTransport: OnlineTransport {
             let code = removed == "expired" ? "gameExpired" : "gameRemoved"
             let body = try JSONSerialization.data(withJSONObject: ["error": code])
             return (body, HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
+        }
+        if request.url?.lastPathComponent == "cancel-waiting", let cancellation {
+            let body = try JSONSerialization.data(withJSONObject: ["outcome": cancellation])
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
         let response: Data
         if request.httpMethod == "POST", let move {
@@ -156,6 +163,10 @@ private final class OnlineUITestSeatStore: OnlineSeatStore {
     private var held: OnlineSeat?
     private var join: OnlinePendingJoin?
     private var pending: OnlineAction?
+    private var cancellationID: String?
+    func cancellation() throws -> String? { cancellationID }
+    func saveCancellation(_ id: String) throws { cancellationID = id }
+    func clearCancellation() throws { cancellationID = nil }
 
     init(seat: OnlineSeat) { held = seat }
 
