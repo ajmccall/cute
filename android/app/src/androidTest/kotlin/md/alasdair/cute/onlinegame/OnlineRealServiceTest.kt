@@ -309,7 +309,7 @@ class OnlineRealServiceTest {
                             remember(seat.gameId) { OnlineGameViewModel(seat.gameId, repository) }
                         OnlineGameScreen(game) { destination.removeConfirmedSeat(seat) }
                     } else {
-                        OnlineEntryScreen(state, {}, destination::retry, destination::join)
+                        OnlineEntryScreen(state, {}, destination::retry, destination::matchmake)
                     }
                 }
             }

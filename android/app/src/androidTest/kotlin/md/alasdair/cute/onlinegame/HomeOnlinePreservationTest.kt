@@ -164,7 +164,7 @@ class HomeOnlinePreservationTest {
         val json = JSONObject(response.get())
         json.getJSONObject("game").put("state", "waiting").put("fen", JSONObject.NULL)
         response.set(json.toString())
-        roundTrip("Waiting for Black")
+        roundTrip("Waiting for an opponent")
     }
 
     @Test fun liveSeatSurvivesHomeAndForegroundRefresh() {

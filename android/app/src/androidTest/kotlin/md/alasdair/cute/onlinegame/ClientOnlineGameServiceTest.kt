@@ -69,6 +69,45 @@ class ClientOnlineGameServiceTest {
     }
 
     @Test
+    fun matchmakingUsesInstallationBearerAndKeepsTheSeatCredentialForBothColours() {
+        val pending =
+            MatchmakingJoin("https://example.test", "installation", "join-id", "seat-secret")
+        for (colour in listOf("white", "black")) {
+            var sentBody: JSONObject? = null
+            val client = ClientOnlineGameService(
+                ServiceTransport { method, url, credential, body ->
+                    assertEquals("POST", method)
+                    assertEquals("https://example.test/v1/matchmaking/joins", url)
+                    assertEquals("installation", credential)
+                    sentBody = JSONObject(body!!)
+                    HttpResponse(200, game(colour).toString())
+                }
+            )
+            val result = client.matchmake(pending) as JoinResult.Joined
+            assertEquals("join-id", sentBody!!.getString("joinId"))
+            assertEquals("seat-secret", sentBody!!.getString("credential"))
+            assertEquals(2, sentBody!!.length())
+            assertEquals(
+                OnlineSeat("https://example.test", "game-example", "seat-secret"),
+                result.seat
+            )
+            assertEquals(colour, result.reply.seat)
+        }
+    }
+
+    @Test
+    fun matchmakingRetainsUncertainAndOnlyAcceptsAuthenticatedRemovalErrors() {
+        val pending = MatchmakingJoin("https://example.test", "installation", "join-id", "seat")
+        assertEquals(JoinResult.Expired, service(410, error("gameExpired")).matchmake(pending))
+        for (code in listOf("gameRemoved", "gameCancelled")) {
+            assertEquals(JoinResult.Removed, service(410, error(code)).matchmake(pending))
+        }
+        assertEquals(JoinResult.NoAnswer, service(409, error("activeGame")).matchmake(pending))
+        assertEquals(JoinResult.NoAnswer, service(500, JSONObject()).matchmake(pending))
+        assertEquals(JoinResult.NoAnswer, service(200, game("spectator")).matchmake(pending))
+    }
+
+    @Test
     fun aGameIsReadAndActedOnAtItsSeatsAddressWithItsCredential() {
         val seat = OnlineSeat("https://seat.example", "game-example", "private-seat")
         val service = service(200, game("white"))

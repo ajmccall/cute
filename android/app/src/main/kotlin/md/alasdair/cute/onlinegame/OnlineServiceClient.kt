@@ -32,6 +32,40 @@ class OnlineServiceClient(
         transport.request("POST", "$base/v1/game-joins", credential, body)
     }
 
+    fun matchmake(installation: String, joinId: String, credential: String): ServiceReply =
+        execute {
+            val body = JSONObject().put("joinId", joinId).put("credential", credential).toString()
+            transport.request("POST", "$base/v1/matchmaking/joins", installation, body)
+        }
+
+    fun associate(id: String, credential: String, installation: String): ServiceReply = execute {
+        val body = JSONObject().put("installation", installation).toString()
+        transport.request("POST", "$base/v1/games/${Uri.encode(id)}/associate", credential, body)
+    }
+
+    fun cancelWaiting(id: String, credential: String, cancelId: String): CancelReply = try {
+        val body = JSONObject().put("cancelId", cancelId).toString()
+        val response = transport.request(
+            "POST",
+            "$base/v1/games/${Uri.encode(id)}/cancel-waiting",
+            credential,
+            body
+        )
+        if (response.status != 200) {
+            CancelReply.Other(decode(response))
+        } else {
+            when (JSONObject(response.body).optString("outcome")) {
+                "cancelled" -> CancelReply.Cancelled
+                "matched" -> CancelReply.Other(decode(response))
+                else -> CancelReply.Other(ServiceReply.Uncertain)
+            }
+        }
+    } catch (_: IOException) {
+        CancelReply.Other(ServiceReply.Uncertain)
+    } catch (_: JSONException) {
+        CancelReply.Other(ServiceReply.Uncertain)
+    }
+
     fun getGame(id: String, credential: String?): ServiceReply =
         execute { transport.request("GET", "$base/v1/games/${Uri.encode(id)}", credential, null) }
 
@@ -150,6 +184,10 @@ sealed interface ServiceReply {
         ServiceReply
     data class Error(val status: Int, val code: String) : ServiceReply
     data object Uncertain : ServiceReply
+}
+sealed interface CancelReply {
+    data object Cancelled : CancelReply
+    data class Other(val reply: ServiceReply) : CancelReply
 }
 data class HttpResponse(val status: Int, val body: String)
 fun interface ServiceTransport {

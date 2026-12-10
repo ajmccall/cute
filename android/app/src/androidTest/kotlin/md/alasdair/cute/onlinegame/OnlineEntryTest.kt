@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,14 +44,21 @@ class OnlineEntryTest {
     private val pendingJoins =
         SecurePendingJoinStore(folder.resolve("pending-join"), OnlineStoreModule.PENDING_JOIN_KEY)
 
-    /** The app's stores and debug operator files in this test's folder, and the real transport. */
-    private fun repository() = onlineSeatRepository(
-        seats,
-        pendingJoins,
-        HttpsServiceTransport(),
-        OnlineEndpointFile(folder.resolve("online-endpoint.json")),
-        PreassignedSeatFile(folder.resolve("online-seat.json"))
+    private val matchmaking = SecureMatchmakingStore(
+        folder.resolve("matchmaking"),
+        "online-entry-$name"
     )
+
+    /** The app's stores and debug operator files in this test's folder. */
+    private fun repository(transport: ServiceTransport = HttpsServiceTransport()) =
+        onlineSeatRepository(
+            seats,
+            pendingJoins,
+            transport,
+            OnlineEndpointFile(folder.resolve("online-endpoint.json")),
+            PreassignedSeatFile(folder.resolve("online-seat.json")),
+            matchmaking
+        )
 
     @After fun removeSavedData() {
         target.deleteSharedPreferences(name)
@@ -63,7 +69,13 @@ class OnlineEntryTest {
     fun returningAfterRemovedSeatWasClearedOffersJoinInsteadOfStaleResume() {
         val seat = OnlineSeat("https://example.test", "old-game", "seat")
         seats.save(seat)
-        val repository = repository()
+        val repository = repository(
+            ServiceTransport { method, url, credential, _ ->
+                check(method == "POST" && url == "https://example.test/v1/games/old-game/associate")
+                check(credential == "seat")
+                HttpResponse(410, "{\"error\":\"gameRemoved\"}")
+            }
+        )
         val entry = OnlineEntryViewModel(repository)
         val game = OnlineGameSeatViewModel(repository)
         rule.setContent {
@@ -94,6 +106,27 @@ class OnlineEntryTest {
     }
 
     @Test
+    fun uncertainCancellationExplainsAndRetriesWithoutClaimingSuccess() {
+        var retries = 0
+        rule.setContent {
+            CuteTheme { OnlineEntryScreen(OnlineEntryState.CancelDisconnected, {}, { retries++ }) }
+        }
+        rule.onNodeWithText("Cancellation is unconfirmed.").assertExists()
+        rule.onNodeWithText("Your waiting game was cancelled.").assertDoesNotExist()
+        rule.onNodeWithText("Retry").performClick()
+        assertTrue(retries == 1)
+    }
+
+    @Test
+    fun confirmedCancellationIsExplainedAndOffersJoin() {
+        rule.setContent {
+            CuteTheme { OnlineEntryScreen(OnlineEntryState.CancellationConfirmed, {}, {}) }
+        }
+        rule.onNodeWithText("Your waiting game was cancelled.").assertExists()
+        rule.onNodeWithText("Join game").assertExists()
+    }
+
+    @Test
     fun invalidInviteIsExplainedWhenTheScreenOpensAfterRetry() {
         rule.setContent { CuteTheme { OnlineEntryScreen(OnlineEntryState.InvalidInvite, {}, {}) } }
         rule.onNodeWithText("This invite can’t be used. Ask for a new one.").assertExists()
@@ -101,16 +134,14 @@ class OnlineEntryTest {
     }
 
     @Test
-    fun inviteIsNotClaimedUntilJoinIsTapped() {
-        var submitted: String? = null
+    fun joinGameStartsWithoutAskingForAnInvite() {
+        var submitted = false
         rule.setContent {
-            CuteTheme { OnlineEntryScreen(OnlineEntryState.NoSeat, {}, {}, { submitted = it }) }
+            CuteTheme { OnlineEntryScreen(OnlineEntryState.NoSeat, {}, {}, { submitted = true }) }
         }
         rule.onNodeWithText("Join game").performClick()
-        rule.onNodeWithText("Invite").performTextInput("private-invite")
-        rule.runOnIdle { org.junit.Assert.assertNull(submitted) }
-        rule.onNodeWithText("Join").performClick()
-        rule.runOnIdle { org.junit.Assert.assertEquals("private-invite", submitted) }
+        rule.onNodeWithText("Invite").assertDoesNotExist()
+        rule.runOnIdle { assertTrue(submitted) }
     }
 
     @Test
@@ -119,7 +150,7 @@ class OnlineEntryTest {
         val model = OnlineEntryViewModel(repository())
         rule.setContent {
             val state by model.uiState.collectAsStateWithLifecycle()
-            CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+            CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::matchmake) }
         }
         rule.waitUntil(5000) {
             rule.onAllNodes(
@@ -127,20 +158,18 @@ class OnlineEntryTest {
             ).fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Join game").performClick()
-        rule.onNodeWithText("Invite").performTextInput("invite")
-        rule.onNodeWithText("Join").performClick()
+        rule.onNodeWithText("Invite").assertDoesNotExist()
         rule.waitUntil(10000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("Retry")
             ).fetchSemanticsNodes().isNotEmpty()
         }
-        val pending = pendingJoins.load()!!
-        org.junit.Assert.assertEquals("invite", pending.invite)
+        val pending = matchmaking.load()!!.pending!!
         val reopened = OnlineEntryViewModel(repository())
         rule.waitUntil(10000) { reopened.uiState.value == OnlineEntryState.PendingJoin }
         rule.runOnUiThread { reopened.retry() }
         rule.waitUntil(10000) { reopened.uiState.value == OnlineEntryState.JoinDisconnected }
-        org.junit.Assert.assertEquals(pending, pendingJoins.load())
+        org.junit.Assert.assertEquals(pending, matchmaking.load()!!.pending)
     }
 
     @Test
@@ -152,7 +181,7 @@ class OnlineEntryTest {
         val model = OnlineEntryViewModel(repository())
         rule.setContent {
             val state by model.uiState.collectAsStateWithLifecycle()
-            CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+            CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::matchmake) }
         }
         rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.PendingJoin }
         rule.onNodeWithText("Resume online game").performClick()

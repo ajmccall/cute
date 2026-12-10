@@ -234,7 +234,7 @@ class OnlineInviteRealServiceTest {
             )
             rule.setContent {
                 val state by model.uiState.collectAsStateWithLifecycle()
-                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::matchmake) }
             }
             rule.waitUntil(10_000) {
                 rule.onAllNodes(hasText("Resume online game")).fetchSemanticsNodes().isNotEmpty()
@@ -315,7 +315,7 @@ class OnlineInviteRealServiceTest {
     private fun resumePending(model: OnlineEntryViewModel) {
         rule.setContent {
             val state by model.uiState.collectAsStateWithLifecycle()
-            CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+            CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::matchmake) }
         }
         rule.waitUntil(10_000) {
             rule.onAllNodes(hasText("Resume online game")).fetchSemanticsNodes().isNotEmpty()
@@ -354,7 +354,7 @@ class OnlineInviteRealServiceTest {
             )
             rule.setContent {
                 val state by model.uiState.collectAsStateWithLifecycle()
-                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::matchmake) }
             }
             rule.waitUntil(5000) {
                 rule.onAllNodes(hasText("Join game")).fetchSemanticsNodes().isNotEmpty()
@@ -460,7 +460,7 @@ class OnlineInviteRealServiceTest {
             )
             rule.setContent {
                 val state by model.uiState.collectAsStateWithLifecycle()
-                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::join) }
+                CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::matchmake) }
             }
             rule.waitUntil(5000) {
                 rule.onAllNodes(hasText("Join game")).fetchSemanticsNodes().isNotEmpty()

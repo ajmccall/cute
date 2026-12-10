@@ -48,6 +48,40 @@ class OnlineBoardTest {
     )
 
     @Test
+    fun waitingGameOffersExplicitCancellation() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val response = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        response.getJSONObject("game").put("state", "waiting")
+        var cancelled = false
+        val model =
+            modelFor(ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) })
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onCancel = { cancelled = true }) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Cancel waiting"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Cancel waiting").performClick()
+        assertTrue(cancelled)
+    }
+
+    @Test
+    fun expiredWaitingGameIsExplainedAndCanBeReplaced() {
+        val model = modelFor(
+            ServiceTransport { _, _, _, _ ->
+                HttpResponse(410, "{\"error\":\"gameExpired\"}")
+            }
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Your waiting game expired."))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Join game").assertExists()
+    }
+
+    @Test
     fun confirmedJoinBoardRemainsVisibleWhenFirstRefreshFails() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val response = JSONObject(
@@ -332,7 +366,10 @@ class OnlineBoardTest {
         val transport = ServiceTransport { _, _, _, _ ->
             HttpResponse(200, fixture.toString())
         }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        var joinAnother = false
+        rule.setContent {
+            CuteTheme { OnlineGameScreen(modelFor(transport), onJoinNew = { joinAnother = true }) }
+        }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Draw · Stalemate"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -341,6 +378,8 @@ class OnlineBoardTest {
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         rule.onNodeWithText("Offer double").assertDoesNotExist()
         rule.onNodeWithText("Next game").assertDoesNotExist()
+        rule.onNodeWithText("Join game").performScrollTo().performClick()
+        assertTrue(joinAnother)
     }
 
     @Test
@@ -391,7 +430,26 @@ class OnlineBoardTest {
     }
 
     @Test
-    fun whiteSeesWaitingUntilBlackJoins() {
+    fun blackSeesAssignedColourWhileWaitingForAnOpponent() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.put("seat", "black")
+        fixture.getJSONObject("game").put("state", "waiting").put("fen", JSONObject.NULL)
+            .put("inCheck", JSONObject.NULL).put("legalMoves", org.json.JSONArray())
+        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("You are Black"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Waiting for an opponent").assertExists()
+        rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
+    }
+
+    @Test
+    fun whiteSeesAssignedColourWhileWaitingForAnOpponent() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
             context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
@@ -401,9 +459,11 @@ class OnlineBoardTest {
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText("Waiting for Black"))
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Waiting for an opponent"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        rule.onNodeWithText("You are White").assertExists()
+        rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
     }
 
     @Test
