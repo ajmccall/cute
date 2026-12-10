@@ -3,6 +3,26 @@ import Testing
 @testable import Cute
 
 @Suite struct OnlineServiceTests {
+    @Test func scriptedMatchmakingRetryComparesJSONMeaningAndAuthentication() async throws {
+        let reply = String(decoding: try fixtureResponse("preassigned-seat"), as: UTF8.self)
+        for changed in ["none", "joinId", "credential", "installation"] {
+            let scripted = OnlineUIJoinTransport(status: 503, reply: reply, failsReads: false,
+                                                 removalCode: nil, holdJoin: false, succeedOnRetry: true)
+            let transport = ReorderedRetryTransport(wrapped: scripted)
+            let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+            await #expect(throws: (any Error).self) {
+                _ = try await service.matchmake(joinID: "original", credential: "seat", installation: "install")
+            }
+            let attempt = {
+                try await service.matchmake(joinID: changed == "joinId" ? "changed" : "original",
+                                            credential: changed == "credential" ? "changed" : "seat",
+                                            installation: changed == "installation" ? "changed" : "install")
+            }
+            if changed == "none" { _ = try await attempt() }
+            else { await #expect(throws: (any Error).self) { _ = try await attempt() } }
+        }
+    }
+
     @Test func matchmakingJoinSendsInstallationAndPersistedJoinDetails() async throws {
         let transport = RecordingTransport(status: 200, body: try fixtureResponse("preassigned-seat"))
         let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
@@ -230,5 +250,26 @@ private final class RecordingTransport: OnlineTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         self.request = request
         return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+}
+
+/// Forces the same JSON fields into opposite wire orders on successive sends.
+private final class ReorderedRetryTransport: OnlineTransport {
+    let wrapped: OnlineUIJoinTransport
+    private var count = 0
+    init(wrapped: OnlineUIJoinTransport) { self.wrapped = wrapped }
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        count += 1
+        var request = request
+        let body = try #require(request.httpBody)
+        let fields = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
+        let ordered = count == 1 ? ["joinId", "credential"] : ["credential", "joinId"]
+        let encoded = try ordered.map { key in
+            let value = try #require(fields[key])
+            let pair = try JSONSerialization.data(withJSONObject: [key: value], options: [.fragmentsAllowed])
+            return String(decoding: pair.dropFirst().dropLast(), as: UTF8.self)
+        }.joined(separator: ",")
+        request.httpBody = Data("{\(encoded)}".utf8)
+        return try await wrapped.send(request)
     }
 }

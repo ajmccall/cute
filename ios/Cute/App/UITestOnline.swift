@@ -98,7 +98,7 @@ private struct OnlineUITestAddress: OnlineServerAddress {
     func save(_ address: String) { operatorAddress.save(address) }
 }
 
-private final class OnlineUIJoinTransport: OnlineTransport {
+final class OnlineUIJoinTransport: OnlineTransport {
     let status: Int
     let reply: String
     let failsReads: Bool
@@ -114,6 +114,13 @@ private final class OnlineUIJoinTransport: OnlineTransport {
         self.removalCode = removalCode; self.holdJoin = holdJoin; self.succeedOnRetry = succeedOnRetry
     }
 
+    private func sameJSONBody(_ left: Data?, _ right: Data?) -> Bool {
+        guard let left, let right,
+              let first = try? JSONSerialization.jsonObject(with: left) as? [String: String],
+              let second = try? JSONSerialization.jsonObject(with: right) as? [String: String] else { return false }
+        return first == second
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if request.httpMethod == "GET", failsReads { throw URLError(.notConnectedToInternet) }
         if request.httpMethod == "POST" {
@@ -121,7 +128,7 @@ private final class OnlineUIJoinTransport: OnlineTransport {
             if joins == 1 {
                 firstJoinBody = request.httpBody
                 firstJoinAuthorization = request.value(forHTTPHeaderField: "Authorization")
-            } else if succeedOnRetry && (request.httpBody != firstJoinBody || request.value(forHTTPHeaderField: "Authorization") != firstJoinAuthorization) {
+            } else if succeedOnRetry && (!sameJSONBody(request.httpBody, firstJoinBody) || request.value(forHTTPHeaderField: "Authorization") != firstJoinAuthorization) {
                 throw URLError(.badServerResponse)
             }
             if holdJoin {
