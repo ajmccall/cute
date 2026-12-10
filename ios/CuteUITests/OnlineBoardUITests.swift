@@ -9,12 +9,14 @@ final class OnlineBoardUITests: XCTestCase {
         game["state"] = "waiting"
         response["game"] = game
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "cancel-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_CANCEL": "cancelled"]
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "cancel-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_CANCEL": "cancelled", "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10))
         app.buttons["Cancel waiting"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game was cancelled."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Join game"].exists)
+        app.buttons["Join game"].tap()
+        XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
     @MainActor func testRemovedGameAllowsJoiningFreshInvite() throws {

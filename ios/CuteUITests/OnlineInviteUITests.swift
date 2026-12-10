@@ -156,9 +156,6 @@ final class OnlineInviteUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "join-save-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_SAVE_FAIL": "1"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
-        let invite = app.textFields["Invite"]
-        XCTAssertTrue(invite.waitForExistence(timeout: 10)); invite.tap(); invite.typeText("private-invite")
-        app.buttons["Join"].tap()
         XCTAssertTrue(app.staticTexts["Couldn’t open your saved seat."].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["White to move"].exists)
         try app.performAccessibilityAudit()
