@@ -7,6 +7,12 @@ extension EnvironmentValues {
 struct OnlineJoinScreen: View {
     let access: OnlineAccess
     @State private var showBoard = false
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var hasSeat: Bool {
+        if case .seat = access.status { return true }
+        return false
+    }
 
     var body: some View {
         Group {
@@ -34,6 +40,18 @@ struct OnlineJoinScreen: View {
                 .tint(.primary)
                 .navigationTitle("Join game")
                 .task { await join() }
+            }
+        }
+        .onChange(of: hasSeat) {
+            if hasSeat { showBoard = true }
+        }
+        .onChange(of: scenePhase) {
+            guard scenePhase == .active else { return }
+            switch access.status {
+            case .pendingJoin(.notSent), .pendingJoin(.noAnswer), .pendingJoin(.couldNotSave):
+                Task { await join() }
+            default:
+                break
             }
         }
     }
