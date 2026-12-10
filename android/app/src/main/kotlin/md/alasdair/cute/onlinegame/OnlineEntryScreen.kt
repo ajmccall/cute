@@ -45,7 +45,7 @@ fun OnlineGameRoute(viewModel: OnlineGameSeatViewModel = hiltViewModel()) {
             creationCallback = { factory -> factory.create(seat.gameId) }
         )
         OnlineGameScreen(game, onCancel = viewModel::cancelWaiting) {
-            viewModel.removeConfirmedSeat(seat)
+            viewModel.joinAnother(seat)
         }
     } else {
         OnlineEntryScreen(state, {}, viewModel::retry, viewModel::matchmake)

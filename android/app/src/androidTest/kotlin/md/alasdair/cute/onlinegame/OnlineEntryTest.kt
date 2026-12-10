@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -103,6 +104,45 @@ class OnlineEntryTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Resume online game").assertDoesNotExist()
+    }
+
+    @Test
+    fun removedBoardJoinStartsMatchmakingWithOneTap() {
+        val seat = OnlineSeat("https://example.test", "old-game", "seat")
+        seats.save(seat)
+        folder.resolve("online-endpoint.json").writeText("""{"baseUrl":"https://example.test"}""")
+        val repository = repository(
+            ServiceTransport { _, url, _, _ ->
+                if (url.endsWith("/associate") || url.endsWith("/old-game")) {
+                    HttpResponse(410, """{"error":"gameRemoved"}""")
+                } else {
+                    HttpResponse(503, "{}")
+                }
+            }
+        )
+        val destination = OnlineGameSeatViewModel(repository)
+        rule.setContent {
+            val state by destination.uiState.collectAsStateWithLifecycle()
+            val current = (state as? OnlineEntryState.Ready)?.seat
+            CuteTheme {
+                if (current != null) {
+                    val game = remember(current.gameId) {
+                        OnlineGameViewModel(current.gameId, repository)
+                    }
+                    OnlineGameScreen(game, onJoinNew = { destination.joinAnother(current) })
+                } else {
+                    OnlineEntryScreen(state, {}, destination::retry, destination::matchmake)
+                }
+            }
+        }
+        rule.waitUntil(10000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("This game is no longer available."))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Join game").performClick()
+        rule.waitUntil(10000) { destination.uiState.value == OnlineEntryState.JoinDisconnected }
+        assertTrue(matchmaking.load()?.pending != null)
+        rule.onNodeWithText("Join game").assertDoesNotExist()
     }
 
     @Test
