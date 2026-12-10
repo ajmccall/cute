@@ -9,9 +9,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import md.alasdair.cute.onlinegame.HttpsServiceTransport
+import md.alasdair.cute.onlinegame.MatchmakingStore
 import md.alasdair.cute.onlinegame.OnlineSeatStore
 import md.alasdair.cute.onlinegame.PendingJoinStore
 import md.alasdair.cute.onlinegame.PreferencesOnlineSeatStore
+import md.alasdair.cute.onlinegame.SecureMatchmakingStore
 import md.alasdair.cute.onlinegame.SecurePendingJoinStore
 import md.alasdair.cute.onlinegame.ServiceTransport
 
@@ -29,6 +31,9 @@ abstract class OnlineStoreModule {
     abstract fun bindPendingJoinStore(store: SecurePendingJoinStore): PendingJoinStore
 
     @Binds
+    abstract fun bindMatchmakingStore(store: SecureMatchmakingStore): MatchmakingStore
+
+    @Binds
     abstract fun bindService(service: ClientOnlineGameService): OnlineGameService
 
     @Binds
@@ -38,6 +43,14 @@ abstract class OnlineStoreModule {
         const val PREFERENCES_NAME = "online-play"
         const val PENDING_JOIN_FILE = "pending-join"
         const val PENDING_JOIN_KEY = "cute-pending-join"
+
+        @Provides
+        @Singleton
+        fun provideMatchmakingStore(@ApplicationContext context: Context): SecureMatchmakingStore =
+            SecureMatchmakingStore(
+                context.noBackupFilesDir.resolve("matchmaking"),
+                "cute-matchmaking"
+            )
 
         @Provides
         @Singleton

@@ -1,19 +1,13 @@
 package md.alasdair.cute.onlinegame
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -38,7 +32,7 @@ fun OnlineEntryRoute(
     LaunchedEffect(state) {
         if (state is OnlineEntryState.Joined) openGame()
     }
-    OnlineEntryScreen(state, openGame, viewModel::retry, viewModel::join, onUp)
+    OnlineEntryScreen(state, openGame, viewModel::retry, viewModel::matchmake, onUp)
 }
 
 @Composable
@@ -50,9 +44,11 @@ fun OnlineGameRoute(viewModel: OnlineGameSeatViewModel = hiltViewModel()) {
             key = seat.gameId,
             creationCallback = { factory -> factory.create(seat.gameId) }
         )
-        OnlineGameScreen(game) { viewModel.removeConfirmedSeat(seat) }
+        OnlineGameScreen(game, onCancel = viewModel::cancelWaiting) {
+            viewModel.joinAnother(seat)
+        }
     } else {
-        OnlineEntryScreen(state, {}, viewModel::retry, viewModel::join)
+        OnlineEntryScreen(state, {}, viewModel::retry, viewModel::matchmake)
     }
 }
 
@@ -61,15 +57,9 @@ fun OnlineEntryScreen(
     state: OnlineEntryState,
     onResume: () -> Unit,
     onRetry: () -> Unit,
-    onJoin: (String) -> Unit = {},
+    onJoin: () -> Unit = {},
     onUp: (() -> Unit)? = null
 ) {
-    var joining by rememberSaveable { mutableStateOf(false) }
-    var invite by remember { mutableStateOf("") }
-    BackHandler(
-        enabled =
-        joining && (state == OnlineEntryState.NoSeat || state == OnlineEntryState.InvalidInvite)
-    ) { joining = false }
     val content: @Composable () -> Unit = {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Text(stringResource(R.string.online_play))
@@ -79,27 +69,31 @@ fun OnlineEntryScreen(
                     if (state == OnlineEntryState.InvalidInvite) {
                         Text(stringResource(R.string.online_invalid_invite))
                     }
-                    if (joining) {
-                        OutlinedTextField(
-                            value = invite,
-                            onValueChange = { invite = it },
-                            label = { Text(stringResource(R.string.online_invite)) }
+                    Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
+                }
+                OnlineEntryState.CancellationConfirmed -> {
+                    Text(stringResource(R.string.online_cancelled))
+                    Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
+                }
+                OnlineEntryState.WaitingExpired,
+                OnlineEntryState.JoinExpired,
+                OnlineEntryState.SeatRemoved -> {
+                    Text(
+                        stringResource(
+                            if (state !=
+                                OnlineEntryState.SeatRemoved
+                            ) {
+                                R.string.online_expired
+                            } else {
+                                R.string.online_game_removed
+                            }
                         )
-                        Button(onClick = { onJoin(invite) }, enabled = invite.isNotBlank()) {
-                            Text(stringResource(R.string.online_join))
-                        }
-                    } else {
-                        Button(onClick = {
-                            joining = true
-                        }) { Text(stringResource(R.string.online_join_game)) }
-                    }
+                    )
+                    Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
                 }
                 OnlineEntryState.GameRemoved -> {
                     Text(stringResource(R.string.online_game_removed))
-                    Button(onClick = {
-                        joining = true
-                        onRetry()
-                    }) { Text(stringResource(R.string.online_join_game)) }
+                    Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
                 }
                 OnlineEntryState.PendingJoin -> Button(onClick = onRetry) {
                     Text(stringResource(R.string.online_resume))
@@ -107,6 +101,13 @@ fun OnlineEntryScreen(
                 OnlineEntryState.JoinChecking -> Text(stringResource(R.string.online_join_checking))
                 OnlineEntryState.JoinDisconnected -> {
                     Text(stringResource(R.string.online_disconnected))
+                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                }
+                OnlineEntryState.CancelChecking -> Text(
+                    stringResource(R.string.online_cancel_checking)
+                )
+                OnlineEntryState.CancelDisconnected -> {
+                    Text(stringResource(R.string.online_cancel_unconfirmed))
                     Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                 }
                 OnlineEntryState.Unreadable -> {
@@ -121,18 +122,7 @@ fun OnlineEntryScreen(
         }
     }
     if (onUp != null) {
-        DestinationWithUp(
-            onUp = {
-                if (joining &&
-                    (state == OnlineEntryState.NoSeat || state == OnlineEntryState.InvalidInvite)
-                ) {
-                    joining = false
-                } else {
-                    onUp()
-                }
-            },
-            content = content
-        )
+        DestinationWithUp(onUp = onUp, content = content)
     } else {
         content()
     }

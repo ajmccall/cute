@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { Chess, type Square } from 'chess.js';
+import { randomInt, randomUUID } from 'node:crypto';
 import { Store, digest, snapshot, type Color, type State } from './store.js';
 import { params, responses } from './schemas.js';
 
@@ -26,11 +27,96 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
     const seat:Color|null=hash && row && hash===row.white?'white':hash && row && hash===row.black?'black':null;
     return seat && row ? {seat,row} : null;
   }
+  function expire() {
+    store.db.prepare(`UPDATE matchmaking SET reason='gameExpired' WHERE reason IS NULL AND deadline<=? AND game IN (SELECT id FROM games WHERE removed=0 AND (white='' OR black IS NULL))`).run(now());
+    store.db.exec(`UPDATE games SET removed=1, data=NULL WHERE id IN (SELECT game FROM matchmaking WHERE reason='gameExpired') AND removed=0`);
+  }
+  function removal(id:string) { const m=store.db.prepare('SELECT reason FROM matchmaking WHERE game=?').get(id) as {reason:string|null}|undefined; return m?.reason ?? 'gameRemoved'; }
   app.get<{Params:{id:string}}>('/v1/games/:id', {schema:{params,response:responses('SeatGame')}}, async (request, reply) => {
-    const identity=auth(request.params.id,request.headers.authorization);
-    if (!identity) return reply.code(401).send({error:'invalidCredential'});
-    if (identity.row.removed) return reply.code(410).send({error:'gameRemoved'});
-    return {seat:identity.seat,game:snapshot(JSON.parse(identity.row.data!) as State,identity.seat)};
+    const result=store.transaction(()=>{ expire(); const identity=auth(request.params.id,request.headers.authorization);
+      if (!identity) return {status:401,body:{error:'invalidCredential'}};
+      if (identity.row.removed) return {status:410,body:{error:removal(identity.row.id)}};
+      return {status:200,body:{seat:identity.seat,game:snapshot(JSON.parse(identity.row.data!) as State,identity.seat)}};
+    });
+    return reply.code(result.status).send(result.body);
+  });
+  app.post<{Body:{joinId:string;credential:string}}>('/v1/matchmaking/joins',{schema:{body:{type:'object',additionalProperties:false,required:['joinId','credential'],properties:{joinId:base.actionId,credential:{type:'string'}}},response:responses('SeatGame')}},async(request,reply)=>{
+    const token=/^Bearer ([A-Za-z0-9_-]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? '';
+    const installation=digest(token,32), credential=digest(request.body.credential,32);
+    if(!installation || !credential || installation===credential) return reply.code(401).send({error:'invalidCredential'});
+    const result=store.transaction(()=>{
+      expire();
+      const old=store.db.prepare('SELECT * FROM joins WHERE installation=? AND joinId=?').get(installation,request.body.joinId) as {credential:string;game:string;seat:Color}|undefined;
+      if(old) {
+        if(old.credential!==credential) return {status:409,body:{error:'actionIdReused'}};
+        const row=store.get(old.game)!;
+        if(row.removed) return {status:410,body:{error:removal(row.id)}};
+        return {status:200,body:{seat:old.seat,game:snapshot(JSON.parse(row.data!) as State,old.seat)}};
+      }
+      const active=store.db.prepare('SELECT game FROM installations WHERE installation=?').get(installation) as {game:string}|undefined;
+      if(active) { const row=store.get(active.game)!; if(!row.removed && (JSON.parse(row.data!) as State).state!=='finished') return {status:409,body:{error:'activeGame'}}; }
+      if(store.db.prepare('SELECT id FROM games WHERE white=? OR black=?').get(credential,credential)) return {status:409,body:{error:'credentialReused'}};
+      const waiting=store.db.prepare('SELECT games.* FROM games JOIN matchmaking ON games.id=matchmaking.game WHERE games.removed=0 AND matchmaking.deadline>? AND (games.white=\'\' OR games.black IS NULL) ORDER BY matchmaking.created, games.rowid LIMIT 1').get(now()) as import('./store.js').Row|undefined;
+      let seat:Color, game:State;
+      if(waiting) {
+        seat=waiting.white===''?'white':'black'; game=JSON.parse(waiting.data!) as State; game.state='playing';game.revision++;
+        store.db.prepare(`UPDATE games SET ${seat}=?, data=? WHERE id=?`).run(credential,JSON.stringify(game),game.id);
+      } else {
+        seat=randomInt(2)===0?'white':'black';const id=randomUUID();
+        game={id,revision:0,state:'waiting',fen:new Chess().fen(),captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null};
+        store.db.prepare('INSERT INTO games (id,white,black,data) VALUES (?,?,?,?)').run(id,seat==='white'?credential:'',seat==='black'?credential:null,JSON.stringify(game));
+        store.db.prepare('INSERT INTO matchmaking (game,created,deadline,creator) VALUES (?,?,?,?)').run(id,now(),now()+86400000,seat);
+      }
+      store.db.prepare('INSERT INTO installations VALUES (?,?,?) ON CONFLICT(installation) DO UPDATE SET game=excluded.game,seat=excluded.seat').run(installation,game.id,seat);
+      store.db.prepare('INSERT INTO joins VALUES (?,?,?,?,?)').run(installation,request.body.joinId,credential,game.id,seat);
+      return {status:200,body:{seat,game:snapshot(game,seat)}};
+    });
+    return reply.code(result.status).send(result.body);
+  });
+  app.post<{Params:{id:string};Body:{installation:string}}>('/v1/games/:id/associate',{schema:{params,body:{type:'object',additionalProperties:false,required:['installation'],properties:{installation:{type:'string'}}},response:responses('SeatGame')}},async(request,reply)=>{
+    const installation=digest(request.body.installation,32);
+    if(!installation) return reply.code(401).send({error:'invalidCredential'});
+    const result=store.transaction(()=>{
+      expire();const identity=auth(request.params.id,request.headers.authorization);
+      if(!identity) return {status:401,body:{error:'invalidCredential'}};
+      const {row,seat}=identity;
+      if(row.removed) return {status:410,body:{error:removal(row.id)}};
+      if(installation===row.white || installation===row.black) return {status:401,body:{error:'invalidCredential'}};
+      const owner=store.db.prepare('SELECT installation FROM installations WHERE game=? AND seat=?').get(row.id,seat) as {installation:string}|undefined;
+      if(owner && owner.installation!==installation) return {status:409,body:{error:'seatAssociated'}};
+      const current=store.db.prepare('SELECT game,seat FROM installations WHERE installation=?').get(installation) as {game:string;seat:Color}|undefined;
+      if(current && (current.game!==row.id || current.seat!==seat)) {
+        const existing=store.get(current.game)!;
+        if(!existing.removed && (JSON.parse(existing.data!) as State).state!=='finished') return {status:409,body:{error:'activeGame'}};
+      }
+      store.db.prepare('INSERT INTO installations VALUES (?,?,?) ON CONFLICT(installation) DO UPDATE SET game=excluded.game,seat=excluded.seat').run(installation,row.id,seat);
+      return {status:200,body:{seat,game:snapshot(JSON.parse(row.data!) as State,seat)}};
+    });
+    return reply.code(result.status).send(result.body);
+  });
+  app.post<{Params:{id:string};Body:{cancelId:string}}>('/v1/games/:id/cancel-waiting',{schema:{params,body:{type:'object',additionalProperties:false,required:['cancelId'],properties:{cancelId:base.actionId}},response:responses('Cancellation')}},async(request,reply)=>{
+    const result=store.transaction(()=>{
+      expire();const identity=auth(request.params.id,request.headers.authorization);
+      if(!identity) return {status:401,body:{error:'invalidCredential'}};
+      const {seat,row}=identity;
+      const receipt=store.db.prepare('SELECT outcome FROM cancellations WHERE game=? AND seat=? AND cancelId=?').get(row.id,seat,request.body.cancelId) as {outcome:string}|undefined;
+      if(receipt?.outcome==='cancelled') return {status:200,body:{outcome:'cancelled'}};
+      if(row.removed) return {status:410,body:{error:removal(row.id)}};
+      const game=JSON.parse(row.data!) as State;
+      if(receipt?.outcome==='matched') return {status:200,body:{outcome:'matched',seat,game:snapshot(game,seat)}};
+      const m=store.db.prepare('SELECT creator FROM matchmaking WHERE game=?').get(row.id) as {creator:Color}|undefined;
+      const legacyCreator=!m && seat==='white' && (game.state==='waiting' || row.claimInvite!==null);
+      if(m ? m.creator!==seat : !legacyCreator) return {status:422,body:{error:'actionNotAllowed'}};
+      const outcome=game.state==='waiting'?'cancelled':'matched';
+      if(outcome==='cancelled') {
+        if(m) store.db.prepare("UPDATE matchmaking SET reason='gameCancelled' WHERE game=?").run(row.id);
+        else store.db.prepare("INSERT INTO matchmaking (game,created,deadline,creator,reason) VALUES (?,0,0,'white','gameCancelled')").run(row.id);
+        store.db.prepare('UPDATE games SET removed=1,data=NULL,invite=NULL,expires=NULL WHERE id=?').run(row.id);
+      }
+      store.db.prepare('INSERT INTO cancellations VALUES (?,?,?,?)').run(row.id,seat,request.body.cancelId,outcome);
+      return outcome==='cancelled'?{status:200,body:{outcome}}:{status:200,body:{outcome,seat,game:snapshot(game,seat)}};
+    });
+    return reply.code(result.status).send(result.body);
   });
   const failures:number[]=[];
   app.post<{Body:{invite:string}}>('/v1/game-joins',{schema:{body:{type:'object',additionalProperties:false,required:['invite'],properties:{invite:{type:'string'}}},response:responses('SeatGame')}},async(request,reply)=>{
@@ -45,21 +131,17 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
       }
       while(failures.length && failures[0] <= now()-60000) failures.shift();
       if(failures.length>=10) return {status:429,body:{error:'tryLater'}};
-      const row=invite ? store.db.prepare('SELECT * FROM games WHERE invite=? AND removed=0 AND black IS NULL').get(invite) as import('./store.js').Row|undefined : undefined;
-      if(!row || row.expires===null || row.expires<=now() || store.db.prepare('SELECT id FROM games WHERE white=? OR black=?').get(credential,credential)) { failures.push(now()); return {status:403,body:{error:'inviteUnavailable'}}; }
-      const game=JSON.parse(row.data!) as State;
-      game.state='playing'; game.fen=new Chess().fen(); game.revision++;
-      store.db.prepare('UPDATE games SET black=?,claimInvite=?,invite=NULL,expires=NULL,data=? WHERE id=?').run(credential,invite,JSON.stringify(game),game.id);
-      return {status:200,body:{seat:'black',game:snapshot(game,'black')}};
+      failures.push(now()); return {status:403,body:{error:'inviteUnavailable'}};
     });
     return reply.code(outcome.status).send(outcome.body);
   });
   app.post<{Params:{id:string};Body:Action}>('/v1/games/:id/actions',{schema:{params,body:actionSchema,response:responses('AcceptedAction')}},async(request,reply)=>{
     const outcome=store.transaction(()=>{
+      expire();
       const identity=auth(request.params.id,request.headers.authorization);
       if(!identity) return {status:401,body:{error:'invalidCredential'}};
       const {seat,row}=identity;
-      if(row.removed) return {status:410,body:{error:'gameRemoved'}};
+      if(row.removed) return {status:410,body:{error:removal(row.id)}};
       const g=JSON.parse(row.data!) as State, a=request.body, payload=canonical(a);
       const receipt=store.db.prepare('SELECT payload,revision FROM receipts WHERE game=? AND seat=? AND actionId=?').get(g.id,seat,a.actionId) as {payload:string;revision:number}|undefined;
       if(receipt) return receipt.payload===payload ? {status:200,body:{seat,acceptedRevision:receipt.revision,game:snapshot(g,seat)}} : {status:409,body:{error:'actionIdReused'}};

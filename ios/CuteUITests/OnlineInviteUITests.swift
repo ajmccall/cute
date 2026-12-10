@@ -1,16 +1,52 @@
 import XCTest
 
 final class OnlineInviteUITests: XCTestCase {
-    @MainActor func testRemovedPendingJoinCanBeReplaced() throws {
+    @MainActor func testReturningWhileJoinIsInFlightShowsTheSettledBoard() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let reply = try XCTUnwrap(fixture["response"] as? [String: Any])
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "lifecycle-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_HOLD_JOIN": "1", "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self)]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
+        XCTAssertTrue(app.staticTexts["Checking join…"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 20))
+        try app.performAccessibilityAudit()
+    }
+
+    @MainActor func testForegroundRetriesUnconfirmedPendingJoin() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let reply = try XCTUnwrap(fixture["response"] as? [String: Any])
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "foreground-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_STATUS": "503", "CUTE_UITEST_JOIN_RETRY_SUCCEEDS": "1", "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self)]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
+        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home); app.activate()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 15))
+        try app.performAccessibilityAudit()
+    }
+
+    @MainActor func testRemovedPendingMatchmakingCanBeReplaced() throws {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "removed-join-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "503", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_INVITE": "private-invite"]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap(); app.buttons["Join"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         app.terminate(); app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "410"; app.launch()
         app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["This game is no longer available."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.textFields["Invite"].exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Join game"].waitForExistence(timeout: 10))
         try app.performAccessibilityAudit()
+        app.terminate()
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let reply = try XCTUnwrap(fixture["response"] as? [String: Any])
+        app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "200"
+        app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_REPLY"] = String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self)
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
     }
 
     @MainActor func testRealServiceRejectsReplacedInviteAndAcceptsReplacement() throws {
@@ -68,10 +104,10 @@ final class OnlineInviteUITests: XCTestCase {
         var response = try XCTUnwrap(fixture["response"] as? [String: Any]); response["seat"] = "black"
         let board = BoardRobot()
         let app = board.app
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "separate-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_INVITE": "private-invite", "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "separate-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
         app.launch(); app.staticTexts["Pass-and-play"].tap(); app.buttons["square-e2"].tap(); app.buttons["square-e4"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap(); app.buttons["Join"].tap()
+        app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 5))
@@ -90,8 +126,8 @@ final class OnlineInviteUITests: XCTestCase {
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         var response = try XCTUnwrap(fixture["response"] as? [String: Any]); response["seat"] = "black"
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "join-offline-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_ONLINE_GET_FAIL": "1", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_INVITE": "private-invite", "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap(); app.buttons["Join"].tap()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "join-offline-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_ONLINE_GET_FAIL": "1", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
         XCTAssertTrue(app.staticTexts["Last confirmed position"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.buttons["Offer double"].exists)
@@ -156,15 +192,12 @@ final class OnlineInviteUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "join-save-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_SAVE_FAIL": "1"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
-        let invite = app.textFields["Invite"]
-        XCTAssertTrue(invite.waitForExistence(timeout: 10)); invite.tap(); invite.typeText("private-invite")
-        app.buttons["Join"].tap()
         XCTAssertTrue(app.staticTexts["Couldn’t open your saved seat."].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["White to move"].exists)
         try app.performAccessibilityAudit()
     }
 
-    @MainActor func testUnconfirmedJoinResumesAfterRelaunchWithoutInvite() throws {
+    @MainActor func testUnconfirmedMatchmakingResumesAfterRelaunch() throws {
         let fixtureURL = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixtureURL)) as? [String: Any])
         var response = try XCTUnwrap(fixture["response"] as? [String: Any])
@@ -173,10 +206,8 @@ final class OnlineInviteUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "join-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "503", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: data, as: UTF8.self)]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
-        let invite = app.textFields["Invite"]
-        XCTAssertTrue(invite.waitForExistence(timeout: 10))
-        invite.tap(); invite.typeText("private-invite"); app.buttons["Join"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textFields["Invite"].exists)
         app.terminate(); app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "200"; app.launch()
         app.staticTexts["Online play"].tap()
         let resume = app.buttons["Resume online game"]
@@ -186,30 +217,30 @@ final class OnlineInviteUITests: XCTestCase {
         try app.performAccessibilityAudit()
     }
 
-    @MainActor func testRejectedInviteDoesNotGrantSeat() throws {
+    @MainActor func testRejectedMatchmakingDoesNotGrantSeat() throws {
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "invite-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "403", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "rejected-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "403", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
-        let invite = app.textFields["Invite"]
-        XCTAssertTrue(invite.waitForExistence(timeout: 10))
-        invite.tap(); invite.typeText("invalid")
-        app.buttons["Join"].tap()
-        XCTAssertTrue(app.staticTexts["This invite can’t be used. Ask for a new one."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].exists)
+        XCTAssertFalse(app.staticTexts["White to move"].exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Join game"].exists)
         try app.performAccessibilityAudit()
     }
 
-    @MainActor func testInviteEntryRequiresExplicitJoin() throws {
-        let board = BoardRobot(); board.launch(); let app = board.app
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.staticTexts["Online play"].tap()
+    @MainActor func testMatchmakingRequiresExplicitJoin() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "explicit-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_STATUS": "503"]
+        app.launch(); app.staticTexts["Online play"].tap()
         let joinGame = app.buttons["Join game"]
         XCTAssertTrue(joinGame.waitForExistence(timeout: 10))
-        joinGame.tap()
-        let invite = app.textFields["Invite"]
-        XCTAssertTrue(invite.waitForExistence(timeout: 10))
-        invite.tap(); invite.typeText("test-invite")
-        XCTAssertTrue(app.buttons["Join"].exists)
+        XCTAssertFalse(app.buttons["Resume online game"].exists)
         XCTAssertFalse(app.staticTexts["Checking join…"].exists)
         try app.performAccessibilityAudit()
+        joinGame.tap()
+        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textFields["Invite"].exists)
     }
 }

@@ -20,30 +20,35 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version:number };
-    if (version.user_version > 1) throw new Error('Unsupported database version');
+    if (version.user_version > 3) throw new Error('Unsupported database version');
     if (version.user_version === 0) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE games (id TEXT PRIMARY KEY, white TEXT NOT NULL, black TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0, invite TEXT, expires INTEGER, claimInvite TEXT);
       CREATE TABLE receipts (game TEXT NOT NULL, seat TEXT NOT NULL, actionId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(game, seat, actionId));
       PRAGMA user_version=1; COMMIT;`);
+    if (version.user_version <= 1) this.db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE matchmaking (game TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, reason TEXT);
+      CREATE TABLE installations (installation TEXT PRIMARY KEY, game TEXT NOT NULL, seat TEXT NOT NULL, UNIQUE(game,seat));
+      CREATE TABLE joins (installation TEXT NOT NULL, joinId TEXT NOT NULL, credential TEXT NOT NULL, game TEXT NOT NULL, seat TEXT NOT NULL, PRIMARY KEY(installation,joinId));
+      CREATE TABLE cancellations (game TEXT NOT NULL, seat TEXT NOT NULL, cancelId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(game,seat,cancelId));
+      PRAGMA user_version=2; COMMIT;`);
+    if (version.user_version <= 2) this.db.exec(`BEGIN IMMEDIATE;
+      UPDATE games SET removed=1, data=NULL, invite=NULL, expires=NULL
+      WHERE removed=0 AND black IS NULL AND white<>''
+        AND json_extract(data,'$.state')='waiting'
+        AND NOT EXISTS (SELECT 1 FROM matchmaking WHERE matchmaking.game=games.id);
+      PRAGMA user_version=3; COMMIT;`);
   }
   transaction<T>(f:()=>T):T { this.db.exec('BEGIN IMMEDIATE'); try { const r=f(); this.db.exec('COMMIT'); return r; } catch(e) { this.db.exec('ROLLBACK'); throw e; } }
   get(id:string):Row|undefined { return this.db.prepare('SELECT * FROM games WHERE id = ?').get(id) as Row|undefined; }
   save(g:State) { this.db.prepare('UPDATE games SET data=? WHERE id=?').run(JSON.stringify(g),g.id); }
   provision(preassigned:boolean) {
+    if (!preassigned) throw new Error('Invite-only provisioning is no longer supported');
     return this.transaction(()=>{
       if (this.db.prepare('SELECT id FROM games WHERE removed=0').get()) throw new Error('An active game already exists; reset it first');
       const id=randomUUID(), white=secret(32), black=preassigned?secret(32):undefined;
       const state:State={id,revision:0,state:preassigned?'playing':'waiting',fen:preassigned?new Chess().fen():null,captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null};
       this.db.prepare('INSERT INTO games (id,white,black,data) VALUES (?,?,?,?)').run(id,digest(white,32)!,black?digest(black,32):null,JSON.stringify(state));
       return {id,white,...(black?{black}:{})};
-    });
-  }
-  issueInvite(id:string) {
-    return this.transaction(()=>{
-      const row=this.get(id); if (!row || row.removed || row.black) throw new Error('Game has no open Black seat');
-      const invite=secret(16); const expires=Date.now()+24*60*60*1000;
-      this.db.prepare('UPDATE games SET invite=?, expires=? WHERE id=?').run(digest(invite,16),expires,id);
-      return {invite,expires};
     });
   }
   reset(id:string) {

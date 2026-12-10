@@ -15,6 +15,7 @@ import Security
         case inviteRefused
         /// The service said the Invite's game is gone, and the Pending join is removed.
         case gameRemoved
+        case gameExpired
         case seat(OnlineGame)
         /// The saved record cannot be read. It is not treated as absent.
         case cannotRead
@@ -67,8 +68,9 @@ import Security
     private func open(initialReply: OnlineGameReply?) {
         do {
             let join = try store.pendingJoin()
+            let matchmakingJoin = try store.matchmakingJoin()
             guard let seat = try store.seat() else {
-                if join == nil {
+                if join == nil && matchmakingJoin == nil {
                     status = .noSeat
                 } else if case .pendingJoin = status {
                     // Already known: reading it again does not undo what this launch did with it.
@@ -81,6 +83,65 @@ import Security
                                       pendingStore: store, initialReply: initialReply))
         } catch {
             status = .cannotRead
+        }
+    }
+
+    /// Resume a legacy invite claim as saved; otherwise start or retry matchmaking.
+    func startOrResumeJoin() async {
+        do {
+            if try store.pendingJoin() != nil {
+                await join()
+            } else {
+                await matchmake()
+            }
+        } catch {
+            status = .cannotRead
+        }
+    }
+
+    /// Retry the exact durable matchmaking request; never send before the Keychain write succeeds.
+    func matchmake() async {
+        guard !joining else { return }
+        if case .seat = status { return }
+        joining = true
+        defer { joining = false }
+        let join: OnlineMatchmakingJoin
+        do {
+            guard try store.seat() == nil, try store.pendingJoin() == nil else { return }
+            if let saved = try store.matchmakingJoin() {
+                join = saved
+            } else {
+                guard let endpoint = address.current() else { status = .joinNotSent(.noAnswer); return }
+                guard let installation = try store.installationSecret() ?? Self.newCredential(),
+                      let credential = Self.newCredential() else { status = .joinNotSent(.couldNotSave); return }
+                join = OnlineMatchmakingJoin(endpoint: endpoint, installation: installation,
+                                             joinID: UUID().uuidString.lowercased(), credential: credential)
+                try store.saveMatchmakingJoin(join)
+            }
+        } catch {
+            status = .joinNotSent(.couldNotSave)
+            return
+        }
+        status = .pendingJoin(.checking)
+        let awaitResult = await route.matchmake(join)
+        switch awaitResult {
+        case .joined(let seat, let reply):
+            guard ["white", "black"].contains(reply.seat), !reply.game.id.isEmpty,
+                  reply.game.revision >= 0, ["waiting", "playing", "awaitingDouble", "finished"].contains(reply.game.state),
+                  reply.game.fen.flatMap(Position.init(fen:)) != nil else {
+                status = .pendingJoin(.noAnswer)
+                return
+            }
+            do { try store.acceptMatchmakingJoin(seat) } catch { status = .pendingJoin(.couldNotSave); return }
+            open(initialReply: reply)
+        case .removed, .expired:
+            do {
+                try store.discardMatchmakingJoin()
+                if case .expired = awaitResult { status = .gameExpired } else { status = .gameRemoved }
+            }
+            catch { status = .pendingJoin(.couldNotSave) }
+        case .refused, .noAnswer:
+            status = .pendingJoin(.noAnswer)
         }
     }
 
@@ -98,7 +159,7 @@ import Security
             switch before {
             case .pendingJoin: status = .pendingJoin(.noAnswer)
             case .cannotRead: break
-            case .checking, .noSeat, .joinNotSent, .inviteRefused, .gameRemoved, .seat: status = .joinNotSent(.noAnswer)
+            case .checking, .noSeat, .joinNotSent, .inviteRefused, .gameRemoved, .gameExpired, .seat: status = .joinNotSent(.noAnswer)
             }
             return
         }
@@ -122,6 +183,8 @@ import Security
             discardJoin(settledAs: .inviteRefused)
         case .removed:
             discardJoin(settledAs: .gameRemoved)
+        case .expired:
+            discardJoin(settledAs: .gameExpired)
         case .noAnswer:
             status = .pendingJoin(.noAnswer)
         }
@@ -150,6 +213,46 @@ import Security
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
         return Data(bytes).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    /// Retain the old seat until association is confirmed, including after an uncertain reply.
+    func joinAfterFinished(_ game: OnlineGame) async {
+        guard case .seat(let held) = status, held === game, game.connection == .current,
+              game.reply?.game.state == "finished", !joining else { return }
+        joining = true
+        defer { joining = false }
+        guard await resolveAssociationAndRemove(game, allowFinished: true) else { return }
+        status = .noSeat
+    }
+
+    func releaseRemovedGame(_ game: OnlineGame) async -> Discard {
+        guard case .seat(let held) = status, held === game, game.connection == .unavailable, !joining else { return .notRemoved }
+        joining = true
+        defer { joining = false }
+        guard await resolveAssociationAndRemove(game, allowFinished: false) else { return .failed }
+        status = .noSeat
+        return .discarded
+    }
+
+    private func resolveAssociationAndRemove(_ game: OnlineGame, allowFinished: Bool) async -> Bool {
+        do {
+            guard let seat = try store.seat(), game.isSeat(seat) else { return false }
+            let installation: String
+            if let saved = try store.installationSecret() { installation = saved }
+            else {
+                guard let generated = Self.newCredential() else { return false }
+                try store.saveInstallationSecret(generated)
+                installation = generated
+            }
+            do {
+                let reply = try await route.service(at: seat.endpoint).associate(gameID: seat.gameID, credential: seat.credential, installation: installation)
+                guard allowFinished, reply.game.id == seat.gameID, reply.game.state == "finished" else { return false }
+            } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
+                // Authenticated removal settles association without discarding the installation identity.
+            }
+            try store.removeSeat(seat)
+            return true
+        } catch { return false }
     }
 
     func discardRemovedGame(_ removed: OnlineGame) -> Discard {

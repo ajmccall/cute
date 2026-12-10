@@ -151,6 +151,77 @@ class OnlineGameDestinationTest {
         }
 
     @Test
+    fun `one Join game tap on a removed board starts matchmaking`() = runTest {
+        phone.seats.saved = SEAT
+        val online = phone.launch()
+        online.load()
+        val destination = OnlineGameSeatViewModel(online)
+
+        destination.joinAnother(SEAT)
+        advanceUntilIdle()
+
+        assertEquals(1, phone.service.matches.size)
+        assertEquals(phone.service.matches.single(), phone.matchmaking.pending)
+        assertEquals(OnlineEntryState.JoinDisconnected, destination.uiState.value)
+    }
+
+    @Test
+    fun `finished and expired seats start matchmaking on one tap`() = runTest {
+        for (reply in listOf(
+            JOIN_REPLY.copy(game = JOIN_REPLY.game.copy(state = "finished")),
+            ServiceReply.Error(410, "gameExpired")
+        )) {
+            val device = OnlinePhone(StandardTestDispatcher(testScheduler))
+            device.seats.saved = SEAT
+            device.service.associationAnswer = { _, _ -> reply }
+            val online = device.launch()
+            online.load()
+            val destination = OnlineGameSeatViewModel(online)
+            destination.joinAnother(SEAT)
+            destination.joinAnother(SEAT)
+            advanceUntilIdle()
+            assertEquals(1, device.service.matches.size)
+            assertEquals(device.service.matches.single(), device.matchmaking.pending)
+        }
+    }
+
+    @Test
+    fun `unknown or active association and failed seat clearing never start matchmaking`() =
+        runTest {
+            for (reply in listOf(
+                ServiceReply.Uncertain,
+                JOIN_REPLY,
+                ServiceReply.Error(410, "gameRemoved")
+            )) {
+                val device = OnlinePhone(StandardTestDispatcher(testScheduler))
+                device.seats.saved = SEAT
+                device.seats.failsClears = reply is ServiceReply.Error
+                device.service.associationAnswer = { _, _ -> reply }
+                val online = device.launch()
+                online.load()
+                val destination = OnlineGameSeatViewModel(online)
+                destination.joinAnother(SEAT)
+                advanceUntilIdle()
+                assertEquals(SEAT, device.seats.saved)
+                assertEquals(0, device.service.matches.size)
+            }
+        }
+
+    @Test
+    fun `failed pending join persistence sends no matchmaking request`() = runTest {
+        phone.seats.saved = SEAT
+        phone.matchmaking.record = MatchmakingRecord("installation", null)
+        phone.matchmaking.failsSaves = true
+        val online = phone.launch()
+        online.load()
+        val destination = OnlineGameSeatViewModel(online)
+        destination.joinAnother(SEAT)
+        advanceUntilIdle()
+        assertEquals(0, phone.service.matches.size)
+        assertEquals(OnlineEntryState.Unreadable, destination.uiState.value)
+    }
+
+    @Test
     fun `a join confirmed in the destination shows the new Game there`() = runTest {
         phone.seats.saved = SEAT
         phone.service.answer = { joined(it, "game-2") }
@@ -227,6 +298,20 @@ class OnlineGameDestinationTest {
             assertEquals(SEAT, phone.seats.saved)
             assertEquals(Connection.Current, game.uiState.value.connection)
         }
+
+    @Test
+    fun `expiry while retrying an action is explained without discarding the seat`() = runTest {
+        phone.seats.saved = SEAT.copy(pending = ACTION)
+        phone.service.game = ServiceReply.Error(410, "gameExpired")
+        val online = phone.launch()
+        online.load()
+
+        val game = OnlineGameViewModel("game-1", online)
+        advanceUntilIdle()
+
+        assertEquals(Connection.Expired, game.uiState.value.connection)
+        assertEquals(SEAT.copy(pending = ACTION), phone.seats.saved)
+    }
 
     @Test
     fun `an action that cannot be saved is not sent`() = runTest {

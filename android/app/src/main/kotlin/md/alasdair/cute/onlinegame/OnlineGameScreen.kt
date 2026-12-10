@@ -28,7 +28,11 @@ import md.alasdair.cute.R
 
 /** The online board is refreshed only while this destination is foreground-visible. */
 @Composable
-fun OnlineGameScreen(viewModel: OnlineGameViewModel, onJoinNew: () -> Unit = {}) {
+fun OnlineGameScreen(
+    viewModel: OnlineGameViewModel,
+    onCancel: () -> Unit = {},
+    onJoinNew: () -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, lifecycle) {
@@ -61,16 +65,46 @@ fun OnlineGameScreen(viewModel: OnlineGameViewModel, onJoinNew: () -> Unit = {})
                 if (state.game != null) Text(stringResource(R.string.online_last_confirmed))
                 Button(onClick = viewModel::retry) { Text(stringResource(R.string.retry)) }
             }
-            Connection.Removed -> {
-                Text(stringResource(R.string.online_game_removed))
+            Connection.Removed, Connection.Expired, Connection.Cancelled -> {
+                Text(
+                    stringResource(
+                        when (state.connection) {
+                            Connection.Expired -> R.string.online_expired
+                            Connection.Cancelled -> R.string.online_cancelled
+                            else -> R.string.online_game_removed
+                        }
+                    )
+                )
                 Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
             }
             Connection.Current -> Unit
         }
         val game = state.game
         val seat = state.seat
+        if (game?.state == "finished" && state.connection == Connection.Current) {
+            Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
+        }
         if (game?.state == "waiting") {
+            if (seat == "white" || seat == "black") {
+                Text(
+                    stringResource(
+                        R.string.online_assigned_colour,
+                        stringResource(
+                            if (seat ==
+                                "white"
+                            ) {
+                                R.string.side_white
+                            } else {
+                                R.string.side_black
+                            }
+                        )
+                    )
+                )
+            }
             Text(stringResource(R.string.online_waiting))
+            if (state.connection == Connection.Current) {
+                Button(onClick = onCancel) { Text(stringResource(R.string.online_cancel_waiting)) }
+            }
         }
         if (game?.fen != null && seat != null) {
             OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
