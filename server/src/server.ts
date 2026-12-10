@@ -105,9 +105,14 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
       const game=JSON.parse(row.data!) as State;
       if(receipt?.outcome==='matched') return {status:200,body:{outcome:'matched',seat,game:snapshot(game,seat)}};
       const m=store.db.prepare('SELECT creator FROM matchmaking WHERE game=?').get(row.id) as {creator:Color}|undefined;
-      if(!m || m.creator!==seat) return {status:422,body:{error:'actionNotAllowed'}};
+      const legacyCreator=!m && seat==='white' && (game.state==='waiting' || row.claimInvite!==null);
+      if(m ? m.creator!==seat : !legacyCreator) return {status:422,body:{error:'actionNotAllowed'}};
       const outcome=game.state==='waiting'?'cancelled':'matched';
-      if(outcome==='cancelled') {store.db.prepare("UPDATE matchmaking SET reason='gameCancelled' WHERE game=?").run(row.id);store.db.prepare('UPDATE games SET removed=1,data=NULL WHERE id=?').run(row.id);}
+      if(outcome==='cancelled') {
+        if(m) store.db.prepare("UPDATE matchmaking SET reason='gameCancelled' WHERE game=?").run(row.id);
+        else store.db.prepare("INSERT INTO matchmaking (game,created,deadline,creator,reason) VALUES (?,0,0,'white','gameCancelled')").run(row.id);
+        store.db.prepare('UPDATE games SET removed=1,data=NULL,invite=NULL,expires=NULL WHERE id=?').run(row.id);
+      }
       store.db.prepare('INSERT INTO cancellations VALUES (?,?,?,?)').run(row.id,seat,request.body.cancelId,outcome);
       return outcome==='cancelled'?{status:200,body:{outcome}}:{status:200,body:{outcome,seat,game:snapshot(game,seat)}};
     });
