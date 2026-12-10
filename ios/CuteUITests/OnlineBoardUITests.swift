@@ -19,17 +19,19 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
-    @MainActor func testRemovedGameAllowsJoiningFreshInvite() throws {
+    @MainActor func testRemovedGameAllowsJoiningFreshGame() throws {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let response = try XCTUnwrap(fixture["response"])
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "removed-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_GAME_REMOVED": "1", "CUTE_UITEST_ONLINE_ACCOUNT": "removed-\(UUID().uuidString)"]
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "removed-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_GAME_REMOVED": "1", "CUTE_UITEST_ONLINE_ACCOUNT": "removed-\(UUID().uuidString)", "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["This game is no longer available."].waitForExistence(timeout: 10))
-        app.buttons["Join game"].tap()
-        XCTAssertTrue(app.textFields["Invite"].waitForExistence(timeout: 5))
         try app.performAccessibilityAudit()
+        app.buttons["Join game"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        XCTAssertFalse(app.textFields["Invite"].exists)
     }
 
     @MainActor func testExpiredWaitingGameExplainsExpiryAndAllowsJoiningAgain() throws {
@@ -37,11 +39,13 @@ final class OnlineBoardUITests: XCTestCase {
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let response = try XCTUnwrap(fixture["response"])
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "expired-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_GAME_REMOVED": "expired"]
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "expired-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_GAME_REMOVED": "expired", "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
         app.buttons["Join game"].tap()
-        XCTAssertTrue(app.navigationBars["Join game"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        XCTAssertFalse(app.textFields["Invite"].exists)
     }
 
     @MainActor func testFinishedDrawShowsAwardAndNoActions() throws {

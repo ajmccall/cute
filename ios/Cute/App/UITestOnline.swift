@@ -113,7 +113,7 @@ private final class OnlineUITestTransport: OnlineTransport {
     private var current: Data
     private let move: Data?
     private let poll: Data?
-    private let removed: String?
+    private var removed: String?
     private let holdsAction: Bool
     private let cancellation: String?
     private var reads = 0
@@ -130,6 +130,7 @@ private final class OnlineUITestTransport: OnlineTransport {
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if let removed {
+            if request.url?.lastPathComponent == "associate" { self.removed = nil }
             let code = removed == "expired" ? "gameExpired" : "gameRemoved"
             let body = try JSONSerialization.data(withJSONObject: ["error": code])
             return (body, HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
