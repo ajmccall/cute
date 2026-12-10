@@ -68,6 +68,22 @@ class OnlineSeatRepositoryTest {
     }
 
     @Test
+    fun `active associated seat cannot be replaced by matchmaking`() = runTest {
+        val phone = phone()
+        phone.seats.saved = SEAT
+        phone.service.associationAnswer = { _, _ -> JOIN_REPLY }
+        val online = phone.launch()
+        online.load()
+
+        online.removeSeat(SEAT)
+        online.matchmake()
+
+        assertEquals(SEAT, phone.seats.saved)
+        assertTrue(online.status.value is OnlineSeatStatus.Seat)
+        assertTrue(phone.service.matches.isEmpty())
+    }
+
+    @Test
     fun `confirmed cancellation retains legacy seat until association resolves across restart`() =
         runTest {
             val phone = phone()

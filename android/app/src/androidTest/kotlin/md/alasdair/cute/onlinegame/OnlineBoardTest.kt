@@ -366,7 +366,10 @@ class OnlineBoardTest {
         val transport = ServiceTransport { _, _, _, _ ->
             HttpResponse(200, fixture.toString())
         }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        var joinAnother = false
+        rule.setContent {
+            CuteTheme { OnlineGameScreen(modelFor(transport), onJoinNew = { joinAnother = true }) }
+        }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Draw · Stalemate"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -375,6 +378,8 @@ class OnlineBoardTest {
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         rule.onNodeWithText("Offer double").assertDoesNotExist()
         rule.onNodeWithText("Next game").assertDoesNotExist()
+        rule.onNodeWithText("Join game").performScrollTo().performClick()
+        assertTrue(joinAnother)
     }
 
     @Test

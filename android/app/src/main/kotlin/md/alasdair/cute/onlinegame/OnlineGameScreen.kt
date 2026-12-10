@@ -81,6 +81,9 @@ fun OnlineGameScreen(
         }
         val game = state.game
         val seat = state.seat
+        if (game?.state == "finished" && state.connection == Connection.Current) {
+            Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
+        }
         if (game?.state == "waiting") {
             if (seat == "white" || seat == "black") {
                 Text(
