@@ -4,7 +4,7 @@ import XCTest
 final class HomeOnlineUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    @MainActor func testJoinStartsMatchmakingWithoutAnInvite() {
+    @MainActor func testJoinStartsMatchmakingWithoutAnInvite() throws {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "matchmaking-\(UUID().uuidString).json",
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
@@ -14,11 +14,12 @@ final class HomeOnlineUITests: XCTestCase {
         app.buttons["Join game"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.textFields["Invite"].exists)
+        try app.performAccessibilityAudit()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
     }
 
-    @MainActor func testExpiredPendingJoinExplainsExpiryAndAllowsJoiningAgain() {
+    @MainActor func testExpiredPendingJoinExplainsExpiryAndAllowsJoiningAgain() throws {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "expired-join-\(UUID().uuidString).json",
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
@@ -30,6 +31,7 @@ final class HomeOnlineUITests: XCTestCase {
         app.launchEnvironment["CUTE_UITEST_ONLINE_GAME_REMOVED"] = "expired"
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Join game"].waitForExistence(timeout: 10))
     }
@@ -50,6 +52,7 @@ final class HomeOnlineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["You are Black"].exists)
         XCTAssertGreaterThan(app.buttons["square-a8"].frame.midY, app.buttons["square-a1"].frame.midY)
+        try app.performAccessibilityAudit()
     }
 
     @MainActor

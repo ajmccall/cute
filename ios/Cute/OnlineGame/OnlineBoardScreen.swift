@@ -55,7 +55,8 @@ struct OnlineBoardScreen: View {
                 if let reply = game.reply {
                     if reply.game.state == "waiting" {
                         Text("Waiting for an opponent")
-                        Text(reply.seat == "white" ? "You are White" : "You are Black")
+                        if reply.seat == "white" { Text("You are White") }
+                        else { Text("You are Black") }
                         if game.connection == .current {
                             Button("Cancel waiting") { Task { await game.cancelWaiting() } }
                                 .buttonStyle(.bordered).tint(.primary)
@@ -217,7 +218,9 @@ struct OnlineBoardScreen: View {
         case .current: EmptyView()
         case .unavailable:
             VStack {
-                Text(game.cancelled ? "Your waiting game was cancelled." : (game.expired ? "Your waiting game expired." : "This game is no longer available."))
+                if game.cancelled { Text("Your waiting game was cancelled.") }
+                else if game.expired { Text("Your waiting game expired.") }
+                else { Text("This game is no longer available.") }
                 Button("Join game") {
                     Task {
                         switch await access.releaseRemovedGame(game) {

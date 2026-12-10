@@ -12,9 +12,11 @@ final class OnlineBoardUITests: XCTestCase {
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "cancel-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_CANCEL": "cancelled", "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit()
         app.buttons["Cancel waiting"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game was cancelled."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Join game"].exists)
+        try app.performAccessibilityAudit()
         app.buttons["Join game"].tap()
         XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10), app.debugDescription)
     }
@@ -42,6 +44,7 @@ final class OnlineBoardUITests: XCTestCase {
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "expired-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_GAME_REMOVED": "expired", "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit()
         app.buttons["Join game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
