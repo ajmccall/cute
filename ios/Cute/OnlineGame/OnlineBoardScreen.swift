@@ -15,7 +15,7 @@ struct OnlineEntryScreen: View {
                 Button("Retry") { access.open() }
             case .pendingJoin:
                 NavigationLink("Resume online game") { OnlineJoinScreen(access: access) }
-            case .noSeat, .joinNotSent, .inviteRefused, .gameRemoved:
+            case .noSeat, .joinNotSent, .inviteRefused, .gameRemoved, .gameExpired:
                 NavigationLink("Join game") { OnlineJoinScreen(access: access) }
             case .checking:
                 EmptyView()
@@ -53,6 +53,14 @@ struct OnlineBoardScreen: View {
                 connectionStatus
                 if game.actionRejected { Text("Action not applied.") }
                 if let reply = game.reply {
+                    if reply.game.state == "waiting" {
+                        Text("Waiting for an opponent")
+                        Text(reply.seat == "white" ? "You are White" : "You are Black")
+                        if game.connection == .current {
+                            Button("Cancel waiting") { Task { await game.cancelWaiting() } }
+                                .buttonStyle(.bordered).tint(.primary)
+                        }
+                    }
                     Text(BoardText.stake(reply.game.stake))
                     if reply.game.state != "finished" {
                         if reply.game.stake >= 64 {
@@ -64,6 +72,16 @@ struct OnlineBoardScreen: View {
                             Text("Either player can offer")
                         }
                     }
+                }
+                if game.connection == .current, game.reply?.game.state == "finished" {
+                    Button("Join another game") {
+                        Task {
+                            await access.joinAfterFinished(game)
+                            if case .noSeat = access.status { discardFailed = false; joiningFreshGame = true }
+                            else { discardFailed = true }
+                        }
+                    }.buttonStyle(.bordered).tint(.primary)
+                    if discardFailed { Text("Couldn’t confirm the latest game state. Try again.") }
                 }
                 if let position = game.position {
                     Text(boardStatus(position))
@@ -199,14 +217,16 @@ struct OnlineBoardScreen: View {
         case .current: EmptyView()
         case .unavailable:
             VStack {
-                Text("This game is no longer available.")
+                Text(game.cancelled ? "Your waiting game was cancelled." : (game.expired ? "Your waiting game expired." : "This game is no longer available."))
                 Button("Join game") {
-                    switch access.discardRemovedGame(game) {
-                    case .discarded:
-                        discardFailed = false
-                        joiningFreshGame = true
-                    case .failed: discardFailed = true
-                    case .notRemoved: break
+                    Task {
+                        switch await access.releaseRemovedGame(game) {
+                        case .discarded:
+                            discardFailed = false
+                            joiningFreshGame = true
+                        case .failed: discardFailed = true
+                        case .notRemoved: break
+                        }
                     }
                 }
                 .buttonStyle(.bordered).tint(.primary)

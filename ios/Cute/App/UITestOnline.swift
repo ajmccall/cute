@@ -70,14 +70,16 @@ extension UITestHarness {
                     data: Data(reply.utf8),
                     move: environment[Self.moveReplyKey].map { Data($0.utf8) },
                     poll: environment[Self.pollReplyKey].map { Data($0.utf8) },
-                    removed: environment[Self.gameRemovedKey] == "1",
-                    holdsAction: environment[Self.holdActionKey] == "1")
+                    removed: environment[Self.gameRemovedKey],
+                    holdsAction: environment[Self.holdActionKey] == "1",
+                    cancellation: environment["CUTE_UITEST_ONLINE_CANCEL"])
             }
             if let status = environment[Self.joinStatusKey].flatMap(Int.init) {
                 return OnlineUIJoinTransport(
                     status: status,
                     reply: environment[Self.joinReplyKey] ?? "{}",
-                    failsReads: environment[Self.getFailKey] == "1")
+                    failsReads: environment[Self.getFailKey] == "1",
+                    removalCode: environment[Self.gameRemovedKey])
             }
             return URLSessionOnlineTransport()
         }
@@ -98,10 +100,11 @@ private struct OnlineUIJoinTransport: OnlineTransport {
     let status: Int
     let reply: String
     let failsReads: Bool
+    let removalCode: String?
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if request.httpMethod == "GET", failsReads { throw URLError(.notConnectedToInternet) }
-        let body = status == 200 ? reply : (status == 410 ? #"{"error":"gameRemoved"}"# : #"{"error":"inviteUnavailable"}"#)
+        let body = status == 200 ? reply : (status == 410 ? (removalCode == "expired" ? #"{"error":"gameExpired"}"# : #"{"error":"gameRemoved"}"#) : #"{"error":"inviteUnavailable"}"#)
         return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 }
@@ -110,21 +113,36 @@ private final class OnlineUITestTransport: OnlineTransport {
     private var current: Data
     private let move: Data?
     private let poll: Data?
-    private let removed: Bool
+    private var removed: String?
     private let holdsAction: Bool
+    private let cancellation: String?
     private var reads = 0
+    private var cancelled = false
 
-    init(data: Data, move: Data?, poll: Data?, removed: Bool, holdsAction: Bool) {
+    init(data: Data, move: Data?, poll: Data?, removed: String?, holdsAction: Bool, cancellation: String?) {
         current = data
         self.move = move
         self.poll = poll
         self.removed = removed
         self.holdsAction = holdsAction
+        self.cancellation = cancellation
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        if removed {
-            return (Data(#"{"error":"gameRemoved"}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
+        if let removed {
+            if request.url?.lastPathComponent == "associate" { self.removed = nil }
+            let code = removed == "expired" ? "gameExpired" : "gameRemoved"
+            let body = try JSONSerialization.data(withJSONObject: ["error": code])
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
+        }
+        if request.url?.lastPathComponent == "associate", cancelled {
+            let body = Data(#"{"error":"gameCancelled"}"#.utf8)
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
+        }
+        if request.url?.lastPathComponent == "cancel-waiting", let cancellation {
+            cancelled = cancellation == "cancelled"
+            let body = try JSONSerialization.data(withJSONObject: ["outcome": cancellation])
+            return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
         let response: Data
         if request.httpMethod == "POST", let move {
@@ -153,9 +171,38 @@ private final class OnlineUITestSeatStore: OnlineSeatStore {
     struct NothingToChange: Error {}
     private var held: OnlineSeat?
     private var join: OnlinePendingJoin?
+    private var matchmaking: OnlineMatchmakingJoin?
+    private var installation: String?
     private var pending: OnlineAction?
+    private var cancellationID: String?
+    func cancellation() throws -> String? { cancellationID }
+    func saveCancellation(_ id: String) throws { cancellationID = id }
+    func clearCancellation() throws { cancellationID = nil }
 
     init(seat: OnlineSeat) { held = seat }
+
+    func installationSecret() throws -> String? { installation }
+    func saveInstallationSecret(_ secret: String) throws {
+        guard held != nil, installation == nil || installation == secret else { throw NothingToChange() }
+        installation = secret
+    }
+    func matchmakingJoin() throws -> OnlineMatchmakingJoin? { matchmaking }
+    func saveMatchmakingJoin(_ join: OnlineMatchmakingJoin) throws {
+        guard held == nil, self.join == nil, matchmaking == nil,
+              installation == nil || installation == join.installation else { throw NothingToChange() }
+        installation = join.installation
+        matchmaking = join
+    }
+    func acceptMatchmakingJoin(_ seat: OnlineSeat) throws {
+        guard held == nil, let join = matchmaking, seat.endpoint == join.endpoint,
+              seat.credential == join.credential else { throw NothingToChange() }
+        held = seat
+        matchmaking = nil
+    }
+    func discardMatchmakingJoin() throws {
+        guard held == nil, matchmaking != nil else { throw NothingToChange() }
+        matchmaking = nil
+    }
 
     func seat() throws -> OnlineSeat? { held }
     func pendingJoin() throws -> OnlinePendingJoin? { join }
@@ -164,7 +211,7 @@ private final class OnlineUITestSeatStore: OnlineSeatStore {
     func clear() throws { pending = nil }
 
     func saveJoin(_ join: OnlinePendingJoin) throws {
-        guard held == nil, self.join == nil else { throw NothingToChange() }
+        guard held == nil, self.join == nil, matchmaking == nil else { throw NothingToChange() }
         self.join = join
     }
 
@@ -181,7 +228,7 @@ private final class OnlineUITestSeatStore: OnlineSeatStore {
     }
 
     func provision(_ seat: OnlineSeat) throws {
-        guard held == nil, join == nil else { throw NothingToChange() }
+        guard held == nil, join == nil, matchmaking == nil else { throw NothingToChange() }
         held = seat
     }
 
@@ -189,6 +236,7 @@ private final class OnlineUITestSeatStore: OnlineSeatStore {
         guard held == seat, join == nil else { throw NothingToChange() }
         held = nil
         pending = nil
+        cancellationID = nil
     }
 }
 
@@ -200,6 +248,17 @@ private struct OnlineUIJoinSaveFailingStore: OnlineSeatStore {
         throw KeychainOnlineSeatStore.StoreError(status: errSecNotAvailable)
     }
 
+    func installationSecret() throws -> String? { try wrapped.installationSecret() }
+    func saveInstallationSecret(_ secret: String) throws { try wrapped.saveInstallationSecret(secret) }
+    func matchmakingJoin() throws -> OnlineMatchmakingJoin? { try wrapped.matchmakingJoin() }
+    func saveMatchmakingJoin(_ join: OnlineMatchmakingJoin) throws {
+        throw KeychainOnlineSeatStore.StoreError(status: errSecNotAvailable)
+    }
+    func acceptMatchmakingJoin(_ seat: OnlineSeat) throws { try wrapped.acceptMatchmakingJoin(seat) }
+    func discardMatchmakingJoin() throws { try wrapped.discardMatchmakingJoin() }
+    func cancellation() throws -> String? { try wrapped.cancellation() }
+    func saveCancellation(_ id: String) throws { try wrapped.saveCancellation(id) }
+    func clearCancellation() throws { try wrapped.clearCancellation() }
     func seat() throws -> OnlineSeat? { try wrapped.seat() }
     func pendingJoin() throws -> OnlinePendingJoin? { try wrapped.pendingJoin() }
     func acceptJoin(_ seat: OnlineSeat) throws { try wrapped.acceptJoin(seat) }

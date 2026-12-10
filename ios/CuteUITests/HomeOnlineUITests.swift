@@ -4,6 +4,54 @@ import XCTest
 final class HomeOnlineUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    @MainActor func testJoinStartsMatchmakingWithoutAnInvite() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "matchmaking-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+                                 "CUTE_UITEST_ONLINE_JOIN_STATUS": "503"]
+        app.launch()
+        app.staticTexts["Online play"].tap()
+        app.buttons["Join game"].tap()
+        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.textFields["Invite"].exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testExpiredPendingJoinExplainsExpiryAndAllowsJoiningAgain() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "expired-join-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+                                 "CUTE_UITEST_ONLINE_JOIN_STATUS": "503"]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
+        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
+        app.terminate()
+        app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "410"
+        app.launchEnvironment["CUTE_UITEST_ONLINE_GAME_REMOVED"] = "expired"
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Join game"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor func testSuccessfulJoinShowsWaitingAndAssignedColour() throws {
+        var reply = try initialReply()
+        reply["seat"] = "black"
+        var game = try XCTUnwrap(reply["game"] as? [String: Any])
+        game["state"] = "waiting"
+        game["legalMoves"] = []
+        reply["game"] = game
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "waiting-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+                                 "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
+                                 "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(reply)]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
+        XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["You are Black"].exists)
+        XCTAssertGreaterThan(app.buttons["square-a8"].frame.midY, app.buttons["square-a1"].frame.midY)
+    }
+
     @MainActor
     func testWaitingLiveFinalAndPendingDoubleKeepTheirSeatThroughHomeAndFreshLaunch() throws {
         for state in ["waiting", "playing", "finished", "awaitingDouble"] {
@@ -75,7 +123,7 @@ final class HomeOnlineUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_INVITE": "test-only-invite",
                                  "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(reply)]
         app.launch(); expectHome(app)
-        app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap(); app.buttons["Join"].tap()
+        app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         back(app, swipe: true)
         XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))

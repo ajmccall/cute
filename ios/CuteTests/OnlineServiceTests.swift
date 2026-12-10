@@ -3,6 +3,44 @@ import Testing
 @testable import Cute
 
 @Suite struct OnlineServiceTests {
+    @Test func matchmakingJoinSendsInstallationAndPersistedJoinDetails() async throws {
+        let transport = RecordingTransport(status: 200, body: try fixtureResponse("preassigned-seat"))
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        _ = try await service.matchmake(joinID: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", credential: "seat-secret", installation: "installation-secret")
+        #expect(transport.request?.url?.path == "/v1/matchmaking/joins")
+        #expect(transport.request?.httpMethod == "POST")
+        #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer installation-secret")
+        let body = try #require(transport.request?.httpBody)
+        let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent == ["joinId": "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", "credential": "seat-secret"])
+    }
+
+    @Test func legacyAssociationSendsInstallationUsingExistingSeat() async throws {
+        let transport = RecordingTransport(status: 200, body: try fixtureResponse("preassigned-seat"))
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let reply = try await service.associate(gameID: "game-example", credential: "seat-secret", installation: "installation-secret")
+        #expect(reply.game.id == "game-example")
+        #expect(transport.request?.url?.path == "/v1/games/game-example/associate")
+        #expect(transport.request?.httpMethod == "POST")
+        #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer seat-secret")
+        let body = try #require(transport.request?.httpBody)
+        let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent == ["installation": "installation-secret"])
+    }
+
+    @Test func cancellationSendsPersistedIDWithSeatCredential() async throws {
+        let transport = RecordingTransport(status: 200, body: Data(#"{"outcome":"cancelled"}"#.utf8))
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let reply = try await service.cancelWaiting(gameID: "game-example", credential: "seat-secret", cancelID: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7")
+        #expect(reply.outcome == "cancelled")
+        #expect(transport.request?.url?.path == "/v1/games/game-example/cancel-waiting")
+        #expect(transport.request?.httpMethod == "POST")
+        #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer seat-secret")
+        let body = try #require(transport.request?.httpBody)
+        let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: String])
+        #expect(sent == ["cancelId": "8327a1aa-0f32-4ef3-bf91-d21bd80728a7"])
+    }
+
     @Test func joinSendsInviteAndCandidateCredentialToContractEndpoint() async throws {
         let transport = RecordingTransport(status: 200, body: try fixtureResponse("preassigned-seat"))
         let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
@@ -165,6 +203,8 @@ private func name(_ result: OnlineJoinResult) -> String {
     case .joined: "joined"
     case .refused: "refused"
     case .removed: "removed"
+    case .expired: "expired"
+
     case .noAnswer: "no answer"
     }
 }
