@@ -23,6 +23,11 @@ class OnlineGameSeatViewModel @Inject constructor(repository: OnlineSeatReposito
     fun cancelWaiting() = step { repository.cancelWaiting() }
 
     fun removeConfirmedSeat(seat: OnlineSeat) = step { repository.removeSeat(seat) }
+
+    fun joinAnother(seat: OnlineSeat) = step {
+        repository.removeSeat(seat)
+        if (repository.status.value == OnlineSeatStatus.NoSeat) repository.matchmake()
+    }
 }
 
 /** A join confirmed here opens its game here, so there is nothing for a route to open. */
