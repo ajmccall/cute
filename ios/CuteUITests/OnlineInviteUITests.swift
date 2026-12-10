@@ -1,6 +1,33 @@
 import XCTest
 
 final class OnlineInviteUITests: XCTestCase {
+    @MainActor func testReturningWhileJoinIsInFlightShowsTheSettledBoard() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let reply = try XCTUnwrap(fixture["response"] as? [String: Any])
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "lifecycle-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_STATUS": "200", "CUTE_UITEST_HOLD_JOIN": "1", "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self)]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
+        XCTAssertTrue(app.staticTexts["Checking join…"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 20))
+        try app.performAccessibilityAudit()
+    }
+
+    @MainActor func testForegroundRetriesUnconfirmedPendingJoin() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let reply = try XCTUnwrap(fixture["response"] as? [String: Any])
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "foreground-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_JOIN_STATUS": "503", "CUTE_UITEST_JOIN_RETRY_SUCCEEDS": "1", "CUTE_UITEST_ONLINE_JOIN_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: reply), as: UTF8.self)]
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
+        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
+        XCUIDevice.shared.press(.home); app.activate()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 15))
+        try app.performAccessibilityAudit()
+    }
+
     @MainActor func testRemovedPendingMatchmakingCanBeReplaced() throws {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "removed-join-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_JOIN_STATUS": "503", "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString, "CUTE_UITEST_ONLINE_INVITE": "private-invite"]

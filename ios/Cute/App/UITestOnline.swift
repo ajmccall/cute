@@ -79,7 +79,9 @@ extension UITestHarness {
                     status: status,
                     reply: environment[Self.joinReplyKey] ?? "{}",
                     failsReads: environment[Self.getFailKey] == "1",
-                    removalCode: environment[Self.gameRemovedKey])
+                    removalCode: environment[Self.gameRemovedKey],
+                    holdJoin: environment["CUTE_UITEST_HOLD_JOIN"] == "1",
+                    succeedOnRetry: environment["CUTE_UITEST_JOIN_RETRY_SUCCEEDS"] == "1")
             }
             return URLSessionOnlineTransport()
         }
@@ -96,14 +98,38 @@ private struct OnlineUITestAddress: OnlineServerAddress {
     func save(_ address: String) { operatorAddress.save(address) }
 }
 
-private struct OnlineUIJoinTransport: OnlineTransport {
+private final class OnlineUIJoinTransport: OnlineTransport {
     let status: Int
     let reply: String
     let failsReads: Bool
     let removalCode: String?
+    let holdJoin: Bool
+    let succeedOnRetry: Bool
+    private var joins = 0
+    private var firstJoinBody: Data?
+    private var firstJoinAuthorization: String?
+
+    init(status: Int, reply: String, failsReads: Bool, removalCode: String?, holdJoin: Bool, succeedOnRetry: Bool) {
+        self.status = status; self.reply = reply; self.failsReads = failsReads
+        self.removalCode = removalCode; self.holdJoin = holdJoin; self.succeedOnRetry = succeedOnRetry
+    }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if request.httpMethod == "GET", failsReads { throw URLError(.notConnectedToInternet) }
+        if request.httpMethod == "POST" {
+            joins += 1
+            if joins == 1 {
+                firstJoinBody = request.httpBody
+                firstJoinAuthorization = request.value(forHTTPHeaderField: "Authorization")
+            } else if succeedOnRetry && (request.httpBody != firstJoinBody || request.value(forHTTPHeaderField: "Authorization") != firstJoinAuthorization) {
+                throw URLError(.badServerResponse)
+            }
+            if holdJoin {
+                await Task.detached { try? await Task.sleep(for: .seconds(8)) }.value
+                if joins > 1 { throw URLError(.badServerResponse) }
+            }
+        }
+        let status = succeedOnRetry && (joins > 1 || request.httpMethod == "GET") ? 200 : status
         let body = status == 200 ? reply : (status == 410 ? (removalCode == "expired" ? #"{"error":"gameExpired"}"# : #"{"error":"gameRemoved"}"#) : #"{"error":"inviteUnavailable"}"#)
         return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
