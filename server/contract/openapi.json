@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cute online game API",
-    "version": "1.1.0",
-    "description": "HTTPS only. All responses are no-store. Existing v1 invite, game and action routes remain compatible. Installation and seat credentials are separate 32-byte random secrets."
+    "version": "1.2.0",
+    "description": "HTTPS only. All responses are no-store. Installation and seat credentials are separate 32-byte random secrets."
   },
   "servers": [
     {
@@ -26,8 +26,8 @@
   "paths": {
     "/v1/game-joins": {
       "post": {
-        "summary": "Claim Black or retry the accepted claim",
-        "description": "Bearer is the candidate Black credential saved before the request. Accepted claim retries survive expiry and reset is reported as gameRemoved. New failed claims are rate limited.",
+        "summary": "Retry a previously accepted Black claim",
+        "description": "New invite claims are no longer accepted. Bearer is the credential of an already accepted claim; retries survive restart and return gameRemoved after reset. Other claims are rejected and rate limited.",
         "requestBody": {
           "required": true,
           "content": {

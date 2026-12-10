@@ -31,21 +31,12 @@ node --import tsx src/cli.ts serve --db "$PRIVATE/game.sqlite" --host "$WIFI_IP"
   --key "$PRIVATE/server.key" --cert "$PRIVATE/server.pem"
 ```
 
-Keep this terminal open; Ctrl-C stops the service. Restart with the same command and database; restart does not reset. For the invited game instead, explicitly reset the old game first, provision White, and issue Black's invite in another private file. Obtain `GAME_ID` from the private provisioning file without publishing the file or credentials.
-
-```sh
-node --import tsx src/cli.ts reset --db "$PRIVATE/game.sqlite" --game "$GAME_ID"
-node --import tsx src/cli.ts provision --db "$PRIVATE/game.sqlite" > "$PRIVATE/white.json"
-# Set GAME_ID to the new ID from white.json.
-node --import tsx src/cli.ts invite --db "$PRIVATE/game.sqlite" --game "$GAME_ID" > "$PRIVATE/invite.json"
-```
-
-Deliver only the invite value to Black through a private channel; White's credential stays private. Running `invite` again replaces the unused invite without changing White's seat. Invites expire after 24 hours. Reset removes the old game and its board, and is distinct from restarting. Destroy private files and revoke/remove test CA trust after the playtest.
+Keep this terminal open; Ctrl-C stops the service. Restart with the same command and database; restart does not reset. Reset is an explicit private operator action: `node --import tsx src/cli.ts reset --db "$PRIVATE/game.sqlite" --game "$GAME_ID"`. It removes that game and its board. Destroy private files and revoke/remove test CA trust after the playtest.
 
 Before the shared-board checkpoint, each actual test build must perform an authenticated GET over the same Wi-Fi, a missing credential must fail, and normal certificate validation must remain active. The automated local HTTPS test does not replace this two-phone evidence.
 
 ## Matchmaking (#93)
 
-New clients join automatically over the existing HTTPS connection; the operator no longer needs to provision seats or invites for them. Start the service with the `serve` command above, using a private persistent database and the same CA/certificate setup. Restarting preserves games and retries; reset remains a private explicit operator action. The provisioning and invite commands above remain available for legacy clients and the original connection checkpoint, not for the new player-facing flow.
+New clients join automatically over the existing HTTPS connection; the operator no longer needs to provision seats or invites for them. Start the service with the `serve` command above, using a private persistent database and the same CA/certificate setup. Restarting preserves games and retries; reset remains a private explicit operator action. Only `provision --preassigned` remains for the connection checkpoint; invite issuance and invite-only provisioning are no longer supported.
 
-On first startup with a version 1 database the service migrates it transactionally, retaining existing games, credentials, accepted claims and action receipts. Back up the database safely before upgrade; older service versions refuse the migrated version. Updated clients with legacy seats must first associate them using the seat credential, as specified in [the matchmaking contract](../docs/online-game-service.md#matchmaking-extension-for-93). Protect the database, TLS keys and all credentials as before.
+On startup, version 1 or 2 databases migrate to version 3. Unmatched legacy invite-only games are removed with authenticated `gameRemoved`; current matchmaking records, playing games, credentials, accepted claims and action receipts remain intact. Back up the database safely before upgrade; older service versions refuse the migrated version. Updated clients with legacy seats must first associate them using the seat credential, as specified in [the matchmaking contract](../docs/online-game-service.md#matchmaking-extension-for-93). Protect the database, TLS keys and all credentials as before.

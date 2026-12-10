@@ -15,7 +15,6 @@ try {
   const store=new Store(db);
   try {
     if (command==='provision') console.log(JSON.stringify(store.provision(args.includes('--preassigned'))));
-    else if(command==='invite') console.log(JSON.stringify(store.issueInvite(option('--game'))));
     else if(command==='reset') { store.reset(option('--game')); console.log(JSON.stringify({removed:true})); }
     else throw new Error('Unknown command');
   } finally { store.close(); }

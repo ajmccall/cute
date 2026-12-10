@@ -131,12 +131,7 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
       }
       while(failures.length && failures[0] <= now()-60000) failures.shift();
       if(failures.length>=10) return {status:429,body:{error:'tryLater'}};
-      const row=invite ? store.db.prepare('SELECT * FROM games WHERE invite=? AND removed=0 AND black IS NULL').get(invite) as import('./store.js').Row|undefined : undefined;
-      if(!row || row.expires===null || row.expires<=now() || store.db.prepare('SELECT id FROM games WHERE white=? OR black=?').get(credential,credential)) { failures.push(now()); return {status:403,body:{error:'inviteUnavailable'}}; }
-      const game=JSON.parse(row.data!) as State;
-      game.state='playing'; game.fen=new Chess().fen(); game.revision++;
-      store.db.prepare('UPDATE games SET black=?,claimInvite=?,invite=NULL,expires=NULL,data=? WHERE id=?').run(credential,invite,JSON.stringify(game),game.id);
-      return {status:200,body:{seat:'black',game:snapshot(game,'black')}};
+      failures.push(now()); return {status:403,body:{error:'inviteUnavailable'}};
     });
     return reply.code(outcome.status).send(outcome.body);
   });
