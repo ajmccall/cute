@@ -58,7 +58,7 @@ class OnlineGameViewModel @AssistedInject constructor(
      * every [interval], until the caller's scope cancels it. The screen calls it inside its
      * `repeatOnLifecycle(RESUMED)`.
      */
-    suspend fun whileVisible(
+    suspend fun refreshWhileVisible(
         dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
         interval: Duration = 2.seconds
     ) = withContext(dispatcher) {

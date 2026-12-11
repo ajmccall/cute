@@ -149,7 +149,7 @@ struct OnlineBoardScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            await game.whileVisible()
+            await game.refreshWhileVisible()
         }
         .alert(BoardText.confirmResign(game.position?.sideToMove ?? .white), isPresented: $confirmingResignation) {
             Button("Confirm", role: .destructive) { Task { await game.resign() } }

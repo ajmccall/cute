@@ -25,6 +25,7 @@ extension OnlinePendingStore {
     private let pendingStore: any OnlinePendingStore
     private var busy = false
     private var lifecycleGeneration = 0
+    private var visits = 0
     private(set) var reply: OnlineGameReply?
     private(set) var connection: Connection = .checking
     private(set) var expired = false
@@ -85,14 +86,17 @@ extension OnlinePendingStore {
     }
 
     /// The board is visible and active for as long as this runs. It refreshes on entry, then
-    /// polls every two seconds until it is cancelled, when it suspends the board. The view's
-    /// `.task` owns it (iOS rule 2.5).
-    func whileVisible(clock: some Clock<Duration> = ContinuousClock()) async {
-        defer { if Task.isCancelled { suspend() } }
+    /// polls every two seconds while the game is available, until it is cancelled, when it
+    /// suspends the board. The view's `.task` owns it (iOS rule 2.5). A visit that a later one
+    /// has already superseded leaves the board alone.
+    func refreshWhileVisible(clock: some Clock<Duration> = ContinuousClock()) async {
+        visits += 1
+        let visit = visits
+        defer { if visit == visits { suspend() } }
         await refresh()
-        while connection != .unavailable {
+        while true {
             do { try await clock.sleep(for: .seconds(2)) } catch { return }
-            await refresh(polling: true)
+            if connection != .unavailable { await refresh(polling: true) }
         }
     }
 

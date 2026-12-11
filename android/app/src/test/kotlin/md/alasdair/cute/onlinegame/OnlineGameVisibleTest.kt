@@ -29,7 +29,7 @@ class OnlineGameVisibleTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val reads = phone.service.seats
 
-            val visible = launch { game.whileVisible(dispatcher) }
+            val visible = launch { game.refreshWhileVisible(dispatcher) }
             runCurrent()
             assertEquals("refreshed on entry, before any time passes", 1, reads.size)
             assertEquals(Connection.Current, game.uiState.value.connection)
@@ -47,7 +47,7 @@ class OnlineGameVisibleTest {
             runCurrent()
             assertEquals("no refresh once the board is hidden", 3, reads.size)
 
-            val returned = launch { game.whileVisible(dispatcher) }
+            val returned = launch { game.refreshWhileVisible(dispatcher) }
             runCurrent()
             assertEquals("refreshed again on return", 4, reads.size)
             returned.cancel()

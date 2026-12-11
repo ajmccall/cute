@@ -163,7 +163,7 @@ import Testing
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
         let clock = TestClock()
-        let visible = Task { await game.whileVisible(clock: clock) }
+        let visible = Task { await game.refreshWhileVisible(clock: clock) }
         while clock.sleepers == 0 { await Task.yield() }
         transport.holdFetch = true
         clock.advance(by: .seconds(2))
@@ -171,7 +171,7 @@ import Testing
         let oldGate = try #require(transport.fetchGate)
         transport.fetchGate = nil
         visible.cancel()
-        let foreground = Task { await game.whileVisible(clock: clock) }
+        let foreground = Task { await game.refreshWhileVisible(clock: clock) }
         await Task.yield()
         #expect(game.connection == .checking)
         transport.body = try fixtureResponse("move-accepted")
@@ -194,7 +194,7 @@ import Testing
         let store = PendingTestStore()
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
         let clock = TestClock()
-        let visible = Task { await game.whileVisible(clock: clock) }
+        let visible = Task { await game.refreshWhileVisible(clock: clock) }
         while clock.sleepers == 0 { await Task.yield() }
         game.tap(Square("e2")!)
         transport.body = try fixtureResponse("move-accepted")
@@ -205,7 +205,7 @@ import Testing
         visible.cancel()
         await visible.value
         transport.holdFetch = true
-        let foreground = Task { await game.whileVisible(clock: clock) }
+        let foreground = Task { await game.refreshWhileVisible(clock: clock) }
         await Task.yield()
         transport.actionGate?.resume()
         await move.value
@@ -226,7 +226,7 @@ import Testing
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
         let clock = TestClock()
-        let visible = Task { await game.whileVisible(clock: clock) }
+        let visible = Task { await game.refreshWhileVisible(clock: clock) }
         while clock.sleepers == 0 { await Task.yield() }
         #expect(transport.requests.count == 1, "Refreshed on entry, before any time passes")
         #expect(game.connection == .current)
@@ -243,13 +243,30 @@ import Testing
         #expect(game.connection == .checking)
         clock.advance(by: .seconds(10))
         #expect(transport.requests.count == 3, "No refresh once the board is no longer visible")
-        let returned = Task { await game.whileVisible(clock: clock) }
+        let returned = Task { await game.refreshWhileVisible(clock: clock) }
         while clock.sleepers == 0 { await Task.yield() }
         #expect(transport.requests.count == 4, "Refreshed again on return")
         returned.cancel()
         await returned.value
         clock.advance(by: .seconds(10))
         #expect(transport.requests.count == 4)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func removedGameStopsPollingAndStillSuspendsWhenItsTaskEnds() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        transport.removalCode = "gameRemoved"
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let clock = TestClock()
+        let visible = Task { await game.refreshWhileVisible(clock: clock) }
+        while game.connection != .unavailable { await Task.yield() }
+        for _ in 0..<3 {
+            while clock.sleepers == 0 { await Task.yield() }
+            clock.advance(by: .seconds(2))
+        }
+        #expect(transport.requests.count == 1, "No poll once the game is unavailable")
+        visible.cancel()
+        await visible.value
+        #expect(game.connection == .checking)
     }
 
     @Test func moveTappedDuringAnUnchangedPollIsNotLost() async throws {
