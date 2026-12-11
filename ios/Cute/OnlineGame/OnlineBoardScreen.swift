@@ -87,7 +87,7 @@ struct OnlineBoardScreen: View {
                 }
                 if let reply = game.reply, let position = reply.game.position {
                     let snapshot = reply.game
-                    Text(boardStatus(snapshot, seat: reply.seat, position: position))
+                    Text(boardStatus(reply, position: position))
                         .font(.title2.weight(.semibold))
                         .accessibilityIdentifier("online-status")
                     if let award = snapshot.award {
@@ -107,12 +107,10 @@ struct OnlineBoardScreen: View {
                             .buttonStyle(.bordered).tint(.primary)
                         }
                     }
-                    let seat = reply.seat
-                    let captures = snapshot.captures
                     let lead = MaterialLead(in: position)
-                    CapturesView(side: seat.opponent, captures: captures, lead: lead)
+                    CapturesView(side: reply.seat.opponent, captures: snapshot.captures, lead: lead)
                     Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-                        ForEach(rows(for: seat), id: \.self) { row in
+                        ForEach(rows(for: reply.seat), id: \.self) { row in
                             GridRow {
                                 ForEach(row, id: \.self) { square in
                                     SquareView(square: square, piece: position[square], isSelected: game.selection == square, isDestination: game.destinations.contains(square)) {
@@ -128,7 +126,7 @@ struct OnlineBoardScreen: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Chessboard")
                     .accessibilityIdentifier("online-board")
-                    CapturesView(side: seat, captures: captures, lead: lead)
+                    CapturesView(side: reply.seat, captures: snapshot.captures, lead: lead)
                     if game.canResign {
                         VStack {
                             Button("Offer double") { Task { await game.offerDouble() } }
@@ -182,10 +180,11 @@ struct OnlineBoardScreen: View {
         }
     }
 
-    private func boardStatus(_ snapshot: OnlineSnapshot, seat: PieceColor, position: Position) -> String {
+    private func boardStatus(_ reply: OnlineGameReply, position: Position) -> String {
+        let snapshot = reply.game
         if let offer = snapshot.pendingDouble {
             let side = BoardText.side(offer.responder)
-            return seat == offer.offerer
+            return reply.seat == offer.offerer
                 ? String(localized: "Waiting for \(side) to answer the double")
                 : String(localized: "\(side), answer the double")
         }

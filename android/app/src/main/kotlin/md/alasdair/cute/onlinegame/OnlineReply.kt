@@ -45,7 +45,7 @@ data class Snapshot(
 data class PendingDouble(val offerer: Side, val responder: Side)
 
 /** A Game exactly as the service writes it: each value as its text in the reply. */
-data class WireGame(
+internal data class WireGame(
     val id: String,
     val revision: Long,
     val state: String,
@@ -60,11 +60,11 @@ data class WireGame(
     val result: WireResult? = null
 )
 
-data class WireMove(val from: String, val to: String, val promotion: String?)
+internal data class WireMove(val from: String, val to: String, val promotion: String?)
 
-data class WireDouble(val offerer: String, val responder: String)
+internal data class WireDouble(val offerer: String, val responder: String)
 
-data class WireResult(
+internal data class WireResult(
     val winner: String?,
     val reason: String,
     val whiteAwardHalfPoints: Int,
@@ -72,7 +72,7 @@ data class WireResult(
 )
 
 /** A reply holding a value the app can't translate. Nothing guesses a fallback for it. */
-class UntranslatableReplyException(message: String) : Exception(message)
+internal class UntranslatableReplyException(message: String) : Exception(message)
 
 /**
  * The one place a reply from the online game service becomes the app's Game concepts: side,
@@ -80,7 +80,7 @@ class UntranslatableReplyException(message: String) : Exception(message)
  * what a reply says. An unknown state, reason, piece kind or side makes the whole reply
  * untranslatable, and [OnlineServiceClient] answers it as it answers any reply it can't read.
  */
-object OnlineReply {
+internal object OnlineReply {
     /** The service's Game, confirmed to the Seat it names as [seat]. */
     fun game(seat: String, game: WireGame, acceptedRevision: Long?): ServiceReply.Game =
         ServiceReply.Game(side(seat), snapshot(game), acceptedRevision)

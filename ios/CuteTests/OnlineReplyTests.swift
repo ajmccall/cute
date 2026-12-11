@@ -25,7 +25,7 @@ import Testing
     }
 
     @Test(arguments: [
-        ("white", "checkmate", GameResult.win(.white, .checkmate)),
+        ("white" as String?, "checkmate", GameResult.win(.white, .checkmate)),
         ("black", "resignation", .win(.black, .resignation)),
         ("white", "doubleDeclined", .win(.white, .doubleDeclined)),
         (nil, "stalemate", .draw(.stalemate)),
