@@ -71,6 +71,8 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
                     "stalemate" -> R.string.reason_stalemate
                     "insufficientMaterial" -> R.string.reason_insufficient_material
                     "resignation" -> R.string.reason_resignation
+                    "opponentStopped" -> R.string.reason_opponent_stopped
+                    "bothStopped" -> R.string.reason_both_stopped
                     else -> R.string.reason_double_declined
                 }
             )

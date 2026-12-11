@@ -133,6 +133,10 @@ fun OnlineGameScreen(
                     }
                 )
             )
+            game.automaticOutcome?.let { AutomaticResolution(it) }
+            game.pendingAutomatic?.takeIf { game.state == "awaitingAutomatic" }?.let { decision ->
+                AutomaticDecision(decision, current, viewModel::answerAutomatic)
+            }
             game.pendingDouble?.takeIf { game.state == "awaitingDouble" }?.let { offer ->
                 val responder = stringResource(
                     if (offer.responder ==
