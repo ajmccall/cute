@@ -148,10 +148,9 @@ struct OnlineBoardScreen: View {
         .navigationDestination(isPresented: $joiningFreshGame) { OnlineJoinScreen(access: access) }
         .navigationBarTitleDisplayMode(.inline)
         .task(id: scenePhase) {
-            guard scenePhase == .active else { game.suspend(); return }
-            await OnlineRefreshLoop(game: game, clock: TwoSecondOnlinePollingClock()).run()
+            guard scenePhase == .active else { return }
+            await game.whileVisible()
         }
-        .onDisappear { game.suspend() }
         .alert(BoardText.confirmResign(game.position?.sideToMove ?? .white), isPresented: $confirmingResignation) {
             Button("Confirm", role: .destructive) { Task { await game.resign() } }
             Button("Cancel", role: .cancel) { }

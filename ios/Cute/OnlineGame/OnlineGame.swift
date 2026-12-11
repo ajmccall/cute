@@ -84,6 +84,18 @@ extension OnlinePendingStore {
         return Set(game.legalMoves.filter { $0.from == selection }.map(\.to))
     }
 
+    /// The board is visible and active for as long as this runs. It refreshes on entry, then
+    /// polls every two seconds until it is cancelled, when it suspends the board. The view's
+    /// `.task` owns it (iOS rule 2.5).
+    func whileVisible(clock: some Clock<Duration> = ContinuousClock()) async {
+        defer { if Task.isCancelled { suspend() } }
+        await refresh()
+        while connection != .unavailable {
+            do { try await clock.sleep(for: .seconds(2)) } catch { return }
+            await refresh(polling: true)
+        }
+    }
+
     /// Entry and foreground return require a fresh confirmation. Routine polls retain the current
     /// view so a player can select while the request is in flight.
     func refresh(polling: Bool = false) async {
@@ -178,8 +190,8 @@ extension OnlinePendingStore {
         }
     }
 
-    /// Invalidate in-flight foreground reads when the scene stops being active.
-    func suspend() {
+    /// Invalidate in-flight foreground reads when the board stops being visible and active.
+    private func suspend() {
         lifecycleGeneration += 1
         connection = .checking
         selection = nil
