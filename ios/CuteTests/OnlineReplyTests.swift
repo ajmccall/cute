@@ -87,6 +87,7 @@ import Testing
         Untranslatable("a draw reason with a winner", ["result": #"{"winner": "white", "reason": "stalemate", "awardHalfPoints": {"white": 2, "black": 0}}"#]),
         Untranslatable("a win reason without a winner", ["result": #"{"winner": null, "reason": "checkmate", "awardHalfPoints": {"white": 1, "black": 1}}"#]),
         Untranslatable("a win award that isn't whole points", ["result": #"{"winner": "white", "reason": "checkmate", "awardHalfPoints": {"white": 3, "black": 0}}"#]),
+        Untranslatable("a negative award", ["result": #"{"winner": "white", "reason": "checkmate", "awardHalfPoints": {"white": 2, "black": -2}}"#]),
         Untranslatable("a draw award that differs by colour", ["result": #"{"winner": null, "reason": "stalemate", "awardHalfPoints": {"white": 1, "black": 2}}"#]),
         Untranslatable("an unknown captured piece kind", ["captures": #"{"white": ["dragon"], "black": []}"#]),
         Untranslatable("a captured king", ["captures": #"{"white": [], "black": ["king"]}"#]),

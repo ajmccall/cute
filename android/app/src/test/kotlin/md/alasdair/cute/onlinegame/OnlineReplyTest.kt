@@ -147,6 +147,9 @@ class OnlineReplyTest {
             "a win award that isn't whole points" to {
                 translate(PLAYING.copy(result = WireResult("white", "checkmate", 3, 0)))
             },
+            "a negative award" to {
+                translate(PLAYING.copy(result = WireResult("white", "checkmate", 2, -2)))
+            },
             "a draw award that differs by side" to {
                 translate(PLAYING.copy(result = WireResult(null, "stalemate", 1, 2)))
             },

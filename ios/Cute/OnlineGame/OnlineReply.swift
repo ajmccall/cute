@@ -163,13 +163,14 @@ private enum Translate {
 
     /// The winner's whole stake, or the same half of it to each player.
     static func award(for result: GameResult, white: Int, black: Int) throws -> PointAward {
+        guard white >= 0, black >= 0 else { throw OnlineServiceError.invalidResponse }
         switch result {
         case .win(let winner, _):
             let halves = winner == .white ? white : black
-            guard halves >= 0, halves.isMultiple(of: 2) else { throw OnlineServiceError.invalidResponse }
+            guard halves.isMultiple(of: 2) else { throw OnlineServiceError.invalidResponse }
             return .win(winner, halves / 2)
         case .draw:
-            guard white >= 0, white == black else { throw OnlineServiceError.invalidResponse }
+            guard white == black else { throw OnlineServiceError.invalidResponse }
             return .split(white)
         }
     }

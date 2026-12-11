@@ -96,7 +96,7 @@ fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> 
             } else {
                 amount
             }
-            val award = if (winner ==
+            val shownAward = if (winner ==
                 null
             ) {
                 stringResource(R.string.draw_award, amount)
@@ -110,7 +110,7 @@ fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> 
             } else {
                 stringResource(R.string.win_award, winner, spokenAmount)
             }
-            Text(award, Modifier.semantics { contentDescription = spokenAward })
+            Text(shownAward, Modifier.semantics { contentDescription = spokenAward })
         } else {
             Text(
                 stringResource(
