@@ -189,6 +189,59 @@ data class GameRecord(
     )
 
     /**
+     * This game after the side to move resigns: won by the other side, at the stake as it is.
+     */
+    fun resigned(): GameRecord =
+        ended(GameResult(position.sideToMove.opponent, EndReason.Resignation))
+
+    /** This game after the players agree a draw: the stake split between them. */
+    fun drawAgreed(): GameRecord = ended(GameResult(null, EndReason.Agreement))
+
+    /**
+     * This game after the side to move offers a double: the offer pending, with the position,
+     * turn and stake as they are.
+     */
+    fun doubleOffered(): GameRecord = copy(cube = cube.copy(pending = true))
+
+    /**
+     * This game after the responder takes a double: the same position, with the offerer to
+     * move, at twice the stake, and only the taker may offer the next double.
+     */
+    fun doubleTaken(): GameRecord = copy(cube = cube.taken(position))
+
+    /**
+     * The side that answers the pending automatic double now: first the mover, the side not
+     * to move, then the side to move. Null while no automatic double is pending.
+     */
+    val automaticResponder: Side? get() = automaticPending?.let {
+        if (it.firstAnswer == null) position.sideToMove.opponent else position.sideToMove
+    }
+
+    /**
+     * This game after the [automaticResponder] answers the pending automatic double with
+     * Continue ([continuePlaying]) or Stop. The first answer is saved as it is. After the
+     * second, both continuing doubles the stake, keeping the position, turn and voluntary offer
+     * right; otherwise the game ends at the stake as it was, won by the sole player continuing,
+     * or drawn when both stop.
+     */
+    fun automaticAnswered(continuePlaying: Boolean): GameRecord {
+        val pending = checkNotNull(automaticPending) { "No automatic double is pending" }
+        val first = pending.firstAnswer
+            ?: return copy(automaticPending = AutomaticDecision(continuePlaying))
+        if (first && continuePlaying) {
+            return copy(automaticPending = null, cube = cube.copy(stake = cube.doubledStake))
+        }
+        // The mover answered first; the side to move answers second.
+        val winner = when {
+            first -> position.sideToMove.opponent
+            continuePlaying -> position.sideToMove
+            else -> null
+        }
+        val reason = if (winner == null) EndReason.BothStopped else EndReason.OpponentStopped
+        return copy(automaticPending = null).ended(GameResult(winner, reason))
+    }
+
+    /**
      * This game after the responder declines a double: won by the offerer, the side to move,
      * without a move, at the stake as it was.
      */

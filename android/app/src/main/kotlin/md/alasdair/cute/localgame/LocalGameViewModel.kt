@@ -10,13 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import md.alasdair.cute.chess.EndReason
-import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.legalMovesFrom
-import md.alasdair.cute.localgame.data.AutomaticDecision
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.GameRepository
 
@@ -59,28 +56,8 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     fun onAutomaticAnswer(continuePlaying: Boolean) {
         if (!_uiState.value.saveStatus.allowsGameActions) return
-        val game = _uiState.value.game ?: return
-        val pending = game.automaticPending ?: return
-        val first = pending.firstAnswer
-        if (first == null) {
-            save(game.copy(automaticPending = AutomaticDecision(continuePlaying)))
-        } else if (first && continuePlaying) {
-            val doubled = game.cube.doubledStake!!
-            save(
-                game.copy(
-                    automaticPending = null,
-                    cube = game.cube.copy(stake = doubled)
-                )
-            )
-        } else {
-            val winner = when {
-                first -> game.position.sideToMove.opponent
-                continuePlaying -> game.position.sideToMove
-                else -> null
-            }
-            val reason = if (winner == null) EndReason.BothStopped else EndReason.OpponentStopped
-            save(game.copy(automaticPending = null).ended(GameResult(winner, reason)))
-        }
+        val game = _uiState.value.game?.takeIf { it.automaticPending != null } ?: return
+        save(game.automaticAnswered(continuePlaying))
     }
 
     fun onSquareTapped(square: Square) {
@@ -143,7 +120,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
             return
         }
         val game = state.game?.takeIf { it.canOfferDouble } ?: return
-        save(game.copy(cube = game.cube.copy(pending = true)))
+        save(game.doubleOffered())
     }
 
     /**
@@ -185,10 +162,8 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
         val game = state.game
         val record = when (confirmation) {
             Confirmation.Replace -> GameRecord.New
-            Confirmation.Resign -> game?.ended(
-                GameResult(game.position.sideToMove.opponent, EndReason.Resignation)
-            )
-            Confirmation.Draw -> game?.ended(GameResult(null, EndReason.Agreement))
+            Confirmation.Resign -> game?.resigned()
+            Confirmation.Draw -> game?.drawAgreed()
         } ?: return
         save(record)
     }
@@ -204,7 +179,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
     fun onDoubleTaken() {
         val game = pendingDouble() ?: return
         if (game.cube.doubledStake == null) return
-        save(game.copy(cube = game.cube.taken(game.position)))
+        save(game.doubleTaken())
     }
 
     /**

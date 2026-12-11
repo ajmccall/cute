@@ -39,14 +39,9 @@ data class LocalGameUiState(
      * The side whose pieces are drawn at the bottom: the side to move, or, while a double
      * awaits an answer, the side that must answer it. The chess turn doesn't change.
      */
-    val bottomSide: Side get() {
-        val automatic = game?.automaticPending
-        if (automatic != null) {
-            return if (automatic.firstAnswer == null) sideToMove.opponent else sideToMove
-        }
-        return game?.takeIf { it.cube.pending }?.let { it.cube.responder(it.position) }
-            ?: sideToMove
-    }
+    val bottomSide: Side get() = game?.automaticResponder
+        ?: game?.takeIf { it.cube.pending }?.let { it.cube.responder(it.position) }
+        ?: sideToMove
 
     val inCheck: Boolean get() = game?.let { it.result == null && it.position.isInCheck() } ?: false
 

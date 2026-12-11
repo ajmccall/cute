@@ -640,12 +640,8 @@ private val promotionChoices = listOf(
 
 @Composable
 private fun statusText(game: GameRecord, inCheck: Boolean): String {
-    if (game.automaticPending != null) {
-        val responder = if (game.automaticPending.firstAnswer == null) {
-            game.position.sideToMove.opponent
-        } else {
-            game.position.sideToMove
-        }
+    val responder = game.automaticResponder
+    if (responder != null) {
         return stringResource(
             R.string.automatic_response,
             sideName(responder),
