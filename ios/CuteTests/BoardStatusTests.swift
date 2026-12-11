@@ -30,13 +30,15 @@ import Testing
         ("rnbqkbnr/ppppp1pp/8/5p1Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq -", .toMove(.black, inCheck: true)),
     ])
     func passAndPlayGivesTheSideToMoveAndCheck(fen: String, status: BoardStatus) throws {
-        let game = try openGame(at: fen, in: TemporaryStorage())
+        let storage = try TemporaryStorage()
+        let game = try openGame(at: fen, in: storage)
 
         #expect(game.status == status)
     }
 
     @Test func passAndPlayAsksTheResponderToAnswerADouble() throws {
-        let game = try openGame(at: Position.opening.fen, in: TemporaryStorage())
+        let storage = try TemporaryStorage()
+        let game = try openGame(at: Position.opening.fen, in: storage)
 
         game.offerDouble()
 
@@ -44,7 +46,8 @@ import Testing
     }
 
     @Test func passAndPlayGivesAFinishedGamesResult() throws {
-        let game = try openGame(at: Position.opening.fen, result: .draw(.agreement), in: TemporaryStorage())
+        let storage = try TemporaryStorage()
+        let game = try openGame(at: Position.opening.fen, result: .draw(.agreement), in: storage)
 
         #expect(game.status == .finished(.draw(.agreement)))
     }
