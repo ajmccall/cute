@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -244,6 +245,26 @@ class HomeOnlinePreservationTest {
         rule.onNodeWithText("Stop").assertExists()
         rule.onNodeWithText("Offer double").assertDoesNotExist()
         rule.onNodeWithText("Join game").assertDoesNotExist()
+        back()
+        await("Resume online game")
+        rule.onNodeWithText("Join game").assertDoesNotExist()
+    }
+
+    @Test fun theLocalAutomaticDoublesSwitchLeavesTheOnlineDecisionAlone() {
+        response.set(automatic().toString())
+        launch()
+        openGame()
+        await("Automatic double")
+        homeViaEntry()
+        rule.onNodeWithText("Pass-and-play").performClick()
+        await("Black to move")
+        rule.onNodeWithText("Automatic doubles").performScrollTo().performClick()
+        rule.onNodeWithText("Automatic doubles").performScrollTo().assertIsOn()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        openGame()
+        await("Automatic double")
+        rule.onNodeWithText("Continue").assertExists()
+        rule.onNodeWithText("Stake: 1 point").assertExists()
     }
 
     @Test fun ownConfirmedAnswerSurvivesHomeWithoutRevealingTheOpponent() {

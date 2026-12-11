@@ -61,6 +61,7 @@ class OnlineAutomaticRealServiceTest {
     @Test
     fun bothContinuingFromTheSeatThatIsNotOnTurnResumesAtTwiceTheStake() {
         open("autoContinueBoth", "white")
+        playToOpeningMilestoneMinusOne()
         show()
         triggerInTheApp()
         assertDecisionShown(1, 2)
@@ -105,6 +106,7 @@ class OnlineAutomaticRealServiceTest {
     @Test
     fun theSeatContinuingAloneWinsTheOldStake() {
         open("autoWhiteContinues", "white")
+        playToOpeningMilestoneMinusOne()
         show()
         triggerInTheApp()
         assertDecisionShown(1, 2)
@@ -139,30 +141,36 @@ class OnlineAutomaticRealServiceTest {
     @Test
     fun anAnswerAfterTheOpponentsAnswerStillCounts() {
         open("autoAnswersSecond", "white")
+        playToOpeningMilestoneMinusOne()
         show()
         triggerInTheApp()
         assertDecisionShown(1, 2)
 
         answerAsTheOtherSeat("stop")
-        await("Waiting for your opponent to answer.")
+        rule.waitUntil(10_000) { model?.uiState?.value?.game?.revision == 12L }
+        // This seat has not answered, so it still sees only its own unanswered decision.
+        rule.onNodeWithText("Continue for 2 points?").assertExists()
+        rule.onNodeWithText("Continue").assertExists()
         rule.onNodeWithText("Black chose Stop.").assertDoesNotExist()
-        rule.onNodeWithText("White wins · Opponent stopped at automatic double")
-            .assertDoesNotExist()
+        rule.onNodeWithText("Waiting for your opponent to answer.").assertDoesNotExist()
+        assertNull(state(mine = false).result)
 
-        answer("Continue")
+        rule.onNodeWithText("Continue").performScrollTo().performClick()
         await("White wins · Opponent stopped at automatic double")
+        rule.onNodeWithText("White chose Continue. Black chose Stop.").assertExists()
     }
 
     @Test
     fun bothAnswersFromOneDisplayedDecisionCountWithoutRefreshing() {
         open("autoConcurrent", "white")
+        playToOpeningMilestoneMinusOne()
         show()
         triggerInTheApp()
         assertDecisionShown(1, 2)
 
         answerAsTheOtherSeat("stop")
-        board.awaitText("Automatic double")
-        answer("Continue")
+        // The same displayed decision still offers this seat's choice, and the answer counts.
+        rule.onNodeWithText("Continue").performScrollTo().performClick()
 
         await("White wins · Opponent stopped at automatic double")
         val resolved = state()
@@ -174,6 +182,7 @@ class OnlineAutomaticRealServiceTest {
     fun aLostReplyToTheTriggeringMoveRetriesIntoOneDecision() {
         open("autoLostMove", "white")
         val drop = AtomicBoolean(true)
+        playToOpeningMilestoneMinusOne()
         show(droppingPosts(drop))
         board.awaitText("White to move")
         tap("f1", "e2")
@@ -193,13 +202,14 @@ class OnlineAutomaticRealServiceTest {
     @Test
     fun aLostReplyToTheFirstAnswerRetriesIntoExactlyOneAnswer() {
         open("autoLostAnswer", "white")
+        playToOpeningMilestoneMinusOne()
         show()
         triggerInTheApp()
         val drop = AtomicBoolean(true)
         show(droppingPosts(drop), reuse = true)
         board.awaitText("Automatic double")
 
-        answer("Continue")
+        rule.onNodeWithText("Continue").performScrollTo().performClick()
         board.awaitText("Retry")
         rule.onNodeWithText("You chose Continue.").assertDoesNotExist()
         rule.onNodeWithText("Continue").assertIsNotEnabled()
@@ -213,10 +223,11 @@ class OnlineAutomaticRealServiceTest {
     @Test
     fun aLostReplyToTheResolvingAnswerRetriesIntoExactlyOneAward() {
         open("autoLostResolve", "white")
+        playToOpeningMilestoneMinusOne()
         show()
         triggerInTheApp()
         answerAsTheOtherSeat("stop")
-        await("Waiting for your opponent to answer.")
+        rule.waitUntil(10_000) { model?.uiState?.value?.game?.revision == 12L }
 
         val drop = AtomicBoolean(true)
         show(droppingPosts(drop), reuse = true)
@@ -238,6 +249,7 @@ class OnlineAutomaticRealServiceTest {
     @Test
     fun reopeningKeepsThisSeatsOwnAnswerAndNeverTheOpponents() {
         open("autoRelaunch", "white")
+        playToOpeningMilestoneMinusOne()
         show()
         triggerInTheApp()
         answer("Stop")
@@ -253,18 +265,18 @@ class OnlineAutomaticRealServiceTest {
     @Test
     fun anUnreachableServiceKeepsTheDecisionAndRetryShowsItAgain() {
         open("autoUnreachable", "white")
-        show()
-        triggerInTheApp()
-        assertDecisionShown(1, 2)
-
-        val offline = AtomicBoolean(true)
+        playToOpeningMilestoneMinusOne()
+        val offline = AtomicBoolean(false)
         show(
             ServiceTransport { method, url, credential, body ->
                 if (offline.get()) throw IOException("unreachable")
                 HttpsServiceTransport().request(method, url, credential, body)
-            },
-            reuse = true
+            }
         )
+        triggerInTheApp()
+        assertDecisionShown(1, 2)
+
+        offline.set(true)
         await("Couldn’t confirm the latest game state.")
         rule.onNodeWithText("Continue").assertIsNotEnabled()
 
@@ -278,6 +290,7 @@ class OnlineAutomaticRealServiceTest {
     @Test
     fun stageOneAnswersThenStopsForTheServiceToRestart() {
         open("autoRestart", "white", deleteConfig = false)
+        playToOpeningMilestoneMinusOne()
         show()
         triggerInTheApp()
         answer("Stop")
@@ -382,9 +395,11 @@ class OnlineAutomaticRealServiceTest {
         }
     }
 
+    /** The board is already open on the position one move short of the milestone. */
     private fun triggerInTheApp() {
         board.awaitText("White to move")
         playTheLastClearingMoveInTheApp()
+        board.awaitText("Automatic double")
     }
 
     private fun playTheLastClearingMoveInTheApp() {
@@ -509,7 +524,7 @@ class OnlineAutomaticRealServiceTest {
             blackCredential to ("b7" to "b6"),
             whiteCredential to ("b2" to "b3"),
             blackCredential to ("c7" to "c5"),
-            whiteCredential to ("f2" to "f3"),
+            whiteCredential to ("h2" to "h3"),
             blackCredential to ("d7" to "d6")
         )
         var offerer = whiteCredential
