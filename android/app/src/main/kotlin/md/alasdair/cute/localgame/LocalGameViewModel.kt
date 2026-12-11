@@ -42,7 +42,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
         ) {
             return
         }
-        _uiState.update { it.copy(saveStatus = SaveStatus.Saving(it.failure)) }
+        _uiState.update { it.saving() }
         viewModelScope.launch {
             try {
                 repository.saveAutomaticDoubles(enabled)
@@ -256,7 +256,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
      * caller first checks that the save status allows it.
      */
     private fun save(record: GameRecord) {
-        _uiState.update { it.copy(saveStatus = SaveStatus.Saving(it.failure)) }
+        _uiState.update { it.saving() }
         viewModelScope.launch {
             val saved = try {
                 repository.save(record)
@@ -276,6 +276,17 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
             }
         }
     }
+
+    /**
+     * The board with a change saving, keeping the notice and the failed save it follows, if
+     * any, until it finishes.
+     */
+    private fun LocalGameUiState.saving() = copy(
+        saveStatus = SaveStatus.Saving(
+            notice = failure,
+            failed = saveStatus.takeUnless { it == SaveStatus.Idle }
+        )
+    )
 
     /** Reads the saved game; with nothing saved, a new match starts. */
     private fun load() {

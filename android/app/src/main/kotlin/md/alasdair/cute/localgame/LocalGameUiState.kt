@@ -65,9 +65,14 @@ sealed interface SaveStatus {
 
     /**
      * The saved game is [loading], or a change is saving. [notice] is the failure shown before
-     * it started, which stays until it finishes.
+     * it started, which stays until it finishes; [failed] is the failed save it follows, such as
+     * the one Retry saves again, whose controls keep their look until it finishes.
      */
-    data class Saving(val notice: Failure? = null, val loading: Boolean = false) : SaveStatus
+    data class Saving(
+        val notice: Failure? = null,
+        val loading: Boolean = false,
+        val failed: SaveStatus? = null
+    ) : SaveStatus
 
     /** A game change couldn't be saved; the board still shows the game before it. */
     data class GameNotSaved(val record: GameRecord) : SaveStatus
@@ -89,15 +94,23 @@ sealed interface SaveStatus {
 
     /**
      * Whether the board shows game actions enabled: as [allowsGameActions], except that while
-     * saving they keep their look and the tap is ignored (local-game#C4).
+     * saving they keep the look they had before it started and the tap is ignored
+     * (local-game#C4).
      */
-    val enablesGameActions: Boolean get() = allowsGameActions || this is Saving
+    val enablesGameActions: Boolean get() = when (this) {
+        is Saving -> failed?.enablesGameActions ?: true
+        else -> allowsGameActions
+    }
 
     /**
      * Whether the board shows the Automatic doubles switch enabled: as [allowsSwitch], except
-     * that while saving it keeps its look and the tap is ignored (local-game#C4).
+     * that while saving it keeps the look it had before it started and the tap is ignored
+     * (local-game#C4).
      */
-    val enablesSwitch: Boolean get() = allowsSwitch || this is Saving
+    val enablesSwitch: Boolean get() = when (this) {
+        is Saving -> failed?.enablesSwitch ?: true
+        else -> allowsSwitch
+    }
 }
 
 /** An action waiting for the players at the board to confirm or cancel it. */

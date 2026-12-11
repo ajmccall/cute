@@ -13,6 +13,7 @@ import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.GameRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -72,14 +73,14 @@ class SaveStatusTest {
             for (status in Status.entries) {
                 // A failed switch save can't happen while a decision awaits its answer: the
                 // switch is refused then, and no game action can run until it's saved.
-                if (status == Status.SwitchNotSaved && !action.start.switchShown) continue
+                if (status.afterSwitchFailure && !action.start.switchShown) continue
                 val case = "${action.name} when $status"
                 val repository = ScriptedRepository(action.start.game)
                 val board = LocalGameViewModel(repository)
                 board.enter(status, action, repository)
                 val before = board.state
                 val saves = repository.saves
-                assertEquals(case, status.name, before.saveStatus::class.simpleName)
+                assertTrue(case, status.reached(before.saveStatus))
 
                 action.act(board)
 
@@ -123,28 +124,51 @@ class SaveStatusTest {
                 onAutomaticDoublesChanged(true)
                 repository.next = Outcome.Succeed
             }
+            Status.RetryingGameSave -> {
+                enter(Status.GameNotSaved, action, repository)
+                repository.next = Outcome.Wait
+                onRetry()
+            }
+            Status.RetryingSwitchSave -> {
+                enter(Status.SwitchNotSaved, action, repository)
+                repository.next = Outcome.Wait
+                onRetry()
+            }
         }
     }
 
     /**
      * Each save status, with whether game actions and the switch may run in it, and whether the
-     * board shows them enabled.
+     * board shows them enabled. While a Retry saves, the board keeps the look of the failure.
      */
     private enum class Status(
         val gameActions: Boolean,
         val switch: Boolean,
         val gameEnabled: Boolean,
-        val switchEnabled: Boolean
+        val switchEnabled: Boolean,
+        val reached: (SaveStatus) -> Boolean
     ) {
-        Idle(gameActions = true, switch = true, gameEnabled = true, switchEnabled = true),
-        Saving(gameActions = false, switch = false, gameEnabled = true, switchEnabled = true),
-        GameNotSaved(gameActions = true, switch = false, gameEnabled = true, switchEnabled = false),
-        SwitchNotSaved(
-            gameActions = false,
-            switch = true,
-            gameEnabled = false,
-            switchEnabled = true
-        )
+        Idle(true, true, true, true, { it == SaveStatus.Idle }),
+        Saving(false, false, true, true, { it is SaveStatus.Saving && it.failed == null }),
+        GameNotSaved(true, false, true, false, { it is SaveStatus.GameNotSaved }),
+        SwitchNotSaved(false, true, false, true, { it is SaveStatus.SwitchNotSaved }),
+        RetryingGameSave(
+            false,
+            false,
+            true,
+            false,
+            { it is SaveStatus.Saving && it.failed is SaveStatus.GameNotSaved }
+        ),
+        RetryingSwitchSave(
+            false,
+            false,
+            false,
+            true,
+            { it is SaveStatus.Saving && it.failed is SaveStatus.SwitchNotSaved }
+        );
+
+        /** Whether the switch failed to save, which can't happen while a decision is pending. */
+        val afterSwitchFailure: Boolean get() = this == SwitchNotSaved || this == RetryingSwitchSave
     }
 
     /** A game the board opens on, and a game change that can be saved from it. */
