@@ -115,9 +115,9 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val game = state.game
-            if (state.failure != null) {
-                FailureNotice(state.failure, actions.onRetry)
-            }
+            // One rule, from the save status, decides what is enabled (#71).
+            val gameActionsEnabled = state.saveStatus.allowsGameActions
+            state.failure?.let { FailureNotice(it, actions.onRetry) }
             if (game != null) {
                 MatchScoreLine(game.matchScore)
                 GameStatus(game, state.inCheck)
@@ -132,8 +132,7 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                         bottomSide = state.bottomSide,
                         selection = state.selection,
                         destinations = state.destinations,
-                        enabled =
-                        game.canPlay && !state.failedSetting,
+                        enabled = game.canPlay && gameActionsEnabled,
                         onSquareTapped = actions.onSquareTapped,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -148,7 +147,7 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                 Row(
                     Modifier.padding(horizontal = 16.dp).toggleable(
                         value = state.automaticDoubles,
-                        enabled = state.failure != Failure.Write || state.failedSetting,
+                        enabled = state.saveStatus.allowsSwitch,
                         role = Role.Switch,
                         onValueChange = actions.onAutomaticDoublesChanged
                     ).padding(8.dp),
@@ -160,11 +159,12 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                 }
             }
             if (game?.automaticPending != null) {
-                AutomaticResponse(game, actions)
+                AutomaticResponse(game, gameActionsEnabled, actions)
             } else if (game?.cube?.pending == true) {
                 // While a double awaits its answer, Take and Decline are the only game actions.
-                DoubleResponse(game, actions)
-            } else if (!state.loading) {
+                DoubleResponse(game, gameActionsEnabled, actions)
+            } else if (game != null || state.saveStatus != SaveStatus.Saving) {
+                // Not while the saved game loads.
                 FlowRow(
                     Modifier.padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(
@@ -175,26 +175,26 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                 ) {
                     // Next game leads once a game has finished with the match under way.
                     if (game?.canStartNextGame == true) {
-                        Button(onClick = actions.onNextGame, enabled = !state.failedSetting) {
+                        Button(onClick = actions.onNextGame, enabled = gameActionsEnabled) {
                             Text(stringResource(R.string.next_game))
                         }
                     }
-                    OutlinedButton(onClick = actions.onNewMatch, enabled = !state.failedSetting) {
+                    OutlinedButton(onClick = actions.onNewMatch, enabled = gameActionsEnabled) {
                         Text(stringResource(R.string.new_match))
                     }
                     if (game != null && game.result == null) {
-                        OutlinedButton(onClick = actions.onResign, enabled = !state.failedSetting) {
+                        OutlinedButton(onClick = actions.onResign, enabled = gameActionsEnabled) {
                             Text(stringResource(R.string.resign))
                         }
                         OutlinedButton(
                             onClick = actions.onAgreeDraw,
-                            enabled = !state.failedSetting
+                            enabled = gameActionsEnabled
                         ) {
                             Text(stringResource(R.string.agree_draw))
                         }
                         OutlinedButton(
                             onClick = actions.onOfferDouble,
-                            enabled = state.canOfferDouble && !state.failedSetting
+                            enabled = state.canOfferDouble && gameActionsEnabled
                         ) {
                             Text(stringResource(R.string.offer_double))
                         }
@@ -509,7 +509,7 @@ private val capturedKinds = listOf(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DoubleResponse(game: GameRecord, actions: BoardActions) {
+private fun DoubleResponse(game: GameRecord, enabled: Boolean, actions: BoardActions) {
     val offerer = game.cube.offerer(game.position)
     val stake = game.cube.stake ?: return
     val doubled = game.cube.doubledStake ?: return
@@ -545,8 +545,10 @@ private fun DoubleResponse(game: GameRecord, actions: BoardActions) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(onClick = actions.onTake) { Text(stringResource(R.string.take)) }
-                OutlinedButton(onClick = actions.onDecline) {
+                OutlinedButton(onClick = actions.onTake, enabled = enabled) {
+                    Text(stringResource(R.string.take))
+                }
+                OutlinedButton(onClick = actions.onDecline, enabled = enabled) {
                     Text(stringResource(R.string.decline))
                 }
             }
@@ -556,7 +558,7 @@ private fun DoubleResponse(game: GameRecord, actions: BoardActions) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AutomaticResponse(game: GameRecord, actions: BoardActions) {
+private fun AutomaticResponse(game: GameRecord, enabled: Boolean, actions: BoardActions) {
     val stake = game.cube.stake ?: return
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -568,10 +570,10 @@ private fun AutomaticResponse(game: GameRecord, actions: BoardActions) {
             val half = if (stake == 1) stringResource(R.string.half_point) else points(stake / 2)
             Text(stringResource(R.string.automatic_effects, points(stake * 2), points(stake), half))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { actions.onAutomaticAnswer(true) }) {
+                OutlinedButton(onClick = { actions.onAutomaticAnswer(true) }, enabled = enabled) {
                     Text(stringResource(R.string.automatic_continue))
                 }
-                OutlinedButton(onClick = { actions.onAutomaticAnswer(false) }) {
+                OutlinedButton(onClick = { actions.onAutomaticAnswer(false) }, enabled = enabled) {
                     Text(stringResource(R.string.automatic_stop))
                 }
             }
@@ -689,7 +691,7 @@ private fun sideName(side: Side) =
 private fun BoardScreenPreview() {
     CuteTheme {
         BoardScreen(
-            state = LocalGameUiState(loading = false, game = GameRecord.New),
+            state = LocalGameUiState(saveStatus = SaveStatus.Idle, game = GameRecord.New),
             actions = BoardActions()
         )
     }
@@ -701,9 +703,8 @@ private fun FinishedBoardScreenPreview() {
     CuteTheme {
         BoardScreen(
             state = LocalGameUiState(
-                loading = false,
-                game = GameRecord(Position.Opening, GameResult(Side.Black, EndReason.Resignation)),
-                failure = Failure.Write
+                saveStatus = SaveStatus.GameNotSaved(GameRecord.New),
+                game = GameRecord(Position.Opening, GameResult(Side.Black, EndReason.Resignation))
             ),
             actions = BoardActions()
         )
@@ -716,7 +717,7 @@ private fun DoubleResponseBoardScreenPreview() {
     CuteTheme {
         BoardScreen(
             state = LocalGameUiState(
-                loading = false,
+                saveStatus = SaveStatus.Idle,
                 game = GameRecord(
                     Position.Opening,
                     result = null,
@@ -738,7 +739,7 @@ private fun MatchOverBoardScreenPreview() {
     CuteTheme {
         BoardScreen(
             state = LocalGameUiState(
-                loading = false,
+                saveStatus = SaveStatus.Idle,
                 game = GameRecord(
                     Position.Opening,
                     GameResult(null, EndReason.Agreement),
@@ -756,7 +757,7 @@ private fun MatchOverBoardScreenPreview() {
 private fun UnreadableBoardScreenPreview() {
     CuteTheme {
         BoardScreen(
-            state = LocalGameUiState(loading = false, failure = Failure.Read),
+            state = LocalGameUiState(saveStatus = SaveStatus.Idle),
             actions = BoardActions()
         )
     }

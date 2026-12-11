@@ -84,7 +84,7 @@ class StorageFailureTest {
 
         assertEquals(Failure.Read, game.state.failure)
         assertNull(game.state.game)
-        assertFalse(game.state.loading)
+        assertEquals(SaveStatus.Idle, game.state.saveStatus)
     }
 
     @Test
@@ -145,7 +145,7 @@ class StorageFailureTest {
         device.seed(SAVED)
         val slow = StandardTestDispatcher(main.dispatcher.scheduler)
         val game = LocalGameHarness(device.folder, slow).launch()
-        assertTrue(game.state.loading)
+        assertEquals(SaveStatus.Saving, game.state.saveStatus)
 
         game.onNewMatchRequested()
 

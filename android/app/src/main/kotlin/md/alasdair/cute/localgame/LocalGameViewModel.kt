@@ -22,7 +22,8 @@ import md.alasdair.cute.localgame.data.GameRepository
 
 /**
  * The current game at the board. Every change is saved before it is shown, so the board only
- * ever shows a committed game. While a save or load is under way, the board ignores input.
+ * ever shows a committed game. The save status decides which actions may run
+ * ([SaveStatus.allowsGameActions], [SaveStatus.allowsSwitch]).
  */
 @HiltViewModel
 class LocalGameViewModel @Inject constructor(private val repository: GameRepository) :
@@ -30,48 +31,38 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
     private val _uiState = MutableStateFlow(LocalGameUiState())
     val uiState: StateFlow<LocalGameUiState> = _uiState.asStateFlow()
 
-    /** The change that failed to save, which Retry tries again. */
-    private var unsaved: GameRecord? = null
-    private var unsavedSetting: Boolean? = null
-    private var busy = false
+    private val saveStatus: SaveStatus get() = _uiState.value.saveStatus
 
     init {
         load()
     }
 
     fun onAutomaticDoublesChanged(enabled: Boolean) {
-        if (busy ||
-            unsaved != null ||
+        if (!saveStatus.allowsSwitch ||
             _uiState.value.game?.cube?.pending == true ||
             _uiState.value.game?.automaticPending != null
         ) {
             return
         }
-        busy = true
+        _uiState.update { it.copy(saveStatus = SaveStatus.Saving) }
         viewModelScope.launch {
             try {
                 repository.saveAutomaticDoubles(enabled)
-                unsavedSetting = null
-                unsaved = null
                 _uiState.update {
-                    it.copy(automaticDoubles = enabled, failure = null, failedSetting = false)
+                    it.copy(automaticDoubles = enabled, saveStatus = SaveStatus.Idle)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                unsaved = null
-                unsavedSetting = enabled
-                _uiState.update { it.copy(failure = Failure.Write, failedSetting = true) }
-            } finally {
-                busy = false
+                _uiState.update { it.copy(saveStatus = SaveStatus.SwitchNotSaved(enabled)) }
             }
         }
     }
 
     fun onAutomaticAnswer(continuePlaying: Boolean) {
+        if (!saveStatus.allowsGameActions) return
         val game = _uiState.value.game ?: return
         val pending = game.automaticPending ?: return
-        if (busy) return
         val first = pending.firstAnswer
         if (first == null) {
             save(game.copy(automaticPending = AutomaticDecision(continuePlaying)))
@@ -96,8 +87,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     fun onSquareTapped(square: Square) {
         val state = _uiState.value
-        if (busy ||
-            unsavedSetting != null ||
+        if (!state.saveStatus.allowsGameActions ||
             state.promotion != null ||
             state.confirmation != null
         ) {
@@ -127,6 +117,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     fun onPromotionChosen(type: PieceType) {
         val state = _uiState.value
+        if (!state.saveStatus.allowsGameActions) return
         val move = state.promotion ?: return
         val game = state.game ?: return
         _uiState.update { it.copy(promotion = null) }
@@ -147,8 +138,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
      */
     fun onOfferDoubleRequested() {
         val state = _uiState.value
-        if (busy ||
-            unsavedSetting != null ||
+        if (!state.saveStatus.allowsGameActions ||
             state.promotion != null ||
             state.confirmation != null
         ) {
@@ -164,7 +154,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
      */
     fun onNextGameRequested() {
         val state = _uiState.value
-        if (busy || unsavedSetting != null || state.confirmation != null) return
+        if (!state.saveStatus.allowsGameActions || state.confirmation != null) return
         val game = state.game?.takeIf { it.canStartNextGame } ?: return
         save(game.nextGame())
     }
@@ -176,8 +166,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
      */
     fun onNewMatchRequested() {
         val state = _uiState.value
-        if (busy ||
-            unsavedSetting != null ||
+        if (!state.saveStatus.allowsGameActions ||
             state.game?.cube?.pending == true ||
             state.game?.automaticPending != null
         ) {
@@ -192,6 +181,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     fun onConfirmed() {
         val state = _uiState.value
+        if (!state.saveStatus.allowsGameActions) return
         val confirmation = state.confirmation ?: return
         _uiState.update { it.copy(confirmation = null) }
         val game = state.game
@@ -230,20 +220,17 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     /** Tries the failed read or save again. */
     fun onRetry() {
-        when (_uiState.value.failure) {
-            Failure.Read -> load()
-            Failure.Write -> {
-                val setting = unsavedSetting
-                if (setting != null) onAutomaticDoublesChanged(setting) else unsaved?.let(::save)
-            }
-            null -> Unit
+        val state = _uiState.value
+        when (val status = state.saveStatus) {
+            is SaveStatus.GameNotSaved -> save(status.record)
+            is SaveStatus.SwitchNotSaved -> onAutomaticDoublesChanged(status.enabled)
+            else -> if (state.failure == Failure.Read) load()
         }
     }
 
     private fun askDuringPlay(confirmation: Confirmation) {
         val game = _uiState.value.game
-        if (busy ||
-            unsavedSetting != null ||
+        if (!saveStatus.allowsGameActions ||
             game == null ||
             !game.canPlay
         ) {
@@ -255,7 +242,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
     /** The game while a double awaits its answer and nothing else is under way, or null. */
     private fun pendingDouble(): GameRecord? {
         val state = _uiState.value
-        if (busy || state.confirmation != null) return null
+        if (!state.saveStatus.allowsGameActions || state.confirmation != null) return null
         return state.game?.takeIf { it.cube.pending && it.result == null }
     }
 
@@ -265,61 +252,49 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     /**
      * Saves [record] and shows it once saved. If it can't be saved, the board shows the saved
-     * game as it was, with nothing selected, and Retry can try the same change again.
+     * game as it was, with nothing selected, and Retry can try the same change again. Each
+     * caller first checks that the save status allows it.
      */
     private fun save(record: GameRecord) {
-        if (busy || unsavedSetting != null) return
-        busy = true
+        _uiState.update { it.copy(saveStatus = SaveStatus.Saving) }
         viewModelScope.launch {
-            val failure = try {
+            val saved = try {
                 repository.save(record)
-                unsavedSetting = null
-                unsaved = null
-                null
+                true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                unsavedSetting = null
-                unsaved = record
-                Failure.Write
+                false
             }
-            try {
-                _uiState.update {
-                    it.copy(
-                        game = if (failure == null) record else it.game,
-                        selection = null,
-                        destinations = emptySet(),
-                        failure = failure
-                    )
-                }
-            } finally {
-                busy = false
+            _uiState.update {
+                it.copy(
+                    game = if (saved) record else it.game,
+                    selection = null,
+                    destinations = emptySet(),
+                    saveStatus = if (saved) SaveStatus.Idle else SaveStatus.GameNotSaved(record)
+                )
             }
         }
     }
 
+    /** Reads the saved game; with nothing saved, a new match starts. */
     private fun load() {
-        if (busy) return
-        busy = true
-        _uiState.update { it.copy(loading = true) }
+        _uiState.update { it.copy(saveStatus = SaveStatus.Saving) }
         viewModelScope.launch {
             try {
                 val game = repository.load() ?: GameRecord.New
                 val automaticDoubles = repository.loadAutomaticDoubles()
                 _uiState.update {
                     it.copy(
-                        loading = false,
+                        saveStatus = SaveStatus.Idle,
                         game = game,
-                        automaticDoubles = automaticDoubles,
-                        failure = null
+                        automaticDoubles = automaticDoubles
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(loading = false, game = null, failure = Failure.Read) }
-            } finally {
-                busy = false
+                _uiState.update { it.copy(saveStatus = SaveStatus.Idle, game = null) }
             }
         }
     }

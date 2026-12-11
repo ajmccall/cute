@@ -11,18 +11,25 @@ import md.alasdair.cute.localgame.data.GameRecord
  * been saved; it is null while loading and when the saved game couldn't be read.
  */
 data class LocalGameUiState(
-    val loading: Boolean = true,
+    val saveStatus: SaveStatus = SaveStatus.Saving,
     val automaticDoubles: Boolean = false,
     val game: GameRecord? = null,
     val selection: Square? = null,
     val destinations: Set<Square> = emptySet(),
     /** A pawn move waiting for its promotion piece; nothing is committed until one is chosen. */
     val promotion: Move? = null,
-    val confirmation: Confirmation? = null,
-    val failure: Failure? = null,
-    /** A failed switch write must be retried before another game change. */
-    val failedSetting: Boolean = false
+    val confirmation: Confirmation? = null
 ) {
+    /**
+     * The notice the board shows, if any: a failed save, or, with no game and nothing under
+     * way, a saved game that couldn't be read.
+     */
+    val failure: Failure? get() = when (saveStatus) {
+        SaveStatus.Idle -> if (game == null) Failure.Read else null
+        SaveStatus.Saving -> null
+        is SaveStatus.GameNotSaved, is SaveStatus.SwitchNotSaved -> Failure.Write
+    }
+
     val sideToMove: Side get() = game?.position?.sideToMove ?: Side.White
 
     /**
@@ -45,6 +52,35 @@ data class LocalGameUiState(
 }
 
 enum class Failure { Read, Write }
+
+/**
+ * Whether a save is under way or has failed, which decides what the players may do next. A
+ * failed save keeps what Retry saves again.
+ */
+sealed interface SaveStatus {
+    data object Idle : SaveStatus
+
+    /** The saved game is loading, or a change is saving. */
+    data object Saving : SaveStatus
+
+    /** A game change couldn't be saved; the board still shows the game before it. */
+    data class GameNotSaved(val record: GameRecord) : SaveStatus
+
+    /** The Automatic doubles switch couldn't be saved; it still shows its saved value. */
+    data class SwitchNotSaved(val enabled: Boolean) : SaveStatus
+
+    /**
+     * Whether a game action may run: not while anything is saving, and not until a failed
+     * switch is saved (#71).
+     */
+    val allowsGameActions: Boolean get() = this == Idle || this is GameNotSaved
+
+    /**
+     * Whether the Automatic doubles switch may change: not while anything is saving, and not
+     * until a failed game change is saved (#71).
+     */
+    val allowsSwitch: Boolean get() = this == Idle || this is SwitchNotSaved
+}
 
 /** An action waiting for the players at the board to confirm or cancel it. */
 enum class Confirmation { Resign, Draw, Replace }
