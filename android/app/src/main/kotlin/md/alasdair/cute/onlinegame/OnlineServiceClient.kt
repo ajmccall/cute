@@ -78,6 +78,10 @@ class OnlineServiceClient(
             body.put("from", action.from).put("to", action.to)
             if (action.promotion != null) body.put("promotion", action.promotion)
         }
+        if (action.kind == "answerAutomatic") {
+            body.put("decisionId", checkNotNull(action.decisionId))
+            body.put("answer", checkNotNull(action.answer))
+        }
         return execute {
             transport.request(
                 "POST",
@@ -137,6 +141,25 @@ class OnlineServiceClient(
                         awards.getInt("white"),
                         awards.getInt("black")
                     )
+                },
+                game.optJSONObject("pendingAutomatic")?.let {
+                    PendingAutomatic(
+                        it.getString("decisionId"),
+                        it.getInt("currentStake"),
+                        it.getInt("proposedStake"),
+                        if (it.isNull("yourAnswer")) null else it.getString("yourAnswer")
+                    )
+                },
+                game.optJSONObject("automaticOutcome")?.let {
+                    val choices = it.getJSONObject("choices")
+                    AutomaticOutcome(
+                        it.getString("decisionId"),
+                        it.getInt("currentStake"),
+                        it.getInt("proposedStake"),
+                        choices.getString("white"),
+                        choices.getString("black"),
+                        it.getString("outcome")
+                    )
                 }
             ),
             if (json.has("acceptedRevision")) json.getLong("acceptedRevision") else null
@@ -155,7 +178,9 @@ data class MoveAction(
     val from: String = "",
     val to: String = "",
     val promotion: String? = null,
-    val kind: String = "move"
+    val kind: String = "move",
+    val decisionId: String? = null,
+    val answer: String? = null
 )
 data class Snapshot(
     val id: String,
@@ -169,9 +194,29 @@ data class Snapshot(
     val blackCaptures: List<String>,
     val legalMoves: List<LegalMove>,
     val pendingDouble: PendingDouble? = null,
-    val result: GameResult? = null
+    val result: GameResult? = null,
+    val pendingAutomatic: PendingAutomatic? = null,
+    val automaticOutcome: AutomaticOutcome? = null
 )
 data class PendingDouble(val offerer: String, val responder: String)
+
+/** The live automatic decision, with only this seat's own answer: null until it answers. */
+data class PendingAutomatic(
+    val decisionId: String,
+    val currentStake: Int,
+    val proposedStake: Int,
+    val yourAnswer: String?
+)
+
+/** The most recent resolved automatic decision: both choices are public once it resolves. */
+data class AutomaticOutcome(
+    val decisionId: String,
+    val currentStake: Int,
+    val proposedStake: Int,
+    val whiteChoice: String,
+    val blackChoice: String,
+    val outcome: String
+)
 data class GameResult(
     val winner: String?,
     val reason: String,
