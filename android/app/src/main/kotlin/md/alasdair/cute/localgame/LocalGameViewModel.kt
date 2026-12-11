@@ -279,7 +279,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     /** Reads the saved game; with nothing saved, a new match starts. */
     private fun load() {
-        _uiState.update { it.copy(saveStatus = SaveStatus.Saving(it.failure)) }
+        _uiState.update { it.copy(saveStatus = SaveStatus.Saving(it.failure, loading = true)) }
         viewModelScope.launch {
             try {
                 val game = repository.load() ?: GameRecord.New

@@ -163,8 +163,7 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
             } else if (game?.cube?.pending == true) {
                 // While a double awaits its answer, Take and Decline are the only game actions.
                 DoubleResponse(game, gameActionsEnabled, actions)
-            } else if (game != null || state.failure != null) {
-                // Not while the saved game first loads.
+            } else if (!state.loading) {
                 FlowRow(
                     Modifier.padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(
