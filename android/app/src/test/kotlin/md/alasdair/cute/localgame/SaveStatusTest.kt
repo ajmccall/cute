@@ -2,6 +2,7 @@ package md.alasdair.cute.localgame
 
 import java.io.IOException
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.runTest
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.PieceType
@@ -65,34 +66,35 @@ class SaveStatusTest {
     )
 
     @Test
-    fun `each action runs, and its control is enabled, only when the save status allows it`() {
-        for (action in actions) {
-            for (status in Status.entries) {
-                // A failed switch save can't happen while a decision awaits its answer: the
-                // switch is refused then, and no game action can run until it's saved.
-                if (status == Status.SwitchNotSaved && !action.start.switchShown) continue
-                val case = "${action.name} when $status"
-                val repository = ScriptedRepository(action.start.game)
-                val board = LocalGameViewModel(repository)
-                board.enter(status, action, repository)
-                val before = board.state
-                val saves = repository.saves
-                assertEquals(case, status.name, before.saveStatus::class.simpleName)
+    fun `each action runs, and its control is enabled, only when the save status allows it`() =
+        runTest {
+            for (action in actions) {
+                for (status in Status.entries) {
+                    // A failed switch save can't happen while a decision awaits its answer: the
+                    // switch is refused then, and no game action can run until it's saved.
+                    if (status == Status.SwitchNotSaved && !action.start.switchShown) continue
+                    val case = "${action.name} when $status"
+                    val repository = ScriptedRepository(action.start.game)
+                    val board = LocalGameViewModel(repository)
+                    board.enter(status, action, repository)
+                    val before = board.state
+                    val saves = repository.saves
+                    assertEquals(case, status.name, before.saveStatus::class.simpleName)
 
-                action.act(board)
+                    action.act(board)
 
-                val expected = if (action.isSwitch) status.switch else status.gameActions
-                val ran = board.state != before || repository.saves != saves
-                assertEquals("$case: runs", expected, ran)
-                val enabled = if (action.isSwitch) {
-                    before.saveStatus.allowsSwitch
-                } else {
-                    before.saveStatus.allowsGameActions
+                    val expected = if (action.isSwitch) status.switch else status.gameActions
+                    val ran = board.state != before || repository.saves != saves
+                    assertEquals("$case: runs", expected, ran)
+                    val enabled = if (action.isSwitch) {
+                        before.saveStatus.allowsSwitch
+                    } else {
+                        before.saveStatus.allowsGameActions
+                    }
+                    assertEquals("$case: enabled", expected, enabled)
                 }
-                assertEquals("$case: enabled", expected, enabled)
             }
         }
-    }
 
     /** Puts the board in [status] with [action] ready to run on its starting game. */
     private fun LocalGameViewModel.enter(
