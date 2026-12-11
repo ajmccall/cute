@@ -7,17 +7,13 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
@@ -55,16 +51,14 @@ class OnlineGameViewModel @AssistedInject constructor(
 
     /**
      * The board is visible and active for as long as this runs: it refreshes on entry, then
-     * every [interval], until the caller's scope cancels it. The screen calls it inside its
-     * `repeatOnLifecycle(RESUMED)`.
+     * every two seconds, until the caller's scope cancels it. The screen calls it inside its
+     * `repeatOnLifecycle(RESUMED)`. It runs on the caller's dispatcher, whose scheduler also
+     * drives the delay, so a test injects both by calling it from a test dispatcher (rule 2.10).
      */
-    suspend fun refreshWhileVisible(
-        dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-        interval: Duration = 2.seconds
-    ) = withContext(dispatcher) {
+    suspend fun refreshWhileVisible() {
         onForeground()
         while (true) {
-            delay(interval)
+            delay(2.seconds)
             refresh()
         }
     }
