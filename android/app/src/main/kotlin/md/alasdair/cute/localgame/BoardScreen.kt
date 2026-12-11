@@ -245,7 +245,12 @@ private fun FailureNotice(failure: Failure, onRetry: () -> Unit) {
  * result (pass-and-play only).
  */
 @Composable
-internal fun GameStatus(status: BoardStatus, award: MatchScore?, finalScore: MatchScore? = null) {
+internal fun GameStatus(
+    status: BoardStatus,
+    award: MatchScore?,
+    modifier: Modifier = Modifier,
+    finalScore: MatchScore? = null
+) {
     val headline = statusText(status)
     val awarded = award?.let { score ->
         (status as? BoardStatus.Finished)?.let { awardText(it.result.winner, score) }
@@ -258,7 +263,7 @@ internal fun GameStatus(status: BoardStatus, award: MatchScore?, finalScore: Mat
         else -> stringResource(R.string.status_with_match, headline, awarded.spoken, match.spoken)
     }
     Column(
-        Modifier
+        modifier
             .padding(horizontal = 16.dp)
             .testTag("status")
             .semantics(mergeDescendants = true) {

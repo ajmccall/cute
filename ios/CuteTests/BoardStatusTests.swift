@@ -24,15 +24,15 @@ import Testing
         #expect(BoardText.status(status) == text)
     }
 
-    @Test func passAndPlayGivesTheSideToMoveAndCheck() throws {
+    @Test(arguments: [
+        (Position.opening.fen, BoardStatus.toMove(.white, inCheck: false)),
         // 1. e4 f5 2. Qh5+
-        let blackInCheck = "rnbqkbnr/ppppp1pp/8/5p1Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq -"
+        ("rnbqkbnr/ppppp1pp/8/5p1Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq -", .toMove(.black, inCheck: true)),
+    ])
+    func passAndPlayGivesTheSideToMoveAndCheck(fen: String, status: BoardStatus) throws {
+        let game = try openGame(at: fen, in: TemporaryStorage())
 
-        let opening = try openGame(at: Position.opening.fen, in: TemporaryStorage())
-        let check = try openGame(at: blackInCheck, in: TemporaryStorage())
-
-        #expect(opening.status == .toMove(.white, inCheck: false))
-        #expect(check.status == .toMove(.black, inCheck: true))
+        #expect(game.status == status)
     }
 
     @Test func passAndPlayAsksTheResponderToAnswerADouble() throws {
@@ -64,13 +64,12 @@ import Testing
     }
 
     /// Check is what the service says, not worked out on the phone.
-    @Test func onlinePlayGivesTheSideToMoveAndTheServicesCheck() {
+    @Test(arguments: [false, true])
+    func onlinePlayGivesTheSideToMoveAndTheServicesCheck(inCheck: Bool) {
         let afterE4 = Position(fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -")!
+        let game = Self.online(.playing, position: afterE4, inCheck: inCheck)
 
-        #expect(OnlineGameReply(seat: .white, game: Self.online(.playing, position: afterE4, inCheck: false)).status
-                == .toMove(.black, inCheck: false))
-        #expect(OnlineGameReply(seat: .white, game: Self.online(.playing, position: afterE4, inCheck: true)).status
-                == .toMove(.black, inCheck: true))
+        #expect(OnlineGameReply(seat: .white, game: game).status == .toMove(.black, inCheck: inCheck))
     }
 
     @Test func onlineAGameWaitingForAnOpponentHasNoStatus() {

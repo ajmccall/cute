@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.localgame.BoardStatus
 import md.alasdair.cute.localgame.CapturesLine
 import md.alasdair.cute.localgame.ChessBoard
 import md.alasdair.cute.localgame.GameStatus
@@ -68,22 +67,5 @@ fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> 
             },
             onCancelled = { promotion = emptyList() }
         )
-    }
-}
-
-/**
- * What the board's status line reports to [seat], once the Game has a position. While a double
- * waits for its answer, the offerer is told it waits for the responder and the responder is
- * asked to answer. Check is what the service says.
- */
-internal fun Snapshot.status(seat: Side): BoardStatus? {
-    val position = position ?: return null
-    val offer = pendingDouble?.takeIf { state == Snapshot.State.AwaitingDouble }
-    val result = result?.takeIf { state == Snapshot.State.Finished }
-    return when {
-        offer != null && seat == offer.offerer -> BoardStatus.WaitingForAnswer(offer.responder)
-        offer != null -> BoardStatus.AnswerDouble(offer.responder)
-        result != null -> BoardStatus.Finished(result)
-        else -> BoardStatus.ToMove(position.sideToMove, inCheck = inCheck == true)
     }
 }
