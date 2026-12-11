@@ -39,6 +39,7 @@ For example, the `to-spec` definition is at `$SKILLS_ROOT/engineering/to-spec/SK
 - **Android JDK** (Android rule 7.1): set `JAVA_HOME` to Android Studio's bundled JBR, `/Applications/Android Studio.app/Contents/jbr/Contents/Home`. On the product owner's machine `~/.gradle/gradle.properties` points Gradle at JDK 17, so pass `-Dorg.gradle.java.home="$JAVA_HOME"` to every Gradle command.
 - **Android colour** (Android rule 3.5): dynamic colour where supported.
 - **Service** (`docs/process.md`, A feature with a service): `server/`, with its contract in `server/contract/` and its technical spec in `docs/online-game-service.md`. Test it with `npm ci && npm test` in `server/`. `server/README.md` says how to start a local instance over HTTPS and how each app is pointed at it. It isn't deployed: for a playtest it runs on the operator's Mac.
+- **Online compatibility:** new features may require a fresh online game or database and coordinated server/app updates. Existing online games need not be preserved; add backwards compatibility or migration only when explicitly requested by the product owner. Running playtest data remains the operator's to reset.
 - **Design:** each platform's standard components.
 
 ## Deviations
