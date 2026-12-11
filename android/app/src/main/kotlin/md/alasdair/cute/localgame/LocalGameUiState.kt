@@ -11,7 +11,7 @@ import md.alasdair.cute.localgame.data.GameRecord
  * been saved; it is null while loading and when the saved game couldn't be read.
  */
 data class LocalGameUiState(
-    val saveStatus: SaveStatus = SaveStatus.Saving,
+    val saveStatus: SaveStatus = SaveStatus.Saving(),
     val automaticDoubles: Boolean = false,
     val game: GameRecord? = null,
     val selection: Square? = null,
@@ -24,9 +24,9 @@ data class LocalGameUiState(
      * The notice the board shows, if any: a failed save, or, with no game and nothing under
      * way, a saved game that couldn't be read.
      */
-    val failure: Failure? get() = when (saveStatus) {
+    val failure: Failure? get() = when (val status = saveStatus) {
         SaveStatus.Idle -> if (game == null) Failure.Read else null
-        SaveStatus.Saving -> null
+        is SaveStatus.Saving -> status.notice
         is SaveStatus.GameNotSaved, is SaveStatus.SwitchNotSaved -> Failure.Write
     }
 
@@ -60,8 +60,11 @@ enum class Failure { Read, Write }
 sealed interface SaveStatus {
     data object Idle : SaveStatus
 
-    /** The saved game is loading, or a change is saving. */
-    data object Saving : SaveStatus
+    /**
+     * The saved game is loading, or a change is saving. [notice] is the failure shown before it
+     * started, which stays until it finishes.
+     */
+    data class Saving(val notice: Failure? = null) : SaveStatus
 
     /** A game change couldn't be saved; the board still shows the game before it. */
     data class GameNotSaved(val record: GameRecord) : SaveStatus

@@ -31,20 +31,18 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
     private val _uiState = MutableStateFlow(LocalGameUiState())
     val uiState: StateFlow<LocalGameUiState> = _uiState.asStateFlow()
 
-    private val saveStatus: SaveStatus get() = _uiState.value.saveStatus
-
     init {
         load()
     }
 
     fun onAutomaticDoublesChanged(enabled: Boolean) {
-        if (!saveStatus.allowsSwitch ||
+        if (!_uiState.value.saveStatus.allowsSwitch ||
             _uiState.value.game?.cube?.pending == true ||
             _uiState.value.game?.automaticPending != null
         ) {
             return
         }
-        _uiState.update { it.copy(saveStatus = SaveStatus.Saving) }
+        _uiState.update { it.copy(saveStatus = SaveStatus.Saving(it.failure)) }
         viewModelScope.launch {
             try {
                 repository.saveAutomaticDoubles(enabled)
@@ -60,7 +58,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
     }
 
     fun onAutomaticAnswer(continuePlaying: Boolean) {
-        if (!saveStatus.allowsGameActions) return
+        if (!_uiState.value.saveStatus.allowsGameActions) return
         val game = _uiState.value.game ?: return
         val pending = game.automaticPending ?: return
         val first = pending.firstAnswer
@@ -224,13 +222,15 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
         when (val status = state.saveStatus) {
             is SaveStatus.GameNotSaved -> save(status.record)
             is SaveStatus.SwitchNotSaved -> onAutomaticDoublesChanged(status.enabled)
-            else -> if (state.failure == Failure.Read) load()
+            SaveStatus.Idle -> if (state.failure == Failure.Read) load()
+            is SaveStatus.Saving -> Unit
         }
     }
 
     private fun askDuringPlay(confirmation: Confirmation) {
-        val game = _uiState.value.game
-        if (!saveStatus.allowsGameActions ||
+        val state = _uiState.value
+        val game = state.game
+        if (!state.saveStatus.allowsGameActions ||
             game == null ||
             !game.canPlay
         ) {
@@ -256,7 +256,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
      * caller first checks that the save status allows it.
      */
     private fun save(record: GameRecord) {
-        _uiState.update { it.copy(saveStatus = SaveStatus.Saving) }
+        _uiState.update { it.copy(saveStatus = SaveStatus.Saving(it.failure)) }
         viewModelScope.launch {
             val saved = try {
                 repository.save(record)
@@ -279,7 +279,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
 
     /** Reads the saved game; with nothing saved, a new match starts. */
     private fun load() {
-        _uiState.update { it.copy(saveStatus = SaveStatus.Saving) }
+        _uiState.update { it.copy(saveStatus = SaveStatus.Saving(it.failure)) }
         viewModelScope.launch {
             try {
                 val game = repository.load() ?: GameRecord.New
