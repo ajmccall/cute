@@ -1,19 +1,32 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { Chess, type Square } from 'chess.js';
 import { randomInt, randomUUID } from 'node:crypto';
-import { Store, digest, snapshot, type Color, type State } from './store.js';
+import { Store, digest, snapshot, type AutomaticOutcome, type Color, type State } from './store.js';
 import { params, responses } from './schemas.js';
+import { freshMilestones, spendMilestone } from './milestones.js';
 
-type Action = {actionId:string;expectedRevision:number;kind:string;from?:string;to?:string;promotion?:string};
+type Action = {actionId:string;expectedRevision:number;kind:string;from?:string;to?:string;promotion?:string;decisionId?:string;answer?:string};
 const promotion:Record<string,string>={queen:'q',rook:'r',bishop:'b',knight:'n'};
 const pieces:Record<string,string>={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'};
 const base={actionId:{type:'string',pattern:'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'},expectedRevision:{type:'integer',minimum:0}};
-const actionSchema={oneOf:[{type:'object',additionalProperties:false,required:['actionId','expectedRevision','kind','from','to'],properties:{...base,kind:{const:'move'},from:{type:'string',pattern:'^[a-h][1-8]$'},to:{type:'string',pattern:'^[a-h][1-8]$'},promotion:{type:'string',enum:Object.keys(promotion)}}},...['offerDouble','take','decline','resign'].map(kind=>({type:'object',additionalProperties:false,required:['actionId','expectedRevision','kind'],properties:{...base,kind:{const:kind}}}))]};
+const actionSchema={oneOf:[{type:'object',additionalProperties:false,required:['actionId','expectedRevision','kind','from','to'],properties:{...base,kind:{const:'move'},from:{type:'string',pattern:'^[a-h][1-8]$'},to:{type:'string',pattern:'^[a-h][1-8]$'},promotion:{type:'string',enum:Object.keys(promotion)}}},{type:'object',additionalProperties:false,required:['actionId','expectedRevision','kind','decisionId','answer'],properties:{...base,kind:{const:'answerAutomatic'},decisionId:base.actionId,answer:{type:'string',enum:['continue','stop']}}},...['offerDouble','take','decline','resign'].map(kind=>({type:'object',additionalProperties:false,required:['actionId','expectedRevision','kind'],properties:{...base,kind:{const:kind}}}))]};
 function insufficientMaterial(chess:Chess):boolean {
   const material=chess.board().flatMap((row,y)=>row.flatMap((piece,x)=>piece && piece.type!=='k'?[{type:piece.type,color:(x+y)%2}]:[]));
   return material.length===0 || (material.length===1 && ['b','n'].includes(material[0].type)) || (material.length>0 && material.every(p=>p.type==='b' && p.color===material[0].color));
 }
-const canonical=(a:Action)=>JSON.stringify({actionId:a.actionId,expectedRevision:a.expectedRevision,kind:a.kind,...(a.kind==='move'?{from:a.from,to:a.to,...(a.promotion?{promotion:a.promotion}:{})}:{})});
+const canonical=(a:Action)=>JSON.stringify({actionId:a.actionId,expectedRevision:a.expectedRevision,kind:a.kind,...(a.kind==='move'?{from:a.from,to:a.to,...(a.promotion?{promotion:a.promotion}:{})}:{}),...(a.kind==='answerAutomatic'?{decisionId:a.decisionId,answer:a.answer}:{})});
+// Both slots filled: commit both choices with twice the stake, the sole continuing seat's old stake, or the both-stop draw.
+function resolveAutomatic(g:State,answers:Record<Color,'continue'|'stop'>):void {
+  const decision=g.pendingAutomatic!,[white,black]=[answers.white,answers.black];
+  const outcome:AutomaticOutcome['outcome']=white==='continue'?(black==='continue'?'bothContinued':'whiteContinued'):(black==='continue'?'blackContinued':'bothStopped');
+  g.pendingAutomatic=null;
+  g.automaticOutcome={decisionId:decision.decisionId,currentStake:decision.currentStake,proposedStake:decision.proposedStake,choices:{white,black},outcome};
+  if(outcome==='bothContinued') {g.state='playing';g.stake=decision.proposedStake;return;}
+  g.state='finished';
+  if(outcome==='bothStopped') {g.result={winner:null,reason:'bothStopped',awardHalfPoints:{white:decision.currentStake,black:decision.currentStake}};return;}
+  const winner:Color=outcome==='whiteContinued'?'white':'black';
+  g.result={winner,reason:'opponentStopped',awardHalfPoints:{white:winner==='white'?decision.currentStake*2:0,black:winner==='black'?decision.currentStake*2:0}};
+}
 export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:{key:Buffer;cert:Buffer}) {
   const store=new Store(path);
   const options = { logger:false, ajv:{customOptions:{removeAdditional:false,coerceTypes:false}} };
@@ -63,7 +76,7 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
         store.db.prepare(`UPDATE games SET ${seat}=?, data=? WHERE id=?`).run(credential,JSON.stringify(game),game.id);
       } else {
         seat=randomInt(2)===0?'white':'black';const id=randomUUID();
-        game={id,revision:0,state:'waiting',fen:new Chess().fen(),captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null};
+        game={id,revision:0,state:'waiting',fen:new Chess().fen(),captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null,pendingAutomatic:null,automaticOutcome:null,milestones:freshMilestones()};
         store.db.prepare('INSERT INTO games (id,white,black,data) VALUES (?,?,?,?)').run(id,seat==='white'?credential:'',seat==='black'?credential:null,JSON.stringify(game));
         store.db.prepare('INSERT INTO matchmaking (game,created,deadline,creator) VALUES (?,?,?,?)').run(id,now(),now()+86400000,seat);
       }
@@ -145,7 +158,10 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
       const g=JSON.parse(row.data!) as State, a=request.body, payload=canonical(a);
       const receipt=store.db.prepare('SELECT payload,revision FROM receipts WHERE game=? AND seat=? AND actionId=?').get(g.id,seat,a.actionId) as {payload:string;revision:number}|undefined;
       if(receipt) return receipt.payload===payload ? {status:200,body:{seat,acceptedRevision:receipt.revision,game:snapshot(g,seat)}} : {status:409,body:{error:'actionIdReused'}};
-      if(g.revision!==a.expectedRevision) return {status:409,body:{error:'staleRevision'}};
+      // An answer is bound to its own decision: a live decision accepts a stale revision, and any other decision id is rejected.
+      if(a.kind==='answerAutomatic') {
+        if(g.state!=='awaitingAutomatic' || g.pendingAutomatic?.decisionId!==a.decisionId) return {status:409,body:{error:'staleRevision'}};
+      } else if(g.revision!==a.expectedRevision) return {status:409,body:{error:'staleRevision'}};
       if (!g.fen) return {status:422,body:{error:'actionNotAllowed'}};
       const chess=new Chess(g.fen), turn=chess.turn()==='w'?'white':'black';
       const other:Color=seat==='white'?'black':'white';
@@ -157,6 +173,11 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
         g.state='awaitingDouble'; g.pendingDouble={offerer:seat,responder:other};
       } else if(g.state==='playing' && seat===turn && a.kind==='resign') {
         g.state='finished'; g.result={winner:other,reason:'resignation',awardHalfPoints:{white:other==='white'?g.stake*2:0,black:other==='black'?g.stake*2:0}};
+      } else if(g.state==='awaitingAutomatic' && a.kind==='answerAutomatic') {
+        const decision=g.pendingAutomatic!;
+        if(decision.answers[seat]) return {status:422,body:{error:'actionNotAllowed'}};
+        decision.answers[seat]=a.answer as 'continue'|'stop';
+        if(decision.answers.white && decision.answers.black) resolveAutomatic(g,decision.answers as Record<Color,'continue'|'stop'>);
       } else if(g.state==='playing' && seat===turn && a.kind==='move') {
         const selected=chess.moves({verbose:true}).find(m=>m.from===a.from && m.to===a.to && (m.promotion??null)===(a.promotion?promotion[a.promotion]:null));
         if(!selected) return {status:422,body:{error:'actionNotAllowed'}};
@@ -165,6 +186,7 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
         g.fen=chess.fen();
         if(chess.isCheckmate()) { g.state='finished'; g.result={winner:seat,reason:'checkmate',awardHalfPoints:{white:seat==='white'?g.stake*2:0,black:seat==='black'?g.stake*2:0}}; }
         else if(chess.isStalemate() || insufficientMaterial(chess)) { g.state='finished'; g.result={winner:null,reason:chess.isStalemate()?'stalemate':'insufficientMaterial',awardHalfPoints:{white:g.stake,black:g.stake}}; }
+        else if(g.stake<64 && spendMilestone(g.milestones,chess)) { g.state='awaitingAutomatic'; g.automaticOutcome=null; g.pendingAutomatic={decisionId:randomUUID(),currentStake:g.stake,proposedStake:g.stake*2,answers:{white:null,black:null}}; }
       } else return {status:422,body:{error:'actionNotAllowed'}};
       g.revision++;
       store.save(g); store.db.prepare('INSERT INTO receipts VALUES (?,?,?,?,?)').run(g.id,seat,a.actionId,payload,g.revision);
