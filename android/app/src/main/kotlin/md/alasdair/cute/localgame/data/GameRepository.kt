@@ -229,7 +229,8 @@ data class GameRecord(
         val first = pending.firstAnswer
             ?: return copy(automaticPending = AutomaticDecision(continuePlaying))
         if (first && continuePlaying) {
-            return copy(automaticPending = null, cube = cube.copy(stake = cube.doubledStake))
+            val doubled = checkNotNull(cube.doubledStake) { "An automatic double has a stake" }
+            return copy(automaticPending = null, cube = cube.copy(stake = doubled))
         }
         // The mover answered first; the side to move answers second.
         val winner = when {
