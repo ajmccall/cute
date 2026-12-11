@@ -7,11 +7,17 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
@@ -47,7 +53,23 @@ class OnlineGameViewModel @AssistedInject constructor(
         if (pending != null) sendPending()
     }
 
-    suspend fun onForeground() {
+    /**
+     * The board is visible and active for as long as this runs: it refreshes on entry, then
+     * every [interval], until the caller's scope cancels it. The screen calls it inside its
+     * `repeatOnLifecycle(RESUMED)`.
+     */
+    suspend fun whileVisible(
+        dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+        interval: Duration = 2.seconds
+    ) = withContext(dispatcher) {
+        onForeground()
+        while (true) {
+            delay(interval)
+            refresh()
+        }
+    }
+
+    private suspend fun onForeground() {
         if (state.value.connection in
             setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)
         ) {
