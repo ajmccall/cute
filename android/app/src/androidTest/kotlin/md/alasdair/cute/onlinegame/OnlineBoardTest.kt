@@ -5,11 +5,16 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -294,8 +299,11 @@ class OnlineBoardTest {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Draw · Insufficient material"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Each player earns ½ point.")
-            .assertContentDescriptionEquals("Each player earns half a point.")
+        rule.onNodeWithTag("status")
+            .assertTextEquals("Draw · Insufficient material", "Each player earns ½ point.")
+            .assertContentDescriptionEquals(
+                "Draw · Insufficient material. Each player earns half a point."
+            )
         rule.onNodeWithTag("square-e1").assertIsNotEnabled()
         rule.onNodeWithText("Offer double").assertDoesNotExist()
         rule.onNodeWithText("Next game").assertDoesNotExist()
@@ -1034,6 +1042,40 @@ class OnlineBoardTest {
         assertTrue(bottom.left < top.left)
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         rule.runOnIdle { assertEquals(null, submitted) }
+    }
+
+    /** As on the pass-and-play board: a heading, read out politely as it changes. */
+    @Test
+    fun statusIsAPoliteLiveHeading() {
+        var game by mutableStateOf(snapshot("4k3/8/8/8/8/8/3P4/4K3 w - - 0 1"))
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.White, true, {}) } }
+        rule.onNodeWithTag("status")
+            .assertTextEquals("White to move")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Heading, Unit))
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+            )
+        rule.runOnIdle {
+            game = game.copy(
+                revision = 2,
+                position = positionFromFen("4k3/8/8/8/8/3P4/8/4K3 b - - 0 1")
+            )
+        }
+        rule.onNodeWithTag("status").assertTextEquals("Black to move")
+    }
+
+    /** As on the pass-and-play board, the choices scroll so that each stays reachable. */
+    @Test
+    fun promotionChoicesScroll() {
+        val game = snapshot(
+            "7k/P7/8/8/8/8/8/7K w - - 0 1",
+            legalMoves = listOf(PieceType.Queen, PieceType.Rook, PieceType.Bishop, PieceType.Knight)
+                .map { move("a7", "a8", it) }
+        )
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.White, true, {}) } }
+        rule.onNodeWithTag("square-a7").performClick()
+        rule.onNodeWithTag("square-a8").performClick()
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Knight"))).assertExists()
     }
 
     @Test

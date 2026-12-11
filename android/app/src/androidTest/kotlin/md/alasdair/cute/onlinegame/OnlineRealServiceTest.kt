@@ -680,8 +680,9 @@ class OnlineRealServiceTest {
                     hasText("Draw · Insufficient material")
                 ).fetchSemanticsNodes().isNotEmpty()
             }
-            rule.onNodeWithText("Each player earns ½ point.")
-                .assertContentDescriptionEquals("Each player earns half a point.")
+            rule.onNodeWithTag("status").assertContentDescriptionEquals(
+                "Draw · Insufficient material. Each player earns half a point."
+            )
             rule.onNodeWithTag("square-e6").assertIsNotEnabled()
             rule.onNodeWithText("Next game").assertDoesNotExist()
         } finally {

@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.localgame.rightToOffer
 
 /** The online board is refreshed only while this destination is foreground-visible. */
 @Composable
@@ -97,32 +98,13 @@ fun OnlineGameScreen(
                     pluralStringResource(R.plurals.points, game.stake, game.stake)
                 )
             )
-            val doubler = game.nextDoubler
-            Text(
-                when {
-                    game.atMaximumStake -> stringResource(R.string.double_right_max)
-                    doubler == null -> stringResource(R.string.double_right_either)
-                    else -> stringResource(R.string.double_right_only, sideName(doubler))
-                }
-            )
+            Text(rightToOffer(game.stake, game.nextDoubler))
             val offer = game.pendingDouble?.takeIf {
                 game.state == Snapshot.State.AwaitingDouble
             }
+            // The status above the board names the responder.
             if (offer != null) {
-                val responder = sideName(offer.responder)
                 val offerer = sideName(offer.offerer)
-                Text(
-                    stringResource(
-                        if (seat ==
-                            offer.responder
-                        ) {
-                            R.string.answer_double
-                        } else {
-                            R.string.online_wait_double
-                        },
-                        responder
-                    )
-                )
                 Text(
                     stringResource(
                         R.string.take_effect,
