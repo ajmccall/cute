@@ -1,47 +1,5 @@
 import Foundation
 
-/// The server is authoritative: snapshots and legal moves are never computed by this client.
-struct OnlineSnapshot: Decodable {
-    struct Move: Decodable {
-        let from: String
-        let to: String
-        let promotion: String?
-    }
-    struct Captures: Decodable {
-        let white: [String]
-        let black: [String]
-    }
-    struct DoubleOffer: Decodable {
-        let offerer: String
-        let responder: String
-    }
-    struct Result: Decodable {
-        struct Awards: Decodable {
-            let white: Int
-            let black: Int
-        }
-        let winner: String?
-        let reason: String
-        let awardHalfPoints: Awards
-    }
-    let id: String
-    let revision: Int
-    let state: String
-    let fen: String?
-    let inCheck: Bool?
-    let captures: Captures
-    let stake: Int
-    let nextDoubler: String?
-    let pendingDouble: DoubleOffer?
-    let result: Result?
-    let legalMoves: [Move]
-}
-
-struct OnlineGameReply: Decodable {
-    let seat: String
-    let game: OnlineSnapshot
-}
-
 struct OnlineAction: Codable {
     let actionId: String
     let expectedRevision: Int
@@ -49,18 +7,6 @@ struct OnlineAction: Codable {
     let from: String?
     let to: String?
     let promotion: String?
-}
-
-struct OnlineCancellationReply: Decodable {
-    let outcome: String
-    let seat: String?
-    let game: OnlineSnapshot?
-}
-
-struct OnlineActionReply: Decodable {
-    let seat: String
-    let acceptedRevision: Int
-    let game: OnlineSnapshot
 }
 
 protocol OnlineTransport {

@@ -39,11 +39,11 @@ import Testing
         let reopened = OnlineGame(service: service, gameID: id, credential: white, pendingStore: pending)
         await reopened.refresh()
         #expect(reopened.reply?.game.revision == 1)
-        #expect(reopened.reply?.game.result?.reason == "resignation")
+        #expect(reopened.reply?.game.result == .win(.black, .resignation))
         let other = OnlineGame(service: base, gameID: id, credential: black, pendingStore: RealPendingStore())
         await other.refresh()
         #expect(other.reply?.game.revision == 1)
-        #expect(other.reply?.game.result?.winner == "black")
+        #expect(other.reply?.game.result == .win(.black, .resignation))
     }
 
     @Test(.enabled(if: Bundle(for: RealFixtureBundle.self).url(forResource: "real-reset", withExtension: "json") != nil))
@@ -70,9 +70,9 @@ import Testing
         await access.join(invite)
         guard case .seat(let newGame) = access.status else { Issue.record("The fresh Invite did not give a Seat"); return }
         await newGame.refresh()
-        #expect(newGame.reply?.seat == "black")
+        #expect(newGame.reply?.seat == .black)
         #expect(newGame.reply?.game.id == newID)
-        #expect(newGame.reply?.game.state == "playing")
+        #expect(newGame.reply?.game.state == .playing)
         #expect(try store.seat()?.gameID == newID)
     }
 
@@ -94,7 +94,7 @@ import Testing
         await reopened.refresh()
         #expect(reopened.connection == .current)
         #expect(reopened.reply?.game.revision == 1)
-        #expect(reopened.reply?.game.pendingDouble?.responder == "black")
+        #expect(reopened.reply?.game.pendingDouble?.responder == .black)
         #expect(try pending.load() == nil)
     }
 
@@ -108,13 +108,12 @@ import Testing
         await responder.refresh()
         #expect(responder.canAnswerDouble)
         await responder.answerDouble(take: false)
-        #expect(responder.reply?.game.result?.reason == "doubleDeclined")
-        #expect(responder.reply?.game.result?.winner == "white")
-        #expect(responder.reply?.game.result?.awardHalfPoints.white == 2)
+        #expect(responder.reply?.game.result == .win(.white, .doubleDeclined))
+        #expect(responder.reply?.game.award == .win(.white, 1))
         #expect(responder.position == .opening)
         let reopened = OnlineGame(service: service, gameID: id, credential: white, pendingStore: RealPendingStore())
         await reopened.refresh()
-        #expect(reopened.reply?.game.result?.reason == "doubleDeclined")
+        #expect(reopened.reply?.game.result == .win(.white, .doubleDeclined))
         #expect(!reopened.canResign)
         #expect(!reopened.canOfferDouble)
     }
@@ -130,11 +129,10 @@ import Testing
             await game.move(to: try #require(Square(to)))
             #expect(game.connection == .current)
         }
-        #expect(second.reply?.game.result?.reason == "checkmate")
-        #expect(second.reply?.game.result?.winner == "black")
+        #expect(second.reply?.game.result == .win(.black, .checkmate))
         await first.refresh()
-        #expect(first.reply?.game.result?.reason == "checkmate")
-        #expect(first.reply?.game.result?.awardHalfPoints.black == 2)
+        #expect(first.reply?.game.result == .win(.black, .checkmate))
+        #expect(first.reply?.game.award == .win(.black, 1))
         #expect(!first.canResign)
     }
 
@@ -164,20 +162,19 @@ import Testing
         let reopened = OnlineGame(service: service, gameID: id, credential: white, pendingStore: pending)
         await reopened.refresh()
         #expect(reopened.reply?.game.revision == 1)
-        #expect(reopened.reply?.game.pendingDouble?.responder == "black")
+        #expect(reopened.reply?.game.pendingDouble?.responder == .black)
         #expect(try pending.load() == nil)
         await blackGame.answerDouble(take: true)
         #expect(blackGame.reply?.game.stake == 2)
-        #expect(blackGame.reply?.game.nextDoubler == "black")
+        #expect(blackGame.reply?.game.nextDoubler == .black)
         #expect(blackGame.position?.sideToMove == .white)
         await reopened.refresh()
         #expect(reopened.reply?.game.revision == 2)
         #expect(!reopened.canOfferDouble)
         await reopened.resign()
-        #expect(reopened.reply?.game.result?.reason == "resignation")
-        #expect(reopened.reply?.game.result?.winner == "black")
+        #expect(reopened.reply?.game.result == .win(.black, .resignation))
         await blackGame.refresh()
-        #expect(blackGame.reply?.game.result?.awardHalfPoints.black == 4)
+        #expect(blackGame.reply?.game.award == .win(.black, 2))
         #expect(blackGame.reply?.game.revision == 3)
     }
 }
