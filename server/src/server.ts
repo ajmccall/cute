@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { Chess, type Square } from 'chess.js';
-import { Store, pieces, type Color, type State } from './store.js';
+import { Store, pieces, type Color, type ErrorCode, type State } from './store.js';
 import { params, responses } from './schemas.js';
 
 type Action = {actionId:string;expectedRevision:number;kind:string;from?:string;to?:string;promotion?:string};
@@ -12,10 +12,10 @@ function insufficientMaterial(chess:Chess):boolean {
   return material.length===0 || (material.length===1 && ['b','n'].includes(material[0].type)) || (material.length>0 && material.every(p=>p.type==='b' && p.color===material[0].color));
 }
 const canonical=(a:Action)=>JSON.stringify({actionId:a.actionId,expectedRevision:a.expectedRevision,kind:a.kind,...(a.kind==='move'?{from:a.from,to:a.to,...(a.promotion?{promotion:a.promotion}:{})}:{})});
-const statuses:Record<string,number>={invalidCredential:401,inviteUnavailable:403,actionIdReused:409,activeGame:409,credentialReused:409,seatAssociated:409,staleRevision:409,gameRemoved:410,gameExpired:410,gameCancelled:410,actionNotAllowed:422,tryLater:429};
-const send=(reply:FastifyReply, outcome:object)=>reply.code('error' in outcome ? statuses[String(outcome.error)] : 200).send(outcome);
+const statuses:Record<ErrorCode,number>={invalidCredential:401,inviteUnavailable:403,actionIdReused:409,activeGame:409,credentialReused:409,seatAssociated:409,staleRevision:409,gameRemoved:410,gameExpired:410,gameCancelled:410,actionNotAllowed:422,tryLater:429};
+const send=(reply:FastifyReply, outcome:object)=>reply.code('error' in outcome ? statuses[outcome.error as ErrorCode] : 200).send(outcome);
 const bearer=(authorization:string|undefined)=>/^Bearer ([A-Za-z0-9_-]+)$/.exec(authorization ?? '')?.[1] ?? '';
-function play(g:State, seat:Color, a:Action):string|undefined {
+function play(g:State, seat:Color, a:Action):ErrorCode|undefined {
   if(g.revision!==a.expectedRevision) return 'staleRevision';
   if (!g.fen) return 'actionNotAllowed';
   const chess=new Chess(g.fen), turn=chess.turn()==='w'?'white':'black';
@@ -58,8 +58,8 @@ export function createServer(path = ':memory:', now:()=>number = Date.now, tls?:
     const claim=store.acceptedClaim(bearer(request.headers.authorization),request.body.invite);
     if(claim) return send(reply, claim);
     while(failures.length && failures[0] <= now()-60000) failures.shift();
-    if(failures.length>=10) return send(reply, {error:'tryLater'});
-    failures.push(now()); return send(reply, {error:'inviteUnavailable'});
+    if(failures.length>=10) return send(reply, {error:'tryLater' satisfies ErrorCode});
+    failures.push(now()); return send(reply, {error:'inviteUnavailable' satisfies ErrorCode});
   });
   app.post<{Params:{id:string};Body:Action}>('/v1/games/:id/actions',{schema:{params,body:actionSchema,response:responses('AcceptedAction')}},async(request,reply)=>
     send(reply, store.act(request.params.id,bearer(request.headers.authorization),request.body.actionId,canonical(request.body),(game,seat)=>play(game,seat,request.body))));

@@ -14,6 +14,8 @@ export function digest(value:string, bytes:number):string|null {
   return createHash('sha256').update(decoded).digest('hex');
 }
 export const pieces:Record<string,string> = {p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen'};
+export type ErrorCode = 'invalidCredential'|'inviteUnavailable'|'actionIdReused'|'activeGame'|'credentialReused'|'seatAssociated'|'staleRevision'|'gameRemoved'|'gameExpired'|'gameCancelled'|'actionNotAllowed'|'tryLater';
+const failure=(error:ErrorCode)=>({error});
 const parse=(row:Row)=>JSON.parse(row.data!) as State;
 export class Store {
   private readonly db:DatabaseSync;
@@ -42,8 +44,8 @@ export class Store {
   }
   private transaction<T>(f:()=>T):T { this.db.exec('BEGIN IMMEDIATE'); try { const r=f(); this.db.exec('COMMIT'); return r; } catch(e) { this.db.exec('ROLLBACK'); throw e; } }
   private get(id:string):Row|undefined { return this.db.prepare('SELECT * FROM games WHERE id = ?').get(id) as Row|undefined; }
-  private identify(id:string, token:string) {
-    const hash=digest(token,32), row=this.get(id);
+  private identify(id:string, seatCredential:string) {
+    const hash=digest(seatCredential,32), row=this.get(id);
     const seat:Color|null=hash && row && hash===row.white?'white':hash && row && hash===row.black?'black':null;
     return seat && row ? {seat,row} : null;
   }
@@ -51,32 +53,32 @@ export class Store {
     this.db.prepare(`UPDATE matchmaking SET reason='gameExpired' WHERE reason IS NULL AND deadline<=? AND game IN (SELECT id FROM games WHERE removed=0 AND (white='' OR black IS NULL))`).run(this.now());
     this.db.exec(`UPDATE games SET removed=1, data=NULL WHERE id IN (SELECT game FROM matchmaking WHERE reason='gameExpired') AND removed=0`);
   }
-  private removal(id:string) { const m=this.db.prepare('SELECT reason FROM matchmaking WHERE game=?').get(id) as {reason:string|null}|undefined; return m?.reason ?? 'gameRemoved'; }
+  private removal(id:string) { const m=this.db.prepare('SELECT reason FROM matchmaking WHERE game=?').get(id) as {reason:string|null}|undefined; return (m?.reason ?? 'gameRemoved') as ErrorCode; }
   private install(installation:string, game:string, seat:Color) { this.db.prepare('INSERT INTO installations VALUES (?,?,?) ON CONFLICT(installation) DO UPDATE SET game=excluded.game,seat=excluded.seat').run(installation,game,seat); }
   private isActive(game:string) { const row=this.get(game)!; return !row.removed && parse(row).state!=='finished'; }
-  read(id:string, token:string) {
+  read(id:string, seatCredential:string) {
     return this.transaction(()=>{
-      this.expire(); const identity=this.identify(id,token);
-      if (!identity) return {error:'invalidCredential'};
-      if (identity.row.removed) return {error:this.removal(identity.row.id)};
+      this.expire(); const identity=this.identify(id,seatCredential);
+      if (!identity) return failure('invalidCredential');
+      if (identity.row.removed) return failure(this.removal(identity.row.id));
       return {seat:identity.seat,game:snapshot(parse(identity.row),identity.seat)};
     });
   }
-  join(installationToken:string, joinId:string, credentialToken:string) {
-    const installation=digest(installationToken,32), credential=digest(credentialToken,32);
-    if(!installation || !credential || installation===credential) return {error:'invalidCredential'};
+  join(installationSecret:string, joinId:string, seatCredential:string) {
+    const installation=digest(installationSecret,32), credential=digest(seatCredential,32);
+    if(!installation || !credential || installation===credential) return failure('invalidCredential');
     return this.transaction(()=>{
       this.expire();
       const old=this.db.prepare('SELECT * FROM joins WHERE installation=? AND joinId=?').get(installation,joinId) as {credential:string;game:string;seat:Color}|undefined;
       if(old) {
-        if(old.credential!==credential) return {error:'actionIdReused'};
+        if(old.credential!==credential) return failure('actionIdReused');
         const row=this.get(old.game)!;
-        if(row.removed) return {error:this.removal(row.id)};
+        if(row.removed) return failure(this.removal(row.id));
         return {seat:old.seat,game:snapshot(parse(row),old.seat)};
       }
       const active=this.db.prepare('SELECT game FROM installations WHERE installation=?').get(installation) as {game:string}|undefined;
-      if(active && this.isActive(active.game)) return {error:'activeGame'};
-      if(this.db.prepare('SELECT id FROM games WHERE white=? OR black=?').get(credential,credential)) return {error:'credentialReused'};
+      if(active && this.isActive(active.game)) return failure('activeGame');
+      if(this.db.prepare('SELECT id FROM games WHERE white=? OR black=?').get(credential,credential)) return failure('credentialReused');
       const waiting=this.db.prepare('SELECT games.* FROM games JOIN matchmaking ON games.id=matchmaking.game WHERE games.removed=0 AND matchmaking.deadline>? AND (games.white=\'\' OR games.black IS NULL) ORDER BY matchmaking.created, games.rowid LIMIT 1').get(this.now()) as Row|undefined;
       let seat:Color, game:State;
       if(waiting) {
@@ -93,36 +95,36 @@ export class Store {
       return {seat,game:snapshot(game,seat)};
     });
   }
-  associate(id:string, token:string, installationSecret:string) {
+  associate(id:string, seatCredential:string, installationSecret:string) {
     const installation=digest(installationSecret,32);
-    if(!installation) return {error:'invalidCredential'};
+    if(!installation) return failure('invalidCredential');
     return this.transaction(()=>{
-      this.expire(); const identity=this.identify(id,token);
-      if(!identity) return {error:'invalidCredential'};
+      this.expire(); const identity=this.identify(id,seatCredential);
+      if(!identity) return failure('invalidCredential');
       const {row,seat}=identity;
-      if(row.removed) return {error:this.removal(row.id)};
-      if(installation===row.white || installation===row.black) return {error:'invalidCredential'};
+      if(row.removed) return failure(this.removal(row.id));
+      if(installation===row.white || installation===row.black) return failure('invalidCredential');
       const owner=this.db.prepare('SELECT installation FROM installations WHERE game=? AND seat=?').get(row.id,seat) as {installation:string}|undefined;
-      if(owner && owner.installation!==installation) return {error:'seatAssociated'};
+      if(owner && owner.installation!==installation) return failure('seatAssociated');
       const current=this.db.prepare('SELECT game,seat FROM installations WHERE installation=?').get(installation) as {game:string;seat:Color}|undefined;
-      if(current && (current.game!==row.id || current.seat!==seat) && this.isActive(current.game)) return {error:'activeGame'};
+      if(current && (current.game!==row.id || current.seat!==seat) && this.isActive(current.game)) return failure('activeGame');
       this.install(installation,row.id,seat);
       return {seat,game:snapshot(parse(row),seat)};
     });
   }
-  cancelWaiting(id:string, token:string, cancelId:string) {
+  cancelWaiting(id:string, seatCredential:string, cancelId:string) {
     return this.transaction(()=>{
-      this.expire(); const identity=this.identify(id,token);
-      if(!identity) return {error:'invalidCredential'};
+      this.expire(); const identity=this.identify(id,seatCredential);
+      if(!identity) return failure('invalidCredential');
       const {seat,row}=identity;
       const receipt=this.db.prepare('SELECT outcome FROM cancellations WHERE game=? AND seat=? AND cancelId=?').get(row.id,seat,cancelId) as {outcome:string}|undefined;
       if(receipt?.outcome==='cancelled') return {outcome:'cancelled'};
-      if(row.removed) return {error:this.removal(row.id)};
+      if(row.removed) return failure(this.removal(row.id));
       const game=parse(row);
       if(receipt?.outcome==='matched') return {outcome:'matched',seat,game:snapshot(game,seat)};
       const m=this.db.prepare('SELECT creator FROM matchmaking WHERE game=?').get(row.id) as {creator:Color}|undefined;
       const legacyCreator=!m && seat==='white' && (game.state==='waiting' || row.claimInvite!==null);
-      if(m ? m.creator!==seat : !legacyCreator) return {error:'actionNotAllowed'};
+      if(m ? m.creator!==seat : !legacyCreator) return failure('actionNotAllowed');
       const outcome=game.state==='waiting'?'cancelled':'matched';
       if(outcome==='cancelled') {
         if(m) this.db.prepare("UPDATE matchmaking SET reason='gameCancelled' WHERE game=?").run(row.id);
@@ -133,24 +135,24 @@ export class Store {
       return outcome==='cancelled'?{outcome}:{outcome,seat,game:snapshot(game,seat)};
     });
   }
-  acceptedClaim(token:string, invite:string) {
-    const credential=digest(token,32);
-    if(!credential) return {error:'invalidCredential'};
+  acceptedClaim(seatCredential:string, invite:string) {
+    const credential=digest(seatCredential,32);
+    if(!credential) return failure('invalidCredential');
     const hash=digest(invite.trim(),16); if(!hash) return undefined;
     const accepted=this.db.prepare('SELECT * FROM games WHERE claimInvite=? AND black=?').get(hash,credential) as Row|undefined;
     if(!accepted) return undefined;
-    return accepted.removed ? {error:'gameRemoved'} : {seat:'black' as const,game:snapshot(parse(accepted),'black')};
+    return accepted.removed ? failure('gameRemoved') : {seat:'black' as const,game:snapshot(parse(accepted),'black')};
   }
-  act(id:string, token:string, actionId:string, payload:string, apply:(game:State, seat:Color)=>string|undefined) {
+  act(id:string, seatCredential:string, actionId:string, payload:string, apply:(game:State, seat:Color)=>ErrorCode|undefined) {
     return this.transaction(()=>{
-      this.expire(); const identity=this.identify(id,token);
-      if(!identity) return {error:'invalidCredential'};
+      this.expire(); const identity=this.identify(id,seatCredential);
+      if(!identity) return failure('invalidCredential');
       const {seat,row}=identity;
-      if(row.removed) return {error:this.removal(row.id)};
+      if(row.removed) return failure(this.removal(row.id));
       const g=parse(row);
       const receipt=this.db.prepare('SELECT payload,revision FROM receipts WHERE game=? AND seat=? AND actionId=?').get(g.id,seat,actionId) as {payload:string;revision:number}|undefined;
-      if(receipt) return receipt.payload===payload ? {seat,acceptedRevision:receipt.revision,game:snapshot(g,seat)} : {error:'actionIdReused'};
-      const error=apply(g,seat); if(error) return {error};
+      if(receipt) return receipt.payload===payload ? {seat,acceptedRevision:receipt.revision,game:snapshot(g,seat)} : failure('actionIdReused');
+      const error=apply(g,seat); if(error) return failure(error);
       g.revision++;
       this.db.prepare('UPDATE games SET data=? WHERE id=?').run(JSON.stringify(g),g.id);
       this.db.prepare('INSERT INTO receipts VALUES (?,?,?,?,?)').run(g.id,seat,actionId,payload,g.revision);
