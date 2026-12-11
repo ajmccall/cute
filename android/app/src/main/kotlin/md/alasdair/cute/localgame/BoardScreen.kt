@@ -115,8 +115,8 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val game = state.game
-            // One rule, from the save status, decides what is enabled (#71).
-            val gameActionsEnabled = state.saveStatus.allowsGameActions
+            // From the save status's one rule; while saving, taps are ignored (#71, C4).
+            val gameActionsEnabled = state.saveStatus.enablesGameActions
             state.failure?.let { FailureNotice(it, actions.onRetry) }
             if (game != null) {
                 MatchScoreLine(game.matchScore)
@@ -147,7 +147,7 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                 Row(
                     Modifier.padding(horizontal = 16.dp).toggleable(
                         value = state.automaticDoubles,
-                        enabled = state.saveStatus.allowsSwitch,
+                        enabled = state.saveStatus.enablesSwitch,
                         role = Role.Switch,
                         onValueChange = actions.onAutomaticDoublesChanged
                     ).padding(8.dp),

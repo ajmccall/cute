@@ -20,7 +20,8 @@ import org.junit.Test
  * Every board action against every save status (#71, #107). While anything is saving, nothing
  * runs; after a failed game save, the switch is refused until a game change is saved; after a
  * failed switch save, game actions are refused until the switch is saved. A refused action
- * changes nothing and saves nothing, and the board shows its control disabled.
+ * changes nothing and saves nothing. The board shows a control disabled only after a failed
+ * save; while saving, it keeps its look and the tap is ignored (local-game#C4).
  */
 class SaveStatusTest {
     @get:Rule val main = MainDispatcherRule()
@@ -66,35 +67,35 @@ class SaveStatusTest {
     )
 
     @Test
-    fun `each action runs, and its control is enabled, only when the save status allows it`() =
-        runTest {
-            for (action in actions) {
-                for (status in Status.entries) {
-                    // A failed switch save can't happen while a decision awaits its answer: the
-                    // switch is refused then, and no game action can run until it's saved.
-                    if (status == Status.SwitchNotSaved && !action.start.switchShown) continue
-                    val case = "${action.name} when $status"
-                    val repository = ScriptedRepository(action.start.game)
-                    val board = LocalGameViewModel(repository)
-                    board.enter(status, action, repository)
-                    val before = board.state
-                    val saves = repository.saves
-                    assertEquals(case, status.name, before.saveStatus::class.simpleName)
+    fun `each action runs, and looks enabled, as the save status says`() = runTest {
+        for (action in actions) {
+            for (status in Status.entries) {
+                // A failed switch save can't happen while a decision awaits its answer: the
+                // switch is refused then, and no game action can run until it's saved.
+                if (status == Status.SwitchNotSaved && !action.start.switchShown) continue
+                val case = "${action.name} when $status"
+                val repository = ScriptedRepository(action.start.game)
+                val board = LocalGameViewModel(repository)
+                board.enter(status, action, repository)
+                val before = board.state
+                val saves = repository.saves
+                assertEquals(case, status.name, before.saveStatus::class.simpleName)
 
-                    action.act(board)
+                action.act(board)
 
-                    val expected = if (action.isSwitch) status.switch else status.gameActions
-                    val ran = board.state != before || repository.saves != saves
-                    assertEquals("$case: runs", expected, ran)
-                    val enabled = if (action.isSwitch) {
-                        before.saveStatus.allowsSwitch
-                    } else {
-                        before.saveStatus.allowsGameActions
-                    }
-                    assertEquals("$case: enabled", expected, enabled)
+                val expected = if (action.isSwitch) status.switch else status.gameActions
+                val ran = board.state != before || repository.saves != saves
+                assertEquals("$case: runs", expected, ran)
+                val enabled = if (action.isSwitch) {
+                    before.saveStatus.enablesSwitch
+                } else {
+                    before.saveStatus.enablesGameActions
                 }
+                val shown = if (action.isSwitch) status.switchEnabled else status.gameEnabled
+                assertEquals("$case: enabled", shown, enabled)
             }
         }
+    }
 
     /** Puts the board in [status] with [action] ready to run on its starting game. */
     private fun LocalGameViewModel.enter(
@@ -125,12 +126,25 @@ class SaveStatusTest {
         }
     }
 
-    /** Each save status, with whether game actions and the switch may run in it. */
-    private enum class Status(val gameActions: Boolean, val switch: Boolean) {
-        Idle(gameActions = true, switch = true),
-        Saving(gameActions = false, switch = false),
-        GameNotSaved(gameActions = true, switch = false),
-        SwitchNotSaved(gameActions = false, switch = true)
+    /**
+     * Each save status, with whether game actions and the switch may run in it, and whether the
+     * board shows them enabled.
+     */
+    private enum class Status(
+        val gameActions: Boolean,
+        val switch: Boolean,
+        val gameEnabled: Boolean,
+        val switchEnabled: Boolean
+    ) {
+        Idle(gameActions = true, switch = true, gameEnabled = true, switchEnabled = true),
+        Saving(gameActions = false, switch = false, gameEnabled = true, switchEnabled = true),
+        GameNotSaved(gameActions = true, switch = false, gameEnabled = true, switchEnabled = false),
+        SwitchNotSaved(
+            gameActions = false,
+            switch = true,
+            gameEnabled = false,
+            switchEnabled = true
+        )
     }
 
     /** A game the board opens on, and a game change that can be saved from it. */

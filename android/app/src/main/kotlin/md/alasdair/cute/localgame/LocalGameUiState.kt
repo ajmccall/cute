@@ -86,6 +86,18 @@ sealed interface SaveStatus {
      * until a failed game change is saved (#71).
      */
     val allowsSwitch: Boolean get() = this == Idle || this is SwitchNotSaved
+
+    /**
+     * Whether the board shows game actions enabled: as [allowsGameActions], except that while
+     * saving they keep their look and the tap is ignored (local-game#C4).
+     */
+    val enablesGameActions: Boolean get() = allowsGameActions || this is Saving
+
+    /**
+     * Whether the board shows the Automatic doubles switch enabled: as [allowsSwitch], except
+     * that while saving it keeps its look and the tap is ignored (local-game#C4).
+     */
+    val enablesSwitch: Boolean get() = allowsSwitch || this is Saving
 }
 
 /** An action waiting for the players at the board to confirm or cancel it. */
