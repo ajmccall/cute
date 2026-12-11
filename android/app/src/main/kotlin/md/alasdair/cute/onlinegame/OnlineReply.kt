@@ -1,0 +1,192 @@
+package md.alasdair.cute.onlinegame
+
+import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.GameResult
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.PieceType
+import md.alasdair.cute.chess.Position
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.positionFromFen
+import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.localgame.data.MatchScore
+
+/**
+ * A Game as the service confirmed it, in the app's own Game concepts. The server is
+ * authoritative: snapshots and legal moves are never computed by this client.
+ */
+data class Snapshot(
+    val id: String,
+    val revision: Long,
+    val state: State,
+    /** Null only while the Game waits for an opponent. */
+    val position: Position?,
+    val inCheck: Boolean?,
+    val stake: Int,
+    val nextDoubler: Side?,
+    val captures: Captures,
+    val legalMoves: List<Move>,
+    val pendingDouble: PendingDouble? = null,
+    /** How the Game ended, once it has. It comes with [award]. */
+    val result: GameResult? = null,
+    /** The half points the ended Game awards each side. */
+    val award: MatchScore? = null
+) {
+    enum class State { Waiting, Playing, AwaitingDouble, Finished }
+
+    /** Once a Game is played for the highest stake, neither side can offer a double. */
+    val atMaximumStake: Boolean get() = stake >= MAX_STAKE
+
+    companion object {
+        const val MAX_STAKE = 64
+    }
+}
+
+data class PendingDouble(val offerer: Side, val responder: Side)
+
+/** A Game exactly as the service writes it: each value as its text in the reply. */
+data class WireGame(
+    val id: String,
+    val revision: Long,
+    val state: String,
+    val fen: String?,
+    val inCheck: Boolean?,
+    val stake: Int,
+    val nextDoubler: String?,
+    val whiteCaptures: List<String>,
+    val blackCaptures: List<String>,
+    val legalMoves: List<WireMove>,
+    val pendingDouble: WireDouble? = null,
+    val result: WireResult? = null
+)
+
+data class WireMove(val from: String, val to: String, val promotion: String?)
+
+data class WireDouble(val offerer: String, val responder: String)
+
+data class WireResult(
+    val winner: String?,
+    val reason: String,
+    val whiteAwardHalfPoints: Int,
+    val blackAwardHalfPoints: Int
+)
+
+/** A reply holding a value the app can't translate. Nothing guesses a fallback for it. */
+class UntranslatableReplyException(message: String) : Exception(message)
+
+/**
+ * The one place a reply from the online game service becomes the app's Game concepts: side,
+ * [Position], result reason, award, [Captures], legal moves and stake. It is the only check of
+ * what a reply says. An unknown state, reason, piece kind or side makes the whole reply
+ * untranslatable, and [OnlineServiceClient] answers it as it answers any reply it can't read.
+ */
+object OnlineReply {
+    /** The service's Game, confirmed to the Seat it names as [seat]. */
+    fun game(seat: String, game: WireGame, acceptedRevision: Long?): ServiceReply.Game =
+        ServiceReply.Game(side(seat), snapshot(game), acceptedRevision)
+
+    fun snapshot(wire: WireGame): Snapshot {
+        ensure(wire.id.isNotBlank() && wire.revision >= 0) { "Not a game: ${wire.id}" }
+        val state = state(wire.state)
+        val position = if (wire.fen == null) {
+            ensure(state == Snapshot.State.Waiting) { "No position in a started game" }
+            null
+        } else {
+            translated { positionFromFen(wire.fen) }
+        }
+        val (result, award) = wire.result?.let(::ending) ?: Pair(null, null)
+        return Snapshot(
+            id = wire.id,
+            revision = wire.revision,
+            state = state,
+            position = position,
+            inCheck = wire.inCheck,
+            stake = wire.stake,
+            nextDoubler = wire.nextDoubler?.let(::side),
+            captures = Captures(
+                wire.whiteCaptures.map(::capturedPiece),
+                wire.blackCaptures.map(::capturedPiece)
+            ),
+            legalMoves = wire.legalMoves.map {
+                Move(square(it.from), square(it.to), it.promotion?.let(::promotion))
+            },
+            pendingDouble = wire.pendingDouble?.let {
+                PendingDouble(side(it.offerer), side(it.responder))
+            },
+            result = result,
+            award = award
+        )
+    }
+
+    private fun side(name: String): Side = when (name) {
+        "white" -> Side.White
+        "black" -> Side.Black
+        else -> untranslatable("side", name)
+    }
+
+    private fun state(name: String): Snapshot.State = when (name) {
+        "waiting" -> Snapshot.State.Waiting
+        "playing" -> Snapshot.State.Playing
+        "awaitingDouble" -> Snapshot.State.AwaitingDouble
+        "finished" -> Snapshot.State.Finished
+        else -> untranslatable("state", name)
+    }
+
+    /**
+     * How the Game ended, and its award. A decisive reason needs a winner, and a draw reason has
+     * none. The winner earns the whole stake, or each side the same half of it.
+     */
+    private fun ending(wire: WireResult): Pair<GameResult, MatchScore> {
+        val reason = when (wire.reason) {
+            "checkmate" -> EndReason.Checkmate
+            "resignation" -> EndReason.Resignation
+            "doubleDeclined" -> EndReason.DoubleDeclined
+            "stalemate" -> EndReason.Stalemate
+            "insufficientMaterial" -> EndReason.InsufficientMaterial
+            else -> untranslatable("reason", wire.reason)
+        }
+        ensure(reason.decisive == (wire.winner != null)) { "${wire.reason} won by ${wire.winner}" }
+        val winner = wire.winner?.let(::side)
+        val white = wire.whiteAwardHalfPoints
+        val black = wire.blackAwardHalfPoints
+        ensure(white >= 0 && black >= 0) { "A negative award" }
+        when (winner) {
+            Side.White -> ensure(white % 2 == 0) { "A win of $white half points" }
+            Side.Black -> ensure(black % 2 == 0) { "A win of $black half points" }
+            null -> ensure(white == black) { "A draw of $white and $black half points" }
+        }
+        return GameResult(winner, reason) to MatchScore(white, black)
+    }
+
+    private fun capturedPiece(name: String): PieceType = when (name) {
+        "pawn" -> PieceType.Pawn
+        "knight" -> PieceType.Knight
+        "bishop" -> PieceType.Bishop
+        "rook" -> PieceType.Rook
+        "queen" -> PieceType.Queen
+        else -> untranslatable("captured piece kind", name)
+    }
+
+    private fun promotion(name: String): PieceType = when (name) {
+        "queen" -> PieceType.Queen
+        "rook" -> PieceType.Rook
+        "bishop" -> PieceType.Bishop
+        "knight" -> PieceType.Knight
+        else -> untranslatable("promotion piece kind", name)
+    }
+
+    private fun square(name: String): Square = translated { Square.of(name) }
+
+    private fun <T> translated(value: () -> T): T = try {
+        value()
+    } catch (e: IllegalArgumentException) {
+        throw UntranslatableReplyException(e.message ?: "Untranslatable value")
+    }
+
+    private fun ensure(condition: Boolean, message: () -> String) {
+        if (!condition) throw UntranslatableReplyException(message())
+    }
+
+    private fun untranslatable(what: String, name: String): Nothing =
+        throw UntranslatableReplyException("Unknown $what: $name")
+}

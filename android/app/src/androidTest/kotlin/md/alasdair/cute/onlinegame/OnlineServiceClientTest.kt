@@ -2,8 +2,17 @@ package md.alasdair.cute.onlinegame
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.GameResult
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.Position
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
+import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.localgame.data.MatchScore
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -32,9 +41,10 @@ class OnlineServiceClientTest {
 
         val reply = client.getGame("game-example", "private-seat") as ServiceReply.Game
 
-        assertEquals("white", reply.seat)
+        assertEquals(Side.White, reply.seat)
         assertEquals(0L, reply.game.revision)
-        assertEquals("e2", reply.game.legalMoves.first { it.from == "e2" }.from)
+        assertEquals(Position.Opening, reply.game.position)
+        assertTrue(Move(Square.of("e2"), Square.of("e4")) in reply.game.legalMoves)
         assertEquals("GET", transport.method)
         assertEquals("https://example.test/v1/games/game-example", transport.url)
         assertEquals("private-seat", transport.credential)
@@ -50,7 +60,7 @@ class OnlineServiceClientTest {
 
         val game = (client.getGame("game-example", "private-seat") as ServiceReply.Game).game
 
-        assertEquals(PendingDouble("white", "black"), game.pendingDouble)
+        assertEquals(PendingDouble(Side.White, Side.Black), game.pendingDouble)
     }
 
     @Test
@@ -67,7 +77,17 @@ class OnlineServiceClientTest {
 
         val game = (client.getGame("game-example", "private-seat") as ServiceReply.Game).game
 
-        assertEquals(GameResult(null, "stalemate", 1, 1), game.result)
+        assertEquals(GameResult(null, EndReason.Stalemate), game.result)
+        assertEquals(MatchScore(1, 1), game.award)
+    }
+
+    @Test
+    fun aReplyThatCannotBeTranslatedIsAnsweredAsUncertain() {
+        val response = fixture("preassigned-seat.json")
+        response.getJSONObject("response").getJSONObject("game").put("state", "paused")
+        val client = OnlineServiceClient("https://example.test", FixtureTransport(response))
+
+        assertEquals(ServiceReply.Uncertain, client.getGame("game-example", "private-seat"))
     }
 
     @Test
@@ -175,8 +195,7 @@ class OnlineServiceClientTest {
         val game = (client.getGame("game-example", "seat") as ServiceReply.Game).game
         assertEquals(false, game.inCheck)
         assertEquals(1, game.stake)
-        assertEquals(emptyList<String>(), game.whiteCaptures)
-        assertEquals(emptyList<String>(), game.blackCaptures)
+        assertEquals(Captures.None, game.captures)
         assertEquals(null, game.nextDoubler)
     }
 

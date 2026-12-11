@@ -25,6 +25,7 @@ import md.alasdair.cute.onlinegame.OnlineSeatStore
 import md.alasdair.cute.onlinegame.PendingJoin
 import md.alasdair.cute.onlinegame.PendingJoinStore
 import md.alasdair.cute.onlinegame.ServiceReply
+import md.alasdair.cute.onlinegame.Snapshot
 
 /** Where a new join is sent. */
 fun interface ServerAddressSource {
@@ -266,8 +267,7 @@ class OnlineSeatRepository @Inject constructor(
                     }
                 } else if (reply is ServiceReply.Game &&
                     reply.game.id == seat.gameId &&
-                    reply.seat in listOf("white", "black") &&
-                    reply.game.state in listOf("playing", "awaitingDouble", "finished")
+                    reply.game.state != Snapshot.State.Waiting
                 ) {
                     withContext(dispatcher) {
                         val cleared = seat.copy(cancelId = null)
@@ -291,9 +291,7 @@ class OnlineSeatRepository @Inject constructor(
         }
         return withContext(dispatcher) { service.associate(seat, installation) }.also { reply ->
             when (reply) {
-                is ServiceReply.Game -> check(
-                    reply.game.id == seat.gameId && reply.seat in listOf("white", "black")
-                )
+                is ServiceReply.Game -> check(reply.game.id == seat.gameId)
                 is ServiceReply.Error -> check(
                     reply.status == 410 &&
                         reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")
@@ -358,7 +356,7 @@ class OnlineSeatRepository @Inject constructor(
                 val reply = confirmAssociation(saved)
                 check(
                     reply is ServiceReply.Error ||
-                        (reply is ServiceReply.Game && reply.game.state == "finished")
+                        (reply is ServiceReply.Game && reply.game.state == Snapshot.State.Finished)
                 )
             }
             withContext(dispatcher) {
@@ -412,11 +410,8 @@ class OnlineSeatRepository @Inject constructor(
                     }
                 }
                 is ServiceReply.Game -> {
-                    check(
-                        reply.game.id == saved.first.gameId &&
-                            reply.seat in listOf("white", "black")
-                    )
-                    if (reply.game.state == "finished") {
+                    check(reply.game.id == saved.first.gameId)
+                    if (reply.game.state == Snapshot.State.Finished) {
                         withContext(dispatcher) {
                             seats.clearRemoved(saved.first.baseUrl, saved.first.credential)
                             state.value = OnlineSeatStatus.NoSeat

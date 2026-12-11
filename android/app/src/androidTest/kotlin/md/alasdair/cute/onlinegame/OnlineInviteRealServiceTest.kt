@@ -18,6 +18,7 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import md.alasdair.cute.CuteNavigation
+import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
@@ -127,7 +128,10 @@ class OnlineInviteRealServiceTest {
                 assertEquals(pending, pendingStore.load())
                 assertEquals(null, store.load())
                 val before = client.getGame(id, white) as ServiceReply.Game
-                assertEquals(if (committed) "playing" else "waiting", before.game.state)
+                assertEquals(
+                    if (committed) Snapshot.State.Playing else Snapshot.State.Waiting,
+                    before.game.state
+                )
                 assertEquals(if (committed) 1L else 0L, before.game.revision)
                 rule.onNodeWithText("Up").assertDoesNotExist()
                 if (it == 0) rule.onNodeWithContentDescription("Navigate up").performClick()
@@ -166,7 +170,7 @@ class OnlineInviteRealServiceTest {
             client.join(config.getString("invite"), candidateCredential())
         )
         assertEquals(
-            "waiting",
+            Snapshot.State.Waiting,
             (
                 client.getGame(
                     config.getString("gameId"),
@@ -257,7 +261,7 @@ class OnlineInviteRealServiceTest {
             assertEquals(config.getString("gameId"), seat.gameId)
             assertTrue(seat.credential != pending.credential)
             assertEquals(
-                "black",
+                Side.Black,
                 (
                     OnlineServiceClient(
                         pending.baseUrl
@@ -365,7 +369,7 @@ class OnlineInviteRealServiceTest {
             rule.onNodeWithText("Join").performClick()
             rule.waitUntil(5000) { model.uiState.value == OnlineEntryState.Unreadable }
             assertEquals(
-                "waiting",
+                Snapshot.State.Waiting,
                 (OnlineServiceClient(base).getGame(id, white) as ServiceReply.Game).game.state
             )
         } finally {
@@ -393,7 +397,10 @@ class OnlineInviteRealServiceTest {
             val pendingStore = pendingJoinStore(folder)
             pendingStore.save(pending)
             val client = OnlineServiceClient(base)
-            assertEquals("waiting", (client.getGame(id, white) as ServiceReply.Game).game.state)
+            assertEquals(
+                Snapshot.State.Waiting,
+                (client.getGame(id, white) as ServiceReply.Game).game.state
+            )
             assertTrue(client.join(invite, credential) is ServiceReply.Game) // Reply lost to UI.
             val store = PreferencesOnlineSeatStore(
                 target.getSharedPreferences(name, Context.MODE_PRIVATE),
@@ -449,7 +456,7 @@ class OnlineInviteRealServiceTest {
                 preferenceFile
             )
             val waiting = client.getGame(id, white) as ServiceReply.Game
-            assertEquals("waiting", waiting.game.state)
+            assertEquals(Snapshot.State.Waiting, waiting.game.state)
             val model = OnlineEntryViewModel(
                 onlineSeatRepository(
                     store,
@@ -467,20 +474,29 @@ class OnlineInviteRealServiceTest {
             }
             rule.onNodeWithText("Join game").performClick()
             rule.onNodeWithText("Invite").performTextInput(oldInvite)
-            assertEquals("waiting", (client.getGame(id, white) as ServiceReply.Game).game.state)
+            assertEquals(
+                Snapshot.State.Waiting,
+                (client.getGame(id, white) as ServiceReply.Game).game.state
+            )
             rule.onNodeWithText("Join").performClick()
             rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.InvalidInvite }
             rule.onNodeWithText("This invite can’t be used. Ask for a new one.").assertExists()
-            assertEquals("waiting", (client.getGame(id, white) as ServiceReply.Game).game.state)
+            assertEquals(
+                Snapshot.State.Waiting,
+                (client.getGame(id, white) as ServiceReply.Game).game.state
+            )
             rule.onNodeWithText("Invite").performTextClearance()
             rule.onNodeWithText("Invite").performTextInput(invite)
             rule.onNodeWithText("Join").performClick()
             rule.waitUntil(10000) { model.uiState.value is OnlineEntryState.Joined }
             val saved = store.load()!!
             val started = client.getGame(id, white) as ServiceReply.Game
-            assertEquals("playing", started.game.state)
+            assertEquals(Snapshot.State.Playing, started.game.state)
             assertEquals(1L, started.game.revision)
-            assertEquals("black", (client.getGame(id, saved.credential) as ServiceReply.Game).seat)
+            assertEquals(
+                Side.Black,
+                (client.getGame(id, saved.credential) as ServiceReply.Game).seat
+            )
             val other = candidateCredential()
             assertEquals(ServiceReply.Error(403, "inviteUnavailable"), client.join(invite, other))
             assertEquals(ServiceReply.Error(401, "invalidCredential"), client.getGame(id, other))

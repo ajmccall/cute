@@ -84,7 +84,7 @@ class OnlineResetNavigationRealServiceTest {
             )
             val white = OnlineServiceClient(fresh.baseUrl)
                 .getGame(fresh.gameId, config.getString("newWhite")) as ServiceReply.Game
-            assertEquals("playing", white.game.state)
+            assertEquals(Snapshot.State.Playing, white.game.state)
             assertEquals(1L, white.game.revision)
         } finally {
             context.deleteSharedPreferences(name)
