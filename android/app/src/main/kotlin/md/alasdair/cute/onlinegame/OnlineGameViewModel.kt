@@ -93,6 +93,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         val game = current.game ?: return
         if (pending != null ||
             current.connection != Connection.Current ||
+            game.state != "playing" ||
             move !in game.legalMoves
         ) {
             return
@@ -143,6 +144,33 @@ class OnlineGameViewModel @AssistedInject constructor(
             return
         }
         submitAction("resign", game.revision)
+    }
+
+    /**
+     * Answers the live automatic decision with this Seat's own choice. The decision's identity is
+     * sent with it, so a delayed answer can never answer a later decision.
+     */
+    fun answerAutomatic(continuePlay: Boolean) {
+        val current = state.value
+        val game = current.game ?: return
+        val decision = game.pendingAutomatic ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            game.state != "awaitingAutomatic" ||
+            decision.yourAnswer != null
+        ) {
+            return
+        }
+        pending = MoveAction(
+            actionId = UUID.randomUUID().toString(),
+            expectedRevision = game.revision,
+            kind = "answerAutomatic",
+            decisionId = decision.decisionId,
+            answer = if (continuePlay) "continue" else "stop"
+        )
+        state.update { it.copy(actionRejected = false) }
+        generation++
+        sendPending()
     }
 
     fun answerDouble(take: Boolean) {
