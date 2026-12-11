@@ -206,15 +206,15 @@ import Testing
         #expect(transport.request?.httpMethod == "GET")
         #expect(transport.request?.url?.path == "/v1/games/game-example")
         #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer private-seat")
-        #expect(reply.seat == "white")
+        #expect(reply.seat == .white)
         #expect(reply.game.revision == 0)
         #expect(reply.game.stake == 1)
         #expect(reply.game.captures.white.isEmpty)
         #expect(reply.game.captures.black.isEmpty)
         #expect(reply.game.pendingDouble == nil)
         #expect(reply.game.result == nil)
-        #expect(reply.game.fen == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
-        #expect(reply.game.legalMoves.contains { $0.from == "e2" && $0.to == "e4" })
+        #expect(reply.game.position == .opening)
+        #expect(reply.game.legalMoves.contains(Move(from: Square("e2")!, to: Square("e4")!)))
     }
 }
 

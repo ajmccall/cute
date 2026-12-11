@@ -126,12 +126,6 @@ import Security
         let awaitResult = await route.matchmake(join)
         switch awaitResult {
         case .joined(let seat, let reply):
-            guard ["white", "black"].contains(reply.seat), !reply.game.id.isEmpty,
-                  reply.game.revision >= 0, ["waiting", "playing", "awaitingDouble", "finished"].contains(reply.game.state),
-                  reply.game.fen.flatMap(Position.init(fen:)) != nil else {
-                status = .pendingJoin(.noAnswer)
-                return
-            }
             do { try store.acceptMatchmakingJoin(seat) } catch { status = .pendingJoin(.couldNotSave); return }
             open(initialReply: reply)
         case .removed, .expired:
@@ -202,9 +196,7 @@ import Security
 
     /// An Invite gives Black's Seat in a game that has started. Any other reply settles nothing.
     private static func isBlacksSeatInAStartedGame(_ reply: OnlineGameReply) -> Bool {
-        reply.seat == "black" && !reply.game.id.isEmpty && reply.game.revision >= 0
-            && ["playing", "awaitingDouble", "finished"].contains(reply.game.state)
-            && reply.game.fen.flatMap(Position.init(fen:)) != nil
+        reply.seat == .black && reply.game.state != .waiting
     }
 
     /// A Seat credential of this phone's own making: 32 random bytes, as unpadded base64url.
@@ -218,7 +210,7 @@ import Security
     /// Retain the old seat until association is confirmed, including after an uncertain reply.
     func joinAfterFinished(_ game: OnlineGame) async {
         guard case .seat(let held) = status, held === game, game.connection == .current,
-              game.reply?.game.state == "finished", !joining else { return }
+              game.reply?.game.state == .finished, !joining else { return }
         joining = true
         defer { joining = false }
         guard await resolveAssociationAndRemove(game, allowFinished: true) else { return }
@@ -246,7 +238,7 @@ import Security
             }
             do {
                 let reply = try await route.service(at: seat.endpoint).associate(gameID: seat.gameID, credential: seat.credential, installation: installation)
-                guard allowFinished, reply.game.id == seat.gameID, reply.game.state == "finished" else { return false }
+                guard allowFinished, reply.game.id == seat.gameID, reply.game.state == .finished else { return false }
             } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
                 // Authenticated removal settles association without discarding the installation identity.
             }

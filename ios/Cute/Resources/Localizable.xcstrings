@@ -34,7 +34,6 @@
     "Action not applied.": { "extractionState": "manual" },
     "Waiting for Black": { "extractionState": "manual" },
     "Waiting for %@ to answer the double": { "extractionState": "manual" },
-    "Game finished": { "extractionState": "manual" },
     "Save preassigned seat": { "extractionState": "manual" },
     "Preassigned seat saved.": { "extractionState": "manual" },
     "Couldn’t save the preassigned seat.": { "extractionState": "manual" },

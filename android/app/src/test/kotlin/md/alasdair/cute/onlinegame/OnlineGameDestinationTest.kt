@@ -9,6 +9,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.MainDispatcherRule
 import md.alasdair.cute.onlinegame.data.JoinResult
 import md.alasdair.cute.onlinegame.data.JoinStep
@@ -168,7 +171,7 @@ class OnlineGameDestinationTest {
     @Test
     fun `finished and expired seats start matchmaking on one tap`() = runTest {
         for (reply in listOf(
-            JOIN_REPLY.copy(game = JOIN_REPLY.game.copy(state = "finished")),
+            JOIN_REPLY.copy(game = JOIN_REPLY.game.copy(state = Snapshot.State.Finished)),
             ServiceReply.Error(410, "gameExpired")
         )) {
             val device = OnlinePhone(StandardTestDispatcher(testScheduler))
@@ -279,7 +282,7 @@ class OnlineGameDestinationTest {
         val game = OnlineGameViewModel("game-2", online).uiState.value
 
         assertEquals(gameReply("game-2").game, game.game)
-        assertEquals("black", game.seat)
+        assertEquals(Side.Black, game.seat)
     }
 
     @Test
@@ -323,7 +326,7 @@ class OnlineGameDestinationTest {
         game.refresh()
         phone.seats.failsSaves = true
 
-        game.move(LegalMove("e2", "e4", null))
+        game.move(Move(Square.of("e2"), Square.of("e4")))
         advanceUntilIdle()
 
         assertEquals(emptyList<MoveAction>(), phone.service.actions)

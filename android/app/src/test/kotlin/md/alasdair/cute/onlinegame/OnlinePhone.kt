@@ -1,6 +1,11 @@
 package md.alasdair.cute.onlinegame
 
 import kotlinx.coroutines.CoroutineDispatcher
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.Position
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
+import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.onlinegame.data.JoinResult
 import md.alasdair.cute.onlinegame.data.OnlineGameService
 import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
@@ -173,11 +178,10 @@ val ACTION = MoveAction("action-1", 1, "e2", "e4")
 
 /** The Game as the service confirms it to Black, with one legal move. */
 fun gameReply(gameId: String = "game-1") = ServiceReply.Game(
-    "black",
+    Side.Black,
     Snapshot(
-        gameId, 1, "playing",
-        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", false, 1, null,
-        emptyList(), emptyList(), listOf(LegalMove("e2", "e4", null))
+        gameId, 1, Snapshot.State.Playing, Position.Opening, false, 1, null, Captures.None,
+        listOf(Move(Square.of("e2"), Square.of("e4")))
     ),
     null
 )

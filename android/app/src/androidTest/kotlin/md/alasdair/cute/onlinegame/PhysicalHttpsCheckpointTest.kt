@@ -79,7 +79,7 @@ class PhysicalHttpsCheckpointTest {
             val reply = client.getGame(config.gameId, config.credential)
             assertTrue("Authenticated HTTPS GET failed", reply is ServiceReply.Game)
             reply as ServiceReply.Game
-            assertEquals("Unexpected seat", config.seat, reply.seat)
+            assertEquals("Unexpected seat", config.seat, reply.seat.name.lowercase())
             assertTrue("Unexpected game", reply.game.id == config.gameId)
         }
     }

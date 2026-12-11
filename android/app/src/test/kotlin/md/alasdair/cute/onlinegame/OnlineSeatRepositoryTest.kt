@@ -53,7 +53,7 @@ class OnlineSeatRepositoryTest {
     fun `finished legacy seat is associated before joining another game`() = runTest {
         val phone = phone()
         phone.seats.saved = SEAT
-        val finished = JOIN_REPLY.copy(game = JOIN_REPLY.game.copy(state = "finished"))
+        val finished = JOIN_REPLY.copy(game = JOIN_REPLY.game.copy(state = Snapshot.State.Finished))
         phone.service.associationAnswer = { _, _ -> finished }
         val online = phone.launch()
         online.load()

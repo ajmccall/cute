@@ -120,9 +120,8 @@ struct OnlineCheckpointView: View {
                                                credential: probe == .authenticated ? credential : nil)
             guard probe == .authenticated else { status = .failed; return }
             switch reply.seat {
-            case "white": status = .authenticatedWhite(reply.game.revision)
-            case "black": status = .authenticatedBlack(reply.game.revision)
-            default: status = .failed
+            case .white: status = .authenticatedWhite(reply.game.revision)
+            case .black: status = .authenticatedBlack(reply.game.revision)
             }
         } catch OnlineServiceError.server(let code, let error) where probe == .missingCredential && code == 401 && error == "invalidCredential" {
             status = .rejected

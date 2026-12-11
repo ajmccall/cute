@@ -15,45 +15,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import md.alasdair.cute.R
+import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.CapturesLine
 import md.alasdair.cute.localgame.ChessBoard
-import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.GameRecord
 
 /** Displays a confirmed server position and submits only an intent, never a speculative board. */
 @Composable
-fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMove) -> Unit) {
-    val position =
-        remember(game.fen) { game.fen?.let { runCatching { positionFromFen(it) }.getOrNull() } }
-    if (position == null || seat !in setOf("white", "black")) {
-        Text(stringResource(R.string.online_disconnected))
-        return
-    }
-    val bottom = if (seat == "white") Side.White else Side.Black
-    val canMove = enabled && game.state == "playing" && position.sideToMove == bottom
+fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> Unit) {
+    val position = game.position ?: return
+    val canMove = enabled && game.state == Snapshot.State.Playing && position.sideToMove == seat
     var selection by remember(game.id, game.revision, enabled) { mutableStateOf<Square?>(null) }
     var promotion by remember(game.id, game.revision, enabled) {
-        mutableStateOf<List<LegalMove>>(emptyList())
+        mutableStateOf<List<Move>>(emptyList())
     }
-    val moves = game.legalMoves.filter { it.from == selection?.name }
-    val record = GameRecord(
-        position = position,
-        result = null,
-        captures = Captures(
-            game.whiteCaptures.mapNotNull { name ->
-                PieceType.entries.find { it.name.equals(name, true) }
-            },
-            game.blackCaptures.mapNotNull { name ->
-                PieceType.entries.find { it.name.equals(name, true) }
-            }
-        )
-    )
+    val moves = game.legalMoves.filter { it.from == selection }
+    val record = GameRecord(position = position, result = null, captures = game.captures)
     Column {
-        CapturesLine(record, bottom.opponent)
+        CapturesLine(record, seat.opponent)
         val sideName = stringResource(
             if (position.sideToMove ==
                 Side.White
@@ -64,18 +47,22 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
             }
         )
         val result = game.result
-        if (game.state == "finished" && result != null) {
+        val award = game.award
+        if (game.state == Snapshot.State.Finished && result != null && award != null) {
             val reason = stringResource(
                 when (result.reason) {
-                    "checkmate" -> R.string.reason_checkmate
-                    "stalemate" -> R.string.reason_stalemate
-                    "insufficientMaterial" -> R.string.reason_insufficient_material
-                    "resignation" -> R.string.reason_resignation
-                    else -> R.string.reason_double_declined
+                    EndReason.Checkmate -> R.string.reason_checkmate
+                    EndReason.Stalemate -> R.string.reason_stalemate
+                    EndReason.InsufficientMaterial -> R.string.reason_insufficient_material
+                    EndReason.Resignation -> R.string.reason_resignation
+                    EndReason.DoubleDeclined -> R.string.reason_double_declined
+                    EndReason.Agreement -> R.string.reason_agreement
+                    EndReason.OpponentStopped -> R.string.reason_opponent_stopped
+                    EndReason.BothStopped -> R.string.reason_both_stopped
                 }
             )
             val winner = result.winner?.let {
-                stringResource(if (it == "white") R.string.side_white else R.string.side_black)
+                stringResource(if (it == Side.White) R.string.side_white else R.string.side_black)
             }
             Text(
                 if (winner ==
@@ -87,11 +74,11 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
                 }
             )
             val halves = if (result.winner ==
-                "black"
+                Side.Black
             ) {
-                result.blackAwardHalfPoints
+                award.blackHalves
             } else {
-                result.whiteAwardHalfPoints
+                award.whiteHalves
             }
             val amount = if (halves == 1) {
                 stringResource(R.string.half_point)
@@ -109,7 +96,7 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
             } else {
                 amount
             }
-            val award = if (winner ==
+            val shownAward = if (winner ==
                 null
             ) {
                 stringResource(R.string.draw_award, amount)
@@ -123,7 +110,7 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
             } else {
                 stringResource(R.string.win_award, winner, spokenAmount)
             }
-            Text(award, Modifier.semantics { contentDescription = spokenAward })
+            Text(shownAward, Modifier.semantics { contentDescription = spokenAward })
         } else {
             Text(
                 stringResource(
@@ -140,14 +127,12 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
         }
         ChessBoard(
             position = position,
-            bottomSide = bottom,
+            bottomSide = seat,
             selection = selection,
-            destinations = moves.mapNotNull {
-                runCatching { Square.of(it.to) }.getOrNull()
-            }.toSet(),
+            destinations = moves.map { it.to }.toSet(),
             enabled = canMove,
             onSquareTapped = { square ->
-                val selectedMoves = moves.filter { it.to == square.name }
+                val selectedMoves = moves.filter { it.to == square }
                 if (selectedMoves.isNotEmpty()) {
                     selection = null
                     if (selectedMoves.any { it.promotion != null }) {
@@ -156,12 +141,12 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
                         onMove(selectedMoves.first())
                     }
                 } else {
-                    selection = if (game.legalMoves.any { it.from == square.name }) square else null
+                    selection = if (game.legalMoves.any { it.from == square }) square else null
                 }
             },
             modifier = Modifier.fillMaxWidth()
         )
-        CapturesLine(record, bottom)
+        CapturesLine(record, seat)
     }
     if (promotion.isNotEmpty()) {
         AlertDialog(
@@ -171,11 +156,11 @@ fun OnlineBoard(game: Snapshot, seat: String, enabled: Boolean, onMove: (LegalMo
                 Column {
                     promotion.forEach { move ->
                         val label = when (move.promotion) {
-                            "queen" -> R.string.queen
-                            "rook" -> R.string.rook
-                            "bishop" -> R.string.bishop
-                            "knight" -> R.string.knight
-                            else -> null
+                            PieceType.Queen -> R.string.queen
+                            PieceType.Rook -> R.string.rook
+                            PieceType.Bishop -> R.string.bishop
+                            PieceType.Knight -> R.string.knight
+                            PieceType.King, PieceType.Pawn, null -> null
                         }
                         if (label != null) {
                             TextButton(onClick = {

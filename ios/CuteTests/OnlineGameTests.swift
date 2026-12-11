@@ -27,7 +27,7 @@ import Testing
         #expect(posts.count == 2)
         #expect(posts.first?.httpBody == posts.last?.httpBody)
         #expect(reopened.connection == .current)
-        #expect(reopened.reply?.game.state == "playing")
+        #expect(reopened.reply?.game.state == .playing)
         #expect(store.cancellationID == nil)
     }
 
@@ -117,7 +117,7 @@ import Testing
         await game.answerDouble(take: kind == "take")
         #expect(store.pending?.kind == kind)
         #expect(store.pending?.expectedRevision == 0)
-        #expect(game.reply?.game.state == "awaitingDouble")
+        #expect(game.reply?.game.state == .awaitingDouble)
         #expect(!game.canAnswerDouble)
     }
 
