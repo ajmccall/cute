@@ -39,6 +39,20 @@ struct OnlineSnapshot: Equatable {
 struct OnlineGameReply {
     let seat: PieceColor
     let game: OnlineSnapshot
+
+    /// What the board's status line reports to this seat, once the game has a position. While a double waits for
+    /// its answer, the offerer is told it waits for the responder and the responder is asked to answer. Check is
+    /// what the service says.
+    var status: BoardStatus? {
+        guard let position = game.position else { return nil }
+        if let offer = game.pendingDouble {
+            return seat == offer.offerer
+                ? .waitingForAnswer(responder: offer.responder)
+                : .answerDouble(responder: offer.responder)
+        }
+        if let result = game.result { return .finished(result) }
+        return .toMove(position.sideToMove, inCheck: game.inCheck == true)
+    }
 }
 
 struct OnlineActionReply {

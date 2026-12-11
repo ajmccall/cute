@@ -40,14 +40,6 @@ struct OnlineBoardScreen: View {
     @State private var discardFailed = false
     @State private var confirmingResignation = false
 
-    /// The board from `seat`'s side: its own pieces nearest the player.
-    private func rows(for seat: PieceColor) -> [[Square]] {
-        let white = seat == .white
-        let ranks = white ? Array((0..<8).reversed()) : Array(0..<8)
-        let files = white ? Array(0..<8) : Array((0..<8).reversed())
-        return ranks.map { rank in files.map { Square(file: $0, rank: rank)! } }
-    }
-
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -65,14 +57,7 @@ struct OnlineBoardScreen: View {
                     }
                     Text(BoardText.stake(reply.game.stake))
                     if reply.game.state != .finished {
-                        if reply.game.isAtMaximumStake {
-                            Text("Maximum stake reached")
-                        } else if let doubler = reply.game.nextDoubler {
-                            let side = BoardText.side(doubler)
-                            Text("Only \(side) can offer")
-                        } else {
-                            Text("Either player can offer")
-                        }
+                        Text(BoardText.doubleRight(stake: reply.game.stake, nextDoubler: reply.game.nextDoubler))
                     }
                 }
                 if game.connection == .current, game.reply?.game.state == .finished {
@@ -85,16 +70,20 @@ struct OnlineBoardScreen: View {
                     }.buttonStyle(.bordered).tint(.primary)
                     if discardFailed { Text("Couldn’t confirm the latest game state. Try again.") }
                 }
-                if let reply = game.reply, let position = reply.game.position {
+                if let reply = game.reply, let position = reply.game.position, let status = reply.status {
                     let snapshot = reply.game
-                    Text(boardStatus(reply, position: position))
+                    Text(BoardText.status(status))
                         .font(.title2.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("online-status")
+                        .onChange(of: BoardText.announcement(status, award: snapshot.award)) { _, announcement in
+                            AccessibilityNotification.Announcement(announcement).post()
+                        }
                     if let award = snapshot.award {
-                        Text(Self.award(award, spoken: false))
+                        Text(BoardText.award(award, spoken: false))
                             .font(.body)
                             .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityLabel(Self.award(award, spoken: true))
+                            .accessibilityLabel(BoardText.award(award, spoken: true))
                     }
                     if let offer = snapshot.pendingDouble {
                         Text(BoardText.takeEffect(stake: snapshot.stake))
@@ -109,23 +98,12 @@ struct OnlineBoardScreen: View {
                     }
                     let lead = MaterialLead(in: position)
                     CapturesView(side: reply.seat.opponent, captures: snapshot.captures, lead: lead)
-                    Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-                        ForEach(rows(for: reply.seat), id: \.self) { row in
-                            GridRow {
-                                ForEach(row, id: \.self) { square in
-                                    SquareView(square: square, piece: position[square], isSelected: game.selection == square, isDestination: game.destinations.contains(square)) {
-                                        if game.destinations.contains(square) {
-                                            Task { await game.move(to: square) }
-                                        } else { game.tap(square) }
-                                    }
-                                }
-                            }
-                        }
+                    BoardView(position: position, sideAtBottom: reply.seat, selection: game.selection,
+                              destinations: game.destinations) { square in
+                        if game.destinations.contains(square) {
+                            Task { await game.move(to: square) }
+                        } else { game.tap(square) }
                     }
-                    .aspectRatio(1, contentMode: .fit)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Chessboard")
-                    .accessibilityIdentifier("online-board")
                     CapturesView(side: reply.seat, captures: snapshot.captures, lead: lead)
                     if game.canResign {
                         VStack {
@@ -164,50 +142,6 @@ struct OnlineBoardScreen: View {
                 }
             }
             Button("Cancel", role: .cancel) { game.cancelPromotion() }
-        }
-    }
-
-    private static func award(_ award: PointAward, spoken: Bool) -> String {
-        switch award {
-        case .win(let winner, let stake):
-            let side = BoardText.side(winner)
-            let points = BoardText.total(Points(stake), spoken: spoken)
-            return String(localized: "\(side) earns \(points).")
-        case .split(let stake):
-            let points = BoardText.total(Points(halves: stake), spoken: spoken)
-            return String(localized: "Each player earns \(points).")
-        }
-    }
-
-    private func boardStatus(_ reply: OnlineGameReply, position: Position) -> String {
-        let snapshot = reply.game
-        if let offer = snapshot.pendingDouble {
-            let side = BoardText.side(offer.responder)
-            return reply.seat == offer.offerer
-                ? String(localized: "Waiting for \(side) to answer the double")
-                : String(localized: "\(side), answer the double")
-        }
-        switch snapshot.result {
-        case .win(let winner, let reason):
-            let side = BoardText.side(winner)
-            let reason = switch reason {
-            case .checkmate: String(localized: "Checkmate")
-            case .resignation: String(localized: "Resignation")
-            case .doubleDeclined: String(localized: "Double declined")
-            case .automaticDouble: String(localized: "Opponent stopped at automatic double")
-            }
-            return String(localized: "\(side) wins · \(reason)")
-        case .draw(let reason):
-            let reason = switch reason {
-            case .stalemate: String(localized: "Stalemate")
-            case .insufficientMaterial: String(localized: "Insufficient material")
-            case .agreement: String(localized: "Agreement")
-            case .automaticDouble: String(localized: "Both stopped at automatic double")
-            }
-            return String(localized: "Draw · \(reason)")
-        case nil:
-            let side = BoardText.side(position.sideToMove)
-            return snapshot.inCheck == true ? String(localized: "\(side) to move · Check") : String(localized: "\(side) to move")
         }
     }
 

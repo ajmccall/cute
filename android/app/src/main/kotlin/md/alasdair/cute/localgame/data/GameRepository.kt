@@ -59,6 +59,19 @@ data class Captures(
 /** The side with more material on the board, and by how much. */
 data class MaterialAdvantage(val side: Side, val amount: Int)
 
+/**
+ * The side ahead in material on this position, counted from the pieces on it rather than from
+ * the captures, so that a promotion counts; null while material is equal.
+ */
+fun Position.materialAdvantage(): MaterialAdvantage? {
+    val difference = material(Side.White) - material(Side.Black)
+    return when {
+        difference > 0 -> MaterialAdvantage(Side.White, difference)
+        difference < 0 -> MaterialAdvantage(Side.Black, -difference)
+        else -> null
+    }
+}
+
 /** The stake, voluntary offer right and unanswered offer saved together for one game. */
 data class DoublingCube(
     val stake: Int? = 1,
@@ -115,18 +128,8 @@ data class GameRecord(
     /** This game's award once it has ended: the stake to the winner, or half to each on a draw. */
     val award: MatchScore get() = award(result, cube.stake)
 
-    /**
-     * The side ahead in material on the board, counted from the pieces on it rather than from
-     * the captures, so that a promotion counts; null while material is equal.
-     */
-    val materialAdvantage: MaterialAdvantage? get() {
-        val difference = position.material(Side.White) - position.material(Side.Black)
-        return when {
-            difference > 0 -> MaterialAdvantage(Side.White, difference)
-            difference < 0 -> MaterialAdvantage(Side.Black, -difference)
-            else -> null
-        }
-    }
+    /** The side ahead in material on the board, and by how much ([Position.materialAdvantage]). */
+    val materialAdvantage: MaterialAdvantage? get() = position.materialAdvantage()
 
     /**
      * This game after the side to move plays [move], which must be legal: the new position,
