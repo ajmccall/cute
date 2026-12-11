@@ -1,6 +1,12 @@
 import Foundation
 import Observation
 
+/// The one choice an automatic decision offers each seat, on the wire as `continue` or `stop`.
+enum OnlineAutomaticAnswer: String, Sendable {
+    case continuePlay = "continue"
+    case stop = "stop"
+}
+
 protocol OnlinePendingStore {
     func load() throws -> OnlineAction?
     func save(_ action: OnlineAction) throws
@@ -44,11 +50,31 @@ extension OnlinePendingStore {
 
     var position: Position? { reply?.game.fen.flatMap(Position.init(fen:)) }
     func isSeat(_ seat: OnlineSeat) -> Bool { seat.gameID == gameID && seat.credential == credential }
-    private var canMove: Bool {
+    var canMove: Bool {
         connection == .current && reply?.game.state == "playing" && position?.sideToMove.rawValue == reply?.seat
     }
     var canAnswerDouble: Bool {
         connection == .current && reply?.game.state == "awaitingDouble" && reply?.game.pendingDouble?.responder == reply?.seat
+    }
+
+    /// The live automatic decision, which both seats answer independently of the turn.
+    var pendingAutomatic: OnlineSnapshot.AutomaticDecision? { reply?.game.pendingAutomatic }
+
+    /// The most recent resolved decision, which the board shows without an acknowledgement.
+    var automaticOutcome: OnlineSnapshot.AutomaticOutcome? { reply?.game.automaticOutcome }
+
+    /// A seat answers once per decision: its own confirmed answer replaces the choices with waiting.
+    var canAnswerAutomatic: Bool {
+        connection == .current && reply?.game.state == "awaitingAutomatic" && pendingAutomatic?.yourAnswer == nil
+    }
+
+    func answerAutomatic(_ answer: OnlineAutomaticAnswer) async {
+        await waitForRefresh()
+        guard !Task.isCancelled, !busy, canAnswerAutomatic,
+              let revision = reply?.game.revision, let decision = pendingAutomatic else { return }
+        await submitAction(OnlineAction(actionId: UUID().uuidString, expectedRevision: revision,
+                                        kind: "answerAutomatic", from: nil, to: nil, promotion: nil,
+                                        decisionId: decision.decisionId, answer: answer.rawValue))
     }
 
     var canResign: Bool { canMove }
@@ -281,7 +307,7 @@ extension OnlinePendingStore {
         guard next.game.id == gameID, next.game.revision >= 0,
               next.seat == "white" || next.seat == "black",
               reply == nil || reply?.seat == next.seat,
-              ["waiting", "playing", "awaitingDouble", "finished"].contains(next.game.state),
+              ["waiting", "playing", "awaitingDouble", "awaitingAutomatic", "finished"].contains(next.game.state),
               next.game.state == "waiting" || next.game.fen.flatMap(Position.init(fen:)) != nil
         else { throw OnlineServiceError.invalidResponse }
     }
