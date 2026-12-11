@@ -7,7 +7,9 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -47,7 +49,21 @@ class OnlineGameViewModel @AssistedInject constructor(
         if (pending != null) sendPending()
     }
 
-    suspend fun onForeground() {
+    /**
+     * The board is visible and active for as long as this runs: it refreshes on entry, then
+     * every two seconds, until the caller's scope cancels it. The screen calls it inside its
+     * `repeatOnLifecycle(RESUMED)`. It runs on the caller's dispatcher, whose scheduler also
+     * drives the delay, so a test injects both by calling it from a test dispatcher (rule 2.10).
+     */
+    suspend fun refreshWhileVisible() {
+        onForeground()
+        while (true) {
+            delay(2.seconds)
+            refresh()
+        }
+    }
+
+    private suspend fun onForeground() {
         if (state.value.connection in
             setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)
         ) {

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import Cute
 
@@ -161,44 +162,50 @@ import Testing
     @Test func cancelledOldPollCannotMakeAForegroundRefreshCurrent() async throws {
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
-        await game.refresh()
+        let clock = TestClock()
+        let visible = Task { await game.refreshWhileVisible(clock: clock) }
+        while clock.sleepers == 0 { await Task.yield() }
         transport.holdFetch = true
-        let oldPoll = Task { await game.refresh(polling: true) }
+        clock.advance(by: .seconds(2))
         while transport.fetchGate == nil { await Task.yield() }
         let oldGate = try #require(transport.fetchGate)
         transport.fetchGate = nil
-        oldPoll.cancel()
-        game.suspend()
-        let foreground = Task { await game.refresh() }
+        visible.cancel()
+        let foreground = Task { await game.refreshWhileVisible(clock: clock) }
         await Task.yield()
         #expect(game.connection == .checking)
         transport.body = try fixtureResponse("move-accepted")
         transport.holdFetch = true
         oldGate.resume()
-        await oldPoll.value
+        await visible.value
         while transport.fetchGate == nil { await Task.yield() }
         #expect(game.connection == .checking)
         #expect(game.reply?.game.revision == 0)
         transport.fetchGate?.resume()
-        await foreground.value
+        while clock.sleepers == 0 { await Task.yield() }
         #expect(game.connection == .current)
         #expect(game.reply?.game.revision == 1)
+        foreground.cancel()
+        await foreground.value
     }
 
     @Test func acceptedActionDuringBackgroundCannotBypassForegroundCheck() async throws {
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let store = PendingTestStore()
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
-        await game.refresh()
+        let clock = TestClock()
+        let visible = Task { await game.refreshWhileVisible(clock: clock) }
+        while clock.sleepers == 0 { await Task.yield() }
         game.tap(Square("e2")!)
         transport.body = try fixtureResponse("move-accepted")
         transport.holdAction = true
         let move = Task { await game.move(to: Square("e4")!) }
         while transport.actionGate == nil { await Task.yield() }
         #expect(game.connection == .unconfirmed)
-        game.suspend()
+        visible.cancel()
+        await visible.value
         transport.holdFetch = true
-        let foreground = Task { await game.refresh() }
+        let foreground = Task { await game.refreshWhileVisible(clock: clock) }
         await Task.yield()
         transport.actionGate?.resume()
         await move.value
@@ -207,37 +214,59 @@ import Testing
         #expect(game.connection == .checking)
         #expect(game.reply?.game.revision == 0)
         transport.fetchGate?.resume()
-        await foreground.value
+        while clock.sleepers == 0 { await Task.yield() }
         #expect(game.connection == .current)
         #expect(game.reply?.game.revision == 1)
         #expect(transport.requests.filter { $0.httpMethod == "POST" }.count == 1)
+        foreground.cancel()
+        await foreground.value
     }
 
-    @Test(arguments: ["background", "leave board"])
-    func pollingStopsWhenTheVisibleActiveTaskEndsAndRestartsOnReturn(reason: String) async throws {
+    @Test func visibleBoardRefreshesOnEntryThenEveryTwoSecondsUntilItsTaskEnds() async throws {
         let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
-        let clock = TestPollClock()
-        let loop = OnlineRefreshLoop(game: game, clock: clock)
-        let active = Task { await loop.run() }
-        while clock.waitCount < 1 { await Task.yield() }
-        #expect(transport.requests.count == 1)
-        clock.advance()
-        while clock.waitCount < 2 { await Task.yield() }
-        #expect(transport.requests.count == 2)
-        active.cancel()
-        game.suspend()
-        clock.advance()
-        await active.value
+        let clock = TestClock()
+        let visible = Task { await game.refreshWhileVisible(clock: clock) }
+        while clock.sleepers == 0 { await Task.yield() }
+        #expect(transport.requests.count == 1, "Refreshed on entry, before any time passes")
+        #expect(game.connection == .current)
+        for requests in 2...3 {
+            clock.advance(by: .milliseconds(1999))
+            #expect(clock.sleepers == 1, "Still waiting just before two seconds")
+            #expect(transport.requests.count == requests - 1)
+            clock.advance(by: .milliseconds(1))
+            while clock.sleepers == 0 { await Task.yield() }
+            #expect(transport.requests.count == requests)
+        }
+        visible.cancel()
+        await visible.value
         #expect(game.connection == .checking)
-        #expect(transport.requests.count == 2, "No further request after \(reason)")
-        let returned = Task { await loop.run() }
-        while clock.waitCount < 3 { await Task.yield() }
-        #expect(transport.requests.count == 3)
+        clock.advance(by: .seconds(10))
+        #expect(transport.requests.count == 3, "No refresh once the board is no longer visible")
+        let returned = Task { await game.refreshWhileVisible(clock: clock) }
+        while clock.sleepers == 0 { await Task.yield() }
+        #expect(transport.requests.count == 4, "Refreshed again on return")
         returned.cancel()
-        clock.advance()
         await returned.value
-        #expect(transport.requests.count == 3)
+        clock.advance(by: .seconds(10))
+        #expect(transport.requests.count == 4)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func removedGameStopsPollingAndStillSuspendsWhenItsTaskEnds() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        transport.removalCode = "gameRemoved"
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let clock = TestClock()
+        let visible = Task { await game.refreshWhileVisible(clock: clock) }
+        while game.connection != .unavailable { await Task.yield() }
+        for _ in 0..<3 {
+            while clock.sleepers == 0 { await Task.yield() }
+            clock.advance(by: .seconds(2))
+        }
+        #expect(transport.requests.count == 1, "No poll once the game is unavailable")
+        visible.cancel()
+        await visible.value
+        #expect(game.connection == .checking)
     }
 
     @Test func moveTappedDuringAnUnchangedPollIsNotLost() async throws {
@@ -468,14 +497,47 @@ private final class OnlineGameTestTransport: OnlineTransport {
         return (rejected ? Data(#"{"error":"staleRevision"}"#.utf8) : captured, HTTPURLResponse(url: request.url!, statusCode: rejected ? 409 : 200, httpVersion: nil, headerFields: nil)!)
     }
 }
-private final class TestPollClock: OnlinePollingClock {
-    var waitCount = 0
-    private var gate: CheckedContinuation<Void, Never>?
-    func wait() async {
-        waitCount += 1
-        await withCheckedContinuation { gate = $0 }
+/// Virtual time: a sleeper wakes only when a test advances the clock past its deadline, or is cancelled.
+private nonisolated final class TestClock: Clock {
+    nonisolated struct Instant: InstantProtocol {
+        let offset: Duration
+        func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+        func duration(to other: Instant) -> Duration { other.offset - offset }
+        static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
     }
-    func advance() { let pending = gate; gate = nil; pending?.resume() }
+    private nonisolated struct Sleeper { let deadline: Instant; let continuation: CheckedContinuation<Void, any Error> }
+    private nonisolated struct State { var now = Instant(offset: .zero); var sleepers: [UUID: Sleeper] = [:] }
+    private let state = Mutex(State())
+    var now: Instant { state.withLock { $0.now } }
+    var minimumResolution: Duration { .zero }
+    var sleepers: Int { state.withLock { $0.sleepers.count } }
+
+    func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let waking: Result<Void, any Error>? = state.withLock {
+                    if Task.isCancelled { return .failure(CancellationError()) }
+                    if deadline <= $0.now { return .success(()) }
+                    $0.sleepers[id] = Sleeper(deadline: deadline, continuation: continuation)
+                    return nil
+                }
+                if let waking { continuation.resume(with: waking) }
+            }
+        } onCancel: {
+            state.withLock { $0.sleepers.removeValue(forKey: id) }?.continuation.resume(throwing: CancellationError())
+        }
+    }
+
+    func advance(by duration: Duration) {
+        let due = state.withLock { state in
+            state.now = state.now.advanced(by: duration)
+            let due = state.sleepers.filter { $0.value.deadline <= state.now }
+            for id in due.keys { state.sleepers[id] = nil }
+            return due.values.map(\.continuation)
+        }
+        for continuation in due { continuation.resume() }
+    }
 }
 private final class PendingTestStore: OnlinePendingStore {
     var pending: OnlineAction?
