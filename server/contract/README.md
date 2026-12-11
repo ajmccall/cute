@@ -1,8 +1,14 @@
 # Online game v1 wire contract
 
-`openapi.json` is the OpenAPI 3.1 contract for both phone clients. The fixtures are independent request/response examples; `seat` in a fixture's request denotes the bearer credential to use, not a wire field. They contain no credentials. The preassigned game starts at revision 0; the move commits revision 1. Wrong-seat is against revision 0, stale-revision against revision 1. The retry repeats the accepted action exactly after a lost response. The server can return a newer game on a later retry while preserving `acceptedRevision`.
+`openapi.json` is the OpenAPI 3.1 contract for both phone clients. The fixtures are independent request/response examples; `seat` in a fixture's request denotes the bearer credential to use, not a wire field. They contain no credentials. The `awaitingAutomatic` state, the seat-private `pendingAutomatic` view, the resolved `automaticOutcome` and the `answerAutomatic` action belong to online automatic doubles; `docs/online-game-service.md` says how the service commits them. The preassigned game starts at revision 0; the move commits revision 1. Wrong-seat is against revision 0, stale-revision against revision 1. The retry repeats the accepted action exactly after a lost response. The server can return a newer game on a later retry while preserving `acceptedRevision`.
 
 Preassigned provisioning and reset are private operator operations, not HTTP endpoints. Invite issuance and invite-only provisioning are no longer supported. After reset, authenticated old seats and an accepted join receive `gameRemoved`; no old board is returned. Accepted invite claim retry semantics are specified in [the approved service spec](../../docs/online-game-service.md).
+
+## Automatic doubles extension (#125)
+
+The automatic fixtures follow one game from its first decision to its resolution. The harness plays ten legal opening moves through the API first, so the game is at revision 10 and one move short of the opening milestone. `automatic-triggered` is the move that meets it, `automatic-first-answer` and `automatic-opponent-read` show the same live decision from each seat, `automatic-answer-locked` shows a committed answer cannot be replaced, `automatic-resolution` is the second answer finishing the game, `automatic-old-decision` is a delayed answer to that resolved decision, and `automatic-answer-retry` is the first answer retried after resolution. Decision identities are generated per game, so the fixtures carry an example UUID that the harness substitutes for the live one.
+
+An `answerAutomatic` action binds to its `decisionId` rather than to `expectedRevision`: a live decision accepts an answer whose displayed revision the other seat has already moved past, and any other decision id, live or resolved, is rejected with `staleRevision`. A seat that has already committed an answer, or that reuses an action id with different content, is rejected with `actionNotAllowed` or `actionIdReused`. The old stake, the voluntary offer right and the position stay as the triggering move left them until the resolution commits.
 
 ## Matchmaking extension
 
