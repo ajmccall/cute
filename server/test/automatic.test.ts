@@ -244,10 +244,14 @@ test('the endgame milestone takes precedence, retires the opening milestone and 
  try {
   const prefix=await script(g,endgameLine.slice(0,41),0);
   assert.deepEqual(prefix.decisionPlies,[]);
-  assert.ok(minorPieces((await read(g,'white')).fen).length>4);
+  const before=await read(g,'white');
+  assert.ok(minorPieces(before.fen).length>4);
+  assert.ok(before.captures.white.length+before.captures.black.length>0);
   const trigger=await move(g,'black',prefix.revision,'e6d6');assert.equal(trigger.statusCode,200,trigger.body);
   const game=trigger.json().game;
   assert.equal(game.state,'awaitingAutomatic');
+  assert.deepEqual(game.captures.white,before.captures.white);
+  assert.deepEqual(game.captures.black,[...before.captures.black,'bishop'],'the triggering capture commits with the decision');
   assert.equal(game.pendingAutomatic.currentStake,1);assert.equal(game.pendingAutomatic.proposedStake,2);
   assert.ok(minorPieces(game.fen).length<=4);
   let resolved=game;
