@@ -5,7 +5,12 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.MainDispatcherRule
+import md.alasdair.cute.localgame.data.Captures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -44,7 +49,7 @@ class OnlineAutomaticAnswersTest {
             PendingAutomatic(DECISION, 1, 2, "continue"),
             game.uiState.value.game?.pendingAutomatic
         )
-        assertEquals("awaitingAutomatic", game.uiState.value.game?.state)
+        assertEquals(Snapshot.State.AwaitingAutomatic, game.uiState.value.game?.state)
         assertNull(game.uiState.value.game?.automaticOutcome)
         assertEquals(1, phone.service.actions.size)
     }
@@ -65,7 +70,7 @@ class OnlineAutomaticAnswersTest {
         runTest {
             val game = openAnswering()
 
-            game.move(LegalMove("e2", "e4", null))
+            game.move(Move(Square.of("e2"), Square.of("e4")))
             game.offerDouble()
             game.resign()
             game.answerDouble(true)
@@ -138,11 +143,11 @@ class OnlineAutomaticAnswersTest {
     }
 
     private fun awaited() = ServiceReply.Game(
-        "black",
+        Side.Black,
         Snapshot(
-            "game-1", REVISION, "awaitingAutomatic",
-            "r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6",
-            false, 1, null, emptyList(), emptyList(), emptyList(),
+            "game-1", REVISION, Snapshot.State.AwaitingAutomatic,
+            positionFromFen("r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6"),
+            false, 1, null, Captures.None, emptyList(),
             pendingAutomatic = PendingAutomatic(DECISION, 1, 2, null)
         ),
         null

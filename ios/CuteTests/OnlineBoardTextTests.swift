@@ -51,40 +51,46 @@ import Testing
     }
 
     @Test func theStatusKeepsTheTurnDuringAPendingAutomaticDecision() throws {
-        let game = try snapshot()
-        let fen = try #require(game.fen)
-        let position = try #require(Position(fen: fen))
-        #expect(OnlineBoardText.status(of: game, seat: "white", position: position) == "Black to move")
+        let reply = OnlineGameReply(seat: .white, game: try snapshot())
+        #expect(reply.status == .toMove(.black, inCheck: false))
+        #expect(reply.status.map(BoardText.status) == "Black to move")
     }
 
     @Test func theStatusNamesTheResponderDuringAVoluntaryDouble() throws {
-        let game = try snapshot(["state": "awaitingDouble", "pendingDouble": ["offerer": "white", "responder": "black"]])
-        let fen = try #require(game.fen)
-        let position = try #require(Position(fen: fen))
-        #expect(OnlineBoardText.status(of: game, seat: "black", position: position) == "Black, answer the double")
+        let reply = OnlineGameReply(seat: .black, game: try snapshot(
+            ["state": "awaitingDouble", "pendingDouble": ["offerer": "white", "responder": "black"]]
+        ))
+        #expect(reply.status == .answerDouble(responder: .black))
+        #expect(reply.status.map(BoardText.status) == "Black, answer the double")
     }
 
     @Test(arguments: [
-        ("opponentStopped", "white", "White wins · Opponent stopped at automatic double"),
-        ("bothStopped", "", "Draw · Both stopped at automatic double"),
-        ("checkmate", "black", "Black wins · Checkmate"),
-        ("stalemate", "", "Draw · Stalemate")
+        ("opponentStopped", "white", 2, 0, "White wins · Opponent stopped at automatic double"),
+        ("bothStopped", "", 1, 1, "Draw · Both stopped at automatic double"),
+        ("checkmate", "black", 2, 0, "Black wins · Checkmate"),
+        ("stalemate", "", 1, 1, "Draw · Stalemate"),
     ])
-    func theFinalStatusNamesTheResultAndReason(reason: String, winner: String, expected: String) throws {
-        let game = try snapshot(["state": "finished",
-                                 "result": ["winner": winner.isEmpty ? NSNull() : winner as Any, "reason": reason,
-                                            "awardHalfPoints": ["white": 2, "black": 0]]])
-        let fen = try #require(game.fen)
-        let position = try #require(Position(fen: fen))
-        #expect(OnlineBoardText.status(of: game, seat: "white", position: position) == expected)
+    func theFinalStatusNamesTheResultAndReason(reason: String, winner: String, white: Int, black: Int,
+                                               expected: String) throws {
+        let reply = OnlineGameReply(seat: .white, game: try finished(reason: reason, winner: winner,
+                                                                    white: white, black: black))
+        #expect(reply.status.map(BoardText.status) == expected)
     }
 
-    @Test func theAwardNamesTheOldStakeAndSpeaksAHalfInWords() {
-        let win = OnlineSnapshot.Result(winner: "white", reason: "opponentStopped", awardHalfPoints: .init(white: 2, black: 0))
-        #expect(OnlineBoardText.award(win, spoken: false) == "White earns 1 point.")
-        let draw = OnlineSnapshot.Result(winner: nil, reason: "bothStopped", awardHalfPoints: .init(white: 1, black: 1))
-        #expect(OnlineBoardText.award(draw, spoken: false) == "Each player earns ½ point.")
-        #expect(OnlineBoardText.award(draw, spoken: true) == "Each player earns half a point.")
+    @Test func theAwardNamesTheOldStakeAndSpeaksAHalfInWords() throws {
+        let win = try #require(finished(reason: "opponentStopped", winner: "white", white: 2, black: 0).award)
+        #expect(win == .win(.white, 1), "Awarded at the old stake")
+        #expect(BoardText.award(win, spoken: false) == "White earns 1 point.")
+        let draw = try #require(finished(reason: "bothStopped", winner: "", white: 1, black: 1).award)
+        #expect(draw == .split(1))
+        #expect(BoardText.award(draw, spoken: false) == "Each player earns ½ point.")
+        #expect(BoardText.award(draw, spoken: true) == "Each player earns half a point.")
+    }
+
+    private func finished(reason: String, winner: String, white: Int, black: Int) throws -> OnlineSnapshot {
+        try snapshot(["state": "finished",
+                      "result": ["winner": winner.isEmpty ? NSNull() : winner as Any, "reason": reason,
+                                 "awardHalfPoints": ["white": white, "black": black]]])
     }
 }
 

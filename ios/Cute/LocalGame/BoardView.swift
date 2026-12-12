@@ -1,31 +1,33 @@
 import SwiftUI
 
-/// The 8 × 8 play surface, drawn with the side to move at the bottom, or the responder while an offer
-/// waits for its answer. Which way it faces never changes whose move it is.
+/// The 8 × 8 play surface of either board, drawn with `sideAtBottom`'s pieces nearest the player. Which way it
+/// faces never changes whose move it is.
 struct BoardView: View {
-    let game: LocalGame
+    let position: Position
+    let sideAtBottom: PieceColor
+    let selection: Square?
+    let destinations: Set<Square>
+    let tap: (Square) -> Void
 
     /// Rows top to bottom, each left to right, for the side whose pieces sit at the bottom.
     private var rows: [[Square]] {
-        let bottomSide = game.sideAtBottom
-        let ranks: [Int] = bottomSide == .white ? Array((0..<8).reversed()) : Array(0..<8)
-        let files: [Int] = bottomSide == .white ? Array(0..<8) : Array((0..<8).reversed())
+        let ranks: [Int] = sideAtBottom == .white ? Array((0..<8).reversed()) : Array(0..<8)
+        let files: [Int] = sideAtBottom == .white ? Array(0..<8) : Array((0..<8).reversed())
         return ranks.map { rank in files.map { Square(file: $0, rank: rank)! } }
     }
 
     var body: some View {
-        let destinations = game.legalDestinations
         Grid(horizontalSpacing: 0, verticalSpacing: 0) {
             ForEach(rows, id: \.self) { row in
                 GridRow {
                     ForEach(row, id: \.self) { square in
                         SquareView(
                             square: square,
-                            piece: game.position[square],
-                            isSelected: game.selection == square,
+                            piece: position[square],
+                            isSelected: selection == square,
                             isDestination: destinations.contains(square)
                         ) {
-                            game.tap(square)
+                            tap(square)
                         }
                     }
                 }

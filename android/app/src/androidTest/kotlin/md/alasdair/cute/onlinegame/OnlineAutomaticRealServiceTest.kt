@@ -17,6 +17,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
@@ -74,7 +76,7 @@ class OnlineAutomaticRealServiceTest {
         rule.onNodeWithText("Play continues for 2 points.").assertExists()
         rule.onNodeWithText("Stake: 2 points").assertExists()
         val resolved = state()
-        assertEquals("playing", resolved.state)
+        assertEquals(Snapshot.State.Playing, resolved.state)
         assertEquals(2, resolved.stake)
         assertNull(resolved.pendingAutomatic)
         assertEquals("bothContinued", resolved.automaticOutcome?.outcome)
@@ -98,9 +100,9 @@ class OnlineAutomaticRealServiceTest {
         rule.onNodeWithText("White chose Stop. Black chose Stop.").assertExists()
         rule.onNodeWithText("Each player earns ½ point.").assertExists()
         val resolved = state()
-        assertEquals("finished", resolved.state)
+        assertEquals(Snapshot.State.Finished, resolved.state)
         assertEquals(1, resolved.stake)
-        assertEquals("bothStopped", resolved.result?.reason)
+        assertEquals(EndReason.BothStopped, resolved.result?.reason)
     }
 
     @Test
@@ -119,7 +121,7 @@ class OnlineAutomaticRealServiceTest {
         rule.onNodeWithText("White chose Continue. Black chose Stop.").assertExists()
         rule.onNodeWithText("White earns 1 point.").assertExists()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
-        assertEquals("opponentStopped", state().result?.reason)
+        assertEquals(EndReason.OpponentStopped, state().result?.reason)
     }
 
     @Test
@@ -193,7 +195,7 @@ class OnlineAutomaticRealServiceTest {
         board.awaitText("Automatic double")
 
         val pending = state()
-        assertEquals("awaitingAutomatic", pending.state)
+        assertEquals(Snapshot.State.AwaitingAutomatic, pending.state)
         assertEquals(11L, pending.revision)
         assertEquals(1, pending.pendingAutomatic?.currentStake)
         assertEquals(2, pending.pendingAutomatic?.proposedStake)
@@ -242,8 +244,8 @@ class OnlineAutomaticRealServiceTest {
         rule.onNodeWithText("White earns 1 point.").assertExists()
         val resolved = state()
         assertEquals(13L, resolved.revision)
-        assertEquals("opponentStopped", resolved.result?.reason)
-        assertEquals(2, resolved.result?.whiteAwardHalfPoints)
+        assertEquals(EndReason.OpponentStopped, resolved.result?.reason)
+        assertEquals(2, resolved.award?.whiteHalves)
     }
 
     @Test
@@ -342,7 +344,7 @@ class OnlineAutomaticRealServiceTest {
         rule.onNodeWithText("Automatic double").assertDoesNotExist()
         rule.onNodeWithText("Stake: 64 points").assertExists()
         val after = state()
-        assertEquals("playing", after.state)
+        assertEquals(Snapshot.State.Playing, after.state)
         assertNull(after.pendingAutomatic)
     }
 
@@ -434,7 +436,7 @@ class OnlineAutomaticRealServiceTest {
         rule.onNodeWithText("Offer double").assertDoesNotExist()
         rule.onNodeWithText("Resign").assertDoesNotExist()
         val pending = state()
-        assertEquals("awaitingAutomatic", pending.state)
+        assertEquals(Snapshot.State.AwaitingAutomatic, pending.state)
         assertEquals(current, pending.pendingAutomatic?.currentStake)
         assertEquals(proposed, pending.pendingAutomatic?.proposedStake)
         assertNull(pending.result)
@@ -511,7 +513,7 @@ class OnlineAutomaticRealServiceTest {
             blackCredential to ("g7" to "g6")
         )
         moves.forEach { (credential, squares) -> move(credential, squares.first, squares.second) }
-        assertEquals("playing", state().state)
+        assertEquals(Snapshot.State.Playing, state().state)
     }
 
     /**
@@ -537,8 +539,8 @@ class OnlineAutomaticRealServiceTest {
             offerer = taker
         }
         assertEquals(1 shl takes, state().stake)
-        if (state().fen!!.split(" ")[1] == "b") move(blackCredential, "e7", "e6")
-        assertEquals("w", state().fen!!.split(" ")[1])
+        if (state().position?.sideToMove == Side.Black) move(blackCredential, "e7", "e6")
+        assertEquals(Side.White, state().position?.sideToMove)
         playToOpeningMilestoneMinusOne()
         assertEquals(1 shl takes, state().stake)
     }

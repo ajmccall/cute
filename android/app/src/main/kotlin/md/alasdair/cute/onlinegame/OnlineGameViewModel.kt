@@ -7,11 +7,15 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.Side
 import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
 
 /**
@@ -33,7 +37,7 @@ class OnlineGameViewModel @AssistedInject constructor(
 
     private val state = MutableStateFlow(
         online.joinReply
-            ?.takeIf { it.game.id == seat.gameId && it.seat in setOf("white", "black") }
+            ?.takeIf { it.game.id == seat.gameId }
             ?.let { OnlineGameState(game = it.game, seat = it.seat) }
             ?: OnlineGameState()
     )
@@ -45,7 +49,21 @@ class OnlineGameViewModel @AssistedInject constructor(
         if (pending != null) sendPending()
     }
 
-    suspend fun onForeground() {
+    /**
+     * The board is visible and active for as long as this runs: it refreshes on entry, then
+     * every two seconds, until the caller's scope cancels it. The screen calls it inside its
+     * `repeatOnLifecycle(RESUMED)`. It runs on the caller's dispatcher, whose scheduler also
+     * drives the delay, so a test injects both by calling it from a test dispatcher (rule 2.10).
+     */
+    suspend fun refreshWhileVisible() {
+        onForeground()
+        while (true) {
+            delay(2.seconds)
+            refresh()
+        }
+    }
+
+    private suspend fun onForeground() {
         if (state.value.connection in
             setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)
         ) {
@@ -88,12 +106,12 @@ class OnlineGameViewModel @AssistedInject constructor(
         }
     }
 
-    fun move(move: LegalMove) {
+    fun move(move: Move) {
         val current = state.value
         val game = current.game ?: return
         if (pending != null ||
             current.connection != Connection.Current ||
-            game.state != "playing" ||
+            game.state != Snapshot.State.Playing ||
             move !in game.legalMoves
         ) {
             return
@@ -102,9 +120,9 @@ class OnlineGameViewModel @AssistedInject constructor(
             MoveAction(
                 UUID.randomUUID().toString(),
                 game.revision,
-                move.from,
-                move.to,
-                move.promotion
+                move.from.name,
+                move.to.name,
+                move.promotion?.name?.lowercase()
             )
         state.update { it.copy(actionRejected = false) }
         generation++
@@ -115,15 +133,13 @@ class OnlineGameViewModel @AssistedInject constructor(
         val current = state.value
         val game = current.game ?: return
         val side = current.seat ?: return
-        val position =
-            game.fen?.let { runCatching { md.alasdair.cute.chess.positionFromFen(it) }.getOrNull() }
-                ?: return
+        val position = game.position ?: return
         if (pending != null ||
             current.connection != Connection.Current ||
-            game.state != "playing" ||
-            game.stake >= 64 ||
+            game.state != Snapshot.State.Playing ||
+            game.atMaximumStake ||
             (game.nextDoubler != null && game.nextDoubler != side) ||
-            position.sideToMove.name.lowercase() != side
+            position.sideToMove != side
         ) {
             return
         }
@@ -133,13 +149,11 @@ class OnlineGameViewModel @AssistedInject constructor(
     fun resign() {
         val current = state.value
         val game = current.game ?: return
-        val position =
-            game.fen?.let { runCatching { md.alasdair.cute.chess.positionFromFen(it) }.getOrNull() }
-                ?: return
+        val position = game.position ?: return
         if (pending != null ||
             current.connection != Connection.Current ||
-            game.state != "playing" ||
-            position.sideToMove.name.lowercase() != current.seat
+            game.state != Snapshot.State.Playing ||
+            position.sideToMove != current.seat
         ) {
             return
         }
@@ -156,7 +170,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         val decision = game.pendingAutomatic ?: return
         if (pending != null ||
             current.connection != Connection.Current ||
-            game.state != "awaitingAutomatic" ||
+            game.state != Snapshot.State.AwaitingAutomatic ||
             decision.yourAnswer != null
         ) {
             return
@@ -178,7 +192,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         val game = current.game ?: return
         if (pending != null ||
             current.connection != Connection.Current ||
-            game.state != "awaitingDouble" ||
+            game.state != Snapshot.State.AwaitingDouble ||
             game.pendingDouble?.responder != current.seat
         ) {
             return
@@ -208,9 +222,7 @@ class OnlineGameViewModel @AssistedInject constructor(
                 val reply = online.send(action)
                 when (reply) {
                     is ServiceReply.Game -> {
-                        if (reply.game.id != seat.gameId ||
-                            reply.seat !in setOf("white", "black")
-                        ) {
+                        if (reply.game.id != seat.gameId) {
                             state.update { it.copy(connection = Connection.Disconnected) }
                         } else {
                             online.savePendingAction(null)
@@ -255,7 +267,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     private fun accept(reply: ServiceReply.Game) {
-        if (reply.game.id != seat.gameId || reply.seat !in setOf("white", "black")) {
+        if (reply.game.id != seat.gameId) {
             state.update { it.copy(connection = Connection.Disconnected) }
             return
         }
@@ -271,7 +283,7 @@ class OnlineGameViewModel @AssistedInject constructor(
 
 data class OnlineGameState(
     val game: Snapshot? = null,
-    val seat: String? = null,
+    val seat: Side? = null,
     val connection: Connection = Connection.Checking,
     val actionRejected: Boolean = false
 )

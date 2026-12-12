@@ -196,8 +196,10 @@ class OnlineAutomaticBoardTest {
 
         board.awaitText("White chose Stop. Black chose Stop.")
         rule.onNodeWithText("Draw · Both stopped at automatic double").assertExists()
-        rule.onNodeWithText("Each player earns ½ point.")
-            .assertContentDescriptionEquals("Each player earns half a point.")
+        // One status element says the result and speaks the award, with the half in words (rule 8.4).
+        rule.onNodeWithText("Each player earns ½ point.").assertContentDescriptionEquals(
+            "Draw · Both stopped at automatic double. Each player earns half a point."
+        )
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
     }
 

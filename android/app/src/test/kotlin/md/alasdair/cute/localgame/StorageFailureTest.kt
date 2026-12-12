@@ -63,11 +63,36 @@ class StorageFailureTest {
         assertEquals(AFTER_NF3, game.state.fen)
     }
 
-    /** Passes everything to [delegate], counting the saves it was asked for. */
+    @Test
+    fun `retrying again while a retry is reading starts no second read`() = runTest {
+        device.seed(SAVED)
+        device.gameFile.setReadable(false)
+        val slow = StandardTestDispatcher(main.dispatcher.scheduler)
+        val reads = CountingRepository(LocalGameHarness(device.folder, slow).repository())
+        val game = LocalGameViewModel(reads)
+        advanceUntilIdle()
+        device.gameFile.setReadable(true)
+
+        game.onRetry()
+        assertEquals(Failure.Read, game.state.failure)
+        assertTrue(game.state.loading)
+        game.onRetry()
+        advanceUntilIdle()
+
+        assertEquals(2, reads.loads)
+        assertNull(game.state.failure)
+        assertEquals(SAVED, game.state.fen)
+    }
+
+    /** Passes everything to [delegate], counting the reads and saves it was asked for. */
     private class CountingRepository(private val delegate: GameRepository) : GameRepository {
+        var loads = 0
         var saves = 0
 
-        override suspend fun load() = delegate.load()
+        override suspend fun load(): GameRecord? {
+            loads++
+            return delegate.load()
+        }
 
         override suspend fun save(record: GameRecord) {
             saves++
@@ -84,7 +109,7 @@ class StorageFailureTest {
 
         assertEquals(Failure.Read, game.state.failure)
         assertNull(game.state.game)
-        assertFalse(game.state.loading)
+        assertEquals(SaveStatus.Idle, game.state.saveStatus)
     }
 
     @Test

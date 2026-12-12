@@ -6,6 +6,7 @@ import java.io.IOException
 import java.net.URL
 import javax.inject.Inject
 import javax.net.ssl.HttpsURLConnection
+import md.alasdair.cute.chess.Side
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -64,6 +65,8 @@ class OnlineServiceClient(
         CancelReply.Other(ServiceReply.Uncertain)
     } catch (_: JSONException) {
         CancelReply.Other(ServiceReply.Uncertain)
+    } catch (_: UntranslatableReplyException) {
+        CancelReply.Other(ServiceReply.Uncertain)
     }
 
     fun getGame(id: String, credential: String?): ServiceReply =
@@ -98,6 +101,8 @@ class OnlineServiceClient(
         ServiceReply.Uncertain
     } catch (_: JSONException) {
         ServiceReply.Uncertain
+    } catch (_: UntranslatableReplyException) {
+        ServiceReply.Uncertain
     }
 
     private fun decode(response: HttpResponse): ServiceReply {
@@ -110,9 +115,9 @@ class OnlineServiceClient(
         }
         val game = json.getJSONObject("game")
         val moves = game.getJSONArray("legalMoves")
-        return ServiceReply.Game(
+        return OnlineReply.game(
             json.getString("seat"),
-            Snapshot(
+            WireGame(
                 game.getString("id"), game.getLong("revision"), game.getString("state"),
                 if (game.isNull("fen")) null else game.getString("fen"),
                 if (game.isNull("inCheck")) null else game.getBoolean("inCheck"),
@@ -122,7 +127,7 @@ class OnlineServiceClient(
                 captureList(game, "black"),
                 (0 until moves.length()).map {
                     val move = moves.getJSONObject(it)
-                    LegalMove(
+                    WireMove(
                         move.getString("from"),
                         move.getString("to"),
                         move.optString("promotion").ifEmpty {
@@ -131,11 +136,11 @@ class OnlineServiceClient(
                     )
                 },
                 game.optJSONObject("pendingDouble")?.let {
-                    PendingDouble(it.getString("offerer"), it.getString("responder"))
+                    WireDouble(it.getString("offerer"), it.getString("responder"))
                 },
                 game.optJSONObject("result")?.let {
                     val awards = it.getJSONObject("awardHalfPoints")
-                    GameResult(
+                    WireResult(
                         if (it.isNull("winner")) null else it.getString("winner"),
                         it.getString("reason"),
                         awards.getInt("white"),
@@ -143,7 +148,7 @@ class OnlineServiceClient(
                     )
                 },
                 game.optJSONObject("pendingAutomatic")?.let {
-                    PendingAutomatic(
+                    WireAutomatic(
                         it.getString("decisionId"),
                         it.getInt("currentStake"),
                         it.getInt("proposedStake"),
@@ -152,12 +157,11 @@ class OnlineServiceClient(
                 },
                 game.optJSONObject("automaticOutcome")?.let {
                     val choices = it.getJSONObject("choices")
-                    AutomaticOutcome(
+                    WireOutcome(
                         it.getString("decisionId"),
                         it.getInt("currentStake"),
                         it.getInt("proposedStake"),
-                        choices.getString("white"),
-                        choices.getString("black"),
+                        WireChoices(choices.getString("white"), choices.getString("black")),
                         it.getString("outcome")
                     )
                 }
@@ -182,50 +186,8 @@ data class MoveAction(
     val decisionId: String? = null,
     val answer: String? = null
 )
-data class Snapshot(
-    val id: String,
-    val revision: Long,
-    val state: String,
-    val fen: String?,
-    val inCheck: Boolean?,
-    val stake: Int,
-    val nextDoubler: String?,
-    val whiteCaptures: List<String>,
-    val blackCaptures: List<String>,
-    val legalMoves: List<LegalMove>,
-    val pendingDouble: PendingDouble? = null,
-    val result: GameResult? = null,
-    val pendingAutomatic: PendingAutomatic? = null,
-    val automaticOutcome: AutomaticOutcome? = null
-)
-data class PendingDouble(val offerer: String, val responder: String)
-
-/** The live automatic decision, with only this seat's own answer: null until it answers. */
-data class PendingAutomatic(
-    val decisionId: String,
-    val currentStake: Int,
-    val proposedStake: Int,
-    val yourAnswer: String?
-)
-
-/** The most recent resolved automatic decision: both choices are public once it resolves. */
-data class AutomaticOutcome(
-    val decisionId: String,
-    val currentStake: Int,
-    val proposedStake: Int,
-    val whiteChoice: String,
-    val blackChoice: String,
-    val outcome: String
-)
-data class GameResult(
-    val winner: String?,
-    val reason: String,
-    val whiteAwardHalfPoints: Int,
-    val blackAwardHalfPoints: Int
-)
-data class LegalMove(val from: String, val to: String, val promotion: String?)
 sealed interface ServiceReply {
-    data class Game(val seat: String, val game: Snapshot, val acceptedRevision: Long?) :
+    data class Game(val seat: Side, val game: Snapshot, val acceptedRevision: Long?) :
         ServiceReply
     data class Error(val status: Int, val code: String) : ServiceReply
     data object Uncertain : ServiceReply

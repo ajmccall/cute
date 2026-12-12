@@ -1,68 +1,5 @@
 import Foundation
 
-/// The server is authoritative: snapshots and legal moves are never computed by this client.
-struct OnlineSnapshot: Decodable {
-    struct Move: Decodable {
-        let from: String
-        let to: String
-        let promotion: String?
-    }
-    struct Captures: Decodable {
-        let white: [String]
-        let black: [String]
-    }
-    struct DoubleOffer: Decodable {
-        let offerer: String
-        let responder: String
-    }
-    struct Result: Decodable {
-        struct Awards: Decodable {
-            let white: Int
-            let black: Int
-        }
-        let winner: String?
-        let reason: String
-        let awardHalfPoints: Awards
-    }
-    /// The live automatic decision, as this seat sees it: only its own committed answer, never the other seat's.
-    struct AutomaticDecision: Decodable {
-        let decisionId: String
-        let currentStake: Int
-        let proposedStake: Int
-        let yourAnswer: String?
-    }
-    /// The most recent resolved decision, kept on return and replaced by the next one.
-    struct AutomaticOutcome: Decodable {
-        struct Choices: Decodable {
-            let white: String
-            let black: String
-        }
-        let decisionId: String
-        let currentStake: Int
-        let proposedStake: Int
-        let choices: Choices
-        let outcome: String
-    }
-    let id: String
-    let revision: Int
-    let state: String
-    let fen: String?
-    let inCheck: Bool?
-    let captures: Captures
-    let stake: Int
-    let nextDoubler: String?
-    let pendingDouble: DoubleOffer?
-    let result: Result?
-    let legalMoves: [Move]
-    let pendingAutomatic: AutomaticDecision?
-    let automaticOutcome: AutomaticOutcome?
-}
-
-struct OnlineGameReply: Decodable {
-    let seat: String
-    let game: OnlineSnapshot
-}
-
 struct OnlineAction: Codable {
     let actionId: String
     let expectedRevision: Int
@@ -74,18 +11,6 @@ struct OnlineAction: Codable {
     /// invalidate it.
     var decisionId: String? = nil
     var answer: String? = nil
-}
-
-struct OnlineCancellationReply: Decodable {
-    let outcome: String
-    let seat: String?
-    let game: OnlineSnapshot?
-}
-
-struct OnlineActionReply: Decodable {
-    let seat: String
-    let acceptedRevision: Int
-    let game: OnlineSnapshot
 }
 
 protocol OnlineTransport {

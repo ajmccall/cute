@@ -3,6 +3,7 @@ package md.alasdair.cute.onlinegame
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
+import md.alasdair.cute.chess.Side
 import md.alasdair.cute.onlinegame.data.ClientOnlineGameService
 import md.alasdair.cute.onlinegame.data.JoinResult
 import org.json.JSONObject
@@ -35,7 +36,7 @@ class ClientOnlineGameServiceTest {
         val result = service(200, game("black")).join(pending) as JoinResult.Joined
 
         assertEquals(OnlineSeat("https://example.test", "game-example", "candidate"), result.seat)
-        assertEquals("black", result.reply.seat)
+        assertEquals(Side.Black, result.reply.seat)
         assertEquals("game-example", result.reply.game.id)
         assertEquals(listOf("POST https://example.test/v1/game-joins as candidate"), requests)
     }
@@ -72,7 +73,7 @@ class ClientOnlineGameServiceTest {
     fun matchmakingUsesInstallationBearerAndKeepsTheSeatCredentialForBothColours() {
         val pending =
             MatchmakingJoin("https://example.test", "installation", "join-id", "seat-secret")
-        for (colour in listOf("white", "black")) {
+        for ((colour, side) in listOf("white" to Side.White, "black" to Side.Black)) {
             var sentBody: JSONObject? = null
             val client = ClientOnlineGameService(
                 ServiceTransport { method, url, credential, body ->
@@ -91,7 +92,7 @@ class ClientOnlineGameServiceTest {
                 OnlineSeat("https://example.test", "game-example", "seat-secret"),
                 result.seat
             )
-            assertEquals(colour, result.reply.seat)
+            assertEquals(side, result.reply.seat)
         }
     }
 
@@ -115,8 +116,8 @@ class ClientOnlineGameServiceTest {
         val read = service.game(seat) as ServiceReply.Game
         val acted = service.act(seat, MoveAction("action-1", 0, "e2", "e4")) as ServiceReply.Game
 
-        assertEquals("white", read.seat)
-        assertEquals("white", acted.seat)
+        assertEquals(Side.White, read.seat)
+        assertEquals(Side.White, acted.seat)
         assertEquals(
             listOf(
                 "GET https://seat.example/v1/games/game-example as private-seat",

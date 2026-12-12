@@ -57,7 +57,8 @@ struct BoardScreen: View {
             }
             Button("Cancel", role: .cancel) { game.cancelPromotion() }
         }
-        .onChange(of: BoardText.announcement(of: game)) { _, announcement in
+        .onChange(of: BoardText.announcement(game.status, award: game.award,
+                                             finalScore: game.isMatchOver ? game.matchScore : nil)) { _, announcement in
             AccessibilityNotification.Announcement(announcement).post()
         }
     }
@@ -66,7 +67,7 @@ struct BoardScreen: View {
         VStack(spacing: 16) {
             MatchScoreView(matchScore: game.matchScore)
             VStack(spacing: 4) {
-                Text(BoardText.status(of: game))
+                Text(BoardText.status(game.status))
                     .font(.title2.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("status")
@@ -87,7 +88,7 @@ struct BoardScreen: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal)
             if game.isInPlay, !game.isAwaitingDoubleResponse, !game.isAwaitingAutomaticResponse, let stake = game.stake {
-                StakeView(stake: stake, doubleRight: BoardText.doubleRight(of: game))
+                StakeView(stake: stake, doubleRight: BoardText.doubleRight(stake: stake, nextDoubler: game.nextDoubler))
             }
             // Put voluntary answers before the board, not in the former game-action area.
             // A repeated tap on Offer double must not take or decline the new offer.
@@ -99,7 +100,8 @@ struct BoardScreen: View {
             // Each colour's captures at its own edge of the board, so they turn with it.
             VStack(spacing: capturesSpacing) {
                 CapturesView(side: game.sideAtBottom.opponent, captures: game.captures, lead: game.materialLead)
-                BoardView(game: game)
+                BoardView(position: game.position, sideAtBottom: game.sideAtBottom, selection: game.selection,
+                          destinations: game.legalDestinations, tap: game.tap)
                 CapturesView(side: game.sideAtBottom, captures: game.captures, lead: game.materialLead)
             }
             if game.isAwaitingAutomaticResponse, let stake = game.stake {

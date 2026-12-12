@@ -41,7 +41,7 @@ import Testing
         phone.service.cancellationMatched = true
         await game.cancelWaiting()
         #expect(game.connection == .current)
-        #expect(game.reply?.game.state == "playing")
+        #expect(game.reply?.game.state == .playing)
         #expect(phone.store.savedCancellation == nil)
     }
 
@@ -226,7 +226,7 @@ import Testing
         #expect(phone.store.savedJoin == nil)
         #expect(access.held == "Seat")
         let game = try #require(access.game)
-        #expect(game.reply?.seat == "black")
+        #expect(game.reply?.seat == .black)
         #expect(game.position == .opening)
         #expect(phone.launch().held == "Seat")
     }
@@ -797,7 +797,8 @@ private extension OnlineAccess {
         }
         var game = joinedGame
         game.id = gameID
-        let reply = try! JSONDecoder().decode(OnlineGameReply.self, from: gameReply(game))
+        // As the route over HTTPS does: a reply that can't be translated settles nothing.
+        guard let reply = try? JSONDecoder().decode(OnlineGameReply.self, from: gameReply(game)) else { return .noAnswer }
         return .joined(OnlineSeat(endpoint: join.endpoint, gameID: gameID, credential: join.credential), reply)
     }
 

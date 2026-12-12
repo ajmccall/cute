@@ -79,6 +79,16 @@ final class LocalGame {
     /// Whether the side to move is in check while the game is still being played.
     var isInCheck: Bool { result == nil && position.isInCheck(position.sideToMove) }
 
+    /// What the board's status line reports: the result, who answers a pending double, or the side to move.
+    var status: BoardStatus {
+        if let result { return .finished(result) }
+        if isAwaitingAutomaticResponse {
+            return .answerAutomaticDouble(responder: automaticResponder, proposedStake: (stake ?? 1) * 2)
+        }
+        if isAwaitingDoubleResponse { return .answerDouble(responder: responder) }
+        return .toMove(position.sideToMove, inCheck: isInCheck)
+    }
+
     var canResignOrAgreeDraw: Bool { isAwaitingMove }
 
     /// New match is offered at any time except while an offer waits for its answer.

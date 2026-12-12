@@ -1,6 +1,7 @@
 package md.alasdair.cute.onlinegame.data
 
 import javax.inject.Inject
+import md.alasdair.cute.chess.Side
 import md.alasdair.cute.onlinegame.CancelReply
 import md.alasdair.cute.onlinegame.MatchmakingJoin
 import md.alasdair.cute.onlinegame.MoveAction
@@ -49,7 +50,7 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
     override fun join(pending: PendingJoin): JoinResult {
         val reply = client(pending.baseUrl).join(pending.invite, pending.credential)
         return when {
-            reply is ServiceReply.Game && reply.seat == "black" && reply.game.id.isNotBlank() ->
+            reply is ServiceReply.Game && reply.seat == Side.Black ->
                 JoinResult.Joined(
                     OnlineSeat(pending.baseUrl, reply.game.id, pending.credential),
                     reply
@@ -70,10 +71,7 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
         val reply = client(
             pending.baseUrl
         ).matchmake(pending.installation, pending.joinId, pending.credential)
-        return if (reply is ServiceReply.Game &&
-            reply.seat in listOf("white", "black") &&
-            reply.game.id.isNotBlank()
-        ) {
+        return if (reply is ServiceReply.Game) {
             JoinResult.Joined(OnlineSeat(pending.baseUrl, reply.game.id, pending.credential), reply)
         } else if (reply is ServiceReply.Error &&
             reply.status == 410 &&

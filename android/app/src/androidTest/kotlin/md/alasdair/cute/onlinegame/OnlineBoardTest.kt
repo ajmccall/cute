@@ -5,11 +5,16 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,7 +27,13 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.PieceType
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.BoardHarness
+import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.After
@@ -46,6 +57,22 @@ class OnlineBoardTest {
         MemorySeatStore(OnlineSeat("https://example.test", "game-example", "seat")),
         transport
     )
+
+    /** A Game the service confirmed, at [fen], played for one point and White to move. */
+    private fun snapshot(
+        fen: String,
+        state: Snapshot.State = Snapshot.State.Playing,
+        revision: Long = 1,
+        captures: Captures = Captures.None,
+        legalMoves: List<Move> = emptyList(),
+        pendingDouble: PendingDouble? = null
+    ) = Snapshot(
+        "game", revision, state, positionFromFen(fen), false, 1, null, captures, legalMoves,
+        pendingDouble
+    )
+
+    private fun move(from: String, to: String, promotion: PieceType? = null) =
+        Move(Square.of(from), Square.of(to), promotion)
 
     @Test
     fun waitingGameOffersExplicitCancellation() {
@@ -272,8 +299,11 @@ class OnlineBoardTest {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Draw · Insufficient material"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Each player earns ½ point.")
-            .assertContentDescriptionEquals("Each player earns half a point.")
+        rule.onNodeWithTag("status")
+            .assertTextEquals("Draw · Insufficient material", "Each player earns ½ point.")
+            .assertContentDescriptionEquals(
+                "Draw · Insufficient material. Each player earns half a point."
+            )
         rule.onNodeWithTag("square-e1").assertIsNotEnabled()
         rule.onNodeWithText("Offer double").assertDoesNotExist()
         rule.onNodeWithText("Next game").assertDoesNotExist()
@@ -705,12 +735,17 @@ class OnlineBoardTest {
 
     @Test
     fun capturesAndMaterialUseConfirmedPositionDuringPendingDouble() {
-        val game = Snapshot(
-            "game", 2, "awaitingDouble", "4k3/8/8/8/8/8/3Q4/4K3 w - - 0 1", false,
-            1, null, listOf("pawn", "pawn", "knight"), listOf("rook"), emptyList(),
-            PendingDouble("white", "black")
+        val game = snapshot(
+            "4k3/8/8/8/8/8/3Q4/4K3 w - - 0 1",
+            state = Snapshot.State.AwaitingDouble,
+            revision = 2,
+            captures = Captures(
+                listOf(PieceType.Pawn, PieceType.Pawn, PieceType.Knight),
+                listOf(PieceType.Rook)
+            ),
+            pendingDouble = PendingDouble(Side.White, Side.Black)
         )
-        rule.setContent { CuteTheme { OnlineBoard(game, "black", true, {}) } }
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.Black, true, {}) } }
         rule.onNodeWithTag("captures-White")
             .assertContentDescriptionEquals("Captured by White: 2 pawns, 1 knight")
         rule.onNodeWithTag("captures-Black")
@@ -721,19 +756,14 @@ class OnlineBoardTest {
 
     @Test
     fun enPassantCommittedSnapshotShowsTheCapturedPawnAndAdvantage() {
-        var game by mutableStateOf(
-            Snapshot(
-                "game", 1, "playing", "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", false,
-                1, null, emptyList(), emptyList(), emptyList()
-            )
-        )
-        rule.setContent { CuteTheme { OnlineBoard(game, "white", true, {}) } }
+        var game by mutableStateOf(snapshot("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"))
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.White, true, {}) } }
         rule.onNodeWithTag("advantage-White").assertDoesNotExist()
         rule.runOnIdle {
             game = game.copy(
                 revision = 2,
-                fen = "4k3/8/3P4/8/8/8/8/4K3 b - - 0 2",
-                whiteCaptures = listOf("pawn")
+                position = positionFromFen("4k3/8/3P4/8/8/8/8/4K3 b - - 0 2"),
+                captures = Captures(white = listOf(PieceType.Pawn))
             )
         }
         rule.onNodeWithTag(
@@ -746,13 +776,8 @@ class OnlineBoardTest {
 
     @Test
     fun promotionChangesMaterialWithoutCaptureAndCapturedPromotionKeepsItsKind() {
-        var game by mutableStateOf(
-            Snapshot(
-                "game", 1, "playing", "4k3/8/8/8/8/8/3P4/4K3 w - - 0 1", false,
-                1, null, emptyList(), emptyList(), emptyList()
-            )
-        )
-        rule.setContent { CuteTheme { OnlineBoard(game, "white", true, {}) } }
+        var game by mutableStateOf(snapshot("4k3/8/8/8/8/8/3P4/4K3 w - - 0 1"))
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.White, true, {}) } }
         rule.onNodeWithTag(
             "captures-White"
         ).assertContentDescriptionEquals("Captured by White: none")
@@ -760,7 +785,10 @@ class OnlineBoardTest {
             "advantage-White"
         ).assertContentDescriptionEquals("White ahead by 1 in material")
         rule.runOnIdle {
-            game = game.copy(revision = 2, fen = "Q7/k7/8/8/8/8/8/4K3 b - - 0 1")
+            game = game.copy(
+                revision = 2,
+                position = positionFromFen("Q7/k7/8/8/8/8/8/4K3 b - - 0 1")
+            )
         }
         rule.onNodeWithTag(
             "captures-White"
@@ -771,8 +799,8 @@ class OnlineBoardTest {
         rule.runOnIdle {
             game = game.copy(
                 revision = 3,
-                fen = "k7/8/8/8/8/8/8/4K3 w - - 0 2",
-                blackCaptures = listOf("queen")
+                position = positionFromFen("k7/8/8/8/8/8/8/4K3 w - - 0 2"),
+                captures = Captures(black = listOf(PieceType.Queen))
             )
         }
         rule.onNodeWithTag(
@@ -784,12 +812,17 @@ class OnlineBoardTest {
 
     @Test
     fun malformedServerPositionDoesNotCrashOrShowAPlayableBoard() {
-        val game =
-            Snapshot(
-                "bad", 0, "playing", "not a position", false, 1, null,
-                emptyList(), emptyList(), emptyList()
-            )
-        rule.setContent { CuteTheme { OnlineBoard(game, "white", true, {}) } }
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val response = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        response.getJSONObject("game").put("fen", "not a position")
+        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Retry"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         rule.onNodeWithText("Couldn’t confirm the latest game state.").assertExists()
         rule.onNodeWithTag("board").assertDoesNotExist()
     }
@@ -960,12 +993,13 @@ class OnlineBoardTest {
 
     @Test
     fun serverProvidedEnPassantIsOfferedAndIllegalTapDoesNotSubmit() {
-        val game = Snapshot(
-            "en-passant", 2, "playing", "7k/8/8/3pP3/8/8/8/7K w - d6 0 2", false,
-            1, null, emptyList(), emptyList(), listOf(LegalMove("e5", "d6", null))
+        val game = snapshot(
+            "7k/8/8/3pP3/8/8/8/7K w - d6 0 2",
+            revision = 2,
+            legalMoves = listOf(move("e5", "d6"))
         )
-        var submitted: LegalMove? = null
-        rule.setContent { CuteTheme { OnlineBoard(game, "white", true, { submitted = it }) } }
+        var submitted: Move? = null
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.White, true, { submitted = it }) } }
         rule.onNodeWithTag("square-e5").performClick()
         rule.onNodeWithTag("square-e6").performClick()
         rule.runOnIdle { assertEquals(null, submitted) }
@@ -973,34 +1007,35 @@ class OnlineBoardTest {
         rule.onNodeWithTag("square-d6").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Legal destination")
         ).performClick()
-        rule.runOnIdle { assertEquals(LegalMove("e5", "d6", null), submitted) }
+        rule.runOnIdle { assertEquals(move("e5", "d6"), submitted) }
     }
 
     @Test
     fun serverProvidedCastlingDestinationsAreOffered() {
-        val game = Snapshot(
-            "castle", 2, "playing", "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", false,
-            1, null, emptyList(), emptyList(),
-            listOf(LegalMove("e1", "g1", null), LegalMove("e1", "c1", null))
+        val game = snapshot(
+            "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+            revision = 2,
+            legalMoves = listOf(move("e1", "g1"), move("e1", "c1"))
         )
-        var submitted: LegalMove? = null
-        rule.setContent { CuteTheme { OnlineBoard(game, "white", true, { submitted = it }) } }
+        var submitted: Move? = null
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.White, true, { submitted = it }) } }
         rule.onNodeWithTag("square-e1").performClick()
         rule.onNodeWithTag("square-c1").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Legal destination")
         )
         rule.onNodeWithTag("square-g1").performClick()
-        rule.runOnIdle { assertEquals(LegalMove("e1", "g1", null), submitted) }
+        rule.runOnIdle { assertEquals(move("e1", "g1"), submitted) }
     }
 
     @Test
     fun blackSeatStaysAtBottomAndCannotActOnWhitesTurn() {
-        val game = Snapshot(
-            "opening", 0, "playing", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            false, 1, null, emptyList(), emptyList(), listOf(LegalMove("e2", "e4", null))
+        val game = snapshot(
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            revision = 0,
+            legalMoves = listOf(move("e2", "e4"))
         )
-        var submitted: LegalMove? = null
-        rule.setContent { CuteTheme { OnlineBoard(game, "black", true, { submitted = it }) } }
+        var submitted: Move? = null
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.Black, true, { submitted = it }) } }
         val bottom = rule.onNodeWithTag("square-h8").fetchSemanticsNode().boundsInRoot
         val top = rule.onNodeWithTag("square-a1").fetchSemanticsNode().boundsInRoot
         assertTrue(bottom.top > top.top)
@@ -1009,15 +1044,49 @@ class OnlineBoardTest {
         rule.runOnIdle { assertEquals(null, submitted) }
     }
 
+    /** As on the pass-and-play board: a heading, read out politely as it changes. */
+    @Test
+    fun statusIsAPoliteLiveHeading() {
+        var game by mutableStateOf(snapshot("4k3/8/8/8/8/8/3P4/4K3 w - - 0 1"))
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.White, true, {}) } }
+        rule.onNodeWithTag("status")
+            .assertTextEquals("White to move")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Heading, Unit))
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+            )
+        rule.runOnIdle {
+            game = game.copy(
+                revision = 2,
+                position = positionFromFen("4k3/8/8/8/8/3P4/8/4K3 b - - 0 1")
+            )
+        }
+        rule.onNodeWithTag("status").assertTextEquals("Black to move")
+    }
+
+    /** As on the pass-and-play board, the choices scroll so that each stays reachable. */
+    @Test
+    fun promotionChoicesScroll() {
+        val game = snapshot(
+            "7k/P7/8/8/8/8/8/7K w - - 0 1",
+            legalMoves = listOf(PieceType.Queen, PieceType.Rook, PieceType.Bishop, PieceType.Knight)
+                .map { move("a7", "a8", it) }
+        )
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.White, true, {}) } }
+        rule.onNodeWithTag("square-a7").performClick()
+        rule.onNodeWithTag("square-a8").performClick()
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Knight"))).assertExists()
+    }
+
     @Test
     fun promotionIsNotSubmittedUntilAChoiceAndCanBeCancelled() {
-        val game = Snapshot(
-            "promotion", 1, "playing", "7k/P7/8/8/8/8/8/7K w - - 0 1", false,
-            1, null, emptyList(), emptyList(),
-            listOf("queen", "rook", "bishop", "knight").map { LegalMove("a7", "a8", it) }
+        val game = snapshot(
+            "7k/P7/8/8/8/8/8/7K w - - 0 1",
+            legalMoves = listOf(PieceType.Queen, PieceType.Rook, PieceType.Bishop, PieceType.Knight)
+                .map { move("a7", "a8", it) }
         )
-        var submitted: LegalMove? = null
-        rule.setContent { CuteTheme { OnlineBoard(game, "white", true, { submitted = it }) } }
+        var submitted: Move? = null
+        rule.setContent { CuteTheme { OnlineBoard(game, Side.White, true, { submitted = it }) } }
         rule.onNodeWithTag("square-a7").performClick()
         rule.onNodeWithTag("square-a8").performClick()
         rule.onNodeWithText("Promote pawn").assertExists()
@@ -1027,7 +1096,7 @@ class OnlineBoardTest {
         rule.onNodeWithTag("square-a7").performClick()
         rule.onNodeWithTag("square-a8").performClick()
         rule.onNodeWithText("Knight").performClick()
-        rule.runOnIdle { assertEquals(LegalMove("a7", "a8", "knight"), submitted) }
+        rule.runOnIdle { assertEquals(move("a7", "a8", PieceType.Knight), submitted) }
     }
 
     @Test
@@ -1045,9 +1114,9 @@ class OnlineBoardTest {
             }
         )
         val game = (client.getGame("game-example", "seat") as ServiceReply.Game).game
-        var submitted: LegalMove? = null
+        var submitted: Move? = null
         rule.setContent {
-            CuteTheme { OnlineBoard(game, "white", true, { submitted = it }) }
+            CuteTheme { OnlineBoard(game, Side.White, true, { submitted = it }) }
         }
         rule.onNodeWithText("White to move").assertExists()
         rule.onNodeWithTag(
@@ -1056,6 +1125,6 @@ class OnlineBoardTest {
         rule.onNodeWithTag("square-e4").assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Legal destination")
         ).performClick()
-        rule.runOnIdle { assertEquals(LegalMove("e2", "e4", null), submitted) }
+        rule.runOnIdle { assertEquals(move("e2", "e4"), submitted) }
     }
 }

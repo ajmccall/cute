@@ -7,7 +7,7 @@ import Testing
 @Suite struct OnlineAutomaticWireTests {
     @Test func aLiveDecisionCarriesThisSeatsAnswerOnly() async throws {
         let own = try decoded("automatic-own-answer")
-        #expect(own.game.state == "awaitingAutomatic")
+        #expect(own.game.state == .awaitingAutomatic)
         #expect(own.game.pendingAutomatic?.decisionId == "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90")
         #expect(own.game.pendingAutomatic?.currentStake == 1)
         #expect(own.game.pendingAutomatic?.proposedStake == 2)
@@ -15,7 +15,7 @@ import Testing
         #expect(own.game.automaticOutcome == nil)
 
         let opponent = try decoded("automatic-opponent-read")
-        #expect(opponent.seat == "black")
+        #expect(opponent.seat == .black)
         #expect(opponent.game.pendingAutomatic?.yourAnswer == nil)
         let fields = try #require(JSONSerialization.jsonObject(with: read("automatic-opponent-read")) as? [String: Any])
         let text = String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
@@ -29,8 +29,8 @@ import Testing
         #expect(reply.game.automaticOutcome?.choices.black == "stop")
         #expect(reply.game.automaticOutcome?.outcome == "whiteContinued")
         #expect(reply.game.pendingAutomatic == nil)
-        #expect(reply.game.result?.reason == "opponentStopped")
-        #expect(reply.game.result?.awardHalfPoints.white == 2)
+        #expect(reply.game.result == .win(.white, .automaticDouble))
+        #expect(reply.game.award == .win(.white, 1))
     }
 
     @Test func anAnswerActionCarriesOnlyTheContractsFields() async throws {

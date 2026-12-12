@@ -22,9 +22,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import md.alasdair.cute.R
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.localgame.rightToOffer
 
 /** The online board is refreshed only while this destination is foreground-visible. */
 @Composable
@@ -36,13 +36,7 @@ fun OnlineGameScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            viewModel.onForeground()
-            while (isActive) {
-                delay(2_000)
-                viewModel.refresh()
-            }
-        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.refreshWhileVisible() }
     }
     var confirmingResignation by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
@@ -50,13 +44,13 @@ fun OnlineGameScreen(
         when (state.connection) {
             Connection.Checking -> {
                 Text(stringResource(R.string.online_checking))
-                if (state.game?.fen != null && state.seat != null) {
+                if (state.game?.position != null && state.seat != null) {
                     Text(stringResource(R.string.online_last_confirmed))
                 }
             }
             Connection.ActionPending -> {
                 Text(stringResource(R.string.online_action_checking))
-                if (state.game?.fen != null && state.seat != null) {
+                if (state.game?.position != null && state.seat != null) {
                     Text(stringResource(R.string.online_last_confirmed))
                 }
             }
@@ -81,93 +75,41 @@ fun OnlineGameScreen(
         }
         val game = state.game
         val seat = state.seat
-        if (game?.state == "finished" && state.connection == Connection.Current) {
+        if (game?.state == Snapshot.State.Finished && state.connection == Connection.Current) {
             Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
         }
-        if (game?.state == "waiting") {
-            if (seat == "white" || seat == "black") {
-                Text(
-                    stringResource(
-                        R.string.online_assigned_colour,
-                        stringResource(
-                            if (seat ==
-                                "white"
-                            ) {
-                                R.string.side_white
-                            } else {
-                                R.string.side_black
-                            }
-                        )
-                    )
-                )
+        if (game?.state == Snapshot.State.Waiting) {
+            if (seat != null) {
+                Text(stringResource(R.string.online_assigned_colour, sideName(seat)))
             }
             Text(stringResource(R.string.online_waiting))
             if (state.connection == Connection.Current) {
                 Button(onClick = onCancel) { Text(stringResource(R.string.online_cancel_waiting)) }
             }
         }
-        if (game?.fen != null && seat != null) {
+        val position = game?.position
+        if (game != null && position != null && seat != null) {
             OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
             val current = state.connection == Connection.Current
-            val sideToMove = runCatching { md.alasdair.cute.chess.positionFromFen(game.fen) }
-                .getOrNull()?.sideToMove?.name?.lowercase()
+            val sideToMove = position.sideToMove
             Text(
                 stringResource(
                     R.string.stake,
                     pluralStringResource(R.plurals.points, game.stake, game.stake)
                 )
             )
-            Text(
-                stringResource(
-                    when {
-                        game.stake >= 64 -> R.string.double_right_max
-                        game.nextDoubler == null -> R.string.double_right_either
-                        else -> R.string.double_right_only
-                    },
-                    if (game.nextDoubler ==
-                        "black"
-                    ) {
-                        stringResource(R.string.side_black)
-                    } else {
-                        stringResource(R.string.side_white)
-                    }
-                )
-            )
+            Text(rightToOffer(game.stake, game.nextDoubler))
             game.automaticOutcome?.let { AutomaticResolution(it) }
-            game.pendingAutomatic?.takeIf { game.state == "awaitingAutomatic" }?.let { decision ->
-                AutomaticDecision(decision, current, viewModel::answerAutomatic)
+            game.pendingAutomatic?.takeIf { game.state == Snapshot.State.AwaitingAutomatic }
+                ?.let { decision ->
+                    AutomaticDecision(decision, current, viewModel::answerAutomatic)
+                }
+            val offer = game.pendingDouble?.takeIf {
+                game.state == Snapshot.State.AwaitingDouble
             }
-            game.pendingDouble?.takeIf { game.state == "awaitingDouble" }?.let { offer ->
-                val responder = stringResource(
-                    if (offer.responder ==
-                        "black"
-                    ) {
-                        R.string.side_black
-                    } else {
-                        R.string.side_white
-                    }
-                )
-                val offerer = stringResource(
-                    if (offer.offerer ==
-                        "black"
-                    ) {
-                        R.string.side_black
-                    } else {
-                        R.string.side_white
-                    }
-                )
-                Text(
-                    stringResource(
-                        if (seat ==
-                            offer.responder
-                        ) {
-                            R.string.answer_double
-                        } else {
-                            R.string.online_wait_double
-                        },
-                        responder
-                    )
-                )
+            // The status above the board names the responder.
+            if (offer != null) {
+                val offerer = sideName(offer.offerer)
                 Text(
                     stringResource(
                         R.string.take_effect,
@@ -194,14 +136,14 @@ fun OnlineGameScreen(
                     }, enabled = current) { Text(stringResource(R.string.decline)) }
                 }
             }
-            if (game.state == "playing" && sideToMove == seat) {
+            if (game.state == Snapshot.State.Playing && sideToMove == seat) {
                 Button(onClick = { confirmingResignation = true }, enabled = current) {
                     Text(stringResource(R.string.resign))
                 }
             }
-            if (game.state == "playing" &&
+            if (game.state == Snapshot.State.Playing &&
                 sideToMove == seat &&
-                game.stake < 64 &&
+                !game.atMaximumStake &&
                 (game.nextDoubler == null || game.nextDoubler == seat)
             ) {
                 Button(onClick = viewModel::offerDouble, enabled = current) {
@@ -210,25 +152,11 @@ fun OnlineGameScreen(
             }
         }
     }
-    if (confirmingResignation) {
+    val resigning = state.seat
+    if (confirmingResignation && resigning != null) {
         AlertDialog(
             onDismissRequest = { confirmingResignation = false },
-            title = {
-                Text(
-                    stringResource(
-                        R.string.confirm_resign,
-                        stringResource(
-                            if (state.seat ==
-                                "black"
-                            ) {
-                                R.string.side_black
-                            } else {
-                                R.string.side_white
-                            }
-                        )
-                    )
-                )
-            },
+            title = { Text(stringResource(R.string.confirm_resign, sideName(resigning))) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmingResignation = false
@@ -243,3 +171,7 @@ fun OnlineGameScreen(
         )
     }
 }
+
+@Composable
+private fun sideName(side: Side) =
+    stringResource(if (side == Side.White) R.string.side_white else R.string.side_black)

@@ -1,6 +1,21 @@
 import Foundation
 
-/// The local game's interface text (docs/schema/local-game.md, Interface text), from the String Catalog.
+/// What a board's status line reports: whose turn it is, who must answer a double, or how the game ended. The
+/// pass-and-play and online boards each give it as values, so one function words it for both.
+nonisolated enum BoardStatus: Equatable, Sendable {
+    /// The side to move, and whether it is in check.
+    case toMove(PieceColor, inCheck: Bool)
+    /// A voluntary double waits for the responder's answer.
+    case answerDouble(responder: PieceColor)
+    /// This phone's seat offered the double and waits for the responder's answer (online only).
+    case waitingForAnswer(responder: PieceColor)
+    /// The responder decides whether to continue an automatic double at the proposed stake (pass-and-play only).
+    case answerAutomaticDouble(responder: PieceColor, proposedStake: Int)
+    case finished(GameResult)
+}
+
+/// The boards' interface text (docs/schema/local-game.md and online-game.md, Interface text), from the String
+/// Catalog.
 enum BoardText {
     static func side(_ color: PieceColor) -> String {
         switch color {
@@ -9,9 +24,22 @@ enum BoardText {
         }
     }
 
-    static func status(of game: LocalGame) -> String {
-        switch game.result {
-        case let .win(winner, reason):
+    static func status(_ status: BoardStatus) -> String {
+        switch status {
+        case let .toMove(color, inCheck):
+            let side = side(color)
+            return inCheck ? String(localized: "\(side) to move · Check") : String(localized: "\(side) to move")
+        case let .answerDouble(responder):
+            let responder = side(responder)
+            return String(localized: "\(responder), answer the double")
+        case let .waitingForAnswer(responder):
+            let responder = side(responder)
+            return String(localized: "Waiting for \(responder) to answer the double")
+        case let .answerAutomaticDouble(responder, proposedStake):
+            let responder = side(responder)
+            let proposed = points(proposedStake)
+            return String(localized: "\(responder), continue at \(proposed)?")
+        case let .finished(.win(winner, reason)):
             let side = side(winner)
             let reasonText = switch reason {
             case .checkmate: String(localized: "Checkmate")
@@ -20,7 +48,7 @@ enum BoardText {
             case .automaticDouble: String(localized: "Opponent stopped at automatic double")
             }
             return String(localized: "\(side) wins · \(reasonText)")
-        case let .draw(reason):
+        case let .finished(.draw(reason)):
             let reasonText = switch reason {
             case .stalemate: String(localized: "Stalemate")
             case .insufficientMaterial: String(localized: "Insufficient material")
@@ -28,29 +56,15 @@ enum BoardText {
             case .automaticDouble: String(localized: "Both stopped at automatic double")
             }
             return String(localized: "Draw · \(reasonText)")
-        case nil:
-            if game.isAwaitingAutomaticResponse {
-                let responder = side(game.automaticResponder)
-                let proposed = points((game.stake ?? 1) * 2)
-                return String(localized: "\(responder), continue at \(proposed)?")
-            }
-            if game.isAwaitingDoubleResponse {
-                let responder = side(game.responder)
-                return String(localized: "\(responder), answer the double")
-            }
-            let side = side(game.position.sideToMove)
-            return game.isInCheck
-                ? String(localized: "\(side) to move · Check")
-                : String(localized: "\(side) to move")
         }
     }
 
     /// What VoiceOver announces when the status changes: the status, any point award after it, and the match
-    /// result once the match is over.
-    static func announcement(of game: LocalGame) -> String {
-        var lines = [status(of: game)]
-        if let award = game.award { lines.append(self.award(award, spoken: true)) }
-        if game.isMatchOver { lines.append(matchResult(game.matchScore, spoken: true)) }
+    /// result once the match is over (`finalScore`, pass-and-play only).
+    static func announcement(_ status: BoardStatus, award: PointAward?, finalScore: MatchScore? = nil) -> String {
+        var lines = [self.status(status)]
+        if let award { lines.append(self.award(award, spoken: true)) }
+        if let finalScore { lines.append(matchResult(finalScore, spoken: true)) }
         return lines.joined(separator: "\n")
     }
 
@@ -108,12 +122,13 @@ enum BoardText {
         return String(localized: "Stake: \(points)")
     }
 
-    /// Who may offer the next double on their own turn.
-    static func doubleRight(of game: LocalGame) -> String {
-        if let stake = game.stake, stake >= SavedGame.Cube.maximumStake {
+    /// Who may offer the next double on their own turn: no one at the maximum stake, otherwise the next doubler
+    /// once a double has been taken, or either player before that.
+    static func doubleRight(stake: Int?, nextDoubler: PieceColor?) -> String {
+        if let stake, stake >= SavedGame.Cube.maximumStake {
             return String(localized: "Maximum stake reached")
         }
-        guard let nextDoubler = game.nextDoubler else { return String(localized: "Either player can offer") }
+        guard let nextDoubler else { return String(localized: "Either player can offer") }
         let side = side(nextDoubler)
         return String(localized: "Only \(side) can offer")
     }

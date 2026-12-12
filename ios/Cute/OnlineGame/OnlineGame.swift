@@ -31,6 +31,7 @@ extension OnlinePendingStore {
     private let pendingStore: any OnlinePendingStore
     private var busy = false
     private var lifecycleGeneration = 0
+    private var visits = 0
     private(set) var reply: OnlineGameReply?
     private(set) var connection: Connection = .checking
     private(set) var expired = false
@@ -48,14 +49,13 @@ extension OnlinePendingStore {
         if let initialReply { try? accept(initialReply) }
     }
 
-    var position: Position? { reply?.game.fen.flatMap(Position.init(fen:)) }
+    var position: Position? { reply?.game.position }
     func isSeat(_ seat: OnlineSeat) -> Bool { seat.gameID == gameID && seat.credential == credential }
-
     var canMove: Bool {
-        connection == .current && reply?.game.state == "playing" && position?.sideToMove.rawValue == reply?.seat
+        connection == .current && reply?.game.state == .playing && position?.sideToMove == reply?.seat
     }
     var canAnswerDouble: Bool {
-        connection == .current && reply?.game.state == "awaitingDouble" && reply?.game.pendingDouble?.responder == reply?.seat
+        connection == .current && reply?.game.state == .awaitingDouble && reply?.game.pendingDouble?.responder == reply?.seat
     }
 
     /// The live automatic decision, which both seats answer independently of the turn.
@@ -66,7 +66,7 @@ extension OnlinePendingStore {
 
     /// A seat answers once per decision: its own confirmed answer replaces the choices with waiting.
     var canAnswerAutomatic: Bool {
-        connection == .current && reply?.game.state == "awaitingAutomatic" && pendingAutomatic?.yourAnswer == nil
+        connection == .current && reply?.game.state == .awaitingAutomatic && pendingAutomatic?.yourAnswer == nil
     }
 
     func answerAutomatic(_ answer: OnlineAutomaticAnswer) async {
@@ -95,7 +95,7 @@ extension OnlinePendingStore {
     }
 
     var canOfferDouble: Bool {
-        guard canMove, let game = reply?.game, game.stake < 64 else { return false }
+        guard canMove, let game = reply?.game, !game.isAtMaximumStake else { return false }
         return game.nextDoubler == nil || game.nextDoubler == reply?.seat
     }
 
@@ -108,7 +108,22 @@ extension OnlinePendingStore {
 
     var destinations: Set<Square> {
         guard canMove, let selection, let game = reply?.game else { return [] }
-        return Set(game.legalMoves.filter { $0.from == selection.coordinate }.compactMap { Square($0.to) })
+        return Set(game.legalMoves.filter { $0.from == selection }.map(\.to))
+    }
+
+    /// The board is visible and active for as long as this runs. It refreshes on entry, then
+    /// polls every two seconds while the game is available, until it is cancelled, when it
+    /// suspends the board. The view's `.task` owns it (iOS rule 2.5). A visit that a later one
+    /// has already superseded leaves the board alone.
+    func refreshWhileVisible(clock: some Clock<Duration> = ContinuousClock()) async {
+        visits += 1
+        let visit = visits
+        defer { if visit == visits { suspend() } }
+        await refresh()
+        while true {
+            do { try await clock.sleep(for: .seconds(2)) } catch { return }
+            if connection != .unavailable { await refresh(polling: true) }
+        }
     }
 
     /// Entry and foreground return require a fresh confirmation. Routine polls retain the current
@@ -152,7 +167,7 @@ extension OnlinePendingStore {
     /// Cancellation is an explicit durable request, never implied by leaving the screen.
     func cancelWaiting() async {
         await waitForRefresh()
-        guard !Task.isCancelled, !busy, connection == .current, reply?.game.state == "waiting" else { return }
+        guard !Task.isCancelled, !busy, connection == .current, reply?.game.state == .waiting else { return }
         busy = true
         let generation = lifecycleGeneration
         defer { busy = false }
@@ -193,8 +208,8 @@ extension OnlinePendingStore {
             reply = nil
             connection = .unavailable
         case "matched":
-            guard let seat = result.seat, let game = result.game,
-                  ["playing", "awaitingDouble", "finished"].contains(game.state) else { throw OnlineServiceError.invalidResponse }
+            guard let seat = result.seat, let game = result.game, game.state != .waiting
+            else { throw OnlineServiceError.invalidResponse }
             let next = OnlineGameReply(seat: seat, game: game)
             try validate(next)
             try pendingStore.clearCancellation()
@@ -205,8 +220,8 @@ extension OnlinePendingStore {
         }
     }
 
-    /// Invalidate in-flight foreground reads when the scene stops being active.
-    func suspend() {
+    /// Invalidate in-flight foreground reads when the board stops being visible and active.
+    private func suspend() {
         lifecycleGeneration += 1
         connection = .checking
         selection = nil
@@ -217,9 +232,9 @@ extension OnlinePendingStore {
         guard canMove else { return }
         await waitForRefresh()
         guard !Task.isCancelled, !busy, canMove, let from = selection, let game = reply?.game else { return }
-        let moves = game.legalMoves.filter { $0.from == from.coordinate && $0.to == square.coordinate }
+        let moves = game.legalMoves.filter { $0.from == from && $0.to == square }
         guard !moves.isEmpty else { return }
-        let promotions = Set(moves.compactMap { $0.promotion.flatMap(PieceKind.init(rawValue:)) })
+        let promotions = Set(moves.compactMap(\.promotion))
         if !promotions.isEmpty {
             promotionDestination = square
             promotionChoices = PieceKind.promotionChoices.filter(promotions.contains)
@@ -245,7 +260,8 @@ extension OnlinePendingStore {
         guard canMove else { return }
         await waitForRefresh()
         guard !Task.isCancelled, !busy, canMove, let game = reply?.game, game.revision == action.expectedRevision,
-              game.legalMoves.contains(where: { $0.from == action.from && $0.to == action.to && $0.promotion == action.promotion }),
+              game.legalMoves.contains(where: { $0.from.coordinate == action.from && $0.to.coordinate == action.to
+                                                && $0.promotion?.rawValue == action.promotion }),
               action.kind == "move", action.promotion != nil else { return }
         await submitAction(action)
     }
@@ -304,12 +320,10 @@ extension OnlinePendingStore {
         }
     }
 
+    /// A reply for another game, or for the other Seat, isn't this Seat's. Everything else a reply says was
+    /// checked when it was decoded.
     private func validate(_ next: OnlineGameReply) throws {
-        guard next.game.id == gameID, next.game.revision >= 0,
-              next.seat == "white" || next.seat == "black",
-              reply == nil || reply?.seat == next.seat,
-              ["waiting", "playing", "awaitingDouble", "awaitingAutomatic", "finished"].contains(next.game.state),
-              next.game.state == "waiting" || next.game.fen.flatMap(Position.init(fen:)) != nil
+        guard next.game.id == gameID, reply == nil || reply?.seat == next.seat
         else { throw OnlineServiceError.invalidResponse }
     }
 
@@ -324,7 +338,7 @@ extension OnlinePendingStore {
 
     func tap(_ square: Square) {
         guard canMove, let game = reply?.game else { return }
-        if game.legalMoves.contains(where: { $0.from == square.coordinate }) {
+        if game.legalMoves.contains(where: { $0.from == square }) {
             selection = square
         } else {
             selection = nil

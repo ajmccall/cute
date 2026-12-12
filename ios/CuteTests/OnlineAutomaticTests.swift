@@ -7,7 +7,7 @@ import Testing
 @MainActor @Suite struct OnlineAutomaticTests {
     @Test func triggeredMoveShowsTheDecisionAndBlocksEveryOtherGameAction() async throws {
         let game = try await opened("automatic-decision")
-        #expect(game.reply?.game.state == "awaitingAutomatic")
+        #expect(game.reply?.game.state == .awaitingAutomatic)
         #expect(game.pendingAutomatic?.currentStake == 1)
         #expect(game.pendingAutomatic?.proposedStake == 2)
         #expect(game.pendingAutomatic?.yourAnswer == nil)
@@ -37,12 +37,12 @@ import Testing
         #expect(game.pendingAutomatic?.yourAnswer == answer.rawValue)
         #expect(!game.canAnswerAutomatic, "A confirmed answer replaces the choices")
         #expect(game.automaticOutcome == nil, "Nothing resolves before the other seat answers")
-        #expect(game.reply?.game.state == "awaitingAutomatic")
+        #expect(game.reply?.game.state == .awaitingAutomatic)
     }
 
     @Test func anOpponentsAnswerLeavesThisSeatsChoiceOpen() async throws {
         let game = try await opened("automatic-opponent-read")
-        #expect(game.reply?.seat == "black")
+        #expect(game.reply?.seat == .black)
         #expect(game.pendingAutomatic?.yourAnswer == nil)
         #expect(game.canAnswerAutomatic, "The opponent answering does not make this seat re-open anything")
         #expect(game.automaticOutcome == nil)
@@ -55,7 +55,7 @@ import Testing
         let game = try await opened(transport, store: store)
         transport.body = try action(read("automatic-continued"))
         await game.answerAutomatic(.continuePlay)
-        #expect(game.reply?.game.state == "playing")
+        #expect(game.reply?.game.state == .playing)
         #expect(game.reply?.game.stake == 2)
         #expect(game.reply?.game.nextDoubler == nil, "The voluntary right is unchanged")
         #expect(game.position?.sideToMove == .black, "The side to move after the triggering move keeps the turn")
@@ -73,9 +73,11 @@ import Testing
         let game = try await opened(transport, store: AutomaticPendingStore())
         transport.body = try action(resolutionReply(white: white, black: black))
         await game.answerAutomatic(.continuePlay)
-        #expect(game.reply?.game.state == "finished")
-        #expect(game.reply?.game.result?.winner == winner)
-        #expect(game.reply?.game.result?.reason == (winner == nil ? "bothStopped" : "opponentStopped"))
+        #expect(game.reply?.game.state == .finished)
+        // A sole continuing seat wins the old stake as an opponent-stopped automatic double; two stops draw.
+        let ending = winner.map { GameResult.win($0 == "white" ? .white : .black, .automaticDouble) }
+            ?? .draw(.automaticDouble)
+        #expect(game.reply?.game.result == ending)
         #expect(game.reply?.game.stake == 1, "The award is at the old stake")
         #expect(game.automaticOutcome?.choices.white == white)
         #expect(game.automaticOutcome?.choices.black == black)
@@ -95,7 +97,7 @@ import Testing
         await first.answerAutomatic(.stop)
         #expect(first.connection == .disconnected)
         #expect(first.pendingAutomatic?.yourAnswer == nil, "An unconfirmed answer is not shown as committed")
-        #expect(first.reply?.game.state == "awaitingAutomatic")
+        #expect(first.reply?.game.state == .awaitingAutomatic)
         let saved = try #require(store.pending)
         transport.failActions = false
         transport.body = try action(read("automatic-own-answer"))
@@ -126,8 +128,8 @@ import Testing
         let bodies = transport.requests.filter { $0.httpMethod == "POST" }.compactMap(\.httpBody)
         #expect(bodies.count == 2)
         #expect(bodies.first == bodies.last)
-        #expect(reopened.reply?.game.result?.reason == "opponentStopped")
-        #expect(reopened.reply?.game.result?.awardHalfPoints.white == 2)
+        #expect(reopened.reply?.game.result == .win(.white, .automaticDouble))
+        #expect(reopened.reply?.game.award == .win(.white, 1), "Awarded at the old stake")
         #expect(reopened.automaticOutcome?.outcome == "whiteContinued")
         #expect(store.pending == nil)
     }
@@ -142,7 +144,7 @@ import Testing
         #expect(store.pending == nil, "A rejected request is not retried against a newer position")
         #expect(game.actionRejected)
         #expect(game.pendingAutomatic == nil)
-        #expect(game.reply?.game.state == "playing")
+        #expect(game.reply?.game.state == .playing)
         #expect(game.automaticOutcome?.outcome == "bothContinued")
     }
 
@@ -163,7 +165,7 @@ import Testing
         #expect(game.reply?.game.stake == 2)
         transport.body = try read("automatic-decision")
         await game.refresh()
-        #expect(game.reply?.game.state == "playing")
+        #expect(game.reply?.game.state == .playing)
         #expect(game.reply?.game.stake == 2)
         #expect(game.automaticOutcome?.outcome == "bothContinued")
     }

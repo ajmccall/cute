@@ -1,0 +1,310 @@
+import Foundation
+
+// The one place a reply from the online game service becomes the app's Game concepts: colour, `Position`, result
+// reason, award, `Captures`, legal moves and stake. It is the only check of what a reply says. A reply holding a
+// value it can't translate, such as an unknown state, reason, piece kind or colour, is invalid: decoding it throws
+// `OnlineServiceError.invalidResponse`, and nothing guesses a fallback.
+
+/// A game as the service confirmed it. The server is authoritative: snapshots and legal moves are never computed
+/// by this client.
+struct OnlineSnapshot: Equatable {
+    enum State { case waiting, playing, awaitingDouble, awaitingAutomatic, finished }
+
+    struct DoubleOffer: Equatable {
+        let offerer: PieceColor
+        let responder: PieceColor
+    }
+
+    /// The live automatic decision, as this seat sees it: only its own committed answer, never the other seat's.
+    struct AutomaticDecision: Equatable {
+        let decisionId: String
+        let currentStake: Int
+        let proposedStake: Int
+        let yourAnswer: String?
+    }
+
+    /// The most recent resolved decision, kept on return and replaced by the next one.
+    struct AutomaticOutcome: Equatable {
+        struct Choices: Equatable {
+            let white: String
+            let black: String
+        }
+
+        let decisionId: String
+        let currentStake: Int
+        let proposedStake: Int
+        let choices: Choices
+        let outcome: String
+    }
+
+    /// The highest stake. Once a game is played for it, neither player can offer a double.
+    static let maximumStake = 64
+
+    let id: String
+    let revision: Int
+    let state: State
+    /// Nil only while the game is waiting for an opponent.
+    let position: Position?
+    let inCheck: Bool?
+    let captures: Captures
+    let stake: Int
+    let nextDoubler: PieceColor?
+    let pendingDouble: DoubleOffer?
+    /// How the game ended, once it has. It comes with `award`.
+    let result: GameResult?
+    let award: PointAward?
+    let legalMoves: [Move]
+    let pendingAutomatic: AutomaticDecision?
+    let automaticOutcome: AutomaticOutcome?
+
+    var isAtMaximumStake: Bool { stake >= Self.maximumStake }
+}
+
+struct OnlineGameReply {
+    let seat: PieceColor
+    let game: OnlineSnapshot
+
+    /// What the board's status line reports to this seat, once the game has a position. While a double waits for
+    /// its answer, the offerer is told it waits for the responder and the responder is asked to answer. Check is
+    /// what the service says.
+    var status: BoardStatus? {
+        guard let position = game.position else { return nil }
+        if let offer = game.pendingDouble {
+            return seat == offer.offerer
+                ? .waitingForAnswer(responder: offer.responder)
+                : .answerDouble(responder: offer.responder)
+        }
+        if let result = game.result { return .finished(result) }
+        return .toMove(position.sideToMove, inCheck: game.inCheck == true)
+    }
+}
+
+struct OnlineActionReply {
+    let seat: PieceColor
+    let acceptedRevision: Int
+    let game: OnlineSnapshot
+}
+
+struct OnlineCancellationReply {
+    let outcome: String
+    let seat: PieceColor?
+    let game: OnlineSnapshot?
+}
+
+extension OnlineSnapshot: Decodable {
+    init(from decoder: any Decoder) throws {
+        let wire = try WireGame(from: decoder)
+        guard !wire.id.isEmpty, wire.revision >= 0 else { throw OnlineServiceError.invalidResponse }
+        id = wire.id
+        revision = wire.revision
+        state = try Translate.state(wire.state)
+        if let fen = wire.fen {
+            guard let parsed = Position(fen: fen) else { throw OnlineServiceError.invalidResponse }
+            position = parsed
+        } else {
+            guard state == .waiting else { throw OnlineServiceError.invalidResponse }
+            position = nil
+        }
+        inCheck = wire.inCheck
+        captures = Captures(white: try wire.captures.white.map(Translate.capturedKind),
+                            black: try wire.captures.black.map(Translate.capturedKind))
+        stake = wire.stake
+        nextDoubler = try wire.nextDoubler.map(Translate.color)
+        pendingDouble = try wire.pendingDouble.map {
+            DoubleOffer(offerer: try Translate.color($0.offerer), responder: try Translate.color($0.responder))
+        }
+        if let wireResult = wire.result {
+            let ending = try Translate.result(winner: wireResult.winner, reason: wireResult.reason)
+            result = ending
+            award = try Translate.award(for: ending, white: wireResult.awardHalfPoints.white,
+                                        black: wireResult.awardHalfPoints.black)
+        } else {
+            result = nil
+            award = nil
+        }
+        legalMoves = try wire.legalMoves.map {
+            Move(from: try Translate.square($0.from), to: try Translate.square($0.to),
+                 promotion: try $0.promotion.map(Translate.promotion))
+        }
+        pendingAutomatic = wire.pendingAutomatic.map {
+            AutomaticDecision(decisionId: $0.decisionId, currentStake: $0.currentStake,
+                              proposedStake: $0.proposedStake, yourAnswer: $0.yourAnswer)
+        }
+        automaticOutcome = wire.automaticOutcome.map {
+            AutomaticOutcome(decisionId: $0.decisionId, currentStake: $0.currentStake,
+                             proposedStake: $0.proposedStake,
+                             choices: .init(white: $0.choices.white, black: $0.choices.black),
+                             outcome: $0.outcome)
+        }
+    }
+}
+
+extension OnlineGameReply: Decodable {
+    private enum CodingKeys: CodingKey { case seat, game }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        seat = try Translate.color(container.decode(String.self, forKey: .seat))
+        game = try container.decode(OnlineSnapshot.self, forKey: .game)
+    }
+}
+
+extension OnlineActionReply: Decodable {
+    private enum CodingKeys: CodingKey { case seat, acceptedRevision, game }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        seat = try Translate.color(container.decode(String.self, forKey: .seat))
+        acceptedRevision = try container.decode(Int.self, forKey: .acceptedRevision)
+        game = try container.decode(OnlineSnapshot.self, forKey: .game)
+    }
+}
+
+extension OnlineCancellationReply: Decodable {
+    private enum CodingKeys: CodingKey { case outcome, seat, game }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        outcome = try container.decode(String.self, forKey: .outcome)
+        seat = try container.decodeIfPresent(String.self, forKey: .seat).map(Translate.color)
+        game = try container.decodeIfPresent(OnlineSnapshot.self, forKey: .game)
+    }
+}
+
+/// Each value of a reply as the service writes it.
+private enum Translate {
+    static func color(_ name: String) throws -> PieceColor {
+        switch name {
+        case "white": .white
+        case "black": .black
+        default: throw OnlineServiceError.invalidResponse
+        }
+    }
+
+    static func state(_ name: String) throws -> OnlineSnapshot.State {
+        switch name {
+        case "waiting": .waiting
+        case "playing": .playing
+        case "awaitingDouble": .awaitingDouble
+        case "awaitingAutomatic": .awaitingAutomatic
+        case "finished": .finished
+        default: throw OnlineServiceError.invalidResponse
+        }
+    }
+
+    /// A win reason needs a winner, and a draw reason has none.
+    static func result(winner: String?, reason: String) throws -> GameResult {
+        guard let winner else {
+            switch reason {
+            case "stalemate": return .draw(.stalemate)
+            case "insufficientMaterial": return .draw(.insufficientMaterial)
+            case "bothStopped": return .draw(.automaticDouble)
+            default: throw OnlineServiceError.invalidResponse
+            }
+        }
+        let color = try color(winner)
+        switch reason {
+        case "checkmate": return .win(color, .checkmate)
+        case "resignation": return .win(color, .resignation)
+        case "doubleDeclined": return .win(color, .doubleDeclined)
+        case "opponentStopped": return .win(color, .automaticDouble)
+        default: throw OnlineServiceError.invalidResponse
+        }
+    }
+
+    /// The winner's whole stake, or the same half of it to each player.
+    static func award(for result: GameResult, white: Int, black: Int) throws -> PointAward {
+        guard white >= 0, black >= 0 else { throw OnlineServiceError.invalidResponse }
+        switch result {
+        case .win(let winner, _):
+            let halves = winner == .white ? white : black
+            guard halves.isMultiple(of: 2) else { throw OnlineServiceError.invalidResponse }
+            return .win(winner, halves / 2)
+        case .draw:
+            guard white == black else { throw OnlineServiceError.invalidResponse }
+            return .split(white)
+        }
+    }
+
+    static func capturedKind(_ name: String) throws -> PieceKind {
+        switch name {
+        case "pawn": .pawn
+        case "knight": .knight
+        case "bishop": .bishop
+        case "rook": .rook
+        case "queen": .queen
+        default: throw OnlineServiceError.invalidResponse
+        }
+    }
+
+    static func promotion(_ name: String) throws -> PieceKind {
+        switch name {
+        case "queen": .queen
+        case "rook": .rook
+        case "bishop": .bishop
+        case "knight": .knight
+        default: throw OnlineServiceError.invalidResponse
+        }
+    }
+
+    static func square(_ coordinate: String) throws -> Square {
+        guard let square = Square(coordinate) else { throw OnlineServiceError.invalidResponse }
+        return square
+    }
+}
+
+/// A game exactly as the service writes it.
+private struct WireGame: Decodable {
+    struct Move: Decodable {
+        let from: String
+        let to: String
+        let promotion: String?
+    }
+    struct Captures: Decodable {
+        let white: [String]
+        let black: [String]
+    }
+    struct DoubleOffer: Decodable {
+        let offerer: String
+        let responder: String
+    }
+    struct Result: Decodable {
+        struct Awards: Decodable {
+            let white: Int
+            let black: Int
+        }
+        let winner: String?
+        let reason: String
+        let awardHalfPoints: Awards
+    }
+    struct AutomaticDecision: Decodable {
+        let decisionId: String
+        let currentStake: Int
+        let proposedStake: Int
+        let yourAnswer: String?
+    }
+    struct AutomaticOutcome: Decodable {
+        struct Choices: Decodable {
+            let white: String
+            let black: String
+        }
+        let decisionId: String
+        let currentStake: Int
+        let proposedStake: Int
+        let choices: Choices
+        let outcome: String
+    }
+    let id: String
+    let revision: Int
+    let state: String
+    let fen: String?
+    let inCheck: Bool?
+    let captures: Captures
+    let stake: Int
+    let nextDoubler: String?
+    let pendingDouble: DoubleOffer?
+    let result: Result?
+    let legalMoves: [Move]
+    let pendingAutomatic: AutomaticDecision?
+    let automaticOutcome: AutomaticOutcome?
+}

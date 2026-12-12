@@ -43,7 +43,6 @@
     "If both continue, play for %@.": { "extractionState": "manual" },
     "If only one continues, they win %@.": { "extractionState": "manual" },
     "If both stop, it’s a draw and each earns %@.": { "extractionState": "manual" },
-    "Game finished": { "extractionState": "manual" },
     "Save preassigned seat": { "extractionState": "manual" },
     "Preassigned seat saved.": { "extractionState": "manual" },
     "Couldn’t save the preassigned seat.": { "extractionState": "manual" },

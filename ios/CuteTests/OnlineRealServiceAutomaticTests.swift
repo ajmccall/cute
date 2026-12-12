@@ -32,7 +32,7 @@ import Testing
         await table.answer(.black, .continuePlay)
         for seat in [table.white, table.black] {
             await seat.refresh()
-            #expect(seat.reply?.game.state == "playing")
+            #expect(seat.reply?.game.state == .playing)
             #expect(seat.reply?.game.stake == 2)
             #expect(seat.reply?.game.nextDoubler == nil, "The voluntary right is unchanged")
             #expect(seat.position?.sideToMove == .black, "The position and side to move are kept")
@@ -50,7 +50,7 @@ import Testing
         try await table.triggerDecision()
         await table.answer(.black, .stop)
         // A committed Stop does not finish the game or reveal an outcome, even to the seat that stopped.
-        #expect(table.black.reply?.game.state == "awaitingAutomatic")
+        #expect(table.black.reply?.game.state == .awaitingAutomatic)
         #expect(table.black.reply?.game.result == nil)
         #expect(table.black.automaticOutcome == nil)
         #expect(table.black.pendingAutomatic?.yourAnswer == "stop")
@@ -62,10 +62,10 @@ import Testing
         await table.answer(.white, .continuePlay)
         for seat in [table.white, table.black] {
             await seat.refresh()
-            #expect(seat.reply?.game.state == "finished")
-            #expect(seat.reply?.game.result?.winner == "white")
-            #expect(seat.reply?.game.result?.reason == "opponentStopped")
-            #expect(seat.reply?.game.result?.awardHalfPoints.white == 2, "Awarded at the old stake")
+            #expect(seat.reply?.game.state == .finished)
+            #expect(seat.reply?.game.result == .win(.white, .automaticDouble))
+            #expect(seat.reply?.game.result == .win(.white, .automaticDouble))
+            #expect(seat.reply?.game.award == .win(.white, 1), "Awarded at the old stake")
             #expect(seat.reply?.game.stake == 1)
             #expect(seat.automaticOutcome?.choices.white == "continue")
             #expect(seat.automaticOutcome?.choices.black == "stop")
@@ -83,10 +83,9 @@ import Testing
         await table.answer(.black, .stop)
         for seat in [table.white, table.black] {
             await seat.refresh()
-            #expect(seat.reply?.game.result?.reason == "bothStopped")
-            #expect(seat.reply?.game.result?.winner == nil)
-            #expect(seat.reply?.game.result?.awardHalfPoints.white == 1)
-            #expect(seat.reply?.game.result?.awardHalfPoints.black == 1)
+            #expect(seat.reply?.game.result == .draw(.automaticDouble))
+            #expect(seat.reply?.game.result == .draw(.automaticDouble))
+            #expect(seat.reply?.game.award == .split(1))
             #expect(seat.automaticOutcome?.outcome == "bothStopped")
         }
     }
@@ -99,13 +98,13 @@ import Testing
         try await table.move(.white, "c1", "d2")
         // The move committed, but this seat is not shown a decision it has not confirmed.
         #expect(table.white.connection == .disconnected)
-        #expect(table.white.reply?.game.state == "playing")
+        #expect(table.white.reply?.game.state == .playing)
         #expect(table.white.pendingAutomatic == nil)
         #expect(table.whiteStore.pending?.kind == "move")
 
         await table.white.refresh() // Reopen: the saved request is retried unchanged and accepted once.
         #expect(table.white.connection == .current)
-        #expect(table.white.reply?.game.state == "awaitingAutomatic")
+        #expect(table.white.reply?.game.state == .awaitingAutomatic)
         #expect(table.white.reply?.game.revision == 11)
         #expect(table.whiteStore.pending == nil)
         #expect(table.whiteTransport.sentBodies.count == 2, "The original request and one retry, not a second move")
@@ -144,8 +143,7 @@ import Testing
         #expect(table.white.reply?.game.result == nil, "A first Stop does not finish the game")
 
         await table.answer(.black, .continuePlay)
-        #expect(table.black.reply?.game.result?.winner == "black")
-        #expect(table.black.reply?.game.result?.reason == "opponentStopped")
+        #expect(table.black.reply?.game.result == .win(.black, .automaticDouble))
     }
 
     @Test(.enabled(if: fixture("real-automatic-resolution-loss") != nil))
@@ -160,8 +158,8 @@ import Testing
         #expect(table.blackStore.pending?.kind == "answerAutomatic")
 
         await table.black.refresh()
-        #expect(table.black.reply?.game.result?.reason == "opponentStopped")
-        #expect(table.black.reply?.game.result?.awardHalfPoints.white == 2)
+        #expect(table.black.reply?.game.result == .win(.white, .automaticDouble))
+        #expect(table.black.reply?.game.award == .win(.white, 1))
         #expect(table.black.automaticOutcome?.choices.black == "stop")
         #expect(table.blackStore.pending == nil)
         let resolved = table.black.reply?.game.revision
@@ -169,7 +167,7 @@ import Testing
         await table.black.refresh()
         #expect(table.black.reply?.game.revision == resolved, "The retry awards nothing twice")
         await table.white.refresh()
-        #expect(table.white.reply?.game.result?.reason == "opponentStopped")
+        #expect(table.white.reply?.game.result == .win(.white, .automaticDouble))
         #expect(table.white.automaticOutcome?.choices.white == "continue")
     }
 
@@ -184,7 +182,7 @@ import Testing
         await table.answer(.black, .continuePlay)
         await table.answer(.white, .continuePlay)
         #expect(table.white.reply?.game.stake == 64)
-        #expect(table.white.reply?.game.state == "playing")
+        #expect(table.white.reply?.game.state == .playing)
         #expect(!table.white.canOfferDouble, "No offer at the cap")
     }
 
@@ -194,9 +192,9 @@ import Testing
         try await table.escalate(takes: 6)
         #expect(table.white.reply?.game.stake == 64)
         try await table.reachOpeningMilestoneAtCap()
-        #expect(table.white.reply?.game.state == "playing")
+        #expect(table.white.reply?.game.state == .playing)
         #expect(table.white.pendingAutomatic == nil)
-        #expect(table.black.reply?.game.state == "playing")
+        #expect(table.black.reply?.game.state == .playing)
         #expect(table.black.pendingAutomatic == nil)
     }
 
@@ -232,8 +230,7 @@ import Testing
         #expect(table.black.pendingAutomatic?.yourAnswer == nil)
         #expect(table.black.canAnswerAutomatic)
         await table.answer(.black, .continuePlay)
-        #expect(table.black.reply?.game.result?.reason == "opponentStopped")
-        #expect(table.black.reply?.game.result?.winner == "black")
+        #expect(table.black.reply?.game.result == .win(.black, .automaticDouble))
     }
 }
 
@@ -348,8 +345,8 @@ nonisolated private final class RealAutomaticFixtureBundle: NSObject {}
         try await play([triggeringMove])
         await white.refresh()
         await black.refresh()
-        #expect(white.reply?.game.state == "awaitingAutomatic")
-        #expect(black.reply?.game.state == "awaitingAutomatic")
+        #expect(white.reply?.game.state == .awaitingAutomatic)
+        #expect(black.reply?.game.state == .awaitingAutomatic)
     }
 
     /// Voluntary doubles up to the named stake, each answered with a take and followed by a pawn move.
@@ -358,9 +355,9 @@ nonisolated private final class RealAutomaticFixtureBundle: NSObject {}
         turn = .white
         for index in 0..<takes {
             await offer(turn)
-            #expect(game(turn).reply?.game.state == "awaitingDouble", "Offer \(index + 1) is pending")
+            #expect(game(turn).reply?.game.state == .awaitingDouble, "Offer \(index + 1) is pending")
             await take(turn.opponent)
-            #expect(game(turn.opponent).reply?.game.state == "playing", "The take is confirmed to the responder")
+            #expect(game(turn.opponent).reply?.game.state == .playing, "The take is confirmed to the responder")
             if index < pawnMoves.count {
                 let (seat, square) = pawnMoves[index]
                 #expect(seat == turn, "The pawn move that hands the turn back belongs to \(turn)")

@@ -20,6 +20,11 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
+import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.GameResult
+import md.alasdair.cute.chess.PieceType
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.data.OnlineEndpointFile
 import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import md.alasdair.cute.ui.theme.CuteTheme
@@ -91,14 +96,14 @@ class OnlineRealServiceTest {
             }
             val offered = client.getGame(seat.gameId, blackCredential) as ServiceReply.Game
             assertEquals(1L, offered.game.revision)
-            assertEquals(PendingDouble("white", "black"), offered.game.pendingDouble)
+            assertEquals(PendingDouble(Side.White, Side.Black), offered.game.pendingDouble)
             val taken = client.move(
                 seat.gameId,
                 blackCredential,
                 MoveAction(UUID.randomUUID().toString(), 1, kind = "take")
             ) as ServiceReply.Game
             assertEquals(2, taken.game.stake)
-            assertEquals("black", taken.game.nextDoubler)
+            assertEquals(Side.Black, taken.game.nextDoubler)
             rule.waitUntil(10000) {
                 rule.onAllNodes(hasText("Only Black can offer")).fetchSemanticsNodes().isNotEmpty()
             }
@@ -111,7 +116,8 @@ class OnlineRealServiceTest {
             }
             val final = client.getGame(seat.gameId, blackCredential) as ServiceReply.Game
             assertEquals(3L, final.game.revision)
-            assertEquals(GameResult("black", "resignation", 0, 4), final.game.result)
+            assertEquals(GameResult(Side.Black, EndReason.Resignation), final.game.result)
+            assertEquals(MatchScore(0, 4), final.game.award)
             assertEquals(null, store.load()?.pending)
         } finally {
             context.deleteSharedPreferences(name)
@@ -172,7 +178,8 @@ class OnlineRealServiceTest {
                 blackCredential,
                 MoveAction(UUID.randomUUID().toString(), 1, kind = "decline")
             ) as ServiceReply.Game
-            assertEquals(GameResult("white", "doubleDeclined", 2, 0), declined.game.result)
+            assertEquals(GameResult(Side.White, EndReason.DoubleDeclined), declined.game.result)
+            assertEquals(MatchScore(2, 0), declined.game.award)
             rule.waitUntil(10000) {
                 rule.onAllNodes(
                     hasText("White wins · Double declined")
@@ -393,8 +400,9 @@ class OnlineRealServiceTest {
                 ) as ServiceReply.Game
                 ).game
             val blackState = (client.getGame(seat.gameId, black) as ServiceReply.Game).game
-            assertEquals(whiteState.fen, blackState.fen)
-            assertEquals(GameResult("black", "checkmate", 0, 2), whiteState.result)
+            assertEquals(whiteState.position, blackState.position)
+            assertEquals(GameResult(Side.Black, EndReason.Checkmate), whiteState.result)
+            assertEquals(MatchScore(0, 2), whiteState.award)
             assertEquals(whiteState.result, blackState.result)
             val model = onlineGameViewModel(store)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
@@ -456,8 +464,8 @@ class OnlineRealServiceTest {
                 ) as ServiceReply.Game
                 ).game
             val blackState = (client.getGame(seat.gameId, black) as ServiceReply.Game).game
-            assertEquals(listOf("pawn"), whiteState.whiteCaptures)
-            assertEquals(whiteState.whiteCaptures, blackState.whiteCaptures)
+            assertEquals(listOf(PieceType.Pawn), whiteState.captures.white)
+            assertEquals(whiteState.captures, blackState.captures)
             val model = onlineGameViewModel(store)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
             rule.waitUntil(10000) {
@@ -524,7 +532,7 @@ class OnlineRealServiceTest {
             }
             val state = (client.getGame(gameId, white) as ServiceReply.Game).game
             assertEquals(6L, state.revision)
-            assertEquals(PendingDouble("black", "white"), state.pendingDouble)
+            assertEquals(PendingDouble(Side.Black, Side.White), state.pendingDouble)
             assertEquals(true, state.inCheck)
         } finally {
             context.deleteSharedPreferences(name)
@@ -653,9 +661,10 @@ class OnlineRealServiceTest {
         }
         val whiteGame = (client.getGame(gameId, white) as ServiceReply.Game).game
         val blackGame = (client.getGame(gameId, black) as ServiceReply.Game).game
-        assertEquals(GameResult(null, "insufficientMaterial", 1, 1), whiteGame.result)
+        assertEquals(GameResult(null, EndReason.InsufficientMaterial), whiteGame.result)
+        assertEquals(MatchScore(1, 1), whiteGame.award)
         assertEquals(whiteGame.result, blackGame.result)
-        assertEquals(whiteGame.fen, blackGame.fen)
+        assertEquals(whiteGame.position, blackGame.position)
         val name = "online-real-insufficient-${UUID.randomUUID()}"
         val store = PreferencesOnlineSeatStore(
             context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE),
@@ -671,8 +680,9 @@ class OnlineRealServiceTest {
                     hasText("Draw · Insufficient material")
                 ).fetchSemanticsNodes().isNotEmpty()
             }
-            rule.onNodeWithText("Each player earns ½ point.")
-                .assertContentDescriptionEquals("Each player earns half a point.")
+            rule.onNodeWithTag("status").assertContentDescriptionEquals(
+                "Draw · Insufficient material. Each player earns half a point."
+            )
             rule.onNodeWithTag("square-e6").assertIsNotEnabled()
             rule.onNodeWithText("Next game").assertDoesNotExist()
         } finally {
@@ -749,7 +759,7 @@ class OnlineRealServiceTest {
             )
             assertTrue(wrong is ServiceReply.Error && wrong.status == 422)
             val black = client.getGame(seat.gameId, blackCredential) as ServiceReply.Game
-            assertEquals("black", black.seat)
+            assertEquals(Side.Black, black.seat)
             val reply = client.move(
                 seat.gameId,
                 blackCredential,
