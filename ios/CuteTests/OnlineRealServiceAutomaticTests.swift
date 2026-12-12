@@ -18,12 +18,17 @@ import Testing
         #expect(table.white.pendingAutomatic?.yourAnswer == "continue")
         #expect(table.white.automaticOutcome == nil)
         // The other seat's answer is still open and this seat's choice is not disclosed to it.
-        await table.black.refresh()
-        #expect(table.black.pendingAutomatic?.yourAnswer == nil)
-        #expect(table.black.automaticOutcome == nil)
-        #expect(table.black.reply?.game.result == nil)
-        #expect(table.black.canAnswerAutomatic)
+        let observer = table.reopenedBlack()
+        await observer.refresh()
+        #expect(observer.pendingAutomatic?.yourAnswer == nil)
+        #expect(observer.automaticOutcome == nil)
+        #expect(observer.reply?.game.result == nil)
+        #expect(observer.canAnswerAutomatic)
 
+        // Black answers from the decision it already displayed, whose revision White's answer has moved past: an
+        // eligible answer to the same live decision still counts.
+        #expect(table.black.reply?.game.revision == 11)
+        #expect(table.black.reply?.game.pendingAutomatic?.decisionId == table.white.pendingAutomatic?.decisionId)
         await table.answer(.black, .continuePlay)
         for seat in [table.white, table.black] {
             await seat.refresh()
@@ -254,6 +259,7 @@ nonisolated private final class RealAutomaticFixtureBundle: NSObject {}
     let endpoint: URL
     let gameID: String
     let whiteCredential: String
+    let blackCredential: String
     private var turn: PieceColor = .white
 
     init(_ name: String) throws {
@@ -262,12 +268,18 @@ nonisolated private final class RealAutomaticFixtureBundle: NSObject {}
         endpoint = try #require(URL(string: endpointText))
         gameID = try #require(fixture["id"])
         whiteCredential = try #require(fixture["white"])
+        blackCredential = try #require(fixture["black"])
         whiteTransport = RealServiceTransport()
         blackTransport = RealServiceTransport()
         white = OnlineGame(service: OnlineService(baseURL: endpoint, transport: whiteTransport),
                            gameID: gameID, credential: whiteCredential, pendingStore: whiteStore)
         black = OnlineGame(service: OnlineService(baseURL: endpoint, transport: blackTransport),
-                           gameID: gameID, credential: try #require(fixture["black"]), pendingStore: blackStore)
+                           gameID: gameID, credential: blackCredential, pendingStore: blackStore)
+    }
+
+    func reopenedBlack() -> OnlineGame {
+        OnlineGame(service: OnlineService(baseURL: endpoint, transport: RealServiceTransport()),
+                   gameID: gameID, credential: blackCredential, pendingStore: RealTablePendingStore())
     }
 
     /// A second view of White's seat with a transport of its own, as a reopen after a service restart.
