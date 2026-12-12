@@ -108,6 +108,10 @@ struct OnlineBoardScreen: View {
                             .buttonStyle(.bordered).tint(.primary)
                         }
                     }
+                    if snapshot.state == "awaitingAutomatic", let decision = snapshot.pendingAutomatic {
+                        AutomaticDecisionPanel(decision: decision, canAnswer: game.canAnswerAutomatic,
+                                               answer: { answer in Task { await game.answerAutomatic(answer) } })
+                    }
                     let seat = PieceColor(rawValue: game.reply?.seat ?? "white") ?? .white
                     let captures = Captures(white: game.reply?.game.captures.white.compactMap(PieceKind.init(rawValue:)) ?? [],
                                             black: game.reply?.game.captures.black.compactMap(PieceKind.init(rawValue:)) ?? [])
@@ -131,12 +135,9 @@ struct OnlineBoardScreen: View {
                     .accessibilityLabel("Chessboard")
                     .accessibilityIdentifier("online-board")
                     CapturesView(side: seat, captures: captures, lead: lead)
-                    // The decision replaces every other game action; its resolution stays readable beside the
-                    // resumed or final board, without an acknowledgement.
-                    if snapshot.state == "awaitingAutomatic", let decision = snapshot.pendingAutomatic {
-                        AutomaticDecisionPanel(decision: decision, canAnswer: game.canAnswerAutomatic,
-                                               answer: { answer in Task { await game.answerAutomatic(answer) } })
-                    } else if game.canResign {
+                    // While the decision is pending no other game action is possible; its resolution stays
+                    // readable beside the resumed or final board, without an acknowledgement.
+                    if snapshot.state != "awaitingAutomatic", game.canResign {
                         VStack {
                             Button("Offer double") { Task { await game.offerDouble() } }
                                 .foregroundStyle(.primary)
@@ -231,38 +232,45 @@ private struct AutomaticDecisionPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(OnlineBoardText.automaticTitle)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("automaticTitle")
-                Text(BoardText.stake(decision.currentStake))
-                    .accessibilityIdentifier("automaticStake")
-                if let confirmed {
-                    Text(OnlineBoardText.ownChoice(confirmed))
-                        .accessibilityIdentifier("automaticOwnChoice")
-                    Text(OnlineBoardText.automaticWaiting)
-                        .accessibilityIdentifier("automaticWaiting")
-                } else {
-                    Text(OnlineBoardText.automaticQuestion(proposed: decision.proposedStake))
-                        .accessibilityIdentifier("automaticQuestion")
-                }
-                Text(BoardText.automaticEffects(stake: decision.currentStake, spoken: false))
-                    .accessibilityLabel(BoardText.automaticEffects(stake: decision.currentStake, spoken: true))
-                    .accessibilityIdentifier("automaticEffects")
+            Text(OnlineBoardText.automaticTitle)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("automaticTitle")
+            Text(BoardText.stake(decision.currentStake))
+                .accessibilityIdentifier("automaticStake")
+            if let confirmed {
+                Text(OnlineBoardText.ownChoice(confirmed))
+                    .accessibilityIdentifier("automaticOwnChoice")
+                Text(OnlineBoardText.automaticWaiting)
+                    .accessibilityIdentifier("automaticWaiting")
+            } else {
+                Text(OnlineBoardText.automaticQuestion(proposed: decision.proposedStake))
+                    .accessibilityIdentifier("automaticQuestion")
             }
-            .font(.body)
+            // The same explanation for both seats, one sentence to a line so it wraps rather than shrinking at
+            // the largest text size, and one element so VoiceOver reads it with the half in words.
+            VStack(alignment: .leading, spacing: 4) {
+                Text(OnlineBoardText.automaticBothContinueEffect(stake: decision.currentStake))
+                Text(OnlineBoardText.automaticOneContinuesEffect(stake: decision.currentStake))
+                Text(OnlineBoardText.automaticBothStopEffect(stake: decision.currentStake, spoken: false))
+            }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(BoardText.automaticEffects(stake: decision.currentStake, spoken: true))
+            .accessibilityIdentifier("automaticEffects")
             if canAnswer {
-                ActionRow {
+                HStack(spacing: 12) {
                     Button(OnlineBoardText.choiceName(.continuePlay)) { answer(.continuePlay) }
                     Button(OnlineBoardText.choiceName(.stop)) { answer(.stop) }
                 }
+                .gameActionStyle()
             }
         }
+        .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .panelStyle()
     }
+
 }
 
 /// The resolved decision: both choices and, when both continued, the stake play has resumed at. The final result

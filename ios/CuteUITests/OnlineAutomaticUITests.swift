@@ -9,8 +9,8 @@ final class OnlineAutomaticUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Automatic double"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["automaticStake"].label, "Stake: 1 point")
         XCTAssertEqual(app.staticTexts["automaticQuestion"].label, "Continue for 2 points?")
-        XCTAssertEqual(app.staticTexts["automaticEffects"].label,
-                       "If both continue, play for 2 points. If only one continues, they win 1 point. If both stop, it’s a draw and each earns ½ point.")
+        XCTAssertEqual(effects(app).label,
+                       "If both continue, play for 2 points. If only one continues, they win 1 point. If both stop, it’s a draw and each earns half a point.")
         XCTAssertTrue(app.buttons["Continue"].isEnabled)
         XCTAssertTrue(app.buttons["Stop"].isEnabled)
         XCTAssertTrue(app.buttons["Continue"].isHittable && app.buttons["Stop"].isHittable)
@@ -21,7 +21,7 @@ final class OnlineAutomaticUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Either player can offer"].exists)
         XCTAssertEqual(app.staticTexts["online-status"].label, "Black to move")
         // The triggering move's position, captures and material stay on the board, this seat at the bottom.
-        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        XCTAssertEqual(app.buttons["square-c3"].label, "c3, White knight")
         XCTAssertTrue(app.staticTexts["captures-white"].exists)
         XCTAssertTrue(app.staticTexts["captures-black"].exists)
         XCTAssertGreaterThan(app.buttons["square-a1"].frame.midY, app.buttons["square-a8"].frame.midY)
@@ -31,8 +31,7 @@ final class OnlineAutomaticUITests: XCTestCase {
 
     @MainActor func testAConfirmedAnswerShowsOnlyThisSeatsChoiceWhileWaiting() throws {
         let app = try open(decision(seat: "white"), answer: answered(seat: "white", choice: "continue"))
-        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
-        app.buttons["Continue"].tap()
+        answer(app, "Continue")
         XCTAssertTrue(app.staticTexts["automaticOwnChoice"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["automaticOwnChoice"].label, "You chose Continue.")
         XCTAssertEqual(app.staticTexts["automaticWaiting"].label, "Waiting for your opponent to answer.")
@@ -40,8 +39,8 @@ final class OnlineAutomaticUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Stop"].exists)
         XCTAssertFalse(app.staticTexts["automaticQuestion"].exists)
         XCTAssertFalse(app.staticTexts["automaticChoices"].exists, "The other seat's choice is not revealed")
-        XCTAssertEqual(app.staticTexts["automaticEffects"].label,
-                       "If both continue, play for 2 points. If only one continues, they win 1 point. If both stop, it’s a draw and each earns ½ point.")
+        XCTAssertEqual(effects(app).label,
+                       "If both continue, play for 2 points. If only one continues, they win 1 point. If both stop, it’s a draw and each earns half a point.")
         try app.performAccessibilityAudit()
         capture(app, "online-game-C22-C23-own-answer")
     }
@@ -49,15 +48,14 @@ final class OnlineAutomaticUITests: XCTestCase {
     @MainActor func testBothContinueShowsBothChoicesAtTheNewStakeAndResumesPlay() throws {
         let continued = try resolution(seat: "white", white: "continue", black: "continue")
         let app = try open(decision(seat: "white"), answer: continued)
-        XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
-        app.buttons["Continue"].tap()
+        answer(app, "Continue")
         XCTAssertTrue(app.staticTexts["automaticChoices"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["automaticChoices"].label, "White chose Continue. Black chose Continue.")
         XCTAssertEqual(app.staticTexts["automaticContinued"].label, "Play continues for 2 points.")
         XCTAssertEqual(app.staticTexts["online-status"].label, "Black to move")
         XCTAssertFalse(app.staticTexts["Automatic double"].exists)
         XCTAssertFalse(app.buttons["Continue"].exists, "No acknowledgement step")
-        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        XCTAssertEqual(app.buttons["square-c3"].label, "c3, White knight")
         try app.performAccessibilityAudit()
         capture(app, "online-game-C24-both-continue")
     }
@@ -67,8 +65,7 @@ final class OnlineAutomaticUITests: XCTestCase {
     @MainActor func testASingleContinueWinsTheOldStakeWhicheverSeatAnswersFirst() throws {
         for (seat, ownChoice) in [("white", "Stop"), ("black", "Continue")] {
             let app = try open(decision(seat: seat), answer: try resolution(seat: seat, white: "stop", black: "continue"))
-            XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
-            app.buttons[ownChoice].tap()
+            answer(app, ownChoice)
             XCTAssertTrue(app.staticTexts["Black wins · Opponent stopped at automatic double"].waitForExistence(timeout: 10))
             XCTAssertEqual(app.staticTexts["automaticChoices"].label, "White chose Stop. Black chose Continue.")
             XCTAssertTrue(app.staticTexts["Black earns 1 point."].exists, "The award is at the old stake")
@@ -82,10 +79,9 @@ final class OnlineAutomaticUITests: XCTestCase {
 
     @MainActor func testBothStopDrawsAndAwardsHalfEach() throws {
         let app = try open(decision(seat: "black"), answer: try resolution(seat: "black", white: "stop", black: "stop"))
-        XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10))
-        app.buttons["Stop"].tap()
+        answer(app, "Stop")
         XCTAssertTrue(app.staticTexts["Draw · Both stopped at automatic double"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Each player earns ½ point."].exists)
+        XCTAssertTrue(app.staticTexts["Each player earns half a point."].exists)
         XCTAssertEqual(app.staticTexts["automaticChoices"].label, "White chose Stop. Black chose Stop.")
         XCTAssertFalse(app.staticTexts["automaticContinued"].exists)
         // This seat keeps its own colour at the bottom on the final board too.
@@ -115,11 +111,23 @@ final class OnlineAutomaticUITests: XCTestCase {
         capture(app, "online-game-C27-reopened-own-answer")
     }
 
+    /// The consequences, which are one accessibility element rather than three lines of text.
+    private func effects(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "automaticEffects").firstMatch
+    }
+
+    @MainActor private func answer(_ app: XCUIApplication, _ choice: String) {
+        let button = app.buttons[choice]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        XCTAssertTrue(button.isHittable, "\(choice) is reachable beside the board")
+        button.tap()
+    }
+
     @MainActor private func open(_ reply: [String: Any], answer: [String: Any]? = nil) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "automatic-\(UUID().uuidString).json",
                                  "CUTE_UITEST_ONLINE_REPLY": json(reply)]
-        if let answer { app.launchEnvironment["CUTE_UITEST_ONLINE_MOVE_REPLY"] = json(answer) }
+        if let answer { app.launchEnvironment["CUTE_UITEST_ONLINE_MOVE_REPLY"] = json(accepted(answer)) }
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         return app
     }
@@ -127,6 +135,13 @@ final class OnlineAutomaticUITests: XCTestCase {
     private func capture(_ app: XCUIApplication, _ name: String) {
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = name; screenshot.lifetime = .keepAlways; add(screenshot)
+    }
+
+    /// An accepted action's reply: the seat-private snapshot with the revision the action committed.
+    private func accepted(_ object: [String: Any]) -> [String: Any] {
+        var reply = object
+        if let game = reply["game"] as? [String: Any] { reply["acceptedRevision"] = game["revision"] }
+        return reply
     }
 
     private func json(_ object: [String: Any]) -> String {

@@ -37,6 +37,15 @@ import Testing
         #expect(text == "White chose \(OnlineBoardText.choiceName(white)). Black chose \(OnlineBoardText.choiceName(black)).")
     }
 
+    @Test func theThreeConsequenceSentencesAreTheSchemasOneExplanation() {
+        let sentences = [OnlineBoardText.automaticBothContinueEffect(stake: 2),
+                         OnlineBoardText.automaticOneContinuesEffect(stake: 2),
+                         OnlineBoardText.automaticBothStopEffect(stake: 2, spoken: false)]
+        #expect(sentences.joined(separator: " ") == BoardText.automaticEffects(stake: 2, spoken: false))
+        #expect(OnlineBoardText.automaticBothStopEffect(stake: 1, spoken: true)
+                == "If both stop, it’s a draw and each earns half a point.")
+    }
+
     @Test func bothContinuingShowsTheNewStakeInPoints() {
         #expect(OnlineBoardText.automaticContinued(stake: 2) == "Play continues for 2 points.")
     }

@@ -34,6 +34,23 @@ enum OnlineBoardText {
         return String(localized: "White chose \(whiteChoice). Black chose \(blackChoice).")
     }
 
+    /// The schema's consequences as three sentences, so each wraps on its own at the largest text size. Joined
+    /// with spaces they are the same explanation pass-and-play shows (`BoardText.automaticEffects`).
+    static func automaticBothContinueEffect(stake: Int) -> String {
+        let proposed = BoardText.points(stake * 2)
+        return String(localized: "If both continue, play for \(proposed).")
+    }
+
+    static func automaticOneContinuesEffect(stake: Int) -> String {
+        let current = BoardText.points(stake)
+        return String(localized: "If only one continues, they win \(current).")
+    }
+
+    static func automaticBothStopEffect(stake: Int, spoken: Bool) -> String {
+        let half = BoardText.halfOf(stake, spoken: spoken)
+        return String(localized: "If both stop, it’s a draw and each earns \(half).")
+    }
+
     static func automaticContinued(stake: Int) -> String {
         let points = BoardText.points(stake)
         return String(localized: "Play continues for \(points).")
