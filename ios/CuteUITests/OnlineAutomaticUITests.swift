@@ -13,7 +13,13 @@ final class OnlineAutomaticUITests: XCTestCase {
                        "If both continue, play for 2 points. If only one continues, they win 1 point. If both stop, it’s a draw and each earns half a point.")
         XCTAssertTrue(app.buttons["Continue"].isEnabled)
         XCTAssertTrue(app.buttons["Stop"].isEnabled)
+        // At the largest text size the choices sit below the fold; scrolling reaches both of them.
+        var swipes = 0
+        while !(app.buttons["Continue"].isHittable && app.buttons["Stop"].isHittable) && swipes < 4 {
+            app.swipeUp(); swipes += 1
+        }
         XCTAssertTrue(app.buttons["Continue"].isHittable && app.buttons["Stop"].isHittable)
+        for _ in 0..<swipes { app.swipeDown() }
         // No other game action is possible while the decision is pending.
         XCTAssertFalse(app.buttons["Offer double"].exists)
         XCTAssertFalse(app.buttons["Resign"].exists)
@@ -116,11 +122,17 @@ final class OnlineAutomaticUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "automaticEffects").firstMatch
     }
 
+    /// Scroll the decision surface into view before answering: at the largest text size its choices sit below
+    /// the fold, and `isHittable` is true for an element scrolled off screen (rule 8.6).
     @MainActor private func answer(_ app: XCUIApplication, _ choice: String) {
         let button = app.buttons[choice]
         XCTAssertTrue(button.waitForExistence(timeout: 10))
-        XCTAssertTrue(button.isHittable, "\(choice) is reachable beside the board")
+        var swipes = 0
+        while !button.isHittable && swipes < 4 { app.swipeUp(); swipes += 1 }
+        XCTAssertTrue(button.isHittable, "\(choice) is reachable at this text size")
         button.tap()
+        // Return to the top so the audit sees the whole surface, not a panel scrolled off screen.
+        for _ in 0..<swipes { app.swipeDown() }
     }
 
     @MainActor private func open(_ reply: [String: Any], answer: [String: Any]? = nil) throws -> XCUIApplication {
