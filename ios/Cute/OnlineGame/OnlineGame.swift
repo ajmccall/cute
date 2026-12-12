@@ -50,6 +50,7 @@ extension OnlinePendingStore {
 
     var position: Position? { reply?.game.fen.flatMap(Position.init(fen:)) }
     func isSeat(_ seat: OnlineSeat) -> Bool { seat.gameID == gameID && seat.credential == credential }
+
     var canMove: Bool {
         connection == .current && reply?.game.state == "playing" && position?.sideToMove.rawValue == reply?.seat
     }
