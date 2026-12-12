@@ -37,6 +37,13 @@ fun AutomaticDecision(decision: PendingAutomatic, enabled: Boolean, onAnswer: (B
                     stringResource(R.string.automatic_title),
                     style = MaterialTheme.typography.titleMedium
                 )
+                // The stake has not increased yet, so the current one is shown beside the proposed one.
+                Text(
+                    stringResource(
+                        R.string.stake,
+                        points(decision.currentStake)
+                    )
+                )
                 Text(
                     stringResource(
                         R.string.automatic_question,

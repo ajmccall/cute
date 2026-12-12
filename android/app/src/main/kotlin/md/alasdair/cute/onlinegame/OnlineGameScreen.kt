@@ -92,13 +92,17 @@ fun OnlineGameScreen(
             OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
             val current = state.connection == Connection.Current
             val sideToMove = position.sideToMove
-            Text(
-                stringResource(
-                    R.string.stake,
-                    pluralStringResource(R.plurals.points, game.stake, game.stake)
+            // A pending automatic decision shows the current stake in its own panel, and neither
+            // seat may offer, so the board advertises neither a stake nor a right to offer.
+            if (game.state != Snapshot.State.AwaitingAutomatic) {
+                Text(
+                    stringResource(
+                        R.string.stake,
+                        pluralStringResource(R.plurals.points, game.stake, game.stake)
+                    )
                 )
-            )
-            Text(rightToOffer(game.stake, game.nextDoubler))
+                Text(rightToOffer(game.stake, game.nextDoubler))
+            }
             game.automaticOutcome?.let { AutomaticResolution(it) }
             game.pendingAutomatic?.takeIf { game.state == Snapshot.State.AwaitingAutomatic }
                 ?.let { decision ->

@@ -51,6 +51,8 @@ class OnlineAutomaticBoardTest {
         rule.onNodeWithText("Stop").performScrollTo().assertIsEnabled()
         rule.onNodeWithText("Offer double").assertDoesNotExist()
         rule.onNodeWithText("Resign").assertDoesNotExist()
+        // Neither seat may offer, so the board advertises no right to offer beside the decision.
+        rule.onNodeWithText("Either player can offer").assertDoesNotExist()
         rule.onNodeWithText("Join game").assertDoesNotExist()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
     }
@@ -91,6 +93,7 @@ class OnlineAutomaticBoardTest {
 
         board.awaitText("You chose Continue.")
         rule.onNodeWithText("Waiting for your opponent to answer.").assertExists()
+        rule.onNodeWithText("Either player can offer").assertDoesNotExist()
         rule.onNodeWithText("Black chose Continue.").assertDoesNotExist()
         rule.onNodeWithText("White chose Continue.").assertDoesNotExist()
         rule.onNodeWithText("Continue").assertDoesNotExist()
