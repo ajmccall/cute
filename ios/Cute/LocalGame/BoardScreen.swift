@@ -280,7 +280,7 @@ private struct DoubleResponseView: View {
 }
 
 /// Game actions side by side, or stacked when they don't fit across, as stock bordered buttons.
-struct ActionRow<Actions: View>: View {
+private struct ActionRow<Actions: View>: View {
     @ViewBuilder let actions: Actions
 
     var body: some View {
