@@ -25,6 +25,9 @@ final class OnlineAutomaticUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Resign"].exists)
         XCTAssertFalse(app.buttons["Take"].exists)
         XCTAssertFalse(app.staticTexts["Either player can offer"].exists)
+        // Automatic doubles are on in every online game: there is no switch here, and the saved local match's
+        // setting is not shown or changed by this screen.
+        XCTAssertFalse(app.switches["Automatic doubles"].exists)
         XCTAssertEqual(app.staticTexts["online-status"].label, "Black to move")
         // The triggering move's position, captures and material stay on the board, this seat at the bottom.
         XCTAssertEqual(app.buttons["square-c3"].label, "c3, White knight")
