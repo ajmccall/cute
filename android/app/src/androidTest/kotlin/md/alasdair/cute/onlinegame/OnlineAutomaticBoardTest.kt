@@ -93,6 +93,9 @@ class OnlineAutomaticBoardTest {
 
         board.awaitText("You chose Continue.")
         rule.onNodeWithText("Waiting for your opponent to answer.").assertExists()
+        // The confirmed answer replaces the question, and the consequences keep the proposed stake.
+        rule.onNodeWithText("Continue for 2 points?").assertDoesNotExist()
+        rule.onNodeWithText(EFFECTS).assertExists()
         rule.onNodeWithText("Either player can offer").assertDoesNotExist()
         rule.onNodeWithText("Black chose Continue.").assertDoesNotExist()
         rule.onNodeWithText("White chose Continue.").assertDoesNotExist()

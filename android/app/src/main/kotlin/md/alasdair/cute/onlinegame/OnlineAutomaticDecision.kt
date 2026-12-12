@@ -31,6 +31,7 @@ fun AutomaticDecision(decision: PendingAutomatic, enabled: Boolean, onAnswer: (B
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().testTag("automaticDecision")
     ) {
+        val ownAnswer = decision.yourAnswer
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 Text(
@@ -44,12 +45,19 @@ fun AutomaticDecision(decision: PendingAutomatic, enabled: Boolean, onAnswer: (B
                         points(decision.currentStake)
                     )
                 )
-                Text(
-                    stringResource(
-                        R.string.automatic_question,
-                        points(decision.proposedStake)
+                // A confirmed answer replaces the question with this seat's own choice and a wait that
+                // never names the other seat's; the proposed stake stays in the consequences below.
+                if (ownAnswer == null) {
+                    Text(
+                        stringResource(
+                            R.string.automatic_question,
+                            points(decision.proposedStake)
+                        )
                     )
-                )
+                } else {
+                    Text(stringResource(R.string.automatic_own_choice, choiceName(ownAnswer)))
+                    Text(stringResource(R.string.automatic_waiting))
+                }
                 Text(
                     stringResource(
                         R.string.automatic_effects,
@@ -59,18 +67,12 @@ fun AutomaticDecision(decision: PendingAutomatic, enabled: Boolean, onAnswer: (B
                     )
                 )
             }
-            val ownAnswer = decision.yourAnswer
             if (ownAnswer == null) {
                 OutlinedButton(onClick = { onAnswer(true) }, enabled = enabled) {
                     Text(stringResource(R.string.automatic_continue))
                 }
                 OutlinedButton(onClick = { onAnswer(false) }, enabled = enabled) {
                     Text(stringResource(R.string.automatic_stop))
-                }
-            } else {
-                Column {
-                    Text(stringResource(R.string.automatic_own_choice, choiceName(ownAnswer)))
-                    Text(stringResource(R.string.automatic_waiting))
                 }
             }
         }
