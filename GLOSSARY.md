@@ -32,6 +32,9 @@ The right to play as White or Black in one **Online game**. Leaving the board do
 **Waiting game**:
 An **Online game** with one occupied **Seat** that is available for another player to join.
 
+**Pending join**:
+A join this phone saved and then sent, whose outcome the online game service has not yet confirmed. It is kept until the service answers, and is never treated as absent. At most one per phone, and never with a **Seat**.
+
 **Captures**:
 The opponent's pieces one colour has taken in the current game, each as the piece that stood on the captured square.
 _Avoid_: Graveyard, taken pieces
