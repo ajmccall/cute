@@ -24,6 +24,25 @@ struct OnlineSnapshot: Decodable {
         let reason: String
         let awardHalfPoints: Awards
     }
+    /// The live automatic decision, as this seat sees it: only its own committed answer, never the other seat's.
+    struct AutomaticDecision: Decodable {
+        let decisionId: String
+        let currentStake: Int
+        let proposedStake: Int
+        let yourAnswer: String?
+    }
+    /// The most recent resolved decision, kept on return and replaced by the next one.
+    struct AutomaticOutcome: Decodable {
+        struct Choices: Decodable {
+            let white: String
+            let black: String
+        }
+        let decisionId: String
+        let currentStake: Int
+        let proposedStake: Int
+        let choices: Choices
+        let outcome: String
+    }
     let id: String
     let revision: Int
     let state: String
@@ -35,6 +54,8 @@ struct OnlineSnapshot: Decodable {
     let pendingDouble: DoubleOffer?
     let result: Result?
     let legalMoves: [Move]
+    let pendingAutomatic: AutomaticDecision?
+    let automaticOutcome: AutomaticOutcome?
 }
 
 struct OnlineGameReply: Decodable {
@@ -49,6 +70,10 @@ struct OnlineAction: Codable {
     let from: String?
     let to: String?
     let promotion: String?
+    /// An automatic answer binds to its decision, not to the revision: the other seat answering first must not
+    /// invalidate it.
+    var decisionId: String? = nil
+    var answer: String? = nil
 }
 
 struct OnlineCancellationReply: Decodable {

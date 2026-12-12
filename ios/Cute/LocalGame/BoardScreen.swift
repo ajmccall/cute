@@ -278,7 +278,7 @@ private struct DoubleResponseView: View {
 }
 
 /// Game actions side by side, or stacked when they don't fit across, as stock bordered buttons.
-private struct ActionRow<Actions: View>: View {
+struct ActionRow<Actions: View>: View {
     @ViewBuilder let actions: Actions
 
     var body: some View {
@@ -310,7 +310,7 @@ private struct ReadFailureView: View {
     }
 }
 
-private extension View {
+extension View {
     /// Stock bordered buttons in the primary colour, whose labels keep full text contrast.
     func gameActionStyle() -> some View {
         buttonStyle(.bordered).tint(.primary)
