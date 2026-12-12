@@ -50,10 +50,11 @@ import Testing
         #expect(OnlineBoardText.automaticContinued(stake: 2) == "Play continues for 2 points.")
     }
 
-    @Test func theStatusKeepsTheTurnDuringAPendingAutomaticDecision() throws {
+    /// No move is legal while the decision waits, so the board announces no turn beside it.
+    @Test func theStatusIsSuppressedDuringAPendingAutomaticDecision() throws {
         let reply = OnlineGameReply(seat: .white, game: try snapshot())
-        #expect(reply.status == .toMove(.black, inCheck: false))
-        #expect(reply.status.map(BoardText.status) == "Black to move")
+        #expect(reply.game.state == .awaitingAutomatic)
+        #expect(reply.status == nil)
     }
 
     @Test func theStatusNamesTheResponderDuringAVoluntaryDouble() throws {

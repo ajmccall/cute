@@ -79,6 +79,12 @@ import Testing
         #expect(OnlineGameReply(seat: .white, game: Self.online(.waiting, position: nil)).status == nil)
     }
 
+    /// Neither seat can move while an automatic decision waits, so no turn or check is announced beside it.
+    @Test(arguments: [PieceColor.white, PieceColor.black])
+    func onlineAPendingAutomaticDecisionHasNoStatus(seat: PieceColor) {
+        #expect(OnlineGameReply(seat: seat, game: Self.online(.awaitingAutomatic, inCheck: true)).status == nil)
+    }
+
     @Test(arguments: [
         (1 as Int?, nil as PieceColor?, "Either player can offer"),
         (2, .white, "Only White can offer"),

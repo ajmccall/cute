@@ -69,9 +69,11 @@ struct OnlineGameReply {
 
     /// What the board's status line reports to this seat, once the game has a position. While a double waits for
     /// its answer, the offerer is told it waits for the responder and the responder is asked to answer. Check is
-    /// what the service says.
+    /// what the service says. While an automatic decision waits, no move is legal: its own panel carries the
+    /// stakes, the consequences and this seat's choice, so no turn or check is announced beside it.
     var status: BoardStatus? {
         guard let position = game.position else { return nil }
+        if game.state == .awaitingAutomatic { return nil }
         if let offer = game.pendingDouble {
             return seat == offer.offerer
                 ? .waitingForAnswer(responder: offer.responder)

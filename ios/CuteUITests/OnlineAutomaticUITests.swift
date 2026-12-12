@@ -28,7 +28,8 @@ final class OnlineAutomaticUITests: XCTestCase {
         // Automatic doubles are on in every online game: there is no switch here, and the saved local match's
         // setting is not shown or changed by this screen.
         XCTAssertFalse(app.switches["Automatic doubles"].exists)
-        XCTAssertEqual(app.staticTexts["online-status"].label, "Black to move")
+        // No move is legal while the decision waits, so VoiceOver is told no turn or check.
+        XCTAssertFalse(app.staticTexts["online-status"].exists, "No turn is announced beside the decision")
         // The triggering move's position, captures and material stay on the board, this seat at the bottom.
         XCTAssertEqual(app.buttons["square-c3"].label, "c3, White knight")
         XCTAssertTrue(app.staticTexts["captures-white"].exists)
@@ -115,7 +116,7 @@ final class OnlineAutomaticUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["automaticOwnChoice"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["automaticOwnChoice"].label, "You chose Stop.")
         XCTAssertEqual(app.staticTexts["automaticWaiting"].label, "Waiting for your opponent to answer.")
-        XCTAssertFalse(app.staticTexts["online-status"].label.contains("wins"))
+        XCTAssertFalse(app.staticTexts["online-status"].exists, "Neither a result nor a move is announced yet")
         try app.performAccessibilityAudit()
         capture(app, "online-game-C27-reopened-own-answer")
     }

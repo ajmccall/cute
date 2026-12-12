@@ -53,6 +53,8 @@ class OnlineAutomaticBoardTest {
         rule.onNodeWithText("Resign").assertDoesNotExist()
         // Neither seat may offer, so the board advertises no right to offer beside the decision.
         rule.onNodeWithText("Either player can offer").assertDoesNotExist()
+        // No move is legal while the decision waits, so TalkBack is told no turn or check.
+        rule.onNodeWithText("Black to move").assertDoesNotExist()
         rule.onNodeWithText("Join game").assertDoesNotExist()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
     }

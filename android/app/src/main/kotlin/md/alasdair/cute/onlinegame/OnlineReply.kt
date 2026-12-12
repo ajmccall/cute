@@ -80,10 +80,13 @@ data class AutomaticOutcome(
 /**
  * What the board's status line reports to [seat], once the Game has a position. While a double
  * waits for its answer, the offerer is told it waits for the responder and the responder is
- * asked to answer. Check is what the service says.
+ * asked to answer. Check is what the service says. While an automatic decision waits, no move is
+ * legal: its own panel carries the stakes, the consequences and this Seat's choice, so no turn
+ * or check is announced beside it.
  */
 internal fun Snapshot.status(seat: Side): BoardStatus? {
     val position = position ?: return null
+    if (state == Snapshot.State.AwaitingAutomatic) return null
     val offer = pendingDouble?.takeIf { state == Snapshot.State.AwaitingDouble }
     val result = result?.takeIf { state == Snapshot.State.Finished }
     return when {

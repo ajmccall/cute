@@ -73,15 +73,19 @@ struct OnlineBoardScreen: View {
                     }.buttonStyle(.bordered).tint(.primary)
                     if discardFailed { Text("Couldn’t confirm the latest game state. Try again.") }
                 }
-                if let reply = game.reply, let position = reply.game.position, let status = reply.status {
+                if let reply = game.reply, let position = reply.game.position {
                     let snapshot = reply.game
-                    Text(BoardText.status(status))
-                        .font(.title2.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("online-status")
-                        .onChange(of: BoardText.announcement(status, award: snapshot.award)) { _, announcement in
-                            AccessibilityNotification.Announcement(announcement).post()
-                        }
+                    // A pending automatic decision has no turn or check to report: its panel says what is at
+                    // stake and what this seat chose, and announcing a move beside it would be untrue.
+                    if let status = reply.status {
+                        Text(BoardText.status(status))
+                            .font(.title2.weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("online-status")
+                            .onChange(of: BoardText.announcement(status, award: snapshot.award)) { _, announcement in
+                                AccessibilityNotification.Announcement(announcement).post()
+                            }
+                    }
                     if let award = snapshot.award {
                         Text(BoardText.award(award, spoken: false))
                             .font(.body)
