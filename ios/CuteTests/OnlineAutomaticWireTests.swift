@@ -11,7 +11,7 @@ import Testing
         #expect(own.game.pendingAutomatic?.decisionId == "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90")
         #expect(own.game.pendingAutomatic?.currentStake == 1)
         #expect(own.game.pendingAutomatic?.proposedStake == 2)
-        #expect(own.game.pendingAutomatic?.yourAnswer == "continue")
+        #expect(own.game.pendingAutomatic?.yourAnswer == .continuePlay)
         #expect(own.game.automaticOutcome == nil)
 
         let opponent = try decoded("automatic-opponent-read")
@@ -25,9 +25,9 @@ import Testing
 
     @Test func aResolutionCarriesBothChoicesAndTheOutcome() async throws {
         let reply = try decoded("automatic-stopped")
-        #expect(reply.game.automaticOutcome?.choices.white == "continue")
-        #expect(reply.game.automaticOutcome?.choices.black == "stop")
-        #expect(reply.game.automaticOutcome?.outcome == "whiteContinued")
+        #expect(reply.game.automaticOutcome?.choices.white == .continuePlay)
+        #expect(reply.game.automaticOutcome?.choices.black == .stop)
+        #expect(reply.game.automaticOutcome?.outcome == .whiteContinued)
         #expect(reply.game.pendingAutomatic == nil)
         #expect(reply.game.result == .win(.white, .automaticDouble))
         #expect(reply.game.award == .win(.white, 1))

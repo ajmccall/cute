@@ -20,21 +20,24 @@ struct OnlineSnapshot: Equatable {
         let decisionId: String
         let currentStake: Int
         let proposedStake: Int
-        let yourAnswer: String?
+        let yourAnswer: OnlineAutomaticAnswer?
     }
 
     /// The most recent resolved decision, kept on return and replaced by the next one.
     struct AutomaticOutcome: Equatable {
         struct Choices: Equatable {
-            let white: String
-            let black: String
+            let white: OnlineAutomaticAnswer
+            let black: OnlineAutomaticAnswer
         }
 
-        let decisionId: String
-        let currentStake: Int
+        /// What resolving both choices did to the game.
+        enum Outcome: Equatable {
+            case bothContinued, whiteContinued, blackContinued, bothStopped
+        }
+
         let proposedStake: Int
         let choices: Choices
-        let outcome: String
+        let outcome: Outcome
     }
 
     /// The highest stake. Once a game is played for it, neither player can offer a double.
@@ -126,15 +129,16 @@ extension OnlineSnapshot: Decodable {
             Move(from: try Translate.square($0.from), to: try Translate.square($0.to),
                  promotion: try $0.promotion.map(Translate.promotion))
         }
-        pendingAutomatic = wire.pendingAutomatic.map {
+        pendingAutomatic = try wire.pendingAutomatic.map {
             AutomaticDecision(decisionId: $0.decisionId, currentStake: $0.currentStake,
-                              proposedStake: $0.proposedStake, yourAnswer: $0.yourAnswer)
+                              proposedStake: $0.proposedStake,
+                              yourAnswer: try $0.yourAnswer.map(Translate.answer))
         }
-        automaticOutcome = wire.automaticOutcome.map {
-            AutomaticOutcome(decisionId: $0.decisionId, currentStake: $0.currentStake,
-                             proposedStake: $0.proposedStake,
-                             choices: .init(white: $0.choices.white, black: $0.choices.black),
-                             outcome: $0.outcome)
+        automaticOutcome = try wire.automaticOutcome.map {
+            AutomaticOutcome(proposedStake: $0.proposedStake,
+                             choices: .init(white: try Translate.answer($0.choices.white),
+                                            black: try Translate.answer($0.choices.black)),
+                             outcome: try Translate.outcome($0.outcome))
         }
     }
 }
@@ -177,6 +181,26 @@ private enum Translate {
         switch name {
         case "white": .white
         case "black": .black
+        default: throw OnlineServiceError.invalidResponse
+        }
+    }
+
+    /// The one choice an automatic decision gives each seat, as an answer or as a recorded choice.
+    static func answer(_ name: String) throws -> OnlineAutomaticAnswer {
+        switch name {
+        case "continue": .continuePlay
+        case "stop": .stop
+        default: throw OnlineServiceError.invalidResponse
+        }
+    }
+
+    /// What resolving both choices did to the game.
+    static func outcome(_ name: String) throws -> OnlineSnapshot.AutomaticOutcome.Outcome {
+        switch name {
+        case "bothContinued": .bothContinued
+        case "whiteContinued": .whiteContinued
+        case "blackContinued": .blackContinued
+        case "bothStopped": .bothStopped
         default: throw OnlineServiceError.invalidResponse
         }
     }

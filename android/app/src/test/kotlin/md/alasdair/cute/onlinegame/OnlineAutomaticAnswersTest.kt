@@ -40,13 +40,13 @@ class OnlineAutomaticAnswersTest {
     @Test
     fun `a confirmed answer shows only this seat's own choice while it waits`() = runTest {
         val game = openAnswering()
-        phone.service.game = awaited().answered("continue")
+        phone.service.game = awaited().answered(AutomaticAnswer.Continue)
 
         game.answerAutomatic(true)
         advanceUntilIdle()
 
         assertEquals(
-            PendingAutomatic(DECISION, 1, 2, "continue"),
+            PendingAutomatic(DECISION, 1, 2, AutomaticAnswer.Continue),
             game.uiState.value.game?.pendingAutomatic
         )
         assertEquals(Snapshot.State.AwaitingAutomatic, game.uiState.value.game?.state)
@@ -56,7 +56,7 @@ class OnlineAutomaticAnswersTest {
 
     @Test
     fun `a seat that has already answered cannot answer again`() = runTest {
-        phone.service.game = awaited().answered("stop")
+        phone.service.game = awaited().answered(AutomaticAnswer.Stop)
         val game = open()
 
         game.answerAutomatic(true)
@@ -98,7 +98,7 @@ class OnlineAutomaticAnswersTest {
     fun `an answer saved before the app closed is sent again exactly as saved`() = runTest {
         val saved = answerAction()
         phone.seats.saved = SEAT.copy(pending = saved)
-        phone.service.game = awaited().answered("continue")
+        phone.service.game = awaited().answered(AutomaticAnswer.Continue)
 
         val game = OnlineGameViewModel("game-1", phone.launch().also { it.load() })
         assertEquals(Connection.ActionPending, game.uiState.value.connection)
@@ -153,7 +153,7 @@ class OnlineAutomaticAnswersTest {
         null
     )
 
-    private fun ServiceReply.Game.answered(answer: String) = copy(
+    private fun ServiceReply.Game.answered(answer: AutomaticAnswer) = copy(
         game = game.copy(pendingAutomatic = game.pendingAutomatic?.copy(yourAnswer = answer))
     )
 

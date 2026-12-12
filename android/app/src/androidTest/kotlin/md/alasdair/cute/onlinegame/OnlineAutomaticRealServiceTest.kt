@@ -79,7 +79,7 @@ class OnlineAutomaticRealServiceTest {
         assertEquals(Snapshot.State.Playing, resolved.state)
         assertEquals(2, resolved.stake)
         assertNull(resolved.pendingAutomatic)
-        assertEquals("bothContinued", resolved.automaticOutcome?.outcome)
+        assertEquals(AutomaticOutcome.Outcome.BothContinued, resolved.automaticOutcome?.outcome)
         assertNull(resolved.result)
         rule.onNodeWithText("Automatic double").assertDoesNotExist()
     }
@@ -442,13 +442,20 @@ class OnlineAutomaticRealServiceTest {
         assertNull(pending.result)
     }
 
+    /** The contract's text for a transmitted answer, or null when nothing is committed. */
+    private fun answerNamed(answer: AutomaticAnswer?) = when (answer) {
+        AutomaticAnswer.Continue -> "continue"
+        AutomaticAnswer.Stop -> "stop"
+        null -> null
+    }
+
     /** This seat's own answer is public to it, and the other seat still has no answer to read. */
     private fun assertOwnAnswerOnly(choice: String) {
         board.awaitText("You chose ${choice.replaceFirstChar { it.uppercase() }}.")
         rule.onNodeWithText("Waiting for your opponent to answer.").assertExists()
         rule.onNodeWithText("Continue").assertDoesNotExist()
         val mine = state(mine = true)
-        assertEquals(choice, mine.pendingAutomatic?.yourAnswer)
+        assertEquals(choice, answerNamed(mine.pendingAutomatic?.yourAnswer))
         val theirs = state(mine = false)
         assertNull(theirs.pendingAutomatic?.yourAnswer)
         assertNull(theirs.result)

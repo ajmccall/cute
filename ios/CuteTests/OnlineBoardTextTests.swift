@@ -38,7 +38,7 @@ import Testing
     }
 
     @Test func theThreeConsequenceSentencesAreTheSchemasOneExplanation() {
-        let sentences = [OnlineBoardText.automaticBothContinueEffect(stake: 2),
+        let sentences = [OnlineBoardText.automaticBothContinueEffect(proposed: 4),
                          OnlineBoardText.automaticOneContinuesEffect(stake: 2),
                          OnlineBoardText.automaticBothStopEffect(stake: 2, spoken: false)]
         #expect(sentences.joined(separator: " ") == BoardText.automaticEffects(stake: 2, spoken: false))

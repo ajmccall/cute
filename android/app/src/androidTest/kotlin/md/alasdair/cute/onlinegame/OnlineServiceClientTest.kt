@@ -127,7 +127,7 @@ class OnlineServiceClientTest {
         val own = (answered.getGame("game-example", "seat") as ServiceReply.Game).game
         val other = (opponent.getGame("game-example", "seat") as ServiceReply.Game).game
 
-        assertEquals("continue", own.pendingAutomatic?.yourAnswer)
+        assertEquals(AutomaticAnswer.Continue, own.pendingAutomatic?.yourAnswer)
         assertEquals(null, other.pendingAutomatic?.yourAnswer)
         assertEquals(own.pendingAutomatic?.decisionId, other.pendingAutomatic?.decisionId)
         assertEquals(null, other.result)
@@ -145,12 +145,10 @@ class OnlineServiceClientTest {
 
         assertEquals(
             AutomaticOutcome(
-                "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
-                1,
                 2,
-                "continue",
-                "stop",
-                "whiteContinued"
+                AutomaticAnswer.Continue,
+                AutomaticAnswer.Stop,
+                AutomaticOutcome.Outcome.WhiteContinued
             ),
             game.automaticOutcome
         )

@@ -84,15 +84,18 @@ fun AutomaticResolution(outcome: AutomaticOutcome) {
                 choiceName(outcome.blackChoice)
             )
         )
-        if (outcome.outcome == "bothContinued") {
+        if (outcome.outcome == AutomaticOutcome.Outcome.BothContinued) {
             Text(stringResource(R.string.automatic_continued, points(outcome.proposedStake)))
         }
     }
 }
 
 @Composable
-private fun choiceName(answer: String) = stringResource(
-    if (answer == "continue") R.string.automatic_continue else R.string.automatic_stop
+private fun choiceName(answer: AutomaticAnswer) = stringResource(
+    when (answer) {
+        AutomaticAnswer.Continue -> R.string.automatic_continue
+        AutomaticAnswer.Stop -> R.string.automatic_stop
+    }
 )
 
 @Composable
@@ -119,7 +122,12 @@ private fun AutomaticDecisionPreview() {
 private fun AutomaticResolutionPreview() {
     CuteTheme {
         AutomaticResolution(
-            AutomaticOutcome(DECISION, 1, 2, "continue", "continue", "bothContinued")
+            AutomaticOutcome(
+                2,
+                AutomaticAnswer.Continue,
+                AutomaticAnswer.Continue,
+                AutomaticOutcome.Outcome.BothContinued
+            )
         )
     }
 }

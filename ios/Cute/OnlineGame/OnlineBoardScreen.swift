@@ -204,7 +204,7 @@ private struct AutomaticDecisionPanel: View {
     let canAnswer: Bool
     let answer: (OnlineAutomaticAnswer) -> Void
 
-    private var confirmed: OnlineAutomaticAnswer? { decision.yourAnswer.flatMap(OnlineAutomaticAnswer.init(rawValue:)) }
+    private var confirmed: OnlineAutomaticAnswer? { decision.yourAnswer }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -226,7 +226,7 @@ private struct AutomaticDecisionPanel: View {
             // The same explanation for both seats, one sentence to a line so it wraps rather than shrinking at
             // the largest text size, and one element so VoiceOver reads it with the half in words.
             VStack(alignment: .leading, spacing: 4) {
-                Text(OnlineBoardText.automaticBothContinueEffect(stake: decision.currentStake))
+                Text(OnlineBoardText.automaticBothContinueEffect(proposed: decision.proposedStake))
                 Text(OnlineBoardText.automaticOneContinuesEffect(stake: decision.currentStake))
                 Text(OnlineBoardText.automaticBothStopEffect(stake: decision.currentStake, spoken: false))
             }
@@ -256,12 +256,9 @@ private struct AutomaticResolutionPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let white = OnlineAutomaticAnswer(rawValue: outcome.choices.white),
-               let black = OnlineAutomaticAnswer(rawValue: outcome.choices.black) {
-                Text(OnlineBoardText.automaticChoices(white: white, black: black))
-                    .accessibilityIdentifier("automaticChoices")
-            }
-            if outcome.outcome == "bothContinued" {
+            Text(OnlineBoardText.automaticChoices(white: outcome.choices.white, black: outcome.choices.black))
+                .accessibilityIdentifier("automaticChoices")
+            if outcome.outcome == .bothContinued {
                 Text(OnlineBoardText.automaticContinued(stake: outcome.proposedStake))
                     .accessibilityIdentifier("automaticContinued")
             }

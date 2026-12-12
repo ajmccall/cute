@@ -15,7 +15,7 @@ import Testing
         #expect(table.white.pendingAutomatic?.proposedStake == 2)
 
         await table.answer(.white, .continuePlay)
-        #expect(table.white.pendingAutomatic?.yourAnswer == "continue")
+        #expect(table.white.pendingAutomatic?.yourAnswer == .continuePlay)
         #expect(table.white.automaticOutcome == nil)
         // The other seat's answer is still open and this seat's choice is not disclosed to it.
         let observer = table.reopenedBlack()
@@ -36,9 +36,9 @@ import Testing
             #expect(seat.reply?.game.stake == 2)
             #expect(seat.reply?.game.nextDoubler == nil, "The voluntary right is unchanged")
             #expect(seat.position?.sideToMove == .black, "The position and side to move are kept")
-            #expect(seat.automaticOutcome?.choices.white == "continue")
-            #expect(seat.automaticOutcome?.choices.black == "continue")
-            #expect(seat.automaticOutcome?.outcome == "bothContinued")
+            #expect(seat.automaticOutcome?.choices.white == .continuePlay)
+            #expect(seat.automaticOutcome?.choices.black == .continuePlay)
+            #expect(seat.automaticOutcome?.outcome == .bothContinued)
             #expect(seat.pendingAutomatic == nil)
         }
         #expect(table.black.canMove)
@@ -53,7 +53,7 @@ import Testing
         #expect(table.black.reply?.game.state == .awaitingAutomatic)
         #expect(table.black.reply?.game.result == nil)
         #expect(table.black.automaticOutcome == nil)
-        #expect(table.black.pendingAutomatic?.yourAnswer == "stop")
+        #expect(table.black.pendingAutomatic?.yourAnswer == .stop)
         await table.white.refresh()
         #expect(table.white.pendingAutomatic?.yourAnswer == nil)
         #expect(table.white.reply?.game.result == nil)
@@ -67,9 +67,9 @@ import Testing
             #expect(seat.reply?.game.result == .win(.white, .automaticDouble))
             #expect(seat.reply?.game.award == .win(.white, 1), "Awarded at the old stake")
             #expect(seat.reply?.game.stake == 1)
-            #expect(seat.automaticOutcome?.choices.white == "continue")
-            #expect(seat.automaticOutcome?.choices.black == "stop")
-            #expect(seat.automaticOutcome?.outcome == "whiteContinued")
+            #expect(seat.automaticOutcome?.choices.white == .continuePlay)
+            #expect(seat.automaticOutcome?.choices.black == .stop)
+            #expect(seat.automaticOutcome?.outcome == .whiteContinued)
             #expect(!seat.canResign)
             #expect(!seat.canOfferDouble)
         }
@@ -86,7 +86,7 @@ import Testing
             #expect(seat.reply?.game.result == .draw(.automaticDouble))
             #expect(seat.reply?.game.result == .draw(.automaticDouble))
             #expect(seat.reply?.game.award == .split(1))
-            #expect(seat.automaticOutcome?.outcome == "bothStopped")
+            #expect(seat.automaticOutcome?.outcome == .bothStopped)
         }
     }
 
@@ -137,7 +137,7 @@ import Testing
         #expect(table.black.automaticOutcome == nil)
 
         await table.white.refresh()
-        #expect(table.white.pendingAutomatic?.yourAnswer == "stop")
+        #expect(table.white.pendingAutomatic?.yourAnswer == .stop)
         #expect(table.white.pendingAutomatic?.decisionId == decision)
         #expect(table.whiteStore.pending == nil)
         #expect(table.white.reply?.game.result == nil, "A first Stop does not finish the game")
@@ -160,7 +160,7 @@ import Testing
         await table.black.refresh()
         #expect(table.black.reply?.game.result == .win(.white, .automaticDouble))
         #expect(table.black.reply?.game.award == .win(.white, 1))
-        #expect(table.black.automaticOutcome?.choices.black == "stop")
+        #expect(table.black.automaticOutcome?.choices.black == .stop)
         #expect(table.blackStore.pending == nil)
         let resolved = table.black.reply?.game.revision
 
@@ -168,7 +168,7 @@ import Testing
         #expect(table.black.reply?.game.revision == resolved, "The retry awards nothing twice")
         await table.white.refresh()
         #expect(table.white.reply?.game.result == .win(.white, .automaticDouble))
-        #expect(table.white.automaticOutcome?.choices.white == "continue")
+        #expect(table.white.automaticOutcome?.choices.white == .continuePlay)
     }
 
     @Test(.enabled(if: fixture("real-automatic-at32") != nil))
@@ -218,13 +218,13 @@ import Testing
             try await Task.sleep(for: .seconds(1))
         }
         #expect(reopened.connection == .current, "The restarted service answered after \(attempts) attempts")
-        #expect(reopened.pendingAutomatic?.yourAnswer == "stop")
+        #expect(reopened.pendingAutomatic?.yourAnswer == .stop)
         #expect(reopened.automaticOutcome == nil)
 
         // Retrying the exact saved request after the restart commits nothing twice.
         await table.white.refresh()
         #expect(table.white.connection == .current)
-        #expect(table.white.pendingAutomatic?.yourAnswer == "stop")
+        #expect(table.white.pendingAutomatic?.yourAnswer == .stop)
         #expect(table.whiteStore.pending == nil)
         await table.black.refresh()
         #expect(table.black.pendingAutomatic?.yourAnswer == nil)

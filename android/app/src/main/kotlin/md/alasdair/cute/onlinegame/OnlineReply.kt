@@ -50,6 +50,12 @@ data class Snapshot(
 data class PendingDouble(val offerer: Side, val responder: Side)
 
 /**
+ * The one choice an automatic decision gives each Seat, as this Seat's own answer and as a
+ * recorded choice: the contract's `continue` or `stop`.
+ */
+enum class AutomaticAnswer { Continue, Stop }
+
+/**
  * The live automatic decision: the stakes it names, and this Seat's own answer, which stays null
  * until it commits one. The opponent's answer is never part of what a Seat reads.
  */
@@ -57,18 +63,19 @@ data class PendingAutomatic(
     val decisionId: String,
     val currentStake: Int,
     val proposedStake: Int,
-    val yourAnswer: String?
+    val yourAnswer: AutomaticAnswer?
 )
 
 /** Both Seats' choices, public once both answers commit, and what resolving them did. */
 data class AutomaticOutcome(
-    val decisionId: String,
-    val currentStake: Int,
     val proposedStake: Int,
-    val whiteChoice: String,
-    val blackChoice: String,
-    val outcome: String
-)
+    val whiteChoice: AutomaticAnswer,
+    val blackChoice: AutomaticAnswer,
+    val outcome: Outcome
+) {
+    /** What resolving both choices did to the Game. */
+    enum class Outcome { BothContinued, WhiteContinued, BlackContinued, BothStopped }
+}
 
 /**
  * What the board's status line reports to [seat], once the Game has a position. While a double
@@ -182,17 +189,15 @@ internal object OnlineReply {
                     it.decisionId,
                     it.currentStake,
                     it.proposedStake,
-                    it.yourAnswer
+                    it.yourAnswer?.let(::answer)
                 )
             },
             automaticOutcome = wire.automaticOutcome?.let {
                 AutomaticOutcome(
-                    it.decisionId,
-                    it.currentStake,
                     it.proposedStake,
-                    it.choices.white,
-                    it.choices.black,
-                    it.outcome
+                    answer(it.choices.white),
+                    answer(it.choices.black),
+                    outcome(it.outcome)
                 )
             }
         )
@@ -202,6 +207,20 @@ internal object OnlineReply {
         "white" -> Side.White
         "black" -> Side.Black
         else -> untranslatable("side", name)
+    }
+
+    private fun answer(name: String): AutomaticAnswer = when (name) {
+        "continue" -> AutomaticAnswer.Continue
+        "stop" -> AutomaticAnswer.Stop
+        else -> untranslatable("automatic answer", name)
+    }
+
+    private fun outcome(name: String): AutomaticOutcome.Outcome = when (name) {
+        "bothContinued" -> AutomaticOutcome.Outcome.BothContinued
+        "whiteContinued" -> AutomaticOutcome.Outcome.WhiteContinued
+        "blackContinued" -> AutomaticOutcome.Outcome.BlackContinued
+        "bothStopped" -> AutomaticOutcome.Outcome.BothStopped
+        else -> untranslatable("automatic outcome", name)
     }
 
     private fun state(name: String): Snapshot.State = when (name) {

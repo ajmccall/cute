@@ -34,7 +34,7 @@ import Testing
         #expect(sent.answer == answer.rawValue)
         #expect(sent.expectedRevision == 11)
         #expect(store.pending == nil)
-        #expect(game.pendingAutomatic?.yourAnswer == answer.rawValue)
+        #expect(game.pendingAutomatic?.yourAnswer == answer)
         #expect(!game.canAnswerAutomatic, "A confirmed answer replaces the choices")
         #expect(game.automaticOutcome == nil, "Nothing resolves before the other seat answers")
         #expect(game.reply?.game.state == .awaitingAutomatic)
@@ -59,9 +59,9 @@ import Testing
         #expect(game.reply?.game.stake == 2)
         #expect(game.reply?.game.nextDoubler == nil, "The voluntary right is unchanged")
         #expect(game.position?.sideToMove == .black, "The side to move after the triggering move keeps the turn")
-        #expect(game.automaticOutcome?.choices.white == "continue")
-        #expect(game.automaticOutcome?.choices.black == "continue")
-        #expect(game.automaticOutcome?.outcome == "bothContinued")
+        #expect(game.automaticOutcome?.choices.white == .continuePlay)
+        #expect(game.automaticOutcome?.choices.black == .continuePlay)
+        #expect(game.automaticOutcome?.outcome == .bothContinued)
         #expect(game.pendingAutomatic == nil)
         #expect(!game.canMove, "White answered; Black is to move")
         #expect(game.connection == .current)
@@ -79,8 +79,8 @@ import Testing
             ?? .draw(.automaticDouble)
         #expect(game.reply?.game.result == ending)
         #expect(game.reply?.game.stake == 1, "The award is at the old stake")
-        #expect(game.automaticOutcome?.choices.white == white)
-        #expect(game.automaticOutcome?.choices.black == black)
+        #expect(game.automaticOutcome?.choices.white == OnlineAutomaticAnswer(rawValue: white))
+        #expect(game.automaticOutcome?.choices.black == OnlineAutomaticAnswer(rawValue: black))
         #expect(game.position != nil, "The position stays on the final board")
         #expect(!game.canResign)
         #expect(!game.canOfferDouble)
@@ -108,7 +108,7 @@ import Testing
         #expect(bodies.first == bodies.last, "The original request is retried unchanged")
         #expect(store.sent.last?.actionId == saved.actionId)
         #expect(store.pending == nil)
-        #expect(reopened.pendingAutomatic?.yourAnswer == "continue")
+        #expect(reopened.pendingAutomatic?.yourAnswer == .continuePlay)
         #expect(reopened.connection == .current)
     }
 
@@ -130,7 +130,7 @@ import Testing
         #expect(bodies.first == bodies.last)
         #expect(reopened.reply?.game.result == .win(.white, .automaticDouble))
         #expect(reopened.reply?.game.award == .win(.white, 1), "Awarded at the old stake")
-        #expect(reopened.automaticOutcome?.outcome == "whiteContinued")
+        #expect(reopened.automaticOutcome?.outcome == .whiteContinued)
         #expect(store.pending == nil)
     }
 
@@ -145,14 +145,14 @@ import Testing
         #expect(game.actionRejected)
         #expect(game.pendingAutomatic == nil)
         #expect(game.reply?.game.state == .playing)
-        #expect(game.automaticOutcome?.outcome == "bothContinued")
+        #expect(game.automaticOutcome?.outcome == .bothContinued)
     }
 
     @Test func aSeatThatHasAnsweredCannotAnswerTwice() async throws {
         let transport = try Transport(body: read("automatic-own-answer"))
         let store = AutomaticPendingStore()
         let game = try await opened(transport, store: store)
-        #expect(game.pendingAutomatic?.yourAnswer == "continue")
+        #expect(game.pendingAutomatic?.yourAnswer == .continuePlay)
         #expect(!game.canAnswerAutomatic)
         await game.answerAutomatic(.stop)
         #expect(transport.requests.filter { $0.httpMethod == "POST" }.isEmpty)
@@ -167,7 +167,7 @@ import Testing
         await game.refresh()
         #expect(game.reply?.game.state == .playing)
         #expect(game.reply?.game.stake == 2)
-        #expect(game.automaticOutcome?.outcome == "bothContinued")
+        #expect(game.automaticOutcome?.outcome == .bothContinued)
     }
 
     @Test func answeringIsNotOfferedOnceTheDecisionHasResolved() async throws {
