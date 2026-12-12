@@ -178,6 +178,8 @@ class OnlineAutomaticBoardTest {
         rule.onNodeWithText("White wins · Opponent stopped at automatic double").assertExists()
         rule.onNodeWithText("White earns 1 point.").assertExists()
         rule.onNodeWithText("Stake: 1 point").assertExists()
+        // The resolved Game is finished, so its board advertises no right to offer.
+        rule.onNodeWithText("Either player can offer").assertDoesNotExist()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
         rule.onNodeWithText("Join game").performScrollTo().assertExists()
     }

@@ -94,6 +94,8 @@ fun OnlineGameScreen(
             val sideToMove = position.sideToMove
             // A pending automatic decision shows the current stake in its own panel, and neither
             // seat may offer, so the board advertises neither a stake nor a right to offer.
+            // A finished Game keeps its stake beside the result, but no seat may offer, so it
+            // advertises no right to offer.
             if (game.state != Snapshot.State.AwaitingAutomatic) {
                 Text(
                     stringResource(
@@ -101,7 +103,9 @@ fun OnlineGameScreen(
                         pluralStringResource(R.plurals.points, game.stake, game.stake)
                     )
                 )
-                Text(rightToOffer(game.stake, game.nextDoubler))
+                if (game.state != Snapshot.State.Finished) {
+                    Text(rightToOffer(game.stake, game.nextDoubler))
+                }
             }
             game.automaticOutcome?.let { AutomaticResolution(it) }
             game.pendingAutomatic?.takeIf { game.state == Snapshot.State.AwaitingAutomatic }
