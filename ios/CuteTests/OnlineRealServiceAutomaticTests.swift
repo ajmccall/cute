@@ -172,7 +172,7 @@ import Testing
     func atThirtyTwoTheDecisionProposesSixtyFourAndOnlyBothContinuingRaisesTheStake() async throws {
         let table = try RealTable("real-automatic-at32")
         try await table.escalate(takes: 5)
-        try await table.triggerDecision()
+        try await table.reachOpeningMilestoneAtCap()
         #expect(table.white.pendingAutomatic?.currentStake == 32)
         #expect(table.white.pendingAutomatic?.proposedStake == 64)
         #expect(table.white.reply?.game.stake == 32, "The stake is unchanged while the decision is pending")
