@@ -61,10 +61,8 @@ fun AutomaticDecision(decision: PendingAutomatic, enabled: Boolean, onAnswer: (B
                     Text(stringResource(R.string.automatic_stop))
                 }
             } else {
-                Column(Modifier.semantics(mergeDescendants = true) {}) {
-                    Text(
-                        stringResource(R.string.automatic_own_choice, choiceName(ownAnswer))
-                    )
+                Column {
+                    Text(stringResource(R.string.automatic_own_choice, choiceName(ownAnswer)))
                     Text(stringResource(R.string.automatic_waiting))
                 }
             }
