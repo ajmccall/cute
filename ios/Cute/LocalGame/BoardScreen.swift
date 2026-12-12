@@ -312,7 +312,7 @@ private struct ReadFailureView: View {
     }
 }
 
-private extension View {
+extension View {
     /// Stock bordered buttons in the primary colour, whose labels keep full text contrast.
     func gameActionStyle() -> some View {
         buttonStyle(.bordered).tint(.primary)

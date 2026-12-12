@@ -20,6 +20,9 @@ _Avoid_: Goal, match length
 White's and Black's points totals in the current match, each the sum of the points awarded to that colour in its games.
 _Avoid_: Score (alone), tally
 
+**Automatic double**:
+A decision triggered by a position milestone in a **Game**, asking both players privately whether to continue at twice the current stake. Both continuing raises the stake; one continuing wins the old stake; neither continuing draws at the old stake.
+
 **Pass-and-play**:
 Two people taking turns on the same device in the same game.
 

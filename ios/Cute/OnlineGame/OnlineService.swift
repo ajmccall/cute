@@ -7,6 +7,10 @@ struct OnlineAction: Codable {
     let from: String?
     let to: String?
     let promotion: String?
+    /// An automatic answer binds to its decision, not to the revision: the other seat answering first must not
+    /// invalidate it.
+    var decisionId: String? = nil
+    var answer: String? = nil
 }
 
 protocol OnlineTransport {

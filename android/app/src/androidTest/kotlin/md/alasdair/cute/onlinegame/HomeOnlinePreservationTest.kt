@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -69,10 +70,12 @@ class HomeOnlinePreservationTest {
         board.cleanUp()
     }
 
-    private fun fixture(name: String): String = JSONObject(
+    private fun fixture(name: String): String = automatic(name).toString()
+
+    private fun automatic(name: String = "automatic-triggered.json") = JSONObject(
         InstrumentationRegistry.getInstrumentation().context.assets.open(name)
             .bufferedReader().use { it.readText() }
-    ).getJSONObject("response").toString()
+    ).getJSONObject("response")
 
     private fun launch(pending: MoveAction? = null, pendingJoin: Boolean = false) {
         board.enableAccessibilityChecks()
@@ -232,6 +235,99 @@ class HomeOnlinePreservationTest {
         rule.onNodeWithText("Retry").performScrollTo().performClick()
         await("White to move")
         rule.onNodeWithText("Offer double").assertExists()
+    }
+
+    @Test fun pendingAutomaticDecisionSurvivesHomeAndLocalPlay() {
+        response.set(automatic().toString())
+        roundTrip("Automatic double")
+        rule.onNodeWithText("Continue for 2 points?").assertExists()
+        rule.onNodeWithText("Continue").assertExists()
+        rule.onNodeWithText("Stop").assertExists()
+        rule.onNodeWithText("Offer double").assertDoesNotExist()
+        rule.onNodeWithText("Join game").assertDoesNotExist()
+        back()
+        await("Resume online game")
+        rule.onNodeWithText("Join game").assertDoesNotExist()
+    }
+
+    @Test fun theLocalAutomaticDoublesSwitchLeavesTheOnlineDecisionAlone() {
+        response.set(automatic().toString())
+        launch()
+        openGame()
+        await("Automatic double")
+        homeViaEntry()
+        rule.onNodeWithText("Pass-and-play").performClick()
+        await("Black to move")
+        rule.onNodeWithText("Automatic doubles").performScrollTo().performClick()
+        rule.onNodeWithText("Automatic doubles").performScrollTo().assertIsOn()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        openGame()
+        await("Automatic double")
+        rule.onNodeWithText("Continue").assertExists()
+        rule.onNodeWithText("Stake: 1 point").assertExists()
+    }
+
+    @Test fun ownConfirmedAnswerSurvivesHomeWithoutRevealingTheOpponent() {
+        val answered = automatic()
+        answered.getJSONObject("game").put("revision", 12)
+        answered.getJSONObject("game").getJSONObject("pendingAutomatic")
+            .put("yourAnswer", "stop")
+        response.set(answered.toString())
+
+        roundTrip("You chose Stop.")
+        rule.onNodeWithText("Waiting for your opponent to answer.").assertExists()
+        rule.onNodeWithText("White chose Continue.").assertDoesNotExist()
+        rule.onNodeWithText("Continue").assertDoesNotExist()
+    }
+
+    @Test fun automaticResolutionSurvivesHomeAndReturn() {
+        val resolved = automatic()
+        resolved.getJSONObject("game").put("state", "finished").put("revision", 13)
+            .put("pendingAutomatic", JSONObject.NULL)
+            .put(
+                "result",
+                JSONObject().put("winner", "white").put("reason", "opponentStopped")
+                    .put("awardHalfPoints", JSONObject().put("white", 2).put("black", 0))
+            )
+            .put(
+                "automaticOutcome",
+                JSONObject().put("decisionId", "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90")
+                    .put("currentStake", 1).put("proposedStake", 2)
+                    .put("choices", JSONObject().put("white", "continue").put("black", "stop"))
+                    .put("outcome", "whiteContinued")
+            )
+        response.set(resolved.toString())
+
+        roundTrip("White chose Continue. Black chose Stop.")
+        rule.onNodeWithText("White wins · Opponent stopped at automatic double").assertExists()
+        rule.onNodeWithText("White earns 1 point.").assertExists()
+    }
+
+    @Test fun aDecisionLeftInTheBackgroundPicksUpTheOtherAnswerOnReturn() {
+        response.set(automatic().toString())
+        launch()
+        openGame()
+        await("Automatic double")
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        val continued = automatic()
+        continued.getJSONObject("game").put("state", "playing").put("stake", 2)
+            .put("revision", 13).put("pendingAutomatic", JSONObject.NULL)
+            .put(
+                "automaticOutcome",
+                JSONObject().put("decisionId", "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90")
+                    .put("currentStake", 1).put("proposedStake", 2)
+                    .put(
+                        "choices",
+                        JSONObject().put("white", "continue").put("black", "continue")
+                    )
+                    .put("outcome", "bothContinued")
+            )
+        response.set(continued.toString())
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+        await("White chose Continue. Black chose Continue.")
+        rule.onNodeWithText("Play continues for 2 points.").assertExists()
+        rule.onNodeWithText("Stake: 2 points").assertExists()
     }
 
     @Test fun pendingJoinSurvivesHomeWithoutAskingForInviteAgain() {

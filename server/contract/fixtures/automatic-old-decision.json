@@ -1,0 +1,19 @@
+{
+  "description": "A delayed answer to a resolved decision is rejected and cannot affect a later decision or game.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/games/game-example/actions",
+    "seat": "black",
+    "body": {
+      "actionId": "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b15",
+      "expectedRevision": 11,
+      "kind": "answerAutomatic",
+      "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
+      "answer": "continue"
+    }
+  },
+  "status": 409,
+  "response": {
+    "error": "staleRevision"
+  }
+}

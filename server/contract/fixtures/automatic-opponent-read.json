@@ -1,0 +1,35 @@
+{
+  "description": "The other seat reads the live decision: its own answer is still open and the opponent's Continue is absent.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/games/game-example",
+    "seat": "black"
+  },
+  "status": 200,
+  "response": {
+    "seat": "black",
+    "game": {
+      "id": "game-example",
+      "revision": 12,
+      "state": "awaitingAutomatic",
+      "fen": "r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "result": null,
+      "legalMoves": [],
+      "pendingAutomatic": {
+        "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
+        "currentStake": 1,
+        "proposedStake": 2,
+        "yourAnswer": null
+      },
+      "automaticOutcome": null
+    }
+  }
+}

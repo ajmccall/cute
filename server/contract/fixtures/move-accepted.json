@@ -29,7 +29,9 @@
       "nextDoubler": null,
       "pendingDouble": null,
       "result": null,
-      "legalMoves": []
+      "legalMoves": [],
+      "pendingAutomatic": null,
+      "automaticOutcome": null
     }
   }
 }

@@ -71,6 +71,35 @@ import Testing
         #expect(waiting.game.position == nil)
     }
 
+    @Test func translatesTheAutomaticAnswerAndItsStakes() throws {
+        let answered = try reply(["state": json("awaitingAutomatic"),
+                                  "pendingAutomatic": #"{"decisionId": "decision-1", "currentStake": 1, "proposedStake": 2, "yourAnswer": "continue"}"#])
+        #expect(answered.game.pendingAutomatic?.yourAnswer == .continuePlay)
+        #expect(answered.game.pendingAutomatic?.currentStake == 1)
+        #expect(answered.game.pendingAutomatic?.proposedStake == 2)
+        let unanswered = try reply(["state": json("awaitingAutomatic"),
+                                    "pendingAutomatic": #"{"decisionId": "decision-1", "currentStake": 1, "proposedStake": 2, "yourAnswer": null}"#])
+        #expect(unanswered.game.pendingAutomatic?.yourAnswer == nil)
+    }
+
+    @Test func translatesBothChoicesAndTheOutcomesResolution() throws {
+        let resolved = try reply(["automaticOutcome": #"{"decisionId": "decision-1", "currentStake": 1, "proposedStake": 2, "choices": {"white": "continue", "black": "stop"}, "outcome": "whiteContinued"}"#])
+        #expect(resolved.game.automaticOutcome?.choices.white == .continuePlay)
+        #expect(resolved.game.automaticOutcome?.choices.black == .stop)
+        #expect(resolved.game.automaticOutcome?.proposedStake == 2)
+        #expect(resolved.game.automaticOutcome?.outcome == .whiteContinued)
+    }
+
+    @Test(arguments: [
+        ("bothContinued", OnlineSnapshot.AutomaticOutcome.Outcome.bothContinued),
+        ("whiteContinued", .whiteContinued), ("blackContinued", .blackContinued),
+        ("bothStopped", .bothStopped),
+    ])
+    func translatesEachAutomaticOutcome(name: String, outcome: OnlineSnapshot.AutomaticOutcome.Outcome) throws {
+        let resolved = try reply(["automaticOutcome": #"{"decisionId": "decision-1", "currentStake": 1, "proposedStake": 2, "choices": {"white": "stop", "black": "continue"}, "outcome": "\#(name)"}"#])
+        #expect(resolved.game.automaticOutcome?.outcome == outcome)
+    }
+
     @Test func holdsTheStakeCap() throws {
         #expect(try reply(["stake": "32"]).game.isAtMaximumStake == false)
         #expect(try reply(["stake": "64"]).game.isAtMaximumStake == true)
@@ -89,6 +118,19 @@ import Testing
         Untranslatable("a win award that isn't whole points", ["result": #"{"winner": "white", "reason": "checkmate", "awardHalfPoints": {"white": 3, "black": 0}}"#]),
         Untranslatable("a negative award", ["result": #"{"winner": "white", "reason": "checkmate", "awardHalfPoints": {"white": 2, "black": -2}}"#]),
         Untranslatable("a draw award that differs by colour", ["result": #"{"winner": null, "reason": "stalemate", "awardHalfPoints": {"white": 1, "black": 2}}"#]),
+        Untranslatable("an unknown automatic answer", [
+            "state": json("awaitingAutomatic"),
+            "pendingAutomatic": #"{"decisionId": "decision-1", "currentStake": 1, "proposedStake": 2, "yourAnswer": "maybe"}"#,
+        ]),
+        Untranslatable("an unknown white choice", [
+            "automaticOutcome": #"{"decisionId": "decision-1", "currentStake": 1, "proposedStake": 2, "choices": {"white": "maybe", "black": "stop"}, "outcome": "whiteContinued"}"#,
+        ]),
+        Untranslatable("an unknown black choice", [
+            "automaticOutcome": #"{"decisionId": "decision-1", "currentStake": 1, "proposedStake": 2, "choices": {"white": "continue", "black": "maybe"}, "outcome": "whiteContinued"}"#,
+        ]),
+        Untranslatable("an unknown automatic outcome", [
+            "automaticOutcome": #"{"decisionId": "decision-1", "currentStake": 1, "proposedStake": 2, "choices": {"white": "continue", "black": "stop"}, "outcome": "halfContinued"}"#,
+        ]),
         Untranslatable("an unknown captured piece kind", ["captures": #"{"white": ["dragon"], "black": []}"#]),
         Untranslatable("a captured king", ["captures": #"{"white": [], "black": ["king"]}"#]),
         Untranslatable("an unknown promotion piece kind", ["legalMoves": #"[{"from": "a7", "to": "a8", "promotion": "dragon"}]"#]),
@@ -117,8 +159,9 @@ import Testing
     }
 }
 
-/// A valid reply with one value the app can't translate.
-struct Untranslatable: Sendable, CustomTestStringConvertible {
+/// A valid reply with one value the app can't translate. Its cases are built outside the suite's actor to make
+/// each test's arguments, so it and the JSON helper stay nonisolated.
+nonisolated struct Untranslatable: Sendable, CustomTestStringConvertible {
     let testDescription: String
     let seat: String
     let changes: [String: String]
@@ -130,7 +173,7 @@ struct Untranslatable: Sendable, CustomTestStringConvertible {
     }
 }
 
-private func json(_ text: String) -> String { "\"\(text)\"" }
+private nonisolated func json(_ text: String) -> String { "\"\(text)\"" }
 
 /// A playing game at the opening, White to move, with each of `changes` replacing a value by its JSON.
 private func gameJSON(_ changes: [String: String] = [:]) -> String {

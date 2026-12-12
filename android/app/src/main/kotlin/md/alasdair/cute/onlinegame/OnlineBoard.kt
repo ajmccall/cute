@@ -24,7 +24,9 @@ import md.alasdair.cute.localgame.data.materialAdvantage
 @Composable
 fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> Unit) {
     val position = game.position ?: return
-    val status = game.status(seat) ?: return
+    // A Game with no status to report, such as one paused for an automatic decision, still shows its
+    // position, captures and material; there is simply no turn or result line above them.
+    val status = game.status(seat)
     val canMove = enabled && game.state == Snapshot.State.Playing && position.sideToMove == seat
     var selection by remember(game.id, game.revision, enabled) { mutableStateOf<Square?>(null) }
     var promotion by remember(game.id, game.revision, enabled) {
@@ -34,7 +36,7 @@ fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> 
     val advantage = position.materialAdvantage()
     Column {
         CapturesLine(game.captures, advantage, seat.opponent)
-        GameStatus(status, award = game.award)
+        if (status != null) GameStatus(status, award = game.award)
         ChessBoard(
             position = position,
             bottomSide = seat,

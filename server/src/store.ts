@@ -2,9 +2,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { openSync, closeSync } from 'node:fs';
 import { Chess } from 'chess.js';
+import { freshMilestones, type Milestones } from './milestones.js';
 
 export type Color = 'white' | 'black';
-export type State = { id:string; revision:number; state:'waiting'|'playing'|'awaitingDouble'|'finished'; fen:string|null; captures:Record<Color,string[]>; stake:number; nextDoubler:Color|null; pendingDouble:{offerer:Color;responder:Color}|null; result:unknown };
+export type Answer = 'continue' | 'stop';
+// Both answer slots are stored together; only the requesting seat's slot is ever serialized before resolution.
+export type PendingAutomatic = { decisionId:string; currentStake:number; proposedStake:number; answers:Record<Color,Answer|null> };
+export type AutomaticOutcome = { decisionId:string; currentStake:number; proposedStake:number; choices:Record<Color,Answer>; outcome:'bothContinued'|'whiteContinued'|'blackContinued'|'bothStopped' };
+export type State = { id:string; revision:number; state:'waiting'|'playing'|'awaitingDouble'|'awaitingAutomatic'|'finished'; fen:string|null; captures:Record<Color,string[]>; stake:number; nextDoubler:Color|null; pendingDouble:{offerer:Color;responder:Color}|null; result:unknown; pendingAutomatic:PendingAutomatic|null; automaticOutcome:AutomaticOutcome|null; milestones:Milestones };
 export type Row = { id:string; white:string; black:string|null; data:string|null; removed:number; invite:string|null; expires:number|null; claimInvite:string|null };
 export const secret = (bytes:number) => randomBytes(bytes).toString('base64url');
 export function digest(value:string, bytes:number):string|null {
@@ -86,7 +91,7 @@ export class Store {
         this.db.prepare(`UPDATE games SET ${seat}=?, data=? WHERE id=?`).run(credential,JSON.stringify(game),game.id);
       } else {
         seat=randomInt(2)===0?'white':'black';const id=randomUUID();
-        game={id,revision:0,state:'waiting',fen:new Chess().fen(),captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null};
+        game={id,revision:0,state:'waiting',fen:new Chess().fen(),captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null,pendingAutomatic:null,automaticOutcome:null,milestones:freshMilestones()};
         this.db.prepare('INSERT INTO games (id,white,black,data) VALUES (?,?,?,?)').run(id,seat==='white'?credential:'',seat==='black'?credential:null,JSON.stringify(game));
         this.db.prepare('INSERT INTO matchmaking (game,created,deadline,creator) VALUES (?,?,?,?)').run(id,this.now(),this.now()+86400000,seat);
       }
@@ -164,7 +169,7 @@ export class Store {
     return this.transaction(()=>{
       if (this.db.prepare('SELECT id FROM games WHERE removed=0').get()) throw new Error('An active game already exists; reset it first');
       const id=randomUUID(), white=secret(32), black=preassigned?secret(32):undefined;
-      const state:State={id,revision:0,state:preassigned?'playing':'waiting',fen:preassigned?new Chess().fen():null,captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null};
+      const state:State={id,revision:0,state:preassigned?'playing':'waiting',fen:preassigned?new Chess().fen():null,captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null,pendingAutomatic:null,automaticOutcome:null,milestones:freshMilestones()};
       this.db.prepare('INSERT INTO games (id,white,black,data) VALUES (?,?,?,?)').run(id,digest(white,32)!,black?digest(black,32):null,JSON.stringify(state));
       return {id,white,...(black?{black}:{})};
     });
@@ -178,8 +183,10 @@ export class Store {
   }
   close() { this.db.close(); }
 }
+// The seat's own answer only: the opponent's slot and any revealing outcome never leave the store's private state.
+const seatDecision = (pending:PendingAutomatic|null|undefined, seat:Color) => pending ? {decisionId:pending.decisionId,currentStake:pending.currentStake,proposedStake:pending.proposedStake,yourAnswer:pending.answers[seat]} : null;
 export function snapshot(g:State, seat:Color) {
   const chess = g.fen ? new Chess(g.fen) : null;
   const legalMoves = chess && g.state==='playing' && chess.turn()===(seat==='white'?'w':'b') ? chess.moves({verbose:true}).map(m=>({from:m.from,to:m.to,...(m.promotion?{promotion:pieces[m.promotion]}:{})})) : [];
-  return {...g,inCheck:chess?chess.isCheck():null,legalMoves};
+  return {id:g.id,revision:g.revision,state:g.state,fen:g.fen,inCheck:chess?chess.isCheck():null,captures:g.captures,stake:g.stake,nextDoubler:g.nextDoubler,pendingDouble:g.pendingDouble,result:g.result,legalMoves,pendingAutomatic:seatDecision(g.pendingAutomatic,seat),automaticOutcome:g.automaticOutcome??null};
 }

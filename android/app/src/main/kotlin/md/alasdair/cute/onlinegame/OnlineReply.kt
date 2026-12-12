@@ -31,9 +31,13 @@ data class Snapshot(
     /** How the Game ended, once it has. It comes with [award]. */
     val result: GameResult? = null,
     /** The half points the ended Game awards each side. */
-    val award: MatchScore? = null
+    val award: MatchScore? = null,
+    /** The live automatic decision, as this Seat sees it. */
+    val pendingAutomatic: PendingAutomatic? = null,
+    /** The most recent resolved decision, kept until the next one replaces it. */
+    val automaticOutcome: AutomaticOutcome? = null
 ) {
-    enum class State { Waiting, Playing, AwaitingDouble, Finished }
+    enum class State { Waiting, Playing, AwaitingDouble, AwaitingAutomatic, Finished }
 
     /** Once a Game is played for the highest stake, neither side can offer a double. */
     val atMaximumStake: Boolean get() = stake >= MAX_STAKE
@@ -46,12 +50,43 @@ data class Snapshot(
 data class PendingDouble(val offerer: Side, val responder: Side)
 
 /**
+ * The one choice an automatic decision gives each Seat, as this Seat's own answer and as a
+ * recorded choice: the contract's `continue` or `stop`.
+ */
+enum class AutomaticAnswer { Continue, Stop }
+
+/**
+ * The live automatic decision: the stakes it names, and this Seat's own answer, which stays null
+ * until it commits one. The opponent's answer is never part of what a Seat reads.
+ */
+data class PendingAutomatic(
+    val decisionId: String,
+    val currentStake: Int,
+    val proposedStake: Int,
+    val yourAnswer: AutomaticAnswer?
+)
+
+/** Both Seats' choices, public once both answers commit, and what resolving them did. */
+data class AutomaticOutcome(
+    val proposedStake: Int,
+    val whiteChoice: AutomaticAnswer,
+    val blackChoice: AutomaticAnswer,
+    val outcome: Outcome
+) {
+    /** What resolving both choices did to the Game. */
+    enum class Outcome { BothContinued, WhiteContinued, BlackContinued, BothStopped }
+}
+
+/**
  * What the board's status line reports to [seat], once the Game has a position. While a double
  * waits for its answer, the offerer is told it waits for the responder and the responder is
- * asked to answer. Check is what the service says.
+ * asked to answer. Check is what the service says. While an automatic decision waits, no move is
+ * legal: its own panel carries the stakes, the consequences and this Seat's choice, so no turn
+ * or check is announced beside it.
  */
 internal fun Snapshot.status(seat: Side): BoardStatus? {
     val position = position ?: return null
+    if (state == Snapshot.State.AwaitingAutomatic) return null
     val offer = pendingDouble?.takeIf { state == Snapshot.State.AwaitingDouble }
     val result = result?.takeIf { state == Snapshot.State.Finished }
     return when {
@@ -75,12 +110,31 @@ internal data class WireGame(
     val blackCaptures: List<String>,
     val legalMoves: List<WireMove>,
     val pendingDouble: WireDouble? = null,
-    val result: WireResult? = null
+    val result: WireResult? = null,
+    val pendingAutomatic: WireAutomatic? = null,
+    val automaticOutcome: WireOutcome? = null
 )
 
 internal data class WireMove(val from: String, val to: String, val promotion: String?)
 
 internal data class WireDouble(val offerer: String, val responder: String)
+
+internal data class WireAutomatic(
+    val decisionId: String,
+    val currentStake: Int,
+    val proposedStake: Int,
+    val yourAnswer: String?
+)
+
+internal data class WireOutcome(
+    val decisionId: String,
+    val currentStake: Int,
+    val proposedStake: Int,
+    val choices: WireChoices,
+    val outcome: String
+)
+
+internal data class WireChoices(val white: String, val black: String)
 
 internal data class WireResult(
     val winner: String?,
@@ -132,7 +186,23 @@ internal object OnlineReply {
                 PendingDouble(side(it.offerer), side(it.responder))
             },
             result = result,
-            award = award
+            award = award,
+            pendingAutomatic = wire.pendingAutomatic?.let {
+                PendingAutomatic(
+                    it.decisionId,
+                    it.currentStake,
+                    it.proposedStake,
+                    it.yourAnswer?.let(::answer)
+                )
+            },
+            automaticOutcome = wire.automaticOutcome?.let {
+                AutomaticOutcome(
+                    it.proposedStake,
+                    answer(it.choices.white),
+                    answer(it.choices.black),
+                    outcome(it.outcome)
+                )
+            }
         )
     }
 
@@ -142,10 +212,25 @@ internal object OnlineReply {
         else -> untranslatable("side", name)
     }
 
+    private fun answer(name: String): AutomaticAnswer = when (name) {
+        "continue" -> AutomaticAnswer.Continue
+        "stop" -> AutomaticAnswer.Stop
+        else -> untranslatable("automatic answer", name)
+    }
+
+    private fun outcome(name: String): AutomaticOutcome.Outcome = when (name) {
+        "bothContinued" -> AutomaticOutcome.Outcome.BothContinued
+        "whiteContinued" -> AutomaticOutcome.Outcome.WhiteContinued
+        "blackContinued" -> AutomaticOutcome.Outcome.BlackContinued
+        "bothStopped" -> AutomaticOutcome.Outcome.BothStopped
+        else -> untranslatable("automatic outcome", name)
+    }
+
     private fun state(name: String): Snapshot.State = when (name) {
         "waiting" -> Snapshot.State.Waiting
         "playing" -> Snapshot.State.Playing
         "awaitingDouble" -> Snapshot.State.AwaitingDouble
+        "awaitingAutomatic" -> Snapshot.State.AwaitingAutomatic
         "finished" -> Snapshot.State.Finished
         else -> untranslatable("state", name)
     }
@@ -159,6 +244,8 @@ internal object OnlineReply {
             "checkmate" -> EndReason.Checkmate
             "resignation" -> EndReason.Resignation
             "doubleDeclined" -> EndReason.DoubleDeclined
+            "opponentStopped" -> EndReason.OpponentStopped
+            "bothStopped" -> EndReason.BothStopped
             "stalemate" -> EndReason.Stalemate
             "insufficientMaterial" -> EndReason.InsufficientMaterial
             else -> untranslatable("reason", wire.reason)
