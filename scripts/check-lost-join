@@ -81,12 +81,13 @@ class Run:
                                     stderr=subprocess.STDOUT, stdin=stdin,
                                     start_new_session=group)
 
-    def run(self, args, log, *, timeout, cwd=ROOT, group=True):
+    def run(self, args, log, *, timeout, cwd=ROOT, group=True, allow_failure=False):
         proc = self.process(args, log, cwd=cwd, group=group)
         try:
             code = proc.wait(timeout=timeout)
-            if code:
+            if code and not allow_failure:
                 raise CheckFailed(f"{log}: exit {code}")
+            return code
         except subprocess.TimeoutExpired:
             raise CheckFailed(f"{log}: timed out after {timeout}s") from None
         finally:
@@ -185,12 +186,16 @@ class Run:
 
     def ios_tests(self, build, name, selected=False):
         bundle = self.evidence / f"{name}.xcresult"
-        self.run([*build, "-resultBundlePath", str(bundle), "test"], f"{name}.log",
-                 timeout=1800, cwd=ROOT / "ios")
-        summary = json.loads(self.capture(["xcrun", "xcresulttool", "get", "test-results",
-                                           "summary", "--path", str(bundle)]))
-        self.report_tests(name, summary["passedTests"], summary["failedTests"],
-                          summary["skippedTests"], selected)
+        code = self.run([*build, "-resultBundlePath", str(bundle), "test"], f"{name}.log",
+                        timeout=1800, cwd=ROOT / "ios", allow_failure=True)
+        summary = self.capture(["xcrun", "xcresulttool", "get", "test-results",
+                                "summary", "--path", str(bundle)], check=False)
+        if summary:
+            result = json.loads(summary)
+            self.report_tests(name, result["passedTests"], result["failedTests"],
+                              result["skippedTests"], selected)
+        if code or not summary:
+            raise CheckFailed(f"{name}: no successful test run; see {name}.log")
 
     def remove_simulator(self, simctl, udid):
         try:
@@ -212,22 +217,41 @@ class Run:
         device = [adb, "-s", serial]
         self.note(f"Boot read-only {AVD} on {serial}")
         emu = self.process([emulator, "-avd", AVD, "-read-only", "-port", str(console),
-                            "-no-window", "-no-snapshot-save"], "emulator.log")
-        self.cleanup.callback(stop, emu, True)
+                            "-no-window", "-no-snapshot"], "emulator.log")
+        verified = False
+
+        def owns_port():
+            # Do not touch a device merely because it has appeared on the requested port.
+            sockets = self.capture(["lsof", "-nP", "-t", f"-iTCP:{console}", "-sTCP:LISTEN"], check=False)
+            return emu.poll() is None and any(process_group(pid) == emu.pid for pid in sockets.splitlines())
+
+        def remove_emulator():
+            try:
+                if verified and owns_port():
+                    self.capture([*device, "emu", "kill"], check=False)
+                    emu.wait(timeout=15)
+            except (OSError, subprocess.TimeoutExpired):
+                pass  # An unresponsive console still has an owned process to stop.
+            finally:
+                stop(emu, True)
+
+        self.cleanup.callback(remove_emulator)
 
         def booted():
             if emu.poll() is not None:
                 raise CheckFailed("Emulator exited; see emulator.log")
-            # Do not touch a device merely because it has appeared on the requested port.
-            sockets = self.capture(["lsof", "-nP", "-t", f"-iTCP:{console}", "-sTCP:LISTEN"], check=False)
-            owned = any(process_group(pid) == emu.pid for pid in sockets.splitlines())
-            return owned and self.capture([*device, "shell", "getprop", "sys.boot_completed"],
-                                          check=False) == "1"
+            return owns_port() and self.capture([*device, "shell", "getprop", "sys.boot_completed"],
+                                                check=False) == "1"
 
         wait_for("Android emulator boot", 180, booted)
-        if self.capture([*device, "emu", "avd", "name"]).splitlines()[0].strip() != AVD:
+        name = self.capture([*device, "emu", "avd", "name"])
+        if name.partition("\n")[0].strip() != AVD:
             raise CheckFailed("Launched emulator does not report the requested AVD")
+        verified = True
         self.note(f"Android API {self.capture([*device, 'shell', 'getprop', 'ro.build.version.sdk'])}")
+        app = "md.alasdair.cute"
+        if self.capture([*device, "shell", "pm", "path", app], check=False):
+            self.run([*device, "uninstall", app], "emulator.log", timeout=45)
         self.run([*device, "reverse", f"tcp:{port}", f"tcp:{port}"], "emulator.log", timeout=15)
         trust = self.android_trust()
         gradle = ["./gradlew", f"-Dorg.gradle.java.home={java}"]
@@ -239,8 +263,11 @@ class Run:
                            "android-lost-join", selected=True)
         self.verify()
         if full:
-            self.run([*gradle, "testDebugUnitTest", "ktlintCheck"], "android-unit.log",
+            self.run([*gradle, "testDebugUnitTest", "--rerun-tasks"], "android-unit.log",
                      timeout=900, cwd=ROOT / "android", group=False)
+            self.xml_results(ROOT / "android/app/build/test-results/testDebugUnitTest", "android-unit")
+            self.run([*gradle, "ktlintCheck", "lint"], "android-lint.log", timeout=900,
+                     cwd=ROOT / "android", group=False)
             self.android_tests(gradle, "android-suite")
 
     def reserve_emulator_port(self, adb):
@@ -276,9 +303,14 @@ class Run:
         return resources
 
     def android_tests(self, gradle, name, selected=False):
-        self.run([*gradle, "connectedDebugAndroidTest"], f"{name}.log", timeout=1800,
-                 cwd=ROOT / "android", group=False)
-        root = ROOT / "android/app/build/outputs/androidTest-results/connected"
+        code = self.run([*gradle, "connectedDebugAndroidTest"], f"{name}.log", timeout=1800,
+                        cwd=ROOT / "android", group=False, allow_failure=True)
+        build = (self.scratch / "android-build") if selected else (ROOT / "android/app/build")
+        self.xml_results(build / "outputs/androidTest-results/connected", name, selected)
+        if code:
+            raise CheckFailed(f"{name}.log: exit {code}")
+
+    def xml_results(self, root, name, selected=False):
         cases = [case for path in root.rglob("TEST-*.xml") for case in ET.parse(path).iter("testcase")]
         if selected and [case.get("classname") for case in cases] != [ANDROID_TEST]:
             raise CheckFailed("Expected exactly one XML result for the selected Android check")

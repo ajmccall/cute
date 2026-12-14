@@ -7,6 +7,11 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
+val lostJoinTrust = providers.gradleProperty("cuteLostJoinTrust").orNull
+if (lostJoinTrust != null) {
+    layout.buildDirectory.set(file(lostJoinTrust).resolveSibling("android-build"))
+}
+
 android {
     namespace = "md.alasdair.cute"
     // API 37 at its stable minor release 2, which Compose 1.13 needs (product owner, #6, 2b).
@@ -25,7 +30,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    val lostJoinTrust = providers.gradleProperty("cuteLostJoinTrust").orNull
     if (lostJoinTrust != null) {
         sourceSets.getByName("debug").res.srcDir(lostJoinTrust)
     }

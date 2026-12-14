@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createServer } from '../src/server.js';
-import { createLostJoinProxy } from './lost-join-proxy.js';
+import { createLostJoinProxy, EvidenceError } from './lost-join-proxy.js';
 
 const dir = process.argv[2];
 const key = readFileSync(join(dir, 'server.key'));
@@ -32,7 +32,7 @@ try {
   await new Promise<void>(resolve => proxy.server.close(() => resolve()));
  }
 } catch (error) {
- console.error(error instanceof Error ? error.message : 'Service check failed');
+ console.error(error instanceof EvidenceError ? error.message : 'Could not start or verify the local HTTPS service');
  process.exitCode = 1;
 } finally {
  await app.close();

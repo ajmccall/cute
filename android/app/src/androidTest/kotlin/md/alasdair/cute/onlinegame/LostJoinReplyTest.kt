@@ -30,7 +30,9 @@ class LostJoinReplyTest {
         val preferences = OnlineStoreModule.PREFERENCES_NAME
         check(
             !endpoint.exists() &&
+                !context.filesDir.resolve("online-seat.json").exists() &&
                 !context.dataDir.resolve("shared_prefs/$preferences.xml").exists() &&
+                !context.noBackupFilesDir.resolve("matchmaking").exists() &&
                 !context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_JOIN_FILE).exists()
         ) { "Lost join check requires fresh app data" }
         endpoint.writeText(JSONObject().put("baseUrl", baseUrl).toString())
@@ -42,9 +44,14 @@ class LostJoinReplyTest {
         rule.onNodeWithText("Waiting for an opponent").assertDoesNotExist()
         rule.onNodeWithText("Join game").assertDoesNotExist()
         rule.onNodeWithText("Retry").performClick()
-        rule.onNodeWithText("Waiting for an opponent").waitUntilVisible()
+        assertConfirmedWaitingGame()
         rule.activityRule.scenario.recreate()
+        assertConfirmedWaitingGame()
+    }
+
+    private fun assertConfirmedWaitingGame() {
         rule.onNodeWithText("Waiting for an opponent").waitUntilVisible()
+        rule.onNodeWithText("Cancel waiting").waitUntilVisible()
     }
 
     private fun SemanticsNodeInteraction.waitUntilVisible() {

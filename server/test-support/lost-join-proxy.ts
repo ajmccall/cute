@@ -5,6 +5,16 @@ import { isDeepStrictEqual } from 'node:util';
 
 const joinPath = '/v1/matchmaking/joins';
 const timeout = 12_000;
+const diagnosticCodes = new Set([
+ 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'DEPTH_ZERO_SELF_SIGNED_CERT',
+ 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+ 'ERR_TLS_CERT_ALTNAME_INVALID', 'ERR_SSL_TLSV1_ALERT_UNKNOWN_CA',
+]);
+
+function diagnostic(error: unknown): string {
+ const code = (error as NodeJS.ErrnoException | undefined)?.code;
+ return code && diagnosticCodes.has(code) ? ` (${code})` : '';
+}
 
 type Options = {
  key: Buffer;
@@ -31,8 +41,10 @@ async function read(message: IncomingMessage): Promise<Buffer> {
 }
 
 // These assertions never include an identifier, credential, or raw message in an error.
+export class EvidenceError extends Error {}
+
 function requireEvidence(condition: unknown, message: string): asserts condition {
- if (!condition) throw new Error(message);
+ if (!condition) throw new EvidenceError(message);
 }
 
 export function createLostJoinProxy({ key, cert, ca, upstream, report = () => {} }: Options) {
@@ -42,11 +54,12 @@ export function createLostJoinProxy({ key, cert, ca, upstream, report = () => {}
  }
  const attempts: Attempt[] = [];
  let dropped = false;
+ let readRecoveredSeat = false;
 
  function exchange(path: string, authorization: string | undefined, body?: Buffer) {
   return new Promise<{ status: number; data: Buffer }>((resolve, reject) => {
    const req = request(new URL(path, origin), {
-    method: body ? 'POST' : 'GET', ca, agent: false,
+    method: body ? 'POST' : 'GET', ca, agent: false, rejectUnauthorized: true,
     headers: {
      ...(authorization ? { authorization } : {}),
      ...(body ? { 'content-type': 'application/json', 'content-length': body.length } : {}),
@@ -90,13 +103,26 @@ export function createLostJoinProxy({ key, cert, ca, upstream, report = () => {}
      }
     }
     report(`Join reply forwarded (HTTP ${status})`);
+   } else if (!readRecoveredSeat && status === 200) {
+    const retry = attempts[1];
+    const recovered = retry?.reply;
+    if (recovered && path === `/v1/games/${recovered.game.id}`) {
+     const { credential } = JSON.parse(retry.body.toString());
+     const current = JSON.parse(data.toString()) as SeatGame;
+     if (authorization === `Bearer ${credential}` && current.seat === recovered.seat &&
+      current.game.id === recovered.game.id && current.game.state === 'waiting') {
+      readRecoveredSeat = true;
+      report('App read the waiting game using the recovered seat');
+     }
+    }
    }
    outgoing.writeHead(status, { 'content-type': 'application/json' }).end(data);
-  } catch {
-   report('Proxy could not complete an exchange');
+  } catch (error) {
+   report(`Proxy could not complete an exchange${diagnostic(error)}`);
    outgoing.destroy();
   }
  });
+ server.on('tlsClientError', error => report(`Client TLS handshake did not complete${diagnostic(error)}`));
 
  async function verify() {
   requireEvidence(dropped, 'No committed join reply reached the proxy');
@@ -111,6 +137,7 @@ export function createLostJoinProxy({ key, cert, ca, upstream, report = () => {}
   requireEvidence(game.state === 'waiting' && retry.reply.game.state === 'waiting' &&
    retry.reply.seat === seat && retry.reply.game.id === game.id && retry.reply.game.revision === game.revision,
    'Retry did not recover the same waiting seat and game');
+  requireEvidence(readRecoveredSeat, 'No successful app read of the recovered waiting seat');
 
   async function joinFreshPeer() {
    const secret = () => randomBytes(32).toString('base64url');

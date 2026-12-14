@@ -31,24 +31,32 @@ test('proxy drops a committed join response and forwards the same join over veri
   assert.ok(address && typeof address !== 'string');
   const installation = randomBytes(32).toString('base64url');
   const joinId = randomUUID(), credential = randomBytes(32).toString('base64url');
-  const post = (body: string, ca: Buffer | undefined = tls.cert) => new Promise<number>((resolve, reject) => {
-   const req = request(`https://127.0.0.1:${address.port}/v1/matchmaking/joins`, {
-    method: 'POST', ca, rejectUnauthorized: true,
-    headers: { authorization: `Bearer ${installation}`, 'content-type': 'application/json' },
-   }, res => {
-    res.resume();
-    res.once('error', reject);
-    res.once('end', () => resolve(res.statusCode!));
+  const send = (path: string, authorization: string, body?: string, ca: Buffer = tls.cert) =>
+   new Promise<{ status: number; data: string }>((resolve, reject) => {
+    const req = request(`https://127.0.0.1:${address.port}${path}`, {
+     method: body ? 'POST' : 'GET', ca, rejectUnauthorized: true,
+     headers: { authorization: `Bearer ${authorization}`, 'content-type': 'application/json' },
+    }, res => {
+     let data = '';
+     res.setEncoding('utf8');
+     res.on('data', chunk => { data += chunk; });
+     res.once('error', reject);
+     res.once('end', () => resolve({ status: res.statusCode!, data }));
+    });
+    req.once('error', reject);
+    req.setTimeout(5000, () => req.destroy(new Error('Test request timed out')));
+    req.end(body);
    });
-   req.once('error', reject);
-   req.setTimeout(5000, () => req.destroy(new Error('Test request timed out')));
-   req.end(body);
-  });
+  const path = '/v1/matchmaking/joins';
   const body = JSON.stringify({ joinId, credential });
-  await assert.rejects(post(body, Buffer.alloc(0)), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
-  await assert.rejects(post(body), { code: 'ECONNRESET' });
+  await assert.rejects(send(path, installation, body, Buffer.alloc(0)), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
+  await assert.rejects(send(path, installation, body), { code: 'ECONNRESET' });
   // JSON property order isn't part of the installation, join ID or seat credential.
-  assert.equal(await post(JSON.stringify({ credential, joinId })), 200);
+  const retry = await send(path, installation, JSON.stringify({ credential, joinId }));
+  assert.equal(retry.status, 200);
+  await assert.rejects(proxy.verify(), /no successful app read/i);
+  const gamePath = `/v1/games/${JSON.parse(retry.data).game.id}`;
+  assert.equal((await send(gamePath, credential)).status, 200);
   await proxy.verify();
  } finally {
   if (proxy) {

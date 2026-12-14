@@ -28,6 +28,7 @@ final class LostJoinReplyUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Join game"].exists)
         resume.tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 20))
         try app.performAccessibilityAudit()
     }
 }
