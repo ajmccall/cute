@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -182,12 +183,13 @@ class Run:
         self.env.pop("TEST_RUNNER_CUTE_LOST_JOIN_ENDPOINT")
         self.verify()
         if full:
+            self.note("Run the full iOS suite (including opt-in skips)")
             self.ios_tests(build, "ios-suite")
 
     def ios_tests(self, build, name, selected=False):
         bundle = self.evidence / f"{name}.xcresult"
         code = self.run([*build, "-resultBundlePath", str(bundle), "test"], f"{name}.log",
-                        timeout=1800, cwd=ROOT / "ios", allow_failure=True)
+                        timeout=900 if selected else 3600, cwd=ROOT / "ios", allow_failure=True)
         summary = self.capture(["xcrun", "xcresulttool", "get", "test-results",
                                 "summary", "--path", str(bundle)], check=False)
         if summary:
@@ -263,6 +265,7 @@ class Run:
                            "android-lost-join", selected=True)
         self.verify()
         if full:
+            self.note("Run Android unit tests, lint and the full instrumentation suite")
             self.run([*gradle, "testDebugUnitTest", "--rerun-tasks"], "android-unit.log",
                      timeout=900, cwd=ROOT / "android", group=False)
             self.xml_results(ROOT / "android/app/build/test-results/testDebugUnitTest", "android-unit")
@@ -303,10 +306,13 @@ class Run:
         return resources
 
     def android_tests(self, gradle, name, selected=False):
+        build = (self.scratch / "android-build") if selected else (ROOT / "android/app/build")
+        results = build / "outputs/androidTest-results/connected"
+        if results.exists():
+            shutil.rmtree(results)
         code = self.run([*gradle, "connectedDebugAndroidTest"], f"{name}.log", timeout=1800,
                         cwd=ROOT / "android", group=False, allow_failure=True)
-        build = (self.scratch / "android-build") if selected else (ROOT / "android/app/build")
-        self.xml_results(build / "outputs/androidTest-results/connected", name, selected)
+        self.xml_results(results, name, selected)
         if code:
             raise CheckFailed(f"{name}.log: exit {code}")
 
