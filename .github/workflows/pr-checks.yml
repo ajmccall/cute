@@ -82,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: '>=24.15.0 <25'
           package-manager-cache: false
       - name: Install locked dependencies
         id: install
@@ -103,17 +103,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run Gradle checks with Java 21 and SDK 37.2
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: jetbrains
+          java-version: '21'
+      - name: Run Gradle checks with JBR 21 and SDK 37.2
         working-directory: android
         run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          export PATH="$JAVA_HOME/bin:$PATH"
-          java -version
           if [[ ! -r "$ANDROID_HOME/platforms/android-37.2/android.jar" ]]; then
             echo '::error::The runner image is missing Android SDK platform 37.2.'
             exit 1
           fi
+          ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" --version
           ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" --continue testDebugUnitTest ktlintCheck lintDebug
+      - name: Count Android JVM tests
+        working-directory: android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          suites = [ElementTree.parse(p).getroot()
+                    for p in Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml')]
+          total = sum(int(suite.attrib['tests']) for suite in suites)
+          skipped = sum(int(suite.attrib['skipped']) for suite in suites)
+          if total == skipped:
+              raise SystemExit('No Android JVM tests ran')
+          print(f'Android JVM tests: {total - skipped} ran, {skipped} skipped')
+          PY
 
   ios:
     name: iOS build and unit tests
@@ -139,9 +156,6 @@ jobs:
             -only-testing:CuteTests \
             -parallel-testing-enabled NO -collect-test-diagnostics never \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 60
-          passed=$(xcrun xcresulttool get test-results summary --path "$results" | jq '.passedTests')
-          if ! [[ "$passed" =~ ^[1-9][0-9]*$ ]]; then
-            echo '::error::The iOS run reported no passing tests.'
-            exit 1
-          fi
-          echo "iOS unit tests passed: $passed"
+          summary=$(xcrun xcresulttool get test-results summary --path "$results")
+          jq -e '.passedTests > 0 and (.passedTests | type == "number")' <<< "$summary" > /dev/null
+          jq '{totalTestCount, passedTests, skippedTests}' <<< "$summary"

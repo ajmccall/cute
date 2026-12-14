@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | Select checks | Every run. The job summary explains the selection, even on a docs-only PR. | `ubuntu-24.04` | 5 min |
 | Service tests and typecheck | `server/` changes. | `ubuntu-24.04`, Node 24 (24.15 or newer within 24); `npm ci`, `npm test`, `npm run typecheck`. | 5 min |
-| Android JVM tests, ktlint and lint | `android/` changes. | `ubuntu-24.04`, the image's Java 21 and Android SDK 37.2; `./gradlew --continue testDebugUnitTest ktlintCheck lintDebug`. | 20 min |
+| Android JVM tests, ktlint and lint | `android/` changes. | `ubuntu-24.04`, JetBrains Runtime 21 and the image's Android SDK 37.2; `./gradlew --continue testDebugUnitTest ktlintCheck lintDebug`. | 20 min |
 | iOS build and unit tests | `ios/` changes. | `xcode-27`, explicitly Xcode 27.0 with the iOS 27.0 simulator SDK and runtime; `xcodebuild test` on an iPhone 17 simulator, limited to `CuteTests`, with the opt-in real-service tests skipped. | 20 min |
 
 The selection uses the full PR diff. Changes under `server/contract/` or to the workflow select all three suites. A job skipped because its inputs did not change is not a pass. A selected job fails if its setup or checks fail; a timeout is not a skip.
@@ -15,7 +15,7 @@ The selection uses the full PR diff. Changes under `server/contract/` or to the 
 
 Cute is public and Actions is enabled. [GitHub does not charge for standard hosted runner compute on public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions), so these jobs use none of the owner's included compute allowance. The workflow does not use larger runners, save dependency caches, or upload test artifacts. Recheck billing before changing repository visibility or using other runners.
 
-The [Ubuntu 24.04 image inventory](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md) lists Java 21 and the Android 37.2 platform. The [Xcode 27 image inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) lists Xcode 27.0, the iOS 27.0 SDK and the iOS 27.0 runtime. The timeouts are upper bounds, not typical lengths. To see actual use, open the PR's **Checks** tab or [Actions → Informational PR checks](https://github.com/ajmccall/cute/actions/workflows/pr-checks.yml). See each job's duration and its **Set up job** log for the actual image. For the same timings from a terminal:
+The [Ubuntu 24.04 image inventory](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md) lists the Android 37.2 platform. CI installs JetBrains Runtime 21 with `actions/setup-java` so Gradle uses JBR, like the local build, without installing Android Studio on the runner. The [Xcode 27 image inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md) lists Xcode 27.0, the iOS 27.0 SDK and the iOS 27.0 runtime. The timeouts are upper bounds, not typical lengths. To see actual use, open the PR's **Checks** tab or [Actions → Informational PR checks](https://github.com/ajmccall/cute/actions/workflows/pr-checks.yml). See each job's duration and its **Set up job** log for the actual image. For the same timings from a terminal:
 
 ```sh
 gh run view <run-id> --json jobs --jq '.jobs[] | [.name, .conclusion, .startedAt, .completedAt] | @tsv'
