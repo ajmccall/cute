@@ -40,3 +40,7 @@ Before the shared-board checkpoint, each actual test build must perform an authe
 New clients join automatically over the existing HTTPS connection; the operator no longer needs to provision seats or invites for them. Start the service with the `serve` command above, using a private persistent database and the same CA/certificate setup. Restarting preserves games and retries; reset remains a private explicit operator action. Only `provision --preassigned` remains for the connection checkpoint; invite issuance and invite-only provisioning are no longer supported.
 
 On startup, version 1 or 2 databases migrate to version 3. Unmatched legacy invite-only games are removed with authenticated `gameRemoved`; current matchmaking records, playing games, credentials, accepted claims and action receipts remain intact. Back up the database safely before upgrade; older service versions refuse the migrated version. Updated clients with legacy seats must first associate them using the seat credential, as specified in [the matchmaking contract](../docs/online-game-service.md#matchmaking-extension-for-93). Protect the database, TLS keys and all credentials as before.
+
+## Automatic doubles (#125)
+
+Every new online game has automatic doubles and no setting, so nothing extra is provisioned. A game stored before this feature has no milestones or pending decision in its saved state: start the feature's playtest with a fresh database file, or `reset` the named game first. No migration or mixed-version compatibility is provided for that transition.

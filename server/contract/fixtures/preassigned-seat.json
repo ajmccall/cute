@@ -102,7 +102,9 @@
           "from": "g1",
           "to": "h3"
         }
-      ]
+      ],
+      "pendingAutomatic": null,
+      "automaticOutcome": null
     }
   }
 }

@@ -157,6 +157,42 @@ class OnlineSeatStoreTest {
     }
 
     @Test
+    fun pendingAutomaticAnswerSurvivesStoreReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "online-store-test-${UUID.randomUUID()}"
+        val file = context.dataDir.resolve("shared_prefs/$name.xml")
+        try {
+            val seat = OnlineSeat(
+                "https://example.test",
+                "game",
+                "credential",
+                MoveAction(
+                    "same-id",
+                    12,
+                    decisionId = "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
+                    answer = "stop",
+                    kind = "answerAutomatic"
+                )
+            )
+            PreferencesOnlineSeatStore(
+                context.getSharedPreferences(name, Context.MODE_PRIVATE),
+                file
+            )
+                .save(seat)
+            assertEquals(
+                seat,
+                PreferencesOnlineSeatStore(
+                    context.getSharedPreferences(name, Context.MODE_PRIVATE),
+                    file
+                ).load()
+            )
+            org.junit.Assert.assertFalse(file.readText().contains("7d1c8a3e"))
+        } finally {
+            context.deleteSharedPreferences(name)
+        }
+    }
+
+    @Test
     fun confirmedRemovalClearsOnlyTheMatchingSeatAndSurvivesReopen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "online-store-test-${UUID.randomUUID()}"

@@ -81,6 +81,10 @@ class OnlineServiceClient(
             body.put("from", action.from).put("to", action.to)
             if (action.promotion != null) body.put("promotion", action.promotion)
         }
+        if (action.kind == "answerAutomatic") {
+            body.put("decisionId", checkNotNull(action.decisionId))
+            body.put("answer", checkNotNull(action.answer))
+        }
         return execute {
             transport.request(
                 "POST",
@@ -142,6 +146,24 @@ class OnlineServiceClient(
                         awards.getInt("white"),
                         awards.getInt("black")
                     )
+                },
+                game.optJSONObject("pendingAutomatic")?.let {
+                    WireAutomatic(
+                        it.getString("decisionId"),
+                        it.getInt("currentStake"),
+                        it.getInt("proposedStake"),
+                        if (it.isNull("yourAnswer")) null else it.getString("yourAnswer")
+                    )
+                },
+                game.optJSONObject("automaticOutcome")?.let {
+                    val choices = it.getJSONObject("choices")
+                    WireOutcome(
+                        it.getString("decisionId"),
+                        it.getInt("currentStake"),
+                        it.getInt("proposedStake"),
+                        WireChoices(choices.getString("white"), choices.getString("black")),
+                        it.getString("outcome")
+                    )
                 }
             ),
             if (json.has("acceptedRevision")) json.getLong("acceptedRevision") else null
@@ -160,7 +182,9 @@ data class MoveAction(
     val from: String = "",
     val to: String = "",
     val promotion: String? = null,
-    val kind: String = "move"
+    val kind: String = "move",
+    val decisionId: String? = null,
+    val answer: String? = null
 )
 sealed interface ServiceReply {
     data class Game(val seat: Side, val game: Snapshot, val acceptedRevision: Long?) :

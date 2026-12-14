@@ -62,7 +62,17 @@ class PreferencesOnlineSeatStore(
                     it.getString("from"),
                     it.getString("to"),
                     if (it.isNull("promotion")) null else it.getString("promotion"),
-                    it.optString("kind", "move")
+                    it.optString("kind", "move"),
+                    if (!it.has("decisionId") || it.isNull("decisionId")) {
+                        null
+                    } else {
+                        it.getString("decisionId")
+                    },
+                    if (!it.has("answer") || it.isNull("answer")) {
+                        null
+                    } else {
+                        it.getString("answer")
+                    }
                 )
             }
         }
@@ -98,6 +108,8 @@ class PreferencesOnlineSeatStore(
                     "promotion",
                     it.promotion ?: JSONObject.NULL
                 )
+                .put("decisionId", it.decisionId ?: JSONObject.NULL)
+                .put("answer", it.answer ?: JSONObject.NULL)
         }
         json.put("pending", pending ?: JSONObject.NULL)
         json.put("cancelId", seat.cancelId ?: JSONObject.NULL)
@@ -187,6 +199,7 @@ class PreferencesOnlineSeatStore(
     private fun validate(seat: OnlineSeat) {
         require(seat.gameId.isNotBlank() && seat.credential.isNotBlank())
         seat.cancelId?.let { require(java.util.UUID.fromString(it).toString() == it) }
+        seat.pending?.decisionId?.let { require(java.util.UUID.fromString(it).toString() == it) }
         OnlineServiceClient(seat.baseUrl)
     }
 

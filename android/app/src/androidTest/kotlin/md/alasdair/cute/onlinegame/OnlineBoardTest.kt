@@ -413,6 +413,40 @@ class OnlineBoardTest {
     }
 
     @Test
+    fun finishedBoardShowsResultAndAwardWithoutAnOfferRight() {
+        val context = InstrumentationRegistry.getInstrumentation().context
+        val fixture = JSONObject(
+            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("response")
+        fixture.getJSONObject("game")
+            .put("state", "finished")
+            .put("fen", "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3")
+            .put("inCheck", true)
+            .put("legalMoves", org.json.JSONArray())
+            .put(
+                "result",
+                JSONObject().put("winner", "black").put("reason", "checkmate")
+                    .put("awardHalfPoints", JSONObject().put("white", 0).put("black", 2))
+            )
+        val transport = ServiceTransport { _, _, _, _ ->
+            HttpResponse(200, fixture.toString())
+        }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Black wins · Checkmate"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Black earns 1 point.").assertExists()
+        rule.onNodeWithText("Stake: 1 point").assertExists()
+        // Offering is impossible once the Game has ended, so the board advertises no right to
+        // offer beside the result, as the iOS board does.
+        rule.onNodeWithText("Either player can offer").assertDoesNotExist()
+        rule.onNodeWithText("Offer double").assertDoesNotExist()
+        rule.onNodeWithText("Resign").assertDoesNotExist()
+        rule.onNodeWithTag("square-e8").assertIsNotEnabled()
+    }
+
+    @Test
     fun resignationRequiresConfirmationAndCancelDoesNotSubmit() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(

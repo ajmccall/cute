@@ -39,3 +39,56 @@ test('cube reaches 64 and then neither seat can offer again',async()=>{
   assert.equal((await send('black','offerDouble')).statusCode,422);
  }finally{await app.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+// The opening milestone line: eleven legal moves that meet it on the last one, with no captures.
+const openingLine='b1c3 b8c6 g1f3 g8f6 d2d3 a7a6 c1g5 h7h6 e2e3 g7g6 f1e2'.split(' ');
+// Voluntary offer and take pairs, each followed by the next opening move, so the whole line reaches one milestone.
+const deliberate=(pairs:number)=>{const steps:{double?:boolean;squares?:string}[]=[];for(let i=0;i<pairs;i++){steps.push({double:true});if(openingLine[i]) steps.push({squares:openingLine[i]});}for(const squares of openingLine.slice(pairs)) steps.push({squares});return steps;};
+
+async function deliberateGame(pairs:number) {
+ const dir=mkdtempSync(join(tmpdir(),'deliberate-')),db=join(dir,'db');const p=spawnSync(process.execPath,['--import','tsx','src/cli.ts','provision','--db',db,'--preassigned'],{encoding:'utf8'});assert.equal(p.status,0,p.stderr);
+ const s=JSON.parse(p.stdout),app=createServer(db);let revision=0,pair=0,last:any;
+ const send=async(seat:string,kind:string,fields:object={})=>app.inject({method:'POST',url:`/v1/games/${s.id}/actions`,headers:{authorization:`Bearer ${s[seat]}`},payload:{actionId:randomUUID(),expectedRevision:revision,kind,...fields}});
+ const play=async()=>{for(const step of deliberate(pairs)) {
+   if(step.double) {const offerer=pair%2?'black':'white',responder=pair%2?'white':'black';
+     assert.equal((await send(offerer,'offerDouble')).statusCode,200);revision++;
+     const take=await send(responder,'take');assert.equal(take.statusCode,200,take.body);revision++;assert.equal(take.json().game.stake,2**(pair+1));pair++;
+   } else {const seat=openingLine.indexOf(step.squares!)%2?'black':'white';const reply=await send(seat,'move',{from:step.squares!.slice(0,2),to:step.squares!.slice(2)});assert.equal(reply.statusCode,200,reply.body);revision=reply.json().game.revision;last=reply.json().game;}
+ }};
+ const bothContinue=async(decisionId:string)=>{let game:any;for(const seat of ['white','black']){const reply=await send(seat,'answerAutomatic',{decisionId,answer:'continue'});assert.equal(reply.statusCode,200,reply.body);game=reply.json().game;revision=game.revision;}return game;};
+ return {dir,db,seats:s,app:()=>app,play,state:()=>last,send,bothContinue};
+}
+
+test('an automatic decision at a stake of 32 proposes 64 and a voluntary take does not delay it',async()=>{
+ const game=await deliberateGame(5);
+ try {
+  await game.play();
+  const pending=game.state();
+  assert.equal(pending.state,'awaitingAutomatic');assert.equal(pending.stake,32);
+  assert.equal(pending.pendingAutomatic.currentStake,32);assert.equal(pending.pendingAutomatic.proposedStake,64);
+  const resolved=await game.bothContinue(pending.pendingAutomatic.decisionId);
+  assert.equal(resolved.state,'playing');assert.equal(resolved.stake,64);
+ } finally {game.app().close();rmSync(game.dir,{recursive:true,force:true});}
+});
+
+test('no automatic prompt appears once the stake is 64',async()=>{
+ const game=await deliberateGame(6);
+ try {
+  await game.play();
+  const final=game.state();
+  assert.equal(final.stake,64);assert.equal(final.state,'playing');assert.equal(final.pendingAutomatic,null);assert.equal(final.automaticOutcome,null);
+ } finally {game.app().close();rmSync(game.dir,{recursive:true,force:true});}
+});
+
+test('resolving an automatic decision keeps the voluntary offer right it inherited',async()=>{
+ const game=await deliberateGame(1);
+ try {
+  await game.play();
+  const pending=game.state();
+  assert.equal(pending.state,'awaitingAutomatic');assert.equal(pending.stake,2);assert.equal(pending.nextDoubler,'black');
+  const resolved=await game.bothContinue(pending.pendingAutomatic.decisionId);
+  assert.equal(resolved.stake,4);assert.equal(resolved.nextDoubler,'black');
+  assert.equal((await game.send('white','offerDouble')).statusCode,422);
+  const offer=await game.send('black','offerDouble');assert.equal(offer.statusCode,200,offer.body);assert.equal(offer.json().game.state,'awaitingDouble');
+ } finally {game.app().close();rmSync(game.dir,{recursive:true,force:true});}
+});

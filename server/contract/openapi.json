@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cute online game API",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "HTTPS only. All responses are no-store. Installation and seat credentials are separate 32-byte random secrets."
   },
   "servers": [
@@ -252,7 +252,7 @@
       ],
       "post": {
         "summary": "Submit or retry an action",
-        "description": "Receipt lookup precedes revision checking. Same payload returns original acceptedRevision and latest snapshot; different payload with the same actionId fails.",
+        "description": "Receipt lookup precedes revision checking. Same payload returns original acceptedRevision and latest snapshot; different payload with the same actionId fails. answerAutomatic binds to its decisionId instead of expectedRevision, so the other seat answering first cannot invalidate an otherwise eligible answer; an already committed answer cannot be replaced, and another decision's id is rejected with staleRevision.",
         "requestBody": {
           "required": true,
           "content": {
@@ -782,6 +782,7 @@
               "waiting",
               "playing",
               "awaitingDouble",
+              "awaitingAutomatic",
               "finished"
             ]
           },
@@ -911,7 +912,9 @@
                       "stalemate",
                       "insufficientMaterial",
                       "resignation",
-                      "doubleDeclined"
+                      "doubleDeclined",
+                      "opponentStopped",
+                      "bothStopped"
                     ]
                   },
                   "awardHalfPoints": {
@@ -949,6 +952,143 @@
             "items": {
               "$ref": "#/components/schemas/Move"
             }
+          },
+          "pendingAutomatic": {
+            "description": "The live automatic decision while state is awaitingAutomatic, otherwise null. yourAnswer is the requesting seat's committed answer, never the opponent's.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "decisionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "currentStake": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2,
+                      4,
+                      8,
+                      16,
+                      32
+                    ]
+                  },
+                  "proposedStake": {
+                    "type": "integer",
+                    "enum": [
+                      2,
+                      4,
+                      8,
+                      16,
+                      32,
+                      64
+                    ]
+                  },
+                  "yourAnswer": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "continue",
+                      "stop",
+                      null
+                    ]
+                  }
+                },
+                "required": [
+                  "decisionId",
+                  "currentStake",
+                  "proposedStake",
+                  "yourAnswer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "automaticOutcome": {
+            "description": "The most recent resolved automatic decision, kept on return and replaced by the next decision; null before the first resolution and while one is pending.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "decisionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "currentStake": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2,
+                      4,
+                      8,
+                      16,
+                      32
+                    ]
+                  },
+                  "proposedStake": {
+                    "type": "integer",
+                    "enum": [
+                      2,
+                      4,
+                      8,
+                      16,
+                      32,
+                      64
+                    ]
+                  },
+                  "choices": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "white": {
+                        "type": "string",
+                        "enum": [
+                          "continue",
+                          "stop"
+                        ]
+                      },
+                      "black": {
+                        "type": "string",
+                        "enum": [
+                          "continue",
+                          "stop"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "white",
+                      "black"
+                    ]
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": [
+                      "bothContinued",
+                      "whiteContinued",
+                      "blackContinued",
+                      "bothStopped"
+                    ]
+                  }
+                },
+                "required": [
+                  "decisionId",
+                  "currentStake",
+                  "proposedStake",
+                  "choices",
+                  "outcome"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -962,7 +1102,9 @@
           "nextDoubler",
           "pendingDouble",
           "result",
-          "legalMoves"
+          "legalMoves",
+          "pendingAutomatic",
+          "automaticOutcome"
         ]
       },
       "Action": {
@@ -1094,6 +1236,41 @@
               "actionId",
               "expectedRevision",
               "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "answerAutomatic"
+              },
+              "decisionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "continue",
+                  "stop"
+                ]
+              }
+            },
+            "required": [
+              "actionId",
+              "expectedRevision",
+              "kind",
+              "decisionId",
+              "answer"
             ]
           }
         ]

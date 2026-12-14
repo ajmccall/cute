@@ -8,11 +8,36 @@ import Foundation
 /// A game as the service confirmed it. The server is authoritative: snapshots and legal moves are never computed
 /// by this client.
 struct OnlineSnapshot: Equatable {
-    enum State { case waiting, playing, awaitingDouble, finished }
+    enum State { case waiting, playing, awaitingDouble, awaitingAutomatic, finished }
 
     struct DoubleOffer: Equatable {
         let offerer: PieceColor
         let responder: PieceColor
+    }
+
+    /// The live automatic decision, as this seat sees it: only its own committed answer, never the other seat's.
+    struct AutomaticDecision: Equatable {
+        let decisionId: String
+        let currentStake: Int
+        let proposedStake: Int
+        let yourAnswer: OnlineAutomaticAnswer?
+    }
+
+    /// The most recent resolved decision, kept on return and replaced by the next one.
+    struct AutomaticOutcome: Equatable {
+        struct Choices: Equatable {
+            let white: OnlineAutomaticAnswer
+            let black: OnlineAutomaticAnswer
+        }
+
+        /// What resolving both choices did to the game.
+        enum Outcome: Equatable {
+            case bothContinued, whiteContinued, blackContinued, bothStopped
+        }
+
+        let proposedStake: Int
+        let choices: Choices
+        let outcome: Outcome
     }
 
     /// The highest stake. Once a game is played for it, neither player can offer a double.
@@ -32,6 +57,8 @@ struct OnlineSnapshot: Equatable {
     let result: GameResult?
     let award: PointAward?
     let legalMoves: [Move]
+    let pendingAutomatic: AutomaticDecision?
+    let automaticOutcome: AutomaticOutcome?
 
     var isAtMaximumStake: Bool { stake >= Self.maximumStake }
 }
@@ -42,9 +69,11 @@ struct OnlineGameReply {
 
     /// What the board's status line reports to this seat, once the game has a position. While a double waits for
     /// its answer, the offerer is told it waits for the responder and the responder is asked to answer. Check is
-    /// what the service says.
+    /// what the service says. While an automatic decision waits, no move is legal: its own panel carries the
+    /// stakes, the consequences and this seat's choice, so no turn or check is announced beside it.
     var status: BoardStatus? {
         guard let position = game.position else { return nil }
+        if game.state == .awaitingAutomatic { return nil }
         if let offer = game.pendingDouble {
             return seat == offer.offerer
                 ? .waitingForAnswer(responder: offer.responder)
@@ -102,6 +131,17 @@ extension OnlineSnapshot: Decodable {
             Move(from: try Translate.square($0.from), to: try Translate.square($0.to),
                  promotion: try $0.promotion.map(Translate.promotion))
         }
+        pendingAutomatic = try wire.pendingAutomatic.map {
+            AutomaticDecision(decisionId: $0.decisionId, currentStake: $0.currentStake,
+                              proposedStake: $0.proposedStake,
+                              yourAnswer: try $0.yourAnswer.map(Translate.answer))
+        }
+        automaticOutcome = try wire.automaticOutcome.map {
+            AutomaticOutcome(proposedStake: $0.proposedStake,
+                             choices: .init(white: try Translate.answer($0.choices.white),
+                                            black: try Translate.answer($0.choices.black)),
+                             outcome: try Translate.outcome($0.outcome))
+        }
     }
 }
 
@@ -147,11 +187,32 @@ private enum Translate {
         }
     }
 
+    /// The one choice an automatic decision gives each seat, as an answer or as a recorded choice.
+    static func answer(_ name: String) throws -> OnlineAutomaticAnswer {
+        switch name {
+        case "continue": .continuePlay
+        case "stop": .stop
+        default: throw OnlineServiceError.invalidResponse
+        }
+    }
+
+    /// What resolving both choices did to the game.
+    static func outcome(_ name: String) throws -> OnlineSnapshot.AutomaticOutcome.Outcome {
+        switch name {
+        case "bothContinued": .bothContinued
+        case "whiteContinued": .whiteContinued
+        case "blackContinued": .blackContinued
+        case "bothStopped": .bothStopped
+        default: throw OnlineServiceError.invalidResponse
+        }
+    }
+
     static func state(_ name: String) throws -> OnlineSnapshot.State {
         switch name {
         case "waiting": .waiting
         case "playing": .playing
         case "awaitingDouble": .awaitingDouble
+        case "awaitingAutomatic": .awaitingAutomatic
         case "finished": .finished
         default: throw OnlineServiceError.invalidResponse
         }
@@ -163,6 +224,7 @@ private enum Translate {
             switch reason {
             case "stalemate": return .draw(.stalemate)
             case "insufficientMaterial": return .draw(.insufficientMaterial)
+            case "bothStopped": return .draw(.automaticDouble)
             default: throw OnlineServiceError.invalidResponse
             }
         }
@@ -171,6 +233,7 @@ private enum Translate {
         case "checkmate": return .win(color, .checkmate)
         case "resignation": return .win(color, .resignation)
         case "doubleDeclined": return .win(color, .doubleDeclined)
+        case "opponentStopped": return .win(color, .automaticDouble)
         default: throw OnlineServiceError.invalidResponse
         }
     }
@@ -240,6 +303,23 @@ private struct WireGame: Decodable {
         let reason: String
         let awardHalfPoints: Awards
     }
+    struct AutomaticDecision: Decodable {
+        let decisionId: String
+        let currentStake: Int
+        let proposedStake: Int
+        let yourAnswer: String?
+    }
+    struct AutomaticOutcome: Decodable {
+        struct Choices: Decodable {
+            let white: String
+            let black: String
+        }
+        let decisionId: String
+        let currentStake: Int
+        let proposedStake: Int
+        let choices: Choices
+        let outcome: String
+    }
     let id: String
     let revision: Int
     let state: String
@@ -251,4 +331,6 @@ private struct WireGame: Decodable {
     let pendingDouble: DoubleOffer?
     let result: Result?
     let legalMoves: [Move]
+    let pendingAutomatic: AutomaticDecision?
+    let automaticOutcome: AutomaticOutcome?
 }

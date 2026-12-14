@@ -1,0 +1,54 @@
+{
+  "description": "The second answer resolves: both choices and the automatic-stop result and award at the old stake.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/games/game-example/actions",
+    "seat": "black",
+    "body": {
+      "actionId": "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b14",
+      "expectedRevision": 12,
+      "kind": "answerAutomatic",
+      "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
+      "answer": "stop"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "black",
+    "acceptedRevision": 13,
+    "game": {
+      "id": "game-example",
+      "revision": 13,
+      "state": "finished",
+      "fen": "r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "result": {
+        "winner": "white",
+        "reason": "opponentStopped",
+        "awardHalfPoints": {
+          "white": 2,
+          "black": 0
+        }
+      },
+      "legalMoves": [],
+      "pendingAutomatic": null,
+      "automaticOutcome": {
+        "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
+        "currentStake": 1,
+        "proposedStake": 2,
+        "choices": {
+          "white": "continue",
+          "black": "stop"
+        },
+        "outcome": "whiteContinued"
+      }
+    }
+  }
+}

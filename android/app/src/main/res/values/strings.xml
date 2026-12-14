@@ -156,6 +156,12 @@
     <string name="automatic_effects">If both continue, play for %1$s. If only one continues, they win %2$s. If both stop, it’s a draw and each earns %3$s.</string>
     <string name="automatic_continue">Continue</string>
     <string name="automatic_stop">Stop</string>
+    <string name="automatic_title">Automatic double</string>
+    <string name="automatic_question">Continue for %1$s?</string>
+    <string name="automatic_own_choice">You chose %1$s.</string>
+    <string name="automatic_waiting">Waiting for your opponent to answer.</string>
+    <string name="automatic_choices">White chose %1$s. Black chose %2$s.</string>
+    <string name="automatic_continued">Play continues for %1$s.</string>
     <string name="online_cancel_waiting">Cancel waiting</string>
     <string name="online_cancelled">Your waiting game was cancelled.</string>
     <string name="online_cancel_checking">Checking cancellation…</string>

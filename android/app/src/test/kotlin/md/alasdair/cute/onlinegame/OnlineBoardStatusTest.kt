@@ -55,6 +55,13 @@ class OnlineBoardStatusTest {
         assertNull(snapshot(Snapshot.State.Waiting, position = null).status(Side.White))
     }
 
+    /** Neither Seat can move while an automatic decision waits, so no turn or check is announced. */
+    @Test
+    fun `a Game paused for an automatic decision has no status`() {
+        assertNull(snapshot(Snapshot.State.AwaitingAutomatic, inCheck = true).status(Side.White))
+        assertNull(snapshot(Snapshot.State.AwaitingAutomatic, inCheck = true).status(Side.Black))
+    }
+
     private fun snapshot(
         state: Snapshot.State,
         position: Position? = Position.Opening,

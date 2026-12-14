@@ -91,6 +91,98 @@ class OnlineServiceClientTest {
     }
 
     @Test
+    fun automaticDecisionIsReadWithItsOwnStakesAndNoAnswer() {
+        val client =
+            OnlineServiceClient(
+                "https://example.test",
+                FixtureTransport(fixture("automatic-triggered.json"))
+            )
+
+        val game = (client.getGame("game-example", "seat") as ServiceReply.Game).game
+
+        assertEquals(Snapshot.State.AwaitingAutomatic, game.state)
+        assertEquals(
+            PendingAutomatic(
+                "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
+                1,
+                2,
+                null
+            ),
+            game.pendingAutomatic
+        )
+        assertEquals(null, game.automaticOutcome)
+    }
+
+    @Test
+    fun answeredSeatReadsOnlyItsOwnAnswerAndTheOpponentReadsNone() {
+        val answered = OnlineServiceClient(
+            "https://example.test",
+            FixtureTransport(fixture("automatic-first-answer.json"))
+        )
+        val opponent = OnlineServiceClient(
+            "https://example.test",
+            FixtureTransport(fixture("automatic-opponent-read.json"))
+        )
+
+        val own = (answered.getGame("game-example", "seat") as ServiceReply.Game).game
+        val other = (opponent.getGame("game-example", "seat") as ServiceReply.Game).game
+
+        assertEquals(AutomaticAnswer.Continue, own.pendingAutomatic?.yourAnswer)
+        assertEquals(null, other.pendingAutomatic?.yourAnswer)
+        assertEquals(own.pendingAutomatic?.decisionId, other.pendingAutomatic?.decisionId)
+        assertEquals(null, other.result)
+    }
+
+    @Test
+    fun resolvedDecisionPublishesBothChoicesAndTheOutcome() {
+        val client =
+            OnlineServiceClient(
+                "https://example.test",
+                FixtureTransport(fixture("automatic-resolution.json"))
+            )
+
+        val game = (client.getGame("game-example", "seat") as ServiceReply.Game).game
+
+        assertEquals(
+            AutomaticOutcome(
+                2,
+                AutomaticAnswer.Continue,
+                AutomaticAnswer.Stop,
+                AutomaticOutcome.Outcome.WhiteContinued
+            ),
+            game.automaticOutcome
+        )
+        assertEquals(1, game.stake)
+        assertEquals(GameResult(Side.White, EndReason.OpponentStopped), game.result)
+        assertEquals(MatchScore(2, 0), game.award)
+    }
+
+    @Test
+    fun answerAutomaticSendsItsDecisionIdentityAndAnswer() {
+        val fixture = fixture("automatic-first-answer.json")
+        val transport = FixtureTransport(fixture)
+        val client = OnlineServiceClient("https://example.test", transport)
+        val action =
+            MoveAction(
+                "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b12",
+                11,
+                decisionId = "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
+                answer = "continue",
+                kind = "answerAutomatic"
+            )
+
+        val reply = client.move("game-example", "private-seat", action) as ServiceReply.Game
+
+        assertEquals(12L, reply.acceptedRevision)
+        val body = JSONObject(transport.body!!)
+        val expected = fixture.getJSONObject("request").getJSONObject("body")
+        assertEquals(expected.length(), body.length())
+        expected.keys().forEach {
+            assertEquals(expected.get(it).toString(), body.get(it).toString())
+        }
+    }
+
+    @Test
     fun missingCredentialIsSentAsAnUnauthenticatedRequest() {
         var sentCredential: String? = "unexpected"
         val client =

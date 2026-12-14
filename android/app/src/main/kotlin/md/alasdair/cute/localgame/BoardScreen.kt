@@ -53,8 +53,8 @@ import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
-import md.alasdair.cute.localgame.data.MaterialAdvantage
 import md.alasdair.cute.localgame.data.MatchScore
+import md.alasdair.cute.localgame.data.MaterialAdvantage
 import md.alasdair.cute.ui.theme.CuteTheme
 import md.alasdair.cute.ui.theme.LocalBoardColors
 
