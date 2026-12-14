@@ -25,7 +25,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val lostJoinTrust = providers.gradleProperty("cuteLostJoinTrust").orNull
+    if (lostJoinTrust != null) {
+        sourceSets.getByName("debug").res.srcDir(lostJoinTrust)
+    }
     buildTypes {
+        debug {
+            manifestPlaceholders["playtestNetworkSecurity"] = if (lostJoinTrust == null) {
+                "@xml/playtest_network_security"
+            } else {
+                "@xml/lost_join_network_security"
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
