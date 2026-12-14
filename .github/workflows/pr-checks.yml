@@ -1,0 +1,147 @@
+name: Informational PR checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: informational-pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    name: Select checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      service: ${{ steps.select.outputs.service }}
+      android: ${{ steps.select.outputs.android }}
+      ios: ${{ steps.select.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select jobs from the full PR diff
+        id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(mktemp)
+          # Show both sides of renames so moves out of a component still select it.
+          git diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" -- > "$changed"
+          service=false android=false ios=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              .github/workflows/pr-checks.yml|server/contract/*) service=true android=true ios=true ;;
+              server/*) service=true ;;
+              android/*) android=true ;;
+              ios/*) ios=true ;;
+            esac
+          done < "$changed"
+          printf 'service=%s\nandroid=%s\nios=%s\n' "$service" "$android" "$ios" >> "$GITHUB_OUTPUT"
+
+          status() {
+            if [[ "$1" == true ]]; then
+              printf 'Selected (see the job for its result)'
+            else
+              printf 'Skipped — no relevant files in the PR diff'
+            fi
+          }
+          {
+            echo '### Informational checks'
+            echo '| Job | Selection |'
+            echo '| --- | --- |'
+            printf '| Service tests and typecheck | %s |\n' "$(status "$service")"
+            printf '| Android JVM tests, ktlint and lint | %s |\n' "$(status "$android")"
+            printf '| iOS build and unit tests | %s |\n' "$(status "$ios")"
+            echo
+            echo 'Not run here: Android instrumentation, CuteUITests, iOS OnlineRealServiceTests and OnlineRealServiceAutomaticTests (private fixtures), two-app shared-service checks, and human accessibility checks. See `docs/testing.md` and `docs/scenarios.md`.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  service:
+    name: Service tests and typecheck
+    needs: changes
+    if: ${{ needs.changes.outputs.service == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        id: install
+        run: npm ci
+      - name: Run service tests
+        run: npm test
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck
+
+  android:
+    name: Android JVM tests, ktlint and lint
+    needs: changes
+    if: ${{ needs.changes.outputs.android == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Gradle checks with Java 21 and SDK 37.2
+        working-directory: android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          if [[ ! -r "$ANDROID_HOME/platforms/android-37.2/android.jar" ]]; then
+            echo '::error::The runner image is missing Android SDK platform 37.2.'
+            exit 1
+          fi
+          ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" --continue testDebugUnitTest ktlintCheck lintDebug
+
+  ios:
+    name: iOS build and unit tests
+    needs: changes
+    if: ${{ needs.changes.outputs.ios == 'true' }}
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build Cute and run its unit tests
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          udid=$(xcrun simctl create cute-pr-checks com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-0)
+          results="$RUNNER_TEMP/CuteTests.xcresult"
+          xcodebuild test -project ios/Cute.xcodeproj -scheme Cute \
+            -destination "platform=iOS Simulator,id=$udid" \
+            -derivedDataPath "$GITHUB_WORKSPACE/.build/DerivedData" -resultBundlePath "$results" \
+            -only-testing:CuteTests \
+            -parallel-testing-enabled NO -collect-test-diagnostics never \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 60
+          passed=$(xcrun xcresulttool get test-results summary --path "$results" | jq '.passedTests')
+          if ! [[ "$passed" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error::The iOS run reported no passing tests.'
+            exit 1
+          fi
+          echo "iOS unit tests passed: $passed"
