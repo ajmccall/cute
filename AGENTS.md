@@ -11,6 +11,7 @@ Alasdair McCall (`@ajmccall`) is the product owner: he decides product and UX qu
 - `docs/process.md`: the process, and where the convention references, the schema's rules and the commit checks are.
 - `GLOSSARY.md`: use its terms in the schema, the code and the tests. Game and match are different things.
 - `docs/scenarios.md`: Cute's own interaction scenarios, beside the checks in `docs/testing.md`.
+- `docs/pr-checks.md`: what informational PR checks run, what they skip, and how to see runner use.
 
 ## Agent skills
 
