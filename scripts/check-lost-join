@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""Run one real-device matchmaking check on a disposable local test device."""
+import argparse
+from contextlib import ExitStack
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = Path.home() / "Library/Caches/cute"
+AVD = "cute-api36"
+IOS_TEST = "CuteUITests/LostJoinReplyUITests/testReopeningRecoversTheCommittedJoin"
+ANDROID_TEST = "md.alasdair.cute.onlinegame.LostJoinReplyTest"
+
+
+class CheckFailed(Exception):
+    pass
+
+
+def wait_for(description, seconds, check):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        value = check()
+        if value:
+            return value
+        time.sleep(0.5)
+    raise CheckFailed(f"Timed out: {description}")
+
+
+def stop(process, group, first=signal.SIGTERM):
+    if process.poll() is not None:
+        return
+    send = (lambda sig: os.killpg(process.pid, sig)) if group else process.send_signal
+    try:
+        send(first)
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        send(signal.SIGKILL)
+        process.wait(timeout=5)
+    except ProcessLookupError:
+        pass
+
+
+class Run:
+    def __init__(self, platform, evidence, scratch, cleanup):
+        self.platform = platform
+        self.evidence = evidence
+        self.scratch = scratch
+        self.cleanup = cleanup
+        self.env = os.environ.copy()
+        self.env.pop("NODE_TLS_REJECT_UNAUTHORIZED", None)
+
+    def note(self, message):
+        print(message, flush=True)
+        with (self.evidence / "stages.log").open("a") as log:
+            print(message, file=log)
+
+    def capture(self, args, *, timeout=15, check=True):
+        result = subprocess.run(args, env=self.env, timeout=timeout, text=True,
+                                capture_output=True)
+        if check and result.returncode != 0:
+            # Capture is used only for tooling commands, never for HTTP traffic or app data.
+            with (self.evidence / "tool-errors.log").open("a") as log:
+                print(result.stderr, file=log)
+            raise CheckFailed(f"{Path(args[0]).name} failed ({result.returncode}); see tool-errors.log")
+        return result.stdout.strip() if result.returncode == 0 else ""
+
+    def process(self, args, log_name, *, cwd=ROOT, stdin=None, group=True):
+        with (self.evidence / log_name).open("ab") as log:
+            return subprocess.Popen(args, cwd=cwd, env=self.env, stdout=log,
+                                    stderr=subprocess.STDOUT, stdin=stdin,
+                                    start_new_session=group)
+
+    def run(self, args, log, *, timeout, cwd=ROOT, group=True, allow_failure=False):
+        proc = self.process(args, log, cwd=cwd, group=group)
+        try:
+            code = proc.wait(timeout=timeout)
+            if code and not allow_failure:
+                raise CheckFailed(f"{log}: exit {code}")
+            return code
+        except subprocess.TimeoutExpired:
+            raise CheckFailed(f"{log}: timed out after {timeout}s") from None
+        finally:
+            stop(proc, group)
+
+    def start_service(self):
+        node = self.env.get("CUTE_NODE", "node")
+        try:
+            version = self.capture([node, "--version"])
+        except OSError:
+            raise CheckFailed("Node 24.15+ is required; set CUTE_NODE to its executable") from None
+        if not (match := re.fullmatch(r"v24\.(\d+)\.\d+", version)) or int(match[1]) < 15:
+            raise CheckFailed("Node 24.15+ is required; set CUTE_NODE to its executable")
+        if not (ROOT / "server/node_modules/tsx").is_dir():
+            raise CheckFailed("Run npm ci in server/ first")
+        self.note(f"Create an isolated HTTPS service and proxy ({version})")
+        self.make_certificate()
+        self.service = self.process(
+            [node, "--import", "tsx", "test-support/run-lost-join-service.ts", str(self.scratch)],
+            "service.log", cwd=ROOT / "server", stdin=subprocess.PIPE,
+        )
+        self.cleanup.callback(stop, self.service, True)
+        port_file = self.scratch / "port"
+        port = wait_for("local HTTPS proxy", 20, lambda: self.service_ready(port_file))
+        return int(port)
+
+    def service_ready(self, file):
+        value = file.read_text().strip() if file.exists() else ""
+        if value:
+            return value
+        if self.service.poll() is not None:
+            raise CheckFailed("Local service or verification failed; see service.log")
+        return None
+
+    def verify(self):
+        self.note("Verify the original and retried requests against the service contract")
+        try:
+            self.service.stdin.write(b"verify\n")
+            self.service.stdin.close()
+        except BrokenPipeError:
+            raise CheckFailed("Local service stopped; see service.log") from None
+        wait_for("service evidence", 40, lambda: self.service_ready(self.scratch / "verified"))
+        if self.service.wait(timeout=15) != 0:
+            raise CheckFailed("Local service failed to close; see service.log")
+
+    def make_certificate(self):
+        (self.scratch / "ca.cnf").write_text(
+            "[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=ca\n"
+            "[dn]\nCN=Cute disposable device test CA\n[ca]\n"
+            "basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n"
+        )
+        (self.scratch / "server.ext").write_text(
+            "basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
+            "subjectAltName=IP:127.0.0.1\n"
+        )
+        for args in (
+            ["req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+             "-config", "ca.cnf", "-keyout", "ca.key", "-out", "ca.pem"],
+            ["req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=Cute test proxy",
+             "-keyout", "server.key", "-out", "server.csr"],
+            ["x509", "-req", "-in", "server.csr", "-CA", "ca.pem", "-CAkey", "ca.key",
+             "-CAcreateserial", "-days", "1", "-extfile", "server.ext", "-out", "server.pem"],
+        ):
+            self.run(["openssl", *args], "certificate.log", timeout=30, cwd=self.scratch)
+
+    def ios(self, port, full):
+        simctl = ["xcrun", "simctl"]
+        runtimes = json.loads(self.capture([*simctl, "list", "runtimes", "-j"]))["runtimes"]
+        profile = self.env.get("CUTE_IOS_DEVICE", "com.apple.CoreSimulator.SimDeviceType.iPhone-17")
+        requested = self.env.get("CUTE_IOS_RUNTIME")
+        available = [r for r in runtimes if r["platform"] == "iOS" and r["isAvailable"]
+                     and (not requested or r["identifier"] == requested)
+                     and profile in {d["identifier"] for d in r["supportedDeviceTypes"]}]
+        if not available:
+            raise CheckFailed("No iOS simulator runtime supports the requested device; ask the product owner")
+        runtime = max(available, key=lambda r: tuple(map(int, r["version"].split("."))))
+        udid = self.capture([*simctl, "create", ROOT.name, profile, runtime["identifier"]], timeout=60)
+        self.cleanup.callback(self.remove_simulator, simctl, udid)
+        self.note(f"Boot the session simulator ({profile}, iOS {runtime['version']} {runtime['buildversion']})")
+        self.run([*simctl, "bootstatus", udid, "-b"], "simulator.log", timeout=180)
+        self.run([*simctl, "keychain", udid, "add-root-cert", str(self.scratch / "ca.pem")],
+                 "simulator.log", timeout=30)
+        self.note(self.capture(["xcodebuild", "-version"]).replace("\n", "; "))
+        build = ["xcodebuild", "-project", "Cute.xcodeproj", "-scheme", "Cute", "-destination",
+                 f"platform=iOS Simulator,id={udid}", "-derivedDataPath",
+                 str(self.scratch / "DerivedData"),
+                 "-parallel-testing-enabled", "NO", "-collect-test-diagnostics", "never",
+                 "-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "180"]
+        self.env["TEST_RUNNER_CUTE_LOST_JOIN_ENDPOINT"] = f"https://127.0.0.1:{port}"
+        self.note("Run selected iOS UI check")
+        self.ios_tests([*build, f"-only-testing:{IOS_TEST}"], "ios-lost-join", selected=True)
+        self.env.pop("TEST_RUNNER_CUTE_LOST_JOIN_ENDPOINT")
+        self.verify()
+        if full:
+            self.note("Run the full iOS suite (including opt-in skips)")
+            self.ios_tests(build, "ios-suite")
+
+    def ios_tests(self, build, name, selected=False):
+        bundle = self.evidence / f"{name}.xcresult"
+        code = self.run([*build, "-resultBundlePath", str(bundle), "test"], f"{name}.log",
+                        timeout=900 if selected else 3600, cwd=ROOT / "ios", allow_failure=True)
+        summary = self.capture(["xcrun", "xcresulttool", "get", "test-results",
+                                "summary", "--path", str(bundle)], check=False)
+        if summary:
+            result = json.loads(summary)
+            self.report_tests(name, result["passedTests"], result["failedTests"],
+                              result["skippedTests"], selected)
+        if code or not summary:
+            raise CheckFailed(f"{name}: no successful test run; see {name}.log")
+
+    def remove_simulator(self, simctl, udid):
+        try:
+            self.capture([*simctl, "shutdown", udid], check=False, timeout=40)
+        finally:
+            self.run([*simctl, "delete", udid], "simulator.log", timeout=40)
+
+    def android(self, port, full):
+        sdk = Path(self.env.get("ANDROID_HOME", str(Path.home() / "Library/Android/sdk")))
+        java = "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+        self.env["JAVA_HOME"] = java
+        emulator = str(sdk / "emulator/emulator")
+        adb = str(sdk / "platform-tools/adb")
+        if AVD not in self.capture([emulator, "-list-avds"]).splitlines():
+            raise CheckFailed(f"No {AVD} AVD; ask the product owner")
+        console = self.reserve_emulator_port(adb)
+        serial = f"emulator-{console}"
+        self.env["ANDROID_SERIAL"] = serial
+        device = [adb, "-s", serial]
+        self.note(f"Boot read-only {AVD} on {serial}")
+        emu = self.process([emulator, "-avd", AVD, "-read-only", "-port", str(console),
+                            "-no-window", "-no-snapshot"], "emulator.log")
+        verified = False
+
+        def owns_port():
+            # Do not touch a device merely because it has appeared on the requested port.
+            sockets = self.capture(["lsof", "-nP", "-t", f"-iTCP:{console}", "-sTCP:LISTEN"], check=False)
+            return emu.poll() is None and any(process_group(pid) == emu.pid for pid in sockets.splitlines())
+
+        def remove_emulator():
+            try:
+                if verified and owns_port():
+                    self.capture([*device, "emu", "kill"], check=False)
+                    emu.wait(timeout=15)
+            except (OSError, subprocess.TimeoutExpired):
+                pass  # An unresponsive console still has an owned process to stop.
+            finally:
+                stop(emu, True)
+
+        self.cleanup.callback(remove_emulator)
+
+        def booted():
+            if emu.poll() is not None:
+                raise CheckFailed("Emulator exited; see emulator.log")
+            return owns_port() and self.capture([*device, "shell", "getprop", "sys.boot_completed"],
+                                                check=False) == "1"
+
+        wait_for("Android emulator boot", 180, booted)
+        name = self.capture([*device, "emu", "avd", "name"])
+        if name.partition("\n")[0].strip() != AVD:
+            raise CheckFailed("Launched emulator does not report the requested AVD")
+        verified = True
+        self.note(f"Android API {self.capture([*device, 'shell', 'getprop', 'ro.build.version.sdk'])}")
+        app = "md.alasdair.cute"
+        if self.capture([*device, "shell", "pm", "path", app], check=False):
+            self.run([*device, "uninstall", app], "emulator.log", timeout=45)
+        self.run([*device, "reverse", f"tcp:{port}", f"tcp:{port}"], "emulator.log", timeout=15)
+        trust = self.android_trust()
+        gradle = ["./gradlew", f"-Dorg.gradle.java.home={java}"]
+        self.run([*gradle, "--version"], "gradle-version.log", timeout=60, cwd=ROOT / "android", group=False)
+        self.note("Run selected Android UI check")
+        self.android_tests([*gradle, f"-PcuteLostJoinTrust={trust}",
+                            f"-Pandroid.testInstrumentationRunnerArguments.class={ANDROID_TEST}",
+                            f"-Pandroid.testInstrumentationRunnerArguments.lostJoinEndpoint=https://127.0.0.1:{port}"],
+                           "android-lost-join", selected=True)
+        self.verify()
+        if full:
+            self.note("Run Android unit tests, lint and the full instrumentation suite")
+            self.run([*gradle, "testDebugUnitTest", "--rerun-tasks"], "android-unit.log",
+                     timeout=900, cwd=ROOT / "android", group=False)
+            self.xml_results(ROOT / "android/app/build/test-results/testDebugUnitTest", "android-unit")
+            self.run([*gradle, "ktlintCheck", "lint"], "android-lint.log", timeout=900,
+                     cwd=ROOT / "android", group=False)
+            self.android_tests(gradle, "android-suite")
+
+    def reserve_emulator_port(self, adb):
+        locks = CACHE / "lost-join-ports"
+        locks.mkdir(parents=True, exist_ok=True)
+        attached = self.capture([adb, "devices"])
+        for port in range(5556, 5585, 2):
+            lock = (locks / str(port)).open("a")
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if f"emulator-{port}\t" in attached:
+                    raise OSError("Port in adb devices")
+                with socket.socket() as a, socket.socket() as b:
+                    a.bind(("127.0.0.1", port))
+                    b.bind(("127.0.0.1", port + 1))
+            except OSError:
+                lock.close()
+                continue
+            self.cleanup.callback(lock.close)
+            return port
+        raise CheckFailed("No free emulator console port")
+
+    def android_trust(self):
+        resources = self.scratch / "debug-res"
+        (resources / "raw").mkdir(parents=True)
+        (resources / "xml").mkdir()
+        (resources / "raw/lost_join_ca.pem").write_bytes((self.scratch / "ca.pem").read_bytes())
+        (resources / "xml/lost_join_network_security.xml").write_text(
+            '<network-security-config><debug-overrides><trust-anchors>'
+            '<certificates src="@raw/lost_join_ca" />'
+            '</trust-anchors></debug-overrides></network-security-config>\n'
+        )
+        return resources
+
+    def android_tests(self, gradle, name, selected=False):
+        build = (self.scratch / "android-build") if selected else (ROOT / "android/app/build")
+        results = build / "outputs/androidTest-results/connected"
+        if results.exists():
+            shutil.rmtree(results)
+        code = self.run([*gradle, "connectedDebugAndroidTest"], f"{name}.log", timeout=1800,
+                        cwd=ROOT / "android", group=False, allow_failure=True)
+        self.xml_results(results, name, selected)
+        if code:
+            raise CheckFailed(f"{name}.log: exit {code}")
+
+    def xml_results(self, root, name, selected=False):
+        cases = [case for path in root.rglob("TEST-*.xml") for case in ET.parse(path).iter("testcase")]
+        if selected and [case.get("classname") for case in cases] != [ANDROID_TEST]:
+            raise CheckFailed("Expected exactly one XML result for the selected Android check")
+        failed = sum(case.find("failure") is not None or case.find("error") is not None for case in cases)
+        skipped = sum(case.find("skipped") is not None for case in cases)
+        self.report_tests(name, len(cases) - failed - skipped, failed, skipped, selected)
+
+    def report_tests(self, name, passed, failed, skipped, selected):
+        self.note(f"{name}: {passed} passed, {failed} failed, {skipped} skipped")
+        if not passed or failed or (selected and (passed != 1 or skipped)):
+            raise CheckFailed(f"Unexpected test results: {name}")
+
+
+def process_group(pid):
+    try:
+        return os.getpgid(int(pid))
+    except (ValueError, ProcessLookupError):
+        return None
+
+
+def interrupted(signum, _frame):
+    raise CheckFailed(f"Interrupted (signal {signum})")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("platform", choices=("ios", "android"))
+    parser.add_argument("--full-suite", action="store_true", help="also run the platform's normal suites")
+    args = parser.parse_args()
+    os.umask(0o077)
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGINT, interrupted)
+    base = Path(os.environ.get("CUTE_LOST_JOIN_EVIDENCE", str(CACHE / "evidence/lost-join"))).resolve()
+    base.mkdir(parents=True, exist_ok=True)
+    evidence = Path(tempfile.mkdtemp(prefix=f"{args.platform}-", dir=base))
+    build = ROOT / ".build"
+    build.mkdir(exist_ok=True)
+    print(f"Private evidence: {evidence}", flush=True)
+    try:
+        with ExitStack() as cleanup:
+            lock = cleanup.enter_context((build / f"lost-join-{args.platform}.lock").open("a"))
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise CheckFailed("This worktree already has a run on that platform") from None
+            scratch = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="lost-join-", dir=build)))
+            run = Run(args.platform, evidence, scratch, cleanup)
+            port = run.start_service()
+            if args.platform == "ios":
+                run.ios(port, args.full_suite)
+            else:
+                run.android(port, args.full_suite)
+        run.note("PASS: Lost join reply recovered through the app UI and real HTTPS service")
+    except (CheckFailed, OSError, subprocess.TimeoutExpired, ValueError, KeyError, ET.ParseError) as error:
+        # Avoid commands and potential payloads from exception text; the stage logs are private.
+        detail = str(error) if isinstance(error, CheckFailed) else type(error).__name__
+        message = f"FAILED: {detail}; see {evidence}"
+        with (evidence / "stages.log").open("a") as log:
+            print(message, file=log)
+        print(message, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
