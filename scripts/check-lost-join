@@ -104,6 +104,8 @@ class Run:
             raise CheckFailed("Node 24.15+ is required; set CUTE_NODE to its executable")
         if not (ROOT / "server/node_modules/tsx").is_dir():
             raise CheckFailed("Run npm ci in server/ first")
+        if not self.env.get("CUTE_GOOGLE_CLIENT_ID", "").strip():
+            raise CheckFailed("CUTE_GOOGLE_CLIENT_ID is required for Google sign-in during this check")
         self.note(f"Create an isolated HTTPS service and proxy ({version})")
         self.make_certificate()
         self.service = self.process(

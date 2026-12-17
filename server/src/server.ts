@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Store, pieces, type Answer, type AutomaticOutcome, type Color, type ErrorCode, type State } from './store.js';
 import { responses } from './schemas.js';
 import { spendMilestone } from './milestones.js';
-import { createGoogleVerifier, InvalidGoogleCredential, type GoogleVerifier } from './google.js';
+import { InvalidGoogleCredential, type GoogleVerifier } from './google.js';
 
 type Action = { actionId: string; expectedRevision: number; kind: string; from?: string; to?: string; promotion?: string; decisionId?: string; answer?: string };
 const promotion: Record<string, string> = { queen: 'q', rook: 'r', bishop: 'b', knight: 'n' };
@@ -39,6 +39,7 @@ function resolveAutomatic(g: State, answers: Record<Color, Answer>): void {
   g.result = { winner, reason: 'opponentStopped', awardHalfPoints: { white: winner === 'white' ? decision.currentStake * 2 : 0, black: winner === 'black' ? decision.currentStake * 2 : 0 } };
 }
 const statuses: Record<ErrorCode, number> = { invalidCredential: 401, actionIdReused: 409, activeGame: 409, staleRevision: 409, gameRemoved: 410, gameExpired: 410, gameCancelled: 410, actionNotAllowed: 422, nameTaken: 409, invalidName: 422, tryLater: 429 };
+const unconfiguredGoogleVerifier: GoogleVerifier = { async verify() { throw new InvalidGoogleCredential(); } };
 const send = (reply: FastifyReply, outcome: object) => reply.code('error' in outcome ? statuses[outcome.error as ErrorCode] : 200).send(outcome);
 const bearer = (authorization: string | undefined) => /^Bearer ([A-Za-z0-9_-]+)$/.exec(authorization ?? '')?.[1] ?? '';
 
@@ -77,7 +78,7 @@ function play(g: State, seat: Color, a: Action): ErrorCode | undefined {
 
 export function createServer(path = ':memory:', now: () => number = Date.now, tls?: { key: Buffer; cert: Buffer }, google?: GoogleVerifier) {
   const store = new Store(path, now);
-  const verifier = google ?? createGoogleVerifier({ audience: process.env.CUTE_GOOGLE_CLIENT_ID ?? '' });
+  const verifier = google ?? unconfiguredGoogleVerifier;
   const options = { logger: false, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } };
   const app: FastifyInstance = tls ? Fastify({ ...options, https: tls }) as unknown as FastifyInstance : Fastify(options);
   app.setErrorHandler((error, _request, reply) => { const clientError = typeof error === 'object' && error !== null && (('validation' in error && !!error.validation) || ('statusCode' in error && typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500)); reply.code(clientError ? 400 : 500).send({ error: clientError ? 'invalidRequest' : 'internalError' }); });

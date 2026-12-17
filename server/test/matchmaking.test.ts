@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../src/server.js';
 import { createTestGoogle, type TestGoogle } from '../test-support/google.js';
 import { namedPlayer, signIn, auth, join as joinGame, playableGame, type SignedIn } from '../test-support/players.js';
@@ -18,6 +19,24 @@ const resetGame = (db: string, id: string) => {
   const p = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', db, '--game', id], { encoding: 'utf8' });
   assert.equal(p.status, 0, p.stderr);
 };
+// Multiple waiting games cannot coexist through the HTTP API, so seed one by cloning an API-created waiting game.
+function insertClonedWaitingGame(db: string, sourceGameId: string, playerSub: string, gameId: string, created: number) {
+  const sqlite = new DatabaseSync(db);
+  try {
+    const source = sqlite.prepare('SELECT data FROM games WHERE id=?').get(sourceGameId) as { data: string };
+    const { creator } = sqlite.prepare('SELECT creator FROM matchmaking WHERE game=?').get(sourceGameId) as { creator: 'white' | 'black' };
+    const player = sqlite.prepare('SELECT id, name FROM players WHERE subject=?').get(playerSub) as { id: string; name: string };
+    const game = JSON.parse(source.data);
+    game.id = gameId;
+    game.names = { white: null, black: null };
+    game.names[creator] = player.name;
+    sqlite.prepare('INSERT INTO games (id,whitePlayer,blackPlayer,data,removed) VALUES (?,?,?,?,0)')
+      .run(gameId, creator === 'white' ? player.id : null, creator === 'black' ? player.id : null, JSON.stringify(game));
+    sqlite.prepare('INSERT INTO matchmaking (game,created,deadline,creator) VALUES (?,?,?,?)')
+      .run(gameId, created, created + 86_400_000, creator);
+    sqlite.prepare('UPDATE players SET currentGame=? WHERE id=?').run(gameId, player.id);
+  } finally { sqlite.close(); }
+}
 const cancel = (app: ReturnType<typeof createServer>, token: string, cancelId = randomUUID()) =>
   app.inject({ method: 'POST', url: '/v1/me/cancel-waiting', headers: auth(token), payload: { cancelId } });
 
@@ -132,6 +151,90 @@ test('an unmatched waiting game expires after 24 hours, is not matched, and allo
     assert.equal(aFresh.body.game.id, bJoins.body.game.id);
     assert.equal(aFresh.body.game.state, 'playing');
   } finally { await app.close(); cleanup(); }
+});
+
+test('a Player who finishes a newer game and then joins an older waiting game tracks the joined game for lookup, actions, cancellation and another join', async () => {
+  const { db, cleanup } = isolated('cute-current-game-');
+  const google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const { white, black, game: finishedGame, revision } = await playableGame(app, google, { white: 'Cara', black: 'Grace' });
+    const moved = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: 'e2', to: 'e4' } });
+    assert.equal(moved.statusCode, 200, moved.body);
+    const resigned = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(black.token), payload: { actionId: randomUUID(), expectedRevision: moved.json().game.revision, kind: 'resign' } });
+    assert.equal(resigned.statusCode, 200, resigned.body);
+    assert.equal(resigned.json().game.state, 'finished');
+
+    const ada = await namedPlayer(app, google, 'Ada', { sub: 'current-game-ada' });
+    const waiting = await joinGame(app, ada.token);
+    assert.equal(waiting.status, 200, JSON.stringify(waiting.body));
+    assert.equal(waiting.body.game.state, 'waiting');
+    // Put the finished game at a newer stored position than the waiting game it precedes.
+    const sqlite = new DatabaseSync(db);
+    try { sqlite.prepare('UPDATE games SET rowid=1000 WHERE id=?').run(finishedGame.id); } finally { sqlite.close(); }
+
+    const joined = await joinGame(app, black.token);
+    assert.equal(joined.status, 200, JSON.stringify(joined.body));
+    assert.equal(joined.body.game.id, waiting.body.game.id);
+    assert.equal(joined.body.game.state, 'playing');
+    assert.equal(joined.body.game.revision, 1);
+    assert.notEqual(joined.body.seat, waiting.body.seat);
+
+    const lookup = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(black.token) });
+    assert.equal(lookup.statusCode, 200);
+    assert.equal(lookup.json().game.id, waiting.body.game.id);
+    assert.equal(lookup.json().game.state, 'playing');
+    assert.equal(lookup.json().game.seat, joined.body.seat);
+
+    const action = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(black.token), payload: { actionId: randomUUID(), expectedRevision: 1, kind: 'take' } });
+    assert.equal(action.statusCode, 422);
+    assert.deepEqual(action.json(), { error: 'actionNotAllowed' });
+
+    const denied = await cancel(app, black.token);
+    assert.equal(denied.statusCode, 422);
+    assert.deepEqual(denied.json(), { error: 'actionNotAllowed' });
+
+    const duplicate = await joinGame(app, black.token);
+    assert.equal(duplicate.status, 409);
+    assert.deepEqual(duplicate.body, { error: 'activeGame' });
+
+    const session = await signIn(app, google, { sub: black.sub });
+    assert.equal(session.status, 200);
+    assert.equal(session.body.game.id, waiting.body.game.id);
+    assert.equal(session.body.game.state, 'playing');
+    assert.equal(session.body.game.seat, joined.body.seat);
+  } finally { await app.close(); cleanup(); }
+});
+
+test('the oldest eligible waiting game is chosen when multiple waiting games coexist, breaking equal creation times by creation order', async () => {
+  for (const scenario of [
+    { label: 'an earlier created waiting game inserted later wins', secondCreated: 4_999_000, expected: 'second' as const },
+    { label: 'equal creation times break by creation order', secondCreated: 5_000_000, expected: 'first' as const },
+  ]) {
+    const { db, cleanup } = isolated('cute-oldest-');
+    const google = createTestGoogle();
+    const now = 5_000_000;
+    const app = createServer(db, () => now, undefined, google.verifier);
+    try {
+      const early = await namedPlayer(app, google, 'Early', { sub: 'oldest-early' });
+      await namedPlayer(app, google, 'Late', { sub: 'oldest-late' });
+      const joiner = await namedPlayer(app, google, 'Joiner', { sub: 'oldest-joiner' });
+      const first = await joinGame(app, early.token);
+      assert.equal(first.status, 200, JSON.stringify(first.body));
+      assert.equal(first.body.game.state, 'waiting');
+      const secondId = randomUUID();
+      insertClonedWaitingGame(db, first.body.game.id, 'oldest-late', secondId, scenario.secondCreated);
+      const expectedId = scenario.expected === 'first' ? first.body.game.id : secondId;
+      const expectedCreator = scenario.expected === 'first' ? 'Early' : 'Late';
+      const joined = await joinGame(app, joiner.token);
+      assert.equal(joined.status, 200, `${scenario.label}: ${JSON.stringify(joined.body)}`);
+      assert.equal(joined.body.game.id, expectedId, scenario.label);
+      assert.equal(joined.body.game.state, 'playing', scenario.label);
+      assert.equal(joined.body.game.revision, 1, scenario.label);
+      assert.equal(joined.body.game.names[joined.body.seat], 'Joiner', scenario.label);
+      assert.equal(joined.body.game.names[joined.body.seat === 'white' ? 'black' : 'white'], expectedCreator, scenario.label);
+    } finally { await app.close(); cleanup(); }
+  }
 });
 
 test('cancellation and matching resolve atomically and repeat cancellation returns the known outcome', async () => {

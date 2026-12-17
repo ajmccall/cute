@@ -28,6 +28,28 @@ class LostJoinRunnerTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("invalid choice", result.stderr)
 
+    def test_missing_google_client_id_fails_preflight_before_starting_service(self):
+        with tempfile.TemporaryDirectory() as folder:
+            evidence = Path(folder) / "evidence"
+            fake_node = Path(folder) / "node"
+            fake_node.write_text("#!/bin/sh\necho v24.15.0\n")
+            fake_node.chmod(0o755)
+            checkout = Path(folder) / "checkout"
+            runner = checkout / "scripts" / RUNNER.name
+            runner.parent.mkdir(parents=True)
+            shutil.copyfile(RUNNER, runner)
+            (checkout / "server" / "node_modules" / "tsx").mkdir(parents=True)
+            env = {key: value for key, value in os.environ.items() if key != "CUTE_GOOGLE_CLIENT_ID"}
+            env["CUTE_LOST_JOIN_EVIDENCE"] = str(evidence)
+            env["CUTE_NODE"] = str(fake_node)
+            result = self.run_cli("ios", env=env, runner=runner)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("CUTE_GOOGLE_CLIENT_ID", result.stderr)
+            runs = list(evidence.iterdir())
+            self.assertEqual(len(runs), 1)
+            self.assertEqual({file.name for file in runs[0].iterdir()}, {"stages.log"})
+            self.assertFalse(any(path.is_dir() for path in (checkout / ".build").iterdir()))
+
     def test_failed_preflight_retains_stage_but_no_private_workspace(self):
         with tempfile.TemporaryDirectory() as folder:
             evidence = Path(folder) / "evidence"

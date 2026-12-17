@@ -26,7 +26,7 @@ export type State = {
   milestones: Milestones;
   names: Record<Color, string | null>;
 };
-export type PlayerRow = { id: string; subject: string; name: string | null; nameKey: string | null; suggestedName: string | null; tokenHash: string | null };
+export type PlayerRow = { id: string; subject: string; name: string | null; nameKey: string | null; suggestedName: string | null; tokenHash: string | null; currentGame: string | null };
 export type GameRow = { id: string; whitePlayer: string | null; blackPlayer: string | null; data: string | null; removed: number };
 export type MatchRow = { game: string; created: number; deadline: number; creator: Color; reason: string | null };
 export const secret = (bytes: number) => randomBytes(bytes).toString('base64url');
@@ -62,7 +62,7 @@ export class Store {
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
     if (version.user_version !== 0 && version.user_version !== 4) throw new Error('Unsupported database version');
     if (version.user_version === 0) this.db.exec(`BEGIN IMMEDIATE;
-      CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE);
+      CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentGame TEXT);
       CREATE TABLE games (id TEXT PRIMARY KEY, whitePlayer TEXT, blackPlayer TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE matchmaking (game TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, reason TEXT);
       CREATE TABLE joins (player TEXT NOT NULL, joinId TEXT NOT NULL, game TEXT NOT NULL, seat TEXT NOT NULL, PRIMARY KEY(player, joinId));
@@ -90,11 +90,14 @@ export class Store {
     return null;
   }
   private currentGame(playerId: string): { row: GameRow; seat: Color } | null {
-    const row = this.db.prepare('SELECT * FROM games WHERE whitePlayer = ? OR blackPlayer = ? ORDER BY rowid DESC LIMIT 1')
-      .get(playerId, playerId) as GameRow | undefined;
+    const row = this.db.prepare('SELECT games.* FROM players JOIN games ON games.id = players.currentGame WHERE players.id = ?')
+      .get(playerId) as GameRow | undefined;
     if (!row) return null;
     const seat = this.seatIn(row, playerId)!;
     return { row, seat };
+  }
+  private setCurrentGame(playerId: string, gameId: string) {
+    this.db.prepare('UPDATE players SET currentGame=? WHERE id=?').run(gameId, playerId);
   }
   private expire() {
     this.db.prepare(`UPDATE matchmaking SET reason='gameExpired' WHERE reason IS NULL AND deadline<=? AND game IN (SELECT id FROM games WHERE removed=0 AND ((whitePlayer IS NULL) <> (blackPlayer IS NULL)))`).run(this.now());
@@ -130,8 +133,8 @@ export class Store {
       let player = this.db.prepare('SELECT * FROM players WHERE subject=?').get(claims.sub) as PlayerRow | undefined;
       if (!player) {
         const id = randomUUID(), suggestion = suggestedName(claims);
-        this.db.prepare('INSERT INTO players (id,subject,name,nameKey,suggestedName,tokenHash) VALUES (?,?,?,?,?,?)').run(id, claims.sub, null, null, suggestion, null);
-        player = { id, subject: claims.sub, name: null, nameKey: null, suggestedName: suggestion, tokenHash: null };
+        this.db.prepare('INSERT INTO players (id,subject,name,nameKey,suggestedName,tokenHash,currentGame) VALUES (?,?,?,?,?,?,?)').run(id, claims.sub, null, null, suggestion, null, null);
+        player = { id, subject: claims.sub, name: null, nameKey: null, suggestedName: suggestion, tokenHash: null, currentGame: null };
       }
       const token = secret(32);
       this.db.prepare('UPDATE players SET tokenHash=? WHERE id=?').run(digest(token, 32)!, player.id);
@@ -221,6 +224,7 @@ export class Store {
           .run(id, this.now(), this.now() + 86400000, seat);
       }
       this.db.prepare('INSERT INTO joins (player,joinId,game,seat) VALUES (?,?,?,?)').run(player.id, joinId, game.id, seat);
+      this.setCurrentGame(player.id, game.id);
       return { seat, game: snapshot(game, seat) };
     });
   }

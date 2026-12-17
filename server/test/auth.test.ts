@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../src/server.js';
 import { createGoogleVerifier } from '../src/google.js';
 import { createTestGoogle, createKey, signIdToken } from '../test-support/google.js';
@@ -103,6 +104,106 @@ test('invalid Google ID tokens and malformed exchanges return 401 invalidCredent
     const reuse = await app.inject({ method: 'POST', url: '/v1/sessions', payload: { idToken: different, nonce } });
     assert.equal(reuse.statusCode, 401);
     assert.deepEqual(reuse.json(), { error: 'invalidCredential' });
+  } finally { await app.close(); cleanup(); }
+});
+
+test('a server created without a verifier rejects exchanges and never reads CUTE_GOOGLE_CLIENT_ID', async () => {
+  const { db, cleanup } = isolated();
+  const google = createTestGoogle({ audience: 'env-client-id' });
+  const previous = process.env.CUTE_GOOGLE_CLIENT_ID;
+  const originalFetch = globalThis.fetch;
+  let fetched = 0;
+  process.env.CUTE_GOOGLE_CLIENT_ID = google.audience;
+  globalThis.fetch = (async () => {
+    fetched++;
+    return new Response(JSON.stringify({ keys: google.current.map(key => key.jwk) }), { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'max-age=3600' } });
+  }) as typeof fetch;
+  const app = createServer(db);
+  try {
+    const nonce = randomUUID();
+    const idToken = google.sign(nonce, { sub: 'no-verifier-subject' });
+    const reply = await app.inject({ method: 'POST', url: '/v1/sessions', payload: { idToken, nonce } });
+    assert.equal(reply.statusCode, 401, reply.body);
+    assert.deepEqual(reply.json(), { error: 'invalidCredential' });
+    assert.equal(fetched, 0);
+  } finally {
+    await app.close();
+    globalThis.fetch = originalFetch;
+    if (previous === undefined) delete process.env.CUTE_GOOGLE_CLIENT_ID; else process.env.CUTE_GOOGLE_CLIENT_ID = previous;
+    cleanup();
+  }
+});
+
+test('concurrent sign-in exchanges keep one Player per subject, exactly one newest active token, and exact retry replies', async () => {
+  const { dir, db, cleanup } = isolated();
+  const google = createTestGoogle();
+  let app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const sameSubject = 'concurrent-sign-in-same';
+    const requests = Array.from({ length: 6 }, () => {
+      const nonce = randomUUID();
+      return { nonce, idToken: google.sign(nonce, { sub: sameSubject, given_name: 'Ada' }) };
+    });
+    const replies = await Promise.all(requests.map(request => app.inject({ method: 'POST', url: '/v1/sessions', payload: request })));
+    assert.ok(replies.every(reply => reply.statusCode === 200), JSON.stringify(replies.map(reply => reply.body)));
+    const tokens = replies.map(reply => reply.json().playerToken as string);
+    assert.equal(new Set(tokens).size, requests.length);
+
+    const identical = { nonce: randomUUID(), idToken: '' };
+    identical.idToken = google.sign(identical.nonce, { sub: 'concurrent-sign-in-identical', given_name: 'Grace' });
+    const identicalReplies = await Promise.all(Array.from({ length: 5 }, () => app.inject({ method: 'POST', url: '/v1/sessions', payload: identical })));
+    assert.ok(identicalReplies.every(reply => reply.statusCode === 200), JSON.stringify(identicalReplies.map(reply => reply.body)));
+    const identicalTokens = new Set(identicalReplies.map(reply => reply.json().playerToken as string));
+    assert.equal(identicalTokens.size, 1);
+    const identicalToken = [...identicalTokens][0];
+
+    const otherSubjects = Array.from({ length: 4 }, (_, index) => ({ sub: `concurrent-sign-in-other-${index}`, nonce: randomUUID() }));
+    const otherRequests = otherSubjects.map(subject => ({ nonce: subject.nonce, idToken: google.sign(subject.nonce, { sub: subject.sub, given_name: `Other${subject.sub}` }) }));
+    const otherReplies = await Promise.all(otherRequests.map(request => app.inject({ method: 'POST', url: '/v1/sessions', payload: request })));
+    assert.ok(otherReplies.every(reply => reply.statusCode === 200), JSON.stringify(otherReplies.map(reply => reply.body)));
+    const otherTokens = otherReplies.map(reply => reply.json().playerToken as string);
+    assert.equal(new Set(otherTokens).size, otherSubjects.length);
+
+    const sqlite = new DatabaseSync(db);
+    try {
+      const count = (subject: string) => (sqlite.prepare('SELECT COUNT(*) AS count FROM players WHERE subject=?').get(subject) as { count: number }).count;
+      assert.equal(count(sameSubject), 1);
+      assert.equal(count('concurrent-sign-in-identical'), 1);
+      for (const subject of otherSubjects) assert.equal(count(subject.sub), 1);
+      assert.equal((sqlite.prepare('SELECT COUNT(*) AS count FROM exchanges WHERE subject=?').get(sameSubject) as { count: number }).count, requests.length);
+      assert.equal((sqlite.prepare('SELECT COUNT(*) AS count FROM exchanges WHERE nonce=?').get(identical.nonce) as { count: number }).count, 1);
+    } finally { sqlite.close(); }
+
+    const probe = (token: string, name: string) => app.inject({ method: 'PUT', url: '/v1/me/name', headers: auth(token), payload: { name } });
+    const sameSubjectProbes = await Promise.all(tokens.map(token => probe(token, 'Ada')));
+    assert.equal(sameSubjectProbes.filter(reply => reply.statusCode === 200).length, 1);
+    assert.equal(sameSubjectProbes.filter(reply => reply.statusCode === 401).length, tokens.length - 1);
+    const activeToken = tokens[sameSubjectProbes.findIndex(reply => reply.statusCode === 200)];
+    const otherProbes = await Promise.all(otherTokens.map((token, index) => probe(token, `Other ${index}`)));
+    assert.ok(otherProbes.every(reply => reply.statusCode === 200), JSON.stringify(otherProbes.map(reply => reply.body)));
+    assert.equal((await probe(identicalToken, 'Grace')).statusCode, 200);
+    const lookup = (token: string) => app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(token) });
+
+    // Exact retry replays the original reply and token without rotating, even after restart.
+    const replay = await app.inject({ method: 'POST', url: '/v1/sessions', payload: requests[0] });
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().playerToken, tokens[0]);
+    assert.equal((await lookup(tokens[0])).statusCode, tokens[0] === activeToken ? 200 : 401);
+    const replaced = { nonce: randomUUID(), idToken: '' };
+    replaced.idToken = google.sign(replaced.nonce, { sub: sameSubject });
+    const newest = await app.inject({ method: 'POST', url: '/v1/sessions', payload: replaced });
+    assert.equal(newest.statusCode, 200);
+    const newestToken = newest.json().playerToken as string;
+    for (const token of tokens) assert.equal((await lookup(token)).statusCode, 401);
+    assert.equal((await lookup(newestToken)).statusCode, 200);
+
+    await app.close();
+    app = createServer(db, Date.now, undefined, google.verifier);
+    const replayAfterRestart = await app.inject({ method: 'POST', url: '/v1/sessions', payload: requests[0] });
+    assert.equal(replayAfterRestart.statusCode, 200);
+    assert.equal(replayAfterRestart.json().playerToken, tokens[0]);
+    assert.equal((await lookup(newestToken)).statusCode, 200);
+    assert.equal((await lookup(tokens[0])).statusCode, 401);
   } finally { await app.close(); cleanup(); }
 });
 

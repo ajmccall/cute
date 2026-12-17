@@ -18,9 +18,16 @@ export function parseName(raw: string): { name: string; key: string } | null {
   return { name, key: nameKey(name) };
 }
 
-// Unicode case folding is approximated by upper-then-lower, which folds ß/ẞ to ss and İ to i + dot.
+// Default Unicode (non-Turkic) full case folding: upper-then-lower handles ß -> ss, final sigma
+// and İ -> i + dot; dotless ı is kept distinct from i, and uppercase ẞ lowers to ß before folding.
 export function caseFold(value: string): string {
-  return value.toUpperCase().toLowerCase().normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  return value.normalize('NFKC')
+    .split('\u0131')
+    .map(part => part.toUpperCase().toLowerCase().replace(/\u00df/g, 'ss'))
+    .join('\u0131')
+    .normalize('NFKC')
+    .replace(/\s+/gu, ' ')
+    .trim();
 }
 
 export function nameKey(name: string): string {
