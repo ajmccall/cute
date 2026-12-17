@@ -96,8 +96,11 @@ extension UITestHarness {
             return URLSessionOnlineTransport()
         }
 
-        func makeAddress() -> any OnlineServerAddress {
-            OnlineUITestAddress(given: endpoint)
+        func makeAddress(bundle: Bundle = .main) -> any OnlineServerAddress {
+            if environment[Self.endpointKey] != nil || usesScriptedService {
+                return OnlineUITestAddress(given: endpoint)
+            }
+            return ConfiguredOnlineServerAddress(bundle: bundle)
         }
 
         func makeGoogleSignIn() -> any GoogleSignInProvider {

@@ -15,5 +15,6 @@ GID_SERVER_CLIENT_ID = 000000000000-webexample.apps.googleusercontent.com
 // The reversed iOS client ID: com.googleusercontent.apps.<number>-<suffix>.
 GID_REVERSED_CLIENT_ID = com.googleusercontent.apps.000000000000-example
 
-// The operator's HTTPS online game service address, for example https://192.168.1.10:8443.
-ONLINE_SERVER_ADDRESS = https://192.168.1.10:8443
+// The operator's HTTPS service address. Keep the empty $() between the two slashes
+// so xcconfig doesn't read them as a comment. Replace the host and port as needed.
+ONLINE_SERVER_ADDRESS = https:/$()/192.168.1.10:8443
