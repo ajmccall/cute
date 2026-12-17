@@ -385,13 +385,11 @@ import Security
                 return
             }
             let gameState: GameState
-            if let snapshot {
-                gameState = .game(makeGame(snapshot, signIn: confirmedSignIn, generation: g))
-                if let pending = try? store.pendingJoin(for: signIn.playerKey) {
-                    try? store.clearPendingJoin(for: signIn.playerKey, joinID: pending.joinID)
-                }
-            } else if (try? store.pendingJoin(for: signIn.playerKey)) != nil {
+            if try store.pendingJoin(for: signIn.playerKey) != nil {
+                // Lookup can still return the previous completed match while a requeue is unresolved.
                 gameState = .pendingJoin(previousPendingStep(previous))
+            } else if let snapshot {
+                gameState = .game(try makeGame(snapshot, signIn: confirmedSignIn, generation: g))
             } else {
                 gameState = .none
             }
@@ -407,8 +405,14 @@ import Security
             guard g == generation else { return }
             let removal = Self.removal(code)
             if let savedName = signIn.name {
-                clearRemovedGameRequests(playerKey: signIn.playerKey)
-                status = .signedIn(SignedIn(name: savedName, game: .gone(removal), outage: false))
+                do {
+                    let pending = try store.pendingJoin(for: signIn.playerKey)
+                    if pending == nil { try store.clearPendingGameRequests(for: signIn.playerKey) }
+                    let state: GameState = pending == nil ? .gone(removal) : .pendingJoin(previousPendingStep(previous))
+                    status = .signedIn(SignedIn(name: savedName, game: state, outage: false))
+                } catch {
+                    status = .signedIn(SignedIn(name: savedName, game: previous?.game ?? .unreachable, outage: true))
+                }
             } else {
                 nameError = nil
                 status = .choosingName(initialNameChoice(for: signIn))
@@ -450,17 +454,17 @@ import Security
         try? store.clearPendingGameRequests(for: playerKey)
     }
 
-    private func makeGame(_ snapshot: OnlineSnapshot, signIn: OnlineSignIn, generation g: Int) -> OnlineGame {
+    private func makeGame(_ snapshot: OnlineSnapshot, signIn: OnlineSignIn, generation g: Int) throws -> OnlineGame {
         let service = OnlineService(baseURL: signIn.endpoint, transport: transport)
         let reply = OnlineGameReply(seat: snapshot.seat, game: snapshot)
-        let pendingStore = store.pendingStore(playerKey: signIn.playerKey, gameID: snapshot.id)
-        let gameID = snapshot.id
+        let matchID = snapshot.match.id
+        let pendingStore = store.pendingStore(playerKey: signIn.playerKey, matchID: matchID)
         let playerKey = signIn.playerKey
-        return OnlineGame(service: service, gameID: gameID, playerToken: signIn.playerToken,
-                          pendingStore: pendingStore, initialReply: reply,
+        return OnlineGame(service: service, matchID: matchID, playerToken: signIn.playerToken,
+                          pendingStore: pendingStore, initialReply: reply, hasUnresolvedAction: try pendingStore.load() != nil,
                           onInvalidCredential: { [weak self] in self?.invalidCredential(from: g) },
                           onRemoved: { [weak self] code in
-                              self?.gameRemoved(gameID: gameID, playerKey: playerKey, code: code, generation: g)
+                              self?.gameRemoved(matchID: matchID, playerKey: playerKey, code: code, generation: g)
                           })
     }
 
@@ -469,9 +473,9 @@ import Security
         invalidateSignIn()
     }
 
-    private func gameRemoved(gameID: String, playerKey: String, code: String?, generation g: Int) {
+    private func gameRemoved(matchID: String, playerKey: String, code: String?, generation g: Int) {
         guard g == generation, case .signedIn(let signed) = status else { return }
-        guard case .game(let game) = signed.game, game.id == gameID else { return }
+        guard case .game(let game) = signed.game, game.id == matchID else { return }
         clearRemovedGameRequests(playerKey: playerKey)
         status = .signedIn(SignedIn(name: signed.name, game: .gone(Self.removal(code)), outage: signed.outage))
     }
@@ -494,17 +498,27 @@ import Security
             return
         }
         let join: OnlinePendingJoin
-        if let pending = try? store.pendingJoin(for: signIn.playerKey) {
-            join = pending
-        } else {
-            join = OnlinePendingJoin(playerKey: signIn.playerKey, endpoint: signIn.endpoint,
-                                     joinID: UUID().uuidString.lowercased())
-            do {
+        let retrying: Bool
+        do {
+            if let pending = try store.pendingJoin(for: signIn.playerKey) {
+                if case .pendingJoin(.checking) = signed.game { return }
+                join = pending
+                retrying = true
+            } else {
+                guard !signed.outage else { return }
+                switch signed.game {
+                case .none, .gone, .pendingJoin(.couldNotSave): break
+                case .game(let game) where game.canQueueFromEntry: break
+                default: return
+                }
+                join = OnlinePendingJoin(playerKey: signIn.playerKey, endpoint: signIn.endpoint,
+                                         joinID: UUID().uuidString.lowercased())
+                retrying = false
                 try store.savePendingJoin(join)
-            } catch {
-                status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.couldNotSave), outage: false))
-                return
             }
+        } catch {
+            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.couldNotSave), outage: false))
+            return
         }
         generation += 1
         let g = generation
@@ -512,9 +526,17 @@ import Security
         let service = OnlineService(baseURL: join.endpoint, transport: transport)
         do {
             let reply = try await service.join(joinID: join.joinID, playerToken: signIn.playerToken)
+            var snapshot = reply.game
+            if retrying {
+                // A join receipt can refer to an older match. The current lookup takes precedence across matches.
+                guard let current = try await service.lookupGame(playerToken: signIn.playerToken) else {
+                    throw OnlineServiceError.invalidResponse
+                }
+                if current.match.id != snapshot.match.id || current.revision > snapshot.revision { snapshot = current }
+            }
             guard g == generation else { return }
-            try? store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
-            let game = makeGame(reply.game, signIn: signIn, generation: g)
+            let game = try makeGame(snapshot, signIn: signIn, generation: g)
+            try store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
             status = .signedIn(SignedIn(name: signed.name, game: .game(game), outage: false))
         } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "activeGame" {
             guard g == generation else { return }

@@ -2,22 +2,15 @@ import SwiftUI
 
 struct OnlineBoardScreen: View {
     let game: OnlineGame
-    let access: OnlineAccess
     @Environment(\.scenePhase) private var scenePhase
-    @State private var joiningFreshGame = false
-    @State private var confirmingResignation = false
+    let joinMatch: () -> Void
+    @State private var resignation: OnlineSnapshot?
+    @State private var leavingMatch: OnlineSnapshot?
 
     var body: some View {
-        Group {
-            if let notice = access.signedOutNotice {
-                SignedOutMessage(notice: notice)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                boardContent
-            }
-        }
-        .navigationTitle("Online play")
-        .navigationBarTitleDisplayMode(.inline)
+        boardContent
+            .navigationTitle("Online play")
+            .navigationBarTitleDisplayMode(.inline)
     }
 
     private var boardContent: some View {
@@ -43,17 +36,20 @@ struct OnlineBoardScreen: View {
                     // A pending automatic decision shows both stakes in its own panel, and neither seat may offer.
                     if reply.game.state != .awaitingAutomatic {
                         Text(BoardText.stake(reply.game.stake))
-                        if reply.game.state != .finished {
+                        if reply.game.state == .playing || reply.game.state == .awaitingDouble || reply.game.state == .waiting {
                             Text(BoardText.doubleRight(stake: reply.game.stake, nextDoubler: reply.game.nextDoubler))
                         }
                     }
                 }
-                if game.connection == .current, game.reply?.game.state == .finished {
-                    Button("Join another game") { joiningFreshGame = true }
-                        .buttonStyle(.bordered).tint(.primary)
-                }
                 if let reply = game.reply, let position = reply.game.position {
                     let snapshot = reply.game
+                    if snapshot.state != .waiting {
+                        Text(OnlineBoardText.matchScore(snapshot.match, seat: reply.seat, spoken: false))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel(OnlineBoardText.matchScore(snapshot.match, seat: reply.seat, spoken: true))
+                            .accessibilityIdentifier("onlineMatchScore")
+                        matchStatus(reply)
+                    }
                     // A pending automatic decision has no turn or check to report: its panel says what is at
                     // stake and what this seat chose, and announcing a move beside it would be untrue.
                     if let status = reply.status {
@@ -71,7 +67,7 @@ struct OnlineBoardScreen: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityLabel(BoardText.award(award, spoken: true))
                     }
-                    if let offer = snapshot.pendingDouble {
+                    if snapshot.state == .awaitingDouble, let offer = snapshot.pendingDouble {
                         Text(BoardText.takeEffect(stake: snapshot.stake))
                         Text(BoardText.declineEffect(offerer: offer.offerer, stake: snapshot.stake, endsMatch: false))
                         if game.canAnswerDouble {
@@ -86,12 +82,7 @@ struct OnlineBoardScreen: View {
                         AutomaticDecisionPanel(decision: decision, canAnswer: game.canAnswerAutomatic,
                                                answer: { answer in Task { await game.answerAutomatic(answer) } })
                     }
-                    if snapshot.state != .waiting, let opponentName = snapshot.names.opponentName(of: reply.seat) {
-                        Text(OnlineBoardText.opponentIdentity(name: opponentName, side: reply.seat.opponent))
-                            .font(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("opponentIdentity")
-                    }
+                    if snapshot.state != .waiting { playerColours(reply) }
                     let lead = MaterialLead(in: position)
                     CapturesView(side: reply.seat.opponent, captures: snapshot.captures, lead: lead)
                     BoardView(position: position, sideAtBottom: reply.seat, selection: game.selection,
@@ -103,16 +94,24 @@ struct OnlineBoardScreen: View {
                     CapturesView(side: reply.seat, captures: snapshot.captures, lead: lead)
                     // While the decision is pending no other game action is possible; its resolution stays
                     // readable beside the resumed or final board, without an acknowledgement.
-                    if snapshot.state != .awaitingAutomatic, game.canResign {
+                    if game.canResign {
                         VStack {
                             Button("Offer double") { Task { await game.offerDouble() } }
                                 .foregroundStyle(.primary)
                                 .disabled(!game.canOfferDouble)
-                            Button("Resign") { confirmingResignation = true }
+                            Button { resignation = snapshot } label: {
+                                Text("Resign game").frame(minHeight: 44)
+                            }
                         }
                         .font(.body)
                         .buttonStyle(.bordered).tint(.primary)
                         .padding(.horizontal)
+                    }
+                    if game.canLeaveMatch {
+                        Button { leavingMatch = snapshot } label: {
+                            Text("Leave match").frame(minHeight: 44)
+                        }
+                        .gameActionStyle()
                     }
                     if let outcome = snapshot.automaticOutcome {
                         AutomaticResolutionPanel(outcome: outcome)
@@ -121,14 +120,26 @@ struct OnlineBoardScreen: View {
             }
             .padding(.vertical)
         }
-        .navigationDestination(isPresented: $joiningFreshGame) { OnlineJoinScreen(access: access) }
+        .onChange(of: game.reply?.game.match.result) { _, result in
+            if let result, let seat = game.reply?.seat {
+                AccessibilityNotification.Announcement(OnlineBoardText.matchResult(result, seat: seat)).post()
+            }
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await game.refreshWhileVisible()
         }
-        .alert(BoardText.confirmResign(game.position?.sideToMove ?? .white), isPresented: $confirmingResignation) {
-            Button("Confirm", role: .destructive) { Task { await game.resign() } }
+        .alert("Resign this game?", isPresented: presenting($resignation), presenting: resignation) { snapshot in
+            Button("Confirm", role: .destructive) { Task { await game.resign(snapshot) } }
             Button("Cancel", role: .cancel) { }
+        } message: { snapshot in
+            Text(OnlineBoardText.confirmResignation(stake: snapshot.stake))
+        }
+        .alert("Leave this match?", isPresented: presenting($leavingMatch), presenting: leavingMatch) { snapshot in
+            Button("Confirm", role: .destructive) { Task { await game.leaveMatch(snapshot) } }
+            Button("Cancel", role: .cancel) { }
+        } message: { _ in
+            Text("You will lose the match. No points are awarded for an unfinished game.")
         }
         .alert("Promote pawn", isPresented: Binding(get: { !game.promotionChoices.isEmpty }, set: { if !$0 { game.cancelPromotion() } })) {
             ForEach(game.promotionChoices, id: \.self) { kind in
@@ -140,6 +151,58 @@ struct OnlineBoardScreen: View {
             }
             Button("Cancel", role: .cancel) { game.cancelPromotion() }
         }
+    }
+
+    private func presenting(_ snapshot: Binding<OnlineSnapshot?>) -> Binding<Bool> {
+        Binding(get: { snapshot.wrappedValue != nil }, set: { if !$0 { snapshot.wrappedValue = nil } })
+    }
+
+    @ViewBuilder private func matchStatus(_ reply: OnlineGameReply) -> some View {
+        let match = reply.game.match
+        if let result = match.result {
+            Text(OnlineBoardText.matchResult(result, seat: reply.seat))
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("onlineMatchResult")
+            if game.canJoinAnotherMatch {
+                Button(action: joinMatch) {
+                    Text("Join another match").frame(minHeight: 44)
+                }
+                .gameActionStyle()
+            }
+        } else if let readiness = match.readiness {
+            VStack {
+                ForEach([reply.seat, reply.seat.opponent], id: \.self) { side in
+                    if readiness[side], let name = reply.game.names.name(for: side) {
+                        Text(OnlineBoardText.ready(name))
+                    }
+                }
+                if readiness[reply.seat] {
+                    Text("Waiting for your opponent")
+                } else if game.canStartNextGame {
+                    Button { Task { await game.startNextGame() } } label: {
+                        Text("Next game").frame(minHeight: 44)
+                    }
+                    .gameActionStyle()
+                }
+            }
+        }
+    }
+
+    private func playerColours(_ reply: OnlineGameReply) -> some View {
+        VStack(spacing: 4) {
+            Text("You are \(BoardText.side(reply.seat))")
+                .accessibilityIdentifier("onlineOwnColour")
+            if let name = reply.game.names.opponentName(of: reply.seat) {
+                Text(OnlineBoardText.opponentIdentity(name: name, side: reply.seat.opponent))
+                    .accessibilityIdentifier("opponentIdentity")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal)
+        .font(.headline)
     }
 
     @ViewBuilder private var connectionStatus: some View {
@@ -155,8 +218,8 @@ struct OnlineBoardScreen: View {
             VStack {
                 if game.cancelled { Text("Your waiting game was cancelled.") }
                 else if game.expired { Text("Your waiting game expired.") }
-                else { Text("This game is no longer available.") }
-                Button("Join game") { joiningFreshGame = true }
+                else { Text("This match is no longer available.") }
+                Button("Join match", action: joinMatch)
                     .buttonStyle(.bordered).tint(.primary)
             }
         case .disconnected:

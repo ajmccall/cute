@@ -36,23 +36,23 @@ import Testing
     @Test func anAnswerActionCarriesOnlyTheContractsFields() async throws {
         let transport = WireTransport(body: try accepted(try read("automatic-first-answer")))
         let service = OnlineService(baseURL: try #require(URL(string: "https://example.test")), transport: transport)
-        let action = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b12", expectedRevision: 11,
+        let action = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b12", gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 11,
                                   kind: "answerAutomatic", from: nil, to: nil, promotion: nil,
                                   decisionId: "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", answer: "continue")
         _ = try await service.submit(action, playerToken: "private-seat")
         let body = try #require(transport.request?.httpBody)
         let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
-        #expect(Set(sent.keys) == ["actionId", "expectedRevision", "kind", "decisionId", "answer"])
+        #expect(Set(sent.keys) == ["actionId", "gameId", "expectedRevision", "kind", "decisionId", "answer"])
         #expect(sent["kind"] as? String == "answerAutomatic")
         #expect(sent["decisionId"] as? String == "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90")
         #expect(sent["answer"] as? String == "continue")
     }
 
     @Test func anOrdinaryActionCarriesNoDecisionFields() throws {
-        let action = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b11", expectedRevision: 10,
+        let action = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b11", gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 10,
                                   kind: "move", from: "f1", to: "e2", promotion: nil)
         let sent = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(action)) as? [String: Any])
-        #expect(Set(sent.keys) == ["actionId", "expectedRevision", "kind", "from", "to"])
+        #expect(Set(sent.keys) == ["actionId", "gameId", "expectedRevision", "kind", "from", "to"])
     }
 }
 

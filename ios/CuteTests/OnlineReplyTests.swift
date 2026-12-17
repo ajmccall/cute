@@ -7,7 +7,7 @@ import Testing
 @MainActor @Suite struct OnlineReplyTests {
     @Test(arguments: [
         ("waiting", OnlineSnapshot.State.waiting), ("playing", .playing),
-        ("awaitingDouble", .awaitingDouble), ("finished", .finished),
+        ("awaitingDouble", .awaitingDouble), ("betweenGames", .betweenGames), ("matchOver", .matchOver),
     ])
     func translatesEachState(name: String, state: OnlineSnapshot.State) throws {
         #expect(try reply(["state": json(name)]).game.state == state)
@@ -34,7 +34,7 @@ import Testing
     func translatesEachResultReason(winner: String?, reason: String, result: GameResult) throws {
         let awards = winner == nil ? #"{"white": 2, "black": 2}"# : #"{"white": 4, "black": 4}"#
         let translated = try reply([
-            "state": json("finished"),
+            "state": json("betweenGames"),
             "result": #"{"winner": \#(winner.map(json) ?? "null"), "reason": "\#(reason)", "awardHalfPoints": \#(awards)}"#,
         ])
         #expect(translated.game.result == result)
@@ -217,6 +217,9 @@ private func gameJSON(seat: String = "white", _ changes: [String: String] = [:])
         "names": #"{"white": "Ada", "black": "Grace"}"#,
     ]
     game.merge(changes) { $1 }
+    let ready = game["state"] == json("betweenGames") ? #"{"white":false,"black":false}"# : "null"
+    let result = game["state"] == json("matchOver") ? #"{"reason":"concession","winner":"white"}"# : "null"
+    game["match"] = changes["match"] ?? #"{"id":"match-1","target":15,"scoreHalfPoints":{"white":0,"black":0},"ready":\#(ready),"result":\#(result)}"#
     return "{" + game.map { "\(json($0.key)): \($0.value)" }.joined(separator: ", ") + "}"
 }
 

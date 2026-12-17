@@ -99,7 +99,9 @@ import Testing
     }
 
     private func finished(reason: String, winner: String, white: Int, black: Int) throws -> OnlineSnapshot {
-        try snapshot(["state": "finished",
+        try snapshot(["state": "betweenGames",
+                      "match": ["id": "match-1", "target": 15, "scoreHalfPoints": ["white": white, "black": black],
+                                "ready": ["white": false, "black": false], "result": NSNull()],
                       "result": ["winner": winner.isEmpty ? NSNull() : winner as Any, "reason": reason,
                                  "awardHalfPoints": ["white": white, "black": black]]])
     }

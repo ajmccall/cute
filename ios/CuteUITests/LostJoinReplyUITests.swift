@@ -18,8 +18,8 @@ final class LostJoinReplyUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Choose your name"].waitForExistence(timeout: 120))
         XCTAssertTrue(app.buttons["Save name"].waitForExistence(timeout: 10))
         app.buttons["Save name"].tap()
-        XCTAssertTrue(app.buttons["Join game"].waitForExistence(timeout: 20))
-        app.buttons["Join game"].tap()
+        XCTAssertTrue(app.buttons["Join match"].waitForExistence(timeout: 20))
+        app.buttons["Join match"].tap()
         XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.staticTexts["Waiting for an opponent"].exists)
@@ -34,9 +34,9 @@ final class LostJoinReplyUITests: XCTestCase {
         app.terminate()
         app.launch()
         app.staticTexts["Online play"].tap()
-        let resume = app.buttons["Resume online game"]
+        let resume = app.buttons["Resume online match"]
         XCTAssertTrue(resume.waitForExistence(timeout: 20))
-        XCTAssertFalse(app.buttons["Join game"].exists)
+        XCTAssertFalse(app.buttons["Join match"].exists)
         resume.tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 20))
