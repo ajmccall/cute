@@ -96,7 +96,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         if (started != generation || pending != null || !online.isCurrent()) return
         when (reply) {
             is ServiceReply.Game -> accept(reply)
-            ServiceReply.NoGame -> gone("gameRemoved", started)
+            ServiceReply.NoGame -> state.update { it.copy(connection = Connection.Disconnected) }
             is ServiceReply.Error -> when {
                 reply.status == 401 && reply.code == "invalidCredential" ->
                     signedOut(started)
@@ -261,7 +261,9 @@ class OnlineGameViewModel @AssistedInject constructor(
                             accept(reply)
                         }
                     }
-                    ServiceReply.NoGame -> gone("gameRemoved", generation)
+                    ServiceReply.NoGame -> state.update {
+                        it.copy(connection = Connection.Disconnected)
+                    }
                     is ServiceReply.Error -> {
                         when {
                             reply.status == 401 && reply.code == "invalidCredential" ->

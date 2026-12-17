@@ -106,7 +106,7 @@ class OnlineEntryViewModelTest {
     fun `a pending join waits for Resume, which sends it and opens the game`() = runTest {
         phone.signIns.saved = SIGN_IN
         phone.requests.saved = PendingRequest(
-            "player-token",
+            PLAYER_KEY,
             OnlinePhone.ADDRESS,
             PendingRequestKind.Join,
             "00000000-0000-4000-8000-000000000001"
@@ -139,7 +139,7 @@ class OnlineEntryViewModelTest {
         runTest {
             phone.signIns.saved = SIGN_IN
             phone.requests.saved = PendingRequest(
-                "player-token",
+                PLAYER_KEY,
                 OnlinePhone.ADDRESS,
                 PendingRequestKind.Cancel,
                 "00000000-0000-4000-8000-000000000002"
@@ -226,7 +226,7 @@ class OnlineEntryViewModelTest {
     @Test
     fun `a first sign-in without a name opens the name screen once and returns after saving`() =
         runTest {
-            phone.google.result = GoogleSignInResult.SignedIn("google-id-token")
+            phone.google.result = GoogleSignInResult.SignedIn(googleIdToken())
             phone.service.exchangeAnswer = { SessionReply.SignedIn("player-token", null, "Ada") }
             val repository = phone.launch()
             val entry = OnlineEntryViewModel(repository)
@@ -257,7 +257,7 @@ class OnlineEntryViewModelTest {
     @Test
     fun `backing out of first-time name choice returns signed out before the name clears`() =
         runTest {
-            phone.google.result = GoogleSignInResult.SignedIn("google-id-token")
+            phone.google.result = GoogleSignInResult.SignedIn(googleIdToken())
             phone.service.exchangeAnswer = { SessionReply.SignedIn("player-token", null, "Ada") }
             val repository = phone.launch()
             val entry = OnlineEntryViewModel(repository)

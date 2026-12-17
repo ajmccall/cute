@@ -132,7 +132,12 @@ class OnlinePlayerRepository @Inject constructor(
     private var signedOutReason: SignedOutReason? = null
     private var abandonName = false
 
-    private data class PendingExchange(val baseUrl: String?, val idToken: String, val nonce: String)
+    private data class PendingExchange(
+        val baseUrl: String?,
+        val idToken: String,
+        val nonce: String,
+        val playerKey: String
+    )
 
     /** Reads what is saved and looks up the signed-in Player's game without sending a request. */
     suspend fun load() = operations.withLock { read(sendPending = false) }
@@ -179,9 +184,9 @@ class OnlinePlayerRepository @Inject constructor(
                 return
             }
             val request = withContext(dispatcher) { requests.load() }
-                ?.takeIf { it.playerToken == signIn.playerToken }
+                ?.takeIf { it.playerKey == signIn.playerKey }
             pendingActionCache = withContext(dispatcher) { actions.load() }
-                ?.takeIf { it.playerToken == signIn.playerToken }
+                ?.takeIf { it.playerKey == signIn.playerKey }
             if (request != null) {
                 if (sendPending) {
                     when (request.kind) {
@@ -226,8 +231,8 @@ class OnlinePlayerRepository @Inject constructor(
                     )
                 }
                 is ServiceReply.Error -> when {
-                    reply.status == 401 && reply.code == "invalidCredential" -> invalidateLocked()
-                    reply.status == 410 -> {
+                    reply.isInvalidCredential() -> invalidateLocked()
+                    reply.isGone() -> {
                         if (!clearRequest(request)) {
                             state.value = OnlineStatus.CannotReadSignIn
                             return
@@ -266,9 +271,9 @@ class OnlinePlayerRepository @Inject constructor(
                     )
                 }
                 is ServiceReply.Error -> when {
-                    reply.status == 401 && reply.code == "invalidCredential" ->
+                    reply.isInvalidCredential() ->
                         invalidateLocked()
-                    reply.status == 410 -> {
+                    reply.isGone() -> {
                         if (!clearRequest(request)) {
                             state.value = OnlineStatus.CannotReadSignIn
                             return
@@ -309,8 +314,8 @@ class OnlinePlayerRepository @Inject constructor(
                 state.value =
                     OnlineStatus.SignedIn(signIn.name ?: "", SignedInGame.None)
             is ServiceReply.Error -> when {
-                reply.status == 401 && reply.code == "invalidCredential" -> invalidateLocked()
-                reply.status == 410 -> gameGone(signIn, reply.code)
+                reply.isInvalidCredential() -> invalidateLocked()
+                reply.isGone() -> gameGone(signIn, reply.code)
                 reply.status == 422 && reply.code == "actionNotAllowed" -> {
                     pendingActionCache = null
                     state.value = OnlineStatus.ChoosingName(signIn.suggestedName)
@@ -327,7 +332,7 @@ class OnlinePlayerRepository @Inject constructor(
 
     private suspend fun clearObsoletePendingAction(signIn: PlayerSignIn, gameId: String) {
         val saved = pendingActionCache ?: return
-        if (saved.playerToken == signIn.playerToken && saved.gameId != gameId) {
+        if (saved.playerKey == signIn.playerKey && saved.gameId != gameId) {
             try {
                 withContext(dispatcher) { actions.clear(saved) }
                 pendingActionCache = null
@@ -362,15 +367,21 @@ class OnlinePlayerRepository @Inject constructor(
                 state.value = OnlineStatus.SignedOut(SignedOutReason.SignInFailed)
             }
             is GoogleSignInResult.SignedIn -> {
-                val baseUrl = try {
-                    withContext(dispatcher) { address.read() }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
+                val playerKey = GoogleIdToken.subject(result.idToken)
+                if (playerKey == null) {
+                    signedOutReason = SignedOutReason.SignInFailed
+                    state.value = OnlineStatus.SignedOut(SignedOutReason.SignInFailed)
+                } else {
+                    val baseUrl = try {
+                        withContext(dispatcher) { address.read() }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    pendingExchange = PendingExchange(baseUrl, result.idToken, nonce, playerKey)
+                    exchangePending()
                 }
-                pendingExchange = PendingExchange(baseUrl, result.idToken, nonce)
-                exchangePending()
             }
         }
     }
@@ -402,6 +413,7 @@ class OnlinePlayerRepository @Inject constructor(
                 signedOutReason = null
                 val signIn = PlayerSignIn(
                     baseUrl,
+                    exchange.playerKey,
                     reply.playerToken,
                     reply.name,
                     if (reply.name == null) reply.suggestedName else null
@@ -416,11 +428,44 @@ class OnlinePlayerRepository @Inject constructor(
                 }
                 activate(signIn)
                 pendingActionCache = null
-                if (signIn.name == null) {
-                    state.value = OnlineStatus.ChoosingName(signIn.suggestedName)
-                } else {
-                    lookupAndShow(signIn)
-                }
+                clearOtherPlayerPending(signIn)
+                read(sendPending = false)
+            }
+        }
+    }
+
+    /** A different Player's sign-in never inherits the previous Player's saved requests. */
+    private suspend fun clearOtherPlayerPending(signIn: PlayerSignIn) {
+        val request = try {
+            withContext(dispatcher) { requests.load() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (request != null && request.playerKey != signIn.playerKey) {
+            try {
+                withContext(dispatcher) { requests.clear(request) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep a record that cannot be cleared; it is still scoped to the other Player.
+            }
+        }
+        val action = try {
+            withContext(dispatcher) { actions.load() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (action != null && action.playerKey != signIn.playerKey) {
+            try {
+                withContext(dispatcher) { actions.clear(action) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep a record that cannot be cleared; it is still scoped to the other Player.
             }
         }
     }
@@ -534,7 +579,7 @@ class OnlinePlayerRepository @Inject constructor(
                 NameSaveResult.Saved
             }
             is NameReply.Error -> when {
-                reply.status == 401 && reply.code == "invalidCredential" -> {
+                reply.isInvalidCredential() -> {
                     invalidateLocked()
                     NameSaveResult.SignedOut
                 }
@@ -560,13 +605,13 @@ class OnlinePlayerRepository @Inject constructor(
             if (current.pending != null || pendingActionCache != null) return@withLock
             if (!joinAllowed(current.game)) return@withLock
             val existing = withContext(dispatcher) { requests.load() }
-                ?.takeIf { it.playerToken == signIn.playerToken }
+                ?.takeIf { it.playerKey == signIn.playerKey }
             if (existing != null) {
                 state.value = current.copy(pending = pendingFor(existing))
                 return@withLock
             }
             val request = PendingRequest(
-                signIn.playerToken,
+                signIn.playerKey,
                 signIn.baseUrl,
                 PendingRequestKind.Join,
                 UUID.randomUUID().toString()
@@ -622,7 +667,7 @@ class OnlinePlayerRepository @Inject constructor(
                 )
             }
             is ServiceReply.Error -> when {
-                reply.status == 401 && reply.code == "invalidCredential" -> invalidateLocked()
+                reply.isInvalidCredential() -> invalidateLocked()
                 reply.status == 409 && reply.code == "activeGame" -> {
                     if (!clearRequest(request)) {
                         state.value = OnlineStatus.CannotReadSignIn
@@ -630,7 +675,7 @@ class OnlinePlayerRepository @Inject constructor(
                     }
                     lookupAndShow(signIn)
                 }
-                reply.status == 410 -> {
+                reply.isGone() -> {
                     if (!clearRequest(request)) {
                         state.value = OnlineStatus.CannotReadSignIn
                         return
@@ -665,10 +710,10 @@ class OnlinePlayerRepository @Inject constructor(
             val active = current.game as? SignedInGame.Active ?: return@withLock
             if (active.snapshot.state != Snapshot.State.Waiting) return@withLock
             val existing = withContext(dispatcher) { requests.load() }
-                ?.takeIf { it.playerToken == signIn.playerToken }
+                ?.takeIf { it.playerKey == signIn.playerKey }
             if (existing != null && existing.kind != PendingRequestKind.Cancel) return@withLock
             val request = existing ?: PendingRequest(
-                signIn.playerToken,
+                signIn.playerKey,
                 signIn.baseUrl,
                 PendingRequestKind.Cancel,
                 UUID.randomUUID().toString()
@@ -725,8 +770,8 @@ class OnlinePlayerRepository @Inject constructor(
                     )
                 }
                 is ServiceReply.Error -> when {
-                    reply.status == 401 && reply.code == "invalidCredential" -> invalidateLocked()
-                    reply.status == 410 -> {
+                    reply.isInvalidCredential() -> invalidateLocked()
+                    reply.isGone() -> {
                         if (!clearRequest(request)) {
                             state.value = OnlineStatus.CannotReadSignIn
                             return
@@ -772,7 +817,7 @@ class OnlinePlayerRepository @Inject constructor(
         val signIn = activeSignIn ?: error("No signed-in Player")
         val epoch = activeEpoch
         val saved = pendingActionCache
-            ?.takeIf { it.playerToken == signIn.playerToken && it.gameId == gameId }
+            ?.takeIf { it.playerKey == signIn.playerKey && it.gameId == gameId }
         val active = (state.value as? OnlineStatus.SignedIn)?.game as? SignedInGame.Active
         val initial = active
             ?.takeIf { it.snapshot.id == gameId }
@@ -782,9 +827,12 @@ class OnlinePlayerRepository @Inject constructor(
 
     fun isActive(epoch: Long): Boolean = activeEpoch == epoch
 
-    /** Replaces the active session identity, bumping the epoch only when the Player changes. */
+    /** Replaces the active sign-in, bumping the epoch when the Player or its token changes. */
     private fun activate(signIn: PlayerSignIn) {
-        if (activeSignIn?.playerToken != signIn.playerToken) {
+        val previous = activeSignIn
+        val changed = previous != null &&
+            (previous.playerKey != signIn.playerKey || previous.playerToken != signIn.playerToken)
+        if (changed) {
             activeEpoch++
             pendingActionCache = null
         }
@@ -796,48 +844,12 @@ class OnlinePlayerRepository @Inject constructor(
         activeSignIn = null
     }
 
+    /**
+     * Clears this phone's saved sign-in, but keeps pending records scoped to that Player so a
+     * different Player can never see or replay them. The next sign-in for the same Player keeps
+     * them and sends with the current Player token.
+     */
     private suspend fun invalidateLocked() {
-        val signIn = try {
-            withContext(dispatcher) { signIns.load() }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        if (signIn != null) {
-            val request = try {
-                withContext(dispatcher) { requests.load() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            if (request?.playerToken == signIn.playerToken) {
-                try {
-                    withContext(dispatcher) { requests.clear(request) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Keep the record rather than discard an unreadable one.
-                }
-            }
-            val action = pendingActionCache ?: try {
-                withContext(dispatcher) { actions.load() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
-            if (action?.playerToken == signIn.playerToken) {
-                try {
-                    withContext(dispatcher) { actions.clear(action) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Keep the record rather than discard an unreadable one.
-                }
-            }
-        }
         try {
             withContext(dispatcher) { signIns.clear() }
         } catch (e: CancellationException) {
@@ -861,8 +873,9 @@ class OnlinePlayerRepository @Inject constructor(
         private val epoch: Long,
         val initialGame: ServiceReply.Game?
     ) {
-        fun isCurrent(): Boolean =
-            isActive(epoch) && activeSignIn?.playerToken == signIn.playerToken
+        fun isCurrent(): Boolean = isActive(epoch) &&
+            activeSignIn?.playerKey == signIn.playerKey &&
+            activeSignIn?.playerToken == signIn.playerToken
 
         suspend fun fetch(): ServiceReply =
             withContext(dispatcher) { service.lookup(signIn.baseUrl, signIn.playerToken) }
@@ -877,14 +890,14 @@ class OnlinePlayerRepository @Inject constructor(
                 if (action == null) {
                     val saved = pendingActionCache
                     if (saved != null &&
-                        saved.playerToken == signIn.playerToken &&
+                        saved.playerKey == signIn.playerKey &&
                         saved.gameId == gameId
                     ) {
                         actions.clear(saved)
                         pendingActionCache = null
                     }
                 } else {
-                    val record = SavedPendingAction(signIn.playerToken, gameId, action)
+                    val record = SavedPendingAction(signIn.playerKey, gameId, action)
                     actions.save(record)
                     pendingActionCache = record
                 }
@@ -896,7 +909,7 @@ class OnlinePlayerRepository @Inject constructor(
             if (!isCurrent()) return@withLock
             val saved = pendingActionCache
             if (saved != null &&
-                saved.playerToken == signIn.playerToken &&
+                saved.playerKey == signIn.playerKey &&
                 saved.gameId == gameId
             ) {
                 try {
@@ -922,6 +935,14 @@ class OnlinePlayerRepository @Inject constructor(
         /** The service confirmed this saved sign-in is invalid; clear it and its game data. */
         suspend fun invalidateSignIn() = operations.withLock { invalidateLocked() }
     }
+
+    private fun ServiceReply.Error.isInvalidCredential(): Boolean =
+        status == 401 && code == "invalidCredential"
+
+    private fun ServiceReply.Error.isGone(): Boolean = status == 410
+
+    private fun NameReply.Error.isInvalidCredential(): Boolean =
+        status == 401 && code == "invalidCredential"
 
     private fun newNonce(): String {
         val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }

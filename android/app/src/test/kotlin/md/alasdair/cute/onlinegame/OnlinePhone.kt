@@ -1,5 +1,6 @@
 package md.alasdair.cute.onlinegame
 
+import java.util.Base64
 import kotlinx.coroutines.CoroutineDispatcher
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
@@ -68,9 +69,9 @@ class InMemorySignInStore : PlayerSignInStore {
         return saved
     }
 
-    override fun save(signIn: PlayerSignIn) {
+    override fun save(value: PlayerSignIn) {
         check(!unreadable && !failsSaves) { "Could not save the Player sign-in" }
-        saved = signIn
+        saved = value
         afterWrite()
     }
 
@@ -93,15 +94,15 @@ class InMemoryRequestStore : PendingRequestStore {
         return saved
     }
 
-    override fun save(request: PendingRequest) {
+    override fun save(value: PendingRequest) {
         check(!unreadable && !failsSaves) { "Could not save the pending request" }
         val existing = saved
         check(
             existing == null ||
-                existing == request ||
-                existing.playerToken != request.playerToken
+                existing == value ||
+                existing.playerKey != value.playerKey
         ) { "Another pending request is saved" }
-        saved = request
+        saved = value
         afterWrite()
     }
 
@@ -126,15 +127,15 @@ class InMemoryPendingActionStore : PendingActionStore {
         return saved
     }
 
-    override fun save(pending: SavedPendingAction) {
+    override fun save(value: SavedPendingAction) {
         check(!unreadable && !failsSaves) { "Could not save the pending action" }
         val existing = saved
         check(
             existing == null ||
-                existing == pending ||
-                existing.playerToken != pending.playerToken
+                existing == value ||
+                existing.playerKey != value.playerKey
         ) { "Another pending action is saved" }
-        saved = pending
+        saved = value
         afterWrite()
     }
 
@@ -222,11 +223,21 @@ class InMemoryService : OnlineGameService {
     }
 }
 
+const val PLAYER_KEY = "player-subject"
+const val OTHER_PLAYER_KEY = "other-player-subject"
+
+/** A Google ID token carrying [subject] in its payload, as the repository reads it locally. */
+fun googleIdToken(subject: String = PLAYER_KEY): String {
+    fun part(json: String) = Base64.getUrlEncoder().withoutPadding()
+        .encodeToString(json.toByteArray(Charsets.UTF_8))
+    return "${part("{\"alg\":\"none\"}")}.${part("{\"sub\":\"$subject\"}")}.sig"
+}
+
 /** A signed-in Player with a confirmed name. */
-val SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, "player-token", "Ada")
+val SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, PLAYER_KEY, "player-token", "Ada")
 
 /** A saved sign-in still choosing a first name. */
-val NAMELESS_SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, "player-token", null, "Ada")
+val NAMELESS_SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, PLAYER_KEY, "player-token", null, "Ada")
 
 val ACTION = MoveAction("action-1", 1, "e2", "e4")
 

@@ -147,7 +147,7 @@ class OnlineEntryTest {
 
     @Test
     fun firstSignInPrefillsSuggestionAndKeepsInputOnTakenAndInvalidNames() {
-        google.result = GoogleSignInResult.SignedIn("google-id-token")
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
         val transport = ServiceTransport { method, url, _, body ->
             when {
                 method == "POST" && url.endsWith("/v1/sessions") ->
@@ -191,7 +191,7 @@ class OnlineEntryTest {
 
     @Test
     fun freshInstallSignInOfAnExistingNamedPlayerOpensResumeForItsGame() {
-        google.result = GoogleSignInResult.SignedIn("google-id-token")
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
         val transport = ServiceTransport { method, url, _, _ ->
             when {
                 method == "POST" && url.endsWith("/v1/sessions") -> HttpResponse(
@@ -221,7 +221,7 @@ class OnlineEntryTest {
 
     @Test
     fun exchangeOutageKeepsTheIdTokenForRetryAndNeverOffersJoin() {
-        google.result = GoogleSignInResult.SignedIn("google-id-token")
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
         var fail = true
         var calls = 0
         val transport = ServiceTransport { method, url, _, _ ->
@@ -254,7 +254,7 @@ class OnlineEntryTest {
 
     @Test
     fun acceptedNameReturnsToOnlinePlayWithJoinGameAndSignOut() {
-        google.result = GoogleSignInResult.SignedIn("google-id-token")
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
         val transport = ServiceTransport { method, url, _, _ ->
             when {
                 url.endsWith("/v1/sessions") -> HttpResponse(200, fixture("session-created"))
@@ -281,7 +281,7 @@ class OnlineEntryTest {
 
     @Test
     fun backingOutOfFirstTimeNameChoiceReturnsToSignedOutEntry() {
-        google.result = GoogleSignInResult.SignedIn("google-id-token")
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
         val transport = ServiceTransport { _, url, _, _ ->
             if (url.endsWith("/v1/sessions")) {
                 HttpResponse(200, fixture("session-created"))
@@ -455,7 +455,7 @@ class OnlineEntryTest {
         val cancelId = UUID.fromString("00000000-0000-4000-8000-000000000004").toString()
         requests.save(
             PendingRequest(
-                "player-token",
+                TEST_PLAYER_KEY,
                 "https://example.test",
                 PendingRequestKind.Cancel,
                 cancelId

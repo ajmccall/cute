@@ -118,7 +118,7 @@ class HomeOnlinePreservationTest {
         if (pendingJoin) {
             requests.save(
                 PendingRequest(
-                    "player-token",
+                    TEST_PLAYER_KEY,
                     "https://example.test",
                     PendingRequestKind.Join,
                     "00000000-0000-4000-8000-000000000001"
@@ -126,7 +126,7 @@ class HomeOnlinePreservationTest {
             )
         }
         if (pendingAction != null) {
-            actions.save(SavedPendingAction("player-token", "game-example", pendingAction))
+            actions.save(SavedPendingAction(TEST_PLAYER_KEY, "game-example", pendingAction))
         }
         rule.setContent {
             CuteTheme {

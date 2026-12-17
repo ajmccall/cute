@@ -51,7 +51,6 @@ class HomeLaunchTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         context.filesDir.resolve(FileGameRepository.FILE_NAME).delete()
         context.filesDir.resolve("automatic-doubles.txt").delete()
-        context.filesDir.resolve("online-seat.json").delete()
         context.filesDir.resolve("online-endpoint.json").delete()
         context.noBackupFilesDir.resolve(OnlineStoreModule.SIGN_IN_FILE).delete()
         context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_REQUEST_FILE).delete()

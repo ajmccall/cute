@@ -23,7 +23,7 @@ class PlayerStorageBoundaryTest {
     @Test
     fun failedPendingJoinSaveSendsNothingAndKeepsTheWarning() = withStores { stores ->
         val failing = object : PendingRequestStore by stores.requests {
-            override fun save(request: PendingRequest) {
+            override fun save(value: PendingRequest) {
                 error("injected request save failure")
             }
         }
@@ -50,7 +50,7 @@ class PlayerStorageBoundaryTest {
     fun failedPendingActionSaveIsReportedAndNothingIsSent() = withStores { stores ->
         var sent = 0
         val failing = object : PendingActionStore by stores.actions {
-            override fun save(pending: SavedPendingAction) {
+            override fun save(value: SavedPendingAction) {
                 error("injected action save failure")
             }
         }
@@ -82,7 +82,7 @@ class PlayerStorageBoundaryTest {
     @Test
     fun unreadablePendingRequestIsNotOverwrittenOrSent() = withStores { stores ->
         val request = PendingRequest(
-            "player-token",
+            PLAYER_KEY,
             "https://example.test",
             PendingRequestKind.Join,
             UUID.randomUUID().toString()
@@ -112,7 +112,7 @@ class PlayerStorageBoundaryTest {
     @Test
     fun unreadablePendingActionIsNotOverwrittenOrSent() = withStores { stores ->
         stores.actions.save(
-            SavedPendingAction("player-token", "game-example", MoveAction("a", 1, "e2", "e4"))
+            SavedPendingAction(PLAYER_KEY, "game-example", MoveAction("a", 1, "e2", "e4"))
         )
         val damaged = damage(stores.actionFile)
         var sent = 0
@@ -134,7 +134,7 @@ class PlayerStorageBoundaryTest {
     @Test
     fun unreadableSavedSignInBlocksLookupAndIsNotDiscarded() = withStores { stores ->
         stores.signIns.save(
-            PlayerSignIn("https://example.test", "player-token", "Ada")
+            PlayerSignIn("https://example.test", PLAYER_KEY, "player-token", "Ada")
         )
         val damaged = damage(stores.signInFile)
         var sent = 0
@@ -185,7 +185,9 @@ class PlayerStorageBoundaryTest {
             SecurePendingActionStore(actionFile, name)
         )
         try {
-            stores.signIns.save(PlayerSignIn("https://example.test", "player-token", "Ada"))
+            stores.signIns.save(
+                PlayerSignIn("https://example.test", PLAYER_KEY, "player-token", "Ada")
+            )
             block(stores)
         } finally {
             signInFile.delete()
@@ -228,6 +230,10 @@ class PlayerStorageBoundaryTest {
         val bytes = file.readBytes()
         file.writeBytes(bytes.copyOf(bytes.size - 1))
         return file.readBytes()
+    }
+
+    private companion object {
+        const val PLAYER_KEY = "player-key"
     }
 
     private fun fixture(name: String): String =

@@ -22,19 +22,19 @@ class PendingRequestStoreTest {
             val store = SecurePendingRequestStore(file, name)
             assertNull(store.load())
             val first = PendingRequest(
-                "player-token-a",
+                "player-key-a",
                 "https://example.test",
                 PendingRequestKind.Join,
                 UUID.fromString("00000000-0000-4000-8000-000000000001").toString()
             )
             store.save(first)
             val bytes = file.readBytes()
-            assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("player-token-a"))
+            assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("player-key-a"))
             assertEquals(first, SecurePendingRequestStore(file, name).load())
             assertThrows(Exception::class.java) {
                 store.save(first.copy(kind = PendingRequestKind.Cancel))
             }
-            val otherPlayer = first.copy(playerToken = "player-token-b")
+            val otherPlayer = first.copy(playerKey = "player-key-b")
             store.save(otherPlayer)
             assertEquals(otherPlayer, store.load())
             store.clear(otherPlayer)

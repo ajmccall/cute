@@ -24,6 +24,7 @@ class PlayerSignInStoreTest {
             assertNull(store.load())
             val signIn = PlayerSignIn(
                 "https://example.test",
+                "google-subject",
                 "private-player-token",
                 "Ada",
                 "Ada"
@@ -31,6 +32,7 @@ class PlayerSignInStoreTest {
             store.save(signIn)
             val bytes = file.readBytes()
             assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("private-player-token"))
+            assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("google-subject"))
             assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("Ada"))
             assertEquals(signIn, SecurePlayerSignInStore(file, name).load())
 
