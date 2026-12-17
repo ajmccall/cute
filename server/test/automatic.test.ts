@@ -3,25 +3,26 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { Chess, type Square } from 'chess.js';
 import { createServer } from '../src/server.js';
+import { createTestGoogle, type TestGoogle } from '../test-support/google.js';
+import { playableGame, namedPlayer, join as joinGame, type SignedIn } from '../test-support/players.js';
 
 type Seat = 'white'|'black';
-type Game = {dir:string;db:string;seats:{id:string;white:string;black:string};app:ReturnType<typeof createServer>};
+type Game = {dir:string;db:string;seats:{white:string;black:string};app:ReturnType<typeof createServer>;google:TestGoogle};
 const promotions:Record<string,string>={q:'queen',r:'rook',b:'bishop',n:'knight'};
 
-function provision(clock?:()=>number):Game {
-  const dir=mkdtempSync(join(tmpdir(),'automatic-')),db=join(dir,'db');
-  const p=spawnSync(process.execPath,['--import','tsx','src/cli.ts','provision','--db',db,'--preassigned'],{encoding:'utf8'});
-  assert.equal(p.status,0,p.stderr);
-  return {dir,db,seats:JSON.parse(p.stdout),app:clock?createServer(db,clock):createServer(db)};
+async function provision(clock?:()=>number):Promise<Game> {
+  const dir=mkdtempSync(join(tmpdir(),'automatic-')),db=join(dir,'db'),google=createTestGoogle();
+  const app=createServer(db,clock,undefined,google.verifier);
+  const {white,black}=await playableGame(app,google,{white:'Ada',black:'Grace'});
+  return {dir,db,seats:{white:white.token,black:black.token},app,google};
 }
 const temporary=()=>mkdtempSync(join(tmpdir(),'automatic-'));
 const close=(g:Game)=>{g.app.close();rmSync(g.dir,{recursive:true,force:true});};
-const act=(g:Game,seat:Seat,body:object)=>g.app.inject({method:'POST',url:`/v1/games/${g.seats.id}/actions`,headers:{authorization:`Bearer ${g.seats[seat]}`},payload:{actionId:randomUUID(),...body}});
-const read=async(g:Game,seat:Seat)=>(await g.app.inject({method:'GET',url:`/v1/games/${g.seats.id}`,headers:{authorization:`Bearer ${g.seats[seat]}`}})).json().game;
+const act=(g:Game,seat:Seat,body:object)=>g.app.inject({method:'POST',url:'/v1/me/game/actions',headers:{authorization:`Bearer ${g.seats[seat]}`},payload:{actionId:randomUUID(),...body}});
+const read=async(g:Game,seat:Seat)=>(await g.app.inject({method:'GET',url:'/v1/me/game',headers:{authorization:`Bearer ${g.seats[seat]}`}})).json().game;
 const move=(g:Game,seat:Seat,revision:number,squares:string)=>act(g,seat,{expectedRevision:revision,kind:'move',from:squares.slice(0,2),to:squares.slice(2,4),...(squares.length>4?{promotion:promotions[squares[4]]}:{})});
 const answer=(g:Game,seat:Seat,revision:number,decisionId:string,choice:string)=>act(g,seat,{expectedRevision:revision,kind:'answerAutomatic',decisionId,answer:choice});
 const moves=(line:string)=>line.split(' ');
@@ -59,7 +60,7 @@ const promotionLine=moves('e2e3 h7h6 e1e2 d7d6 e2f3 a7a5 f1a6 b7a6 d1e2 f7f6 e2b
 const promotionTail=moves('b5b6 e8d7 b6c5 d7e6 c5d4');
 const mateLine=moves('c2c3 g8f6 a2a3 b7b6 d1b3 d7d6 b3a2 e8d7 a2f7 c7c6 f7g7 f8g7 e2e4 f6e4 a3a4 e4c3 b2c3 e7e5 d2d4 d8g8 d4e5 g7e5 c1h6 e5c3 b1c3 g8e8 f1e2 h8g8 h2h4 e8e7 h1h3 g8g2 h3h2 e7h4 e2f3 h4f2 e1d1 f2g1');
 
-async function decided(g:Game,from=0) {
+async function decided(g:Game,from=1) {
   const prefix=await script(g,openingPrefix,from);
   assert.deepEqual(prefix.decisionPlies,[]);assert.equal(prefix.revision,from+10);
   const trigger=await move(g,'white',from+10,'f1e2');assert.equal(trigger.statusCode,200,trigger.body);
@@ -69,11 +70,11 @@ async function decided(g:Game,from=0) {
 }
 
 test('a completed move that meets the opening milestone pauses play for an automatic decision',async()=>{
- const g=provision();
+ const g=await provision();
  try {
-  const prefix=await script(g,openingPrefix,0);
-  assert.deepEqual(prefix.decisionPlies,[]);assert.equal(prefix.revision,10);
-  const trigger=await move(g,'white',10,'f1e2');assert.equal(trigger.statusCode,200,trigger.body);
+  const prefix=await script(g,openingPrefix,1);
+  assert.deepEqual(prefix.decisionPlies,[]);assert.equal(prefix.revision,11);
+  const trigger=await move(g,'white',11,'f1e2');assert.equal(trigger.statusCode,200,trigger.body);
   const game=trigger.json().game;
   assert.equal(game.state,'awaitingAutomatic');assert.equal(game.stake,1);assert.equal(game.result,null);assert.equal(game.automaticOutcome,null);assert.equal(game.pendingDouble,null);
   assert.deepEqual(game.legalMoves,[]);
@@ -87,7 +88,7 @@ test('a completed move that meets the opening milestone pauses play for an autom
 });
 
 test('both continuing resumes play at twice the stake with the position, turn and offer rights unchanged',async()=>{
- const g=provision();
+ const g=await provision();
  try {
   const d=await decided(g);
   const first=await answer(g,'black',d.revision,d.decisionId,'continue');assert.equal(first.statusCode,200,first.body);
@@ -103,7 +104,7 @@ test('both continuing resumes play at twice the stake with the position, turn an
 });
 
 test('two stops draw at the old stake and a first stop does not finish the game',async()=>{
- const g=provision();
+ const g=await provision();
  try {
   const d=await decided(g);
   const first=await answer(g,'white',d.revision,d.decisionId,'stop');assert.equal(first.statusCode,200,first.body);
@@ -126,7 +127,7 @@ test('exactly one continuing seat wins the old stake whichever order the answers
   ['white','stop','black','continue','blackContinued','black'],
   ['black','continue','white','stop','blackContinued','black'],
  ] as const) {
-  const g=provision();
+  const g=await provision();
   try {
    const d=await decided(g);
    const first=await answer(g,firstSeat,d.revision,d.decisionId,firstChoice);assert.equal(first.statusCode,200,first.body);
@@ -142,7 +143,7 @@ test('exactly one continuing seat wins the old stake whichever order the answers
 });
 
 test('the opponent answer stays private on reads, retries and rejections until both seats commit',async()=>{
- const g=provision();
+ const g=await provision();
  try {
   const d=await decided(g),actionId=randomUUID();
   const accepted=await act(g,'white',{actionId,expectedRevision:d.revision,kind:'answerAutomatic',decisionId:d.decisionId,answer:'continue'});
@@ -170,7 +171,7 @@ test('the opponent answer stays private on reads, retries and rejections until b
 
 test('answers submitted at the same time from one displayed decision both count',async()=>{
  for(const [whiteChoice,blackChoice,state,stake] of [['continue','continue','playing',2],['continue','stop','finished',1]] as const) {
-  const g=provision();
+  const g=await provision();
   try {
    const d=await decided(g);
    const replies=await Promise.all([answer(g,'white',d.revision,d.decisionId,whiteChoice),answer(g,'black',d.revision,d.decisionId,blackChoice)]);
@@ -184,7 +185,7 @@ test('answers submitted at the same time from one displayed decision both count'
 });
 
 test('a committed answer is final and a retry of it never applies twice',async()=>{
- const g=provision();
+ const g=await provision();
  try {
   const d=await decided(g),actionId=randomUUID();
   const accepted=await act(g,'white',{actionId,expectedRevision:d.revision,kind:'answerAutomatic',decisionId:d.decisionId,answer:'continue'});
@@ -204,9 +205,9 @@ test('a committed answer is final and a retry of it never applies twice',async()
 });
 
 test('an answer to an earlier decision is rejected and leaves the live decision untouched',async()=>{
- const g=provision();
+ const g=await provision();
  try {
-  const prefix=await script(g,twoMilestoneLine.slice(0,28),0);
+  const prefix=await script(g,twoMilestoneLine.slice(0,28),1);
   assert.deepEqual(prefix.decisionPlies,[]);
   const opening=await move(g,'white',prefix.revision,'e8b8');assert.equal(opening.statusCode,200,opening.body);
   assert.equal(opening.json().game.state,'awaitingAutomatic');
@@ -230,7 +231,7 @@ test('an answer to an earlier decision is rejected and leaves the live decision 
 });
 
 test('moves, voluntary doubles and resignations are refused while answers are pending',async()=>{
- const g=provision();
+ const g=await provision();
  try {
   const d=await decided(g);
   const responses=[await move(g,'black',d.revision,'e7e5'),await act(g,'black',{expectedRevision:d.revision,kind:'offerDouble'}),await act(g,'white',{expectedRevision:d.revision,kind:'offerDouble'}),await act(g,'black',{expectedRevision:d.revision,kind:'resign'}),await act(g,'white',{expectedRevision:d.revision,kind:'take'})];
@@ -240,9 +241,9 @@ test('moves, voluntary doubles and resignations are refused while answers are pe
 });
 
 test('the endgame milestone takes precedence, retires the opening milestone and no milestone re-arms',async()=>{
- const g=provision();
+ const g=await provision();
  try {
-  const prefix=await script(g,endgameLine.slice(0,41),0);
+  const prefix=await script(g,endgameLine.slice(0,41),1);
   assert.deepEqual(prefix.decisionPlies,[]);
   const before=await read(g,'white');
   assert.ok(minorPieces(before.fen).length>4);
@@ -268,9 +269,9 @@ test('the endgame milestone takes precedence, retires the opening milestone and 
 });
 
 test('promoted pieces count as their current kinds when the endgame milestone is measured',async()=>{
- const g=provision();
+ const g=await provision();
  try {
-  const prefix=await script(g,promotionLine.slice(0,61),0);
+  const prefix=await script(g,promotionLine.slice(0,61),1);
   assert.deepEqual(prefix.decisionPlies,[]);
   const before=await read(g,'white');
   assert.equal(minorPieces(before.fen).length,5,before.fen);
@@ -293,9 +294,9 @@ test('promoted pieces count as their current kinds when the endgame milestone is
 });
 
 test('a chess ending on the milestone move wins over the decision',async()=>{
- const g=provision();
+ const g=await provision();
  try {
-  const prefix=await script(g,mateLine.slice(0,37),0);
+  const prefix=await script(g,mateLine.slice(0,37),1);
   assert.deepEqual(prefix.decisionPlies,[]);
   const mating=await move(g,'black',prefix.revision,'f2g1');assert.equal(mating.statusCode,200,mating.body);
   const game=mating.json().game;
@@ -306,14 +307,13 @@ test('a chess ending on the milestone move wins over the decision',async()=>{
 });
 
 test('a pending decision has no deadline and keeps the seat after a long absence',async()=>{
- const dir=temporary(),db=join(dir,'db'),p=spawnSync(process.execPath,['--import','tsx','src/cli.ts','provision','--db',db,'--preassigned'],{encoding:'utf8'});
- assert.equal(p.status,0,p.stderr);
- const seats=JSON.parse(p.stdout);let now=1000;
- let app=createServer(db,()=>now);
- const g:Game={dir,db,seats,app};
+ const dir=temporary(),db=join(dir,'db'),google=createTestGoogle();let now=1000;
+ let app=createServer(db,()=>now,undefined,google.verifier);
+ const {white,black}=await playableGame(app,google,{white:'Ada',black:'Grace'});
+ const g:Game={dir,db,seats:{white:white.token,black:black.token},app,google};
  try {
   const d=await decided(g);
-  await app.close();now+=7*86400000;app=createServer(db,()=>now);g.app=app;
+  await app.close();now+=7*86400000;app=createServer(db,()=>now,undefined,google.verifier);g.app=app;
   const later=await read(g,'black');
   assert.equal(later.state,'awaitingAutomatic');assert.equal(later.pendingAutomatic.decisionId,d.decisionId);assert.equal(later.pendingAutomatic.yourAnswer,null);
   const continued=await answer(g,'black',later.revision,d.decisionId,'continue');assert.equal(continued.statusCode,200,continued.body);
@@ -321,43 +321,46 @@ test('a pending decision has no deadline and keeps the seat after a long absence
  } finally {close(g);}
 });
 
-test('a pending decision keeps the game unfinished so neither installation can join another',async()=>{
- const dir=temporary(),app=createServer(join(dir,'db')),installation=(color:number)=>({installation:randomBytes(32).toString('base64url'),credential:randomBytes(32).toString('base64url'),join:randomUUID()});
- const players=[installation(0),installation(1)];
- const joinGame=(player:typeof players[number])=>app.inject({method:'POST',url:'/v1/matchmaking/joins',headers:{authorization:`Bearer ${player.installation}`},payload:{joinId:player.join,credential:player.credential}});
+test('a pending decision keeps the game unfinished so neither Player can join another',async()=>{
+ const dir=temporary(),db=join(dir,'db'),google=createTestGoogle(),app=createServer(db,undefined,undefined,google.verifier);
  try {
-  const first=(await joinGame(players[0])).json(),second=(await joinGame(players[1])).json();
-  assert.equal(first.game.id,second.game.id);
-  const seats:{id:string;white:string;black:string}={id:first.game.id,white:'',black:''};
-  for(const [player,reply] of [[players[0],first],[players[1],second]] as const) seats[reply.seat as Seat]=player.credential;
-  const g:Game={dir,db:join(dir,'db'),seats,app};
-  const d=await decided(g,1);
+  const white=await namedPlayer(app,google,'Ada',{sub:'pending-white'});
+  const black=await namedPlayer(app,google,'Grace',{sub:'pending-black'});
+  const first=await joinGame(app,white.token),second=await joinGame(app,black.token);
+  assert.equal(first.body.game.id,second.body.game.id);
+  const seats:{white:string;black:string}={white:'',black:''};
+  seats[first.body.seat as Seat]=white.token;seats[second.body.seat as Seat]=black.token;
+  const g:Game={dir,db,seats,app,google};
+  const d=await decided(g);
   assert.equal(d.game.state,'awaitingAutomatic');
-  const blocked=await joinGame({...players[0],join:randomUUID(),credential:randomBytes(32).toString('base64url')});
-  assert.equal(blocked.statusCode,409);assert.deepEqual(blocked.json(),{error:'activeGame'});
+  for(const token of [white.token,black.token]) {
+   const blocked=await joinGame(app,token);
+   assert.equal(blocked.status,409);assert.deepEqual(blocked.body,{error:'activeGame'});
+  }
   let resolved=d.game;
   for(const seat of ['white','black'] as const) {const reply=await answer(g,seat,resolved.revision,d.decisionId,'continue');assert.equal(reply.statusCode,200,reply.body);resolved=reply.json().game;}
-  const stillBlocked=await joinGame({...players[1],join:randomUUID(),credential:randomBytes(32).toString('base64url')});
-  assert.equal(stillBlocked.statusCode,409);assert.deepEqual(stillBlocked.json(),{error:'activeGame'});
- } finally {app.close();rmSync(dir,{recursive:true,force:true});}
+  for(const token of [white.token,black.token]) {
+   const stillBlocked=await joinGame(app,token);
+   assert.equal(stillBlocked.status,409);assert.deepEqual(stillBlocked.body,{error:'activeGame'});
+  }
+ } finally {await app.close();rmSync(dir,{recursive:true,force:true});}
 });
 
 test('a decision in one game leaves another game and its answers untouched across restart',async()=>{
- const dir=temporary(),db=join(dir,'db');let app=createServer(db);
- const players=Array.from({length:4},()=>({installation:randomBytes(32).toString('base64url'),credential:randomBytes(32).toString('base64url'),join:randomUUID()}));
- const joinGame=(player:typeof players[number])=>app.inject({method:'POST',url:'/v1/matchmaking/joins',headers:{authorization:`Bearer ${player.installation}`},payload:{joinId:player.join,credential:player.credential}});
+ const dir=temporary(),db=join(dir,'db'),google=createTestGoogle();let app=createServer(db,undefined,undefined,google.verifier);
  try {
-  const replies:any[]=[];for(const player of players) replies.push((await joinGame(player)).json());
-  const seatsFor=(first:number,second:number)=>{const seats:{id:string;white:string;black:string}={id:replies[first].game.id,white:'',black:''};for(const index of [first,second]) seats[replies[index].seat as Seat]=players[index].credential;return seats;};
-  const first:Game={dir,db,seats:seatsFor(0,1),app},second:Game={dir,db,seats:seatsFor(2,3),app};
-  const d=await decided(first,1);
+  const players:SignedIn[]=[];for(let i=0;i<4;i++) players.push(await namedPlayer(app,google,`Player${i}`,{sub:`isolation-${i}`}));
+  const replies:{body:any}[]=[];for(const player of players) replies.push(await joinGame(app,player.token));
+  const seatsFor=(first:number,second:number)=>{const seats:{white:string;black:string}={white:'',black:''};for(const index of [first,second]) seats[replies[index].body.seat as Seat]=players[index].token;return seats;};
+  const first:Game={dir,db,seats:seatsFor(0,1),app,google},second:Game={dir,db,seats:seatsFor(2,3),app,google};
+  const d=await decided(first);
   const answered=await answer(first,'white',d.revision,d.decisionId,'continue');assert.equal(answered.statusCode,200,answered.body);
   const untouched=await read(second,'white');
   assert.equal(untouched.state,'playing');assert.equal(untouched.pendingAutomatic,null);assert.equal(untouched.automaticOutcome,null);assert.equal(untouched.revision,1);
-  await app.close();app=createServer(db);first.app=app;second.app=app;
+  await app.close();app=createServer(db,undefined,undefined,google.verifier);first.app=app;second.app=app;
   const restored=await read(first,'black');
   assert.equal(restored.pendingAutomatic.decisionId,d.decisionId);assert.equal(restored.pendingAutomatic.yourAnswer,null);
   const stillUntouched=await read(second,'black');
   assert.equal(stillUntouched.state,'playing');assert.equal(stillUntouched.pendingAutomatic,null);
- } finally {app.close();rmSync(dir,{recursive:true,force:true});}
+ } finally {await app.close();rmSync(dir,{recursive:true,force:true});}
 });

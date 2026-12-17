@@ -55,4 +55,16 @@ enum OnlineBoardText {
         let points = BoardText.points(stake)
         return String(localized: "Play continues for \(points).")
     }
+
+    /// The waiting Seat's captured name and colour.
+    static func waitingIdentity(side: PieceColor, name: String) -> String {
+        let side = BoardText.side(side)
+        return String(localized: "You are \(side) · \(name)")
+    }
+
+    /// The opponent's captured name and colour, above the board.
+    static func opponentIdentity(name: String, side: PieceColor) -> String {
+        let side = BoardText.side(side)
+        return String(localized: "\(name) is \(side)")
+    }
 }

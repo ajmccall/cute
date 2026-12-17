@@ -32,13 +32,16 @@ import md.alasdair.cute.ui.theme.CuteTheme
 
 @Serializable private data object OnlineEntry : NavKey
 
+@Serializable private data object OnlineName : NavKey
+
 @Serializable private data object OnlineGame : NavKey
 
 @Composable
 fun CuteNavigation(
     local: @Composable () -> Unit,
-    online: @Composable (() -> Unit, () -> Unit) -> Unit,
-    game: @Composable () -> Unit
+    online: @Composable (resume: () -> Unit, chooseName: () -> Unit, up: () -> Unit) -> Unit,
+    name: @Composable (done: () -> Unit) -> Unit,
+    game: @Composable (backToEntry: () -> Unit) -> Unit
 ) {
     val backStack = rememberNavBackStack(Home)
     NavDisplay(
@@ -57,9 +60,24 @@ fun CuteNavigation(
             }
             entry<LocalBoard> { DestinationWithUp({ backStack.removeLastOrNull() }, local) }
             entry<OnlineEntry> {
-                online({ backStack.add(OnlineGame) }, { backStack.removeLastOrNull() })
+                online(
+                    { backStack.add(OnlineGame) },
+                    { backStack.add(OnlineName) },
+                    { backStack.removeLastOrNull() }
+                )
             }
-            entry<OnlineGame> { DestinationWithUp({ backStack.removeLastOrNull() }, game) }
+            entry<OnlineName> {
+                DestinationWithUp(
+                    { backStack.removeLastOrNull() },
+                    { name { backStack.removeLastOrNull() } }
+                )
+            }
+            entry<OnlineGame> {
+                DestinationWithUp(
+                    { backStack.removeLastOrNull() },
+                    { game { backStack.removeLastOrNull() } }
+                )
+            }
         }
     )
 }

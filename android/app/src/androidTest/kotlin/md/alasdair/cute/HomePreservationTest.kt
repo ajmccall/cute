@@ -46,9 +46,10 @@ class HomePreservationTest {
                             }
                         )
                     },
-                    online = { resume, up ->
-                        OnlineEntryScreen(OnlineEntryState.NoSeat, resume, {}, onUp = up)
+                    online = { _, _, up ->
+                        OnlineEntryScreen(OnlineEntryState.SignedOut(), onUp = up)
                     },
+                    name = {},
                     game = {}
                 )
             }
@@ -66,7 +67,7 @@ class HomePreservationTest {
 
     private fun visitOtherMode() {
         choose("Online play")
-        rule.onNodeWithText("Join game").assertExists()
+        rule.onNodeWithText("Sign in with Google").assertExists()
         nativeBack()
         choose("Pass-and-play")
     }

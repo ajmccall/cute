@@ -1,6 +1,5 @@
 package md.alasdair.cute.localgame
 
-import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -16,8 +15,8 @@ import androidx.test.uiautomator.Until
 import java.io.File
 import md.alasdair.cute.MainActivity
 import md.alasdair.cute.localgame.data.FileGameRepository
-import md.alasdair.cute.onlinegame.OnlineSeat
-import md.alasdair.cute.onlinegame.PreferencesOnlineSeatStore
+import md.alasdair.cute.onlinegame.PlayerSignIn
+import md.alasdair.cute.onlinegame.SecurePlayerSignInStore
 import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import org.json.JSONObject
 import org.junit.After
@@ -117,19 +116,15 @@ class PortraitPlayTest {
         val input = context.filesDir.resolve("rotation-test.json")
         val config = JSONObject(input.readText())
         check(input.delete())
-        val name = OnlineStoreModule.PREFERENCES_NAME
-        val file = context.dataDir.resolve("shared_prefs/$name.xml")
-        check(!file.exists()) { "Refusing to replace an existing online seat" }
+        val file = context.noBackupFilesDir.resolve(OnlineStoreModule.SIGN_IN_FILE)
+        check(!file.exists()) { "Refusing to replace an existing Player sign-in" }
         try {
-            val store = PreferencesOnlineSeatStore(
-                context.getSharedPreferences(name, Context.MODE_PRIVATE),
-                file
-            )
-            store.save(
-                OnlineSeat(
+            SecurePlayerSignInStore(file, OnlineStoreModule.SIGN_IN_KEY).save(
+                PlayerSignIn(
                     config.getString("baseUrl"),
-                    config.getString("gameId"),
-                    config.getString("white")
+                    config.optString("playerKey", "rotation-player"),
+                    config.getString("playerToken"),
+                    config.getString("name")
                 )
             )
             rule.onNodeWithText("Online play").performClick()
@@ -165,7 +160,7 @@ class PortraitPlayTest {
             }
             assertTrue("White remains at the bottom", y("e1") > y("e8"))
         } finally {
-            context.deleteSharedPreferences(name)
+            file.delete()
         }
     }
 

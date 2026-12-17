@@ -30,7 +30,7 @@ class OnlineAutomaticAnswersTest {
         game.answerAutomatic(true)
         advanceUntilIdle()
 
-        val sent = phone.service.actions.single()
+        val sent = phone.service.acts.single().action
         assertEquals("answerAutomatic", sent.kind)
         assertEquals(DECISION, sent.decisionId)
         assertEquals("continue", sent.answer)
@@ -40,7 +40,7 @@ class OnlineAutomaticAnswersTest {
     @Test
     fun `a confirmed answer shows only this seat's own choice while it waits`() = runTest {
         val game = openAnswering()
-        phone.service.game = awaited().answered(AutomaticAnswer.Continue)
+        phone.service.actAnswer = { awaited().answered(AutomaticAnswer.Continue) }
 
         game.answerAutomatic(true)
         advanceUntilIdle()
@@ -51,18 +51,18 @@ class OnlineAutomaticAnswersTest {
         )
         assertEquals(Snapshot.State.AwaitingAutomatic, game.uiState.value.game?.state)
         assertNull(game.uiState.value.game?.automaticOutcome)
-        assertEquals(1, phone.service.actions.size)
+        assertEquals(1, phone.service.acts.size)
     }
 
     @Test
     fun `a seat that has already answered cannot answer again`() = runTest {
-        phone.service.game = awaited().answered(AutomaticAnswer.Stop)
+        phone.service.lookupAnswer = { _, _ -> awaited().answered(AutomaticAnswer.Stop) }
         val game = open()
 
         game.answerAutomatic(true)
         advanceUntilIdle()
 
-        assertEquals(emptyList<MoveAction>(), phone.service.actions)
+        assertEquals(emptyList<MoveAction>(), phone.service.acts.map { it.action })
     }
 
     @Test
@@ -77,57 +77,59 @@ class OnlineAutomaticAnswersTest {
             game.answerDouble(false)
             advanceUntilIdle()
 
-            assertEquals(emptyList<MoveAction>(), phone.service.actions)
+            assertEquals(emptyList<MoveAction>(), phone.service.acts.map { it.action })
         }
 
     @Test
     fun `an unresolved answer is sent again only as the same request`() = runTest {
         val game = openAnswering()
-        phone.service.game = ServiceReply.Uncertain
+        phone.service.actAnswer = { ServiceReply.Uncertain }
 
         game.answerAutomatic(false)
         advanceUntilIdle()
         game.answerAutomatic(true)
         advanceUntilIdle()
 
-        assertEquals(listOf("stop"), phone.service.actions.map { it.answer })
-        assertEquals(1, phone.service.actions.map { it.actionId }.distinct().size)
+        assertEquals(listOf("stop"), phone.service.acts.map { it.action.answer })
+        assertEquals(1, phone.service.acts.map { it.action.actionId }.distinct().size)
     }
 
     @Test
     fun `an answer saved before the app closed is sent again exactly as saved`() = runTest {
         val saved = answerAction()
-        phone.seats.saved = SEAT.copy(pending = saved)
-        phone.service.game = awaited().answered(AutomaticAnswer.Continue)
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> awaited().answered(AutomaticAnswer.Continue) }
+        phone.actions.saved = SavedPendingAction(PLAYER_KEY, "game-1", saved)
+        phone.service.actAnswer = { awaited().answered(AutomaticAnswer.Continue) }
+        val online = phone.launch().also { it.load() }
 
-        val game = OnlineGameViewModel("game-1", phone.launch().also { it.load() })
+        val game = OnlineGameViewModel("game-1", online)
         assertEquals(Connection.ActionPending, game.uiState.value.connection)
         advanceUntilIdle()
 
-        assertEquals(listOf(saved), phone.service.actions)
-        assertNull(phone.seats.saved?.pending)
+        assertEquals(listOf(saved), phone.service.acts.map { it.action })
+        assertNull(phone.actions.saved)
         assertEquals(Connection.Current, game.uiState.value.connection)
     }
 
     @Test
     fun `a rejected answer is dropped rather than sent against a newer view`() = runTest {
         val game = openAnswering()
-        phone.service.game = ServiceReply.Error(409, "staleRevision")
+        phone.service.actAnswer = { ServiceReply.Error(409, "staleRevision") }
 
         game.answerAutomatic(true)
         advanceUntilIdle()
 
-        assertNull(phone.seats.saved?.pending)
-        assertEquals(1, phone.service.actions.size)
-        phone.service.game = awaited()
+        assertNull(phone.actions.saved)
+        assertEquals(1, phone.service.acts.size)
+        phone.service.lookupAnswer = { _, _ -> awaited() }
         game.retry()
         advanceUntilIdle()
-        assertEquals(1, phone.service.actions.size)
+        assertEquals(1, phone.service.acts.size)
     }
 
-    /** The Game opened, with whatever the service currently answers already read. */
     private suspend fun TestScope.open(): OnlineGameViewModel {
-        phone.seats.saved = SEAT
+        phone.signIns.saved = SIGN_IN
         val online = phone.launch()
         online.load()
         return OnlineGameViewModel("game-1", online).also {
@@ -136,9 +138,8 @@ class OnlineAutomaticAnswersTest {
         }
     }
 
-    /** A Game whose displayed decision this seat has not answered. */
     private suspend fun TestScope.openAnswering(): OnlineGameViewModel {
-        phone.service.game = awaited()
+        phone.service.lookupAnswer = { _, _ -> awaited() }
         return open()
     }
 
@@ -148,7 +149,8 @@ class OnlineAutomaticAnswersTest {
             "game-1", REVISION, Snapshot.State.AwaitingAutomatic,
             positionFromFen("r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6"),
             false, 1, null, Captures.None, emptyList(),
-            pendingAutomatic = PendingAutomatic(DECISION, 1, 2, null)
+            pendingAutomatic = PendingAutomatic(DECISION, 1, 2, null),
+            names = SeatNames("Ada", "Grace")
         ),
         null
     )

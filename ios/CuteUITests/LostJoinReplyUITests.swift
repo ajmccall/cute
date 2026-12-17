@@ -14,17 +14,28 @@ final class LostJoinReplyUITests: XCTestCase {
         ]
         app.launch()
         app.staticTexts["Online play"].tap()
+        app.buttons["Sign in with Google"].tap()
+        XCTAssertTrue(app.navigationBars["Choose your name"].waitForExistence(timeout: 120))
+        XCTAssertTrue(app.buttons["Save name"].waitForExistence(timeout: 10))
+        app.buttons["Save name"].tap()
+        XCTAssertTrue(app.buttons["Join game"].waitForExistence(timeout: 20))
         app.buttons["Join game"].tap()
         XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.staticTexts["Waiting for an opponent"].exists)
         try app.performAccessibilityAudit()
 
+        // Retrying sends the identical saved join, which the proxy forwards after dropping the first reply.
+        app.buttons["Retry"].tap()
+        XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 20))
+        try app.performAccessibilityAudit()
+
         app.terminate()
         app.launch()
         app.staticTexts["Online play"].tap()
         let resume = app.buttons["Resume online game"]
-        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        XCTAssertTrue(resume.waitForExistence(timeout: 20))
         XCTAssertFalse(app.buttons["Join game"].exists)
         resume.tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 20))

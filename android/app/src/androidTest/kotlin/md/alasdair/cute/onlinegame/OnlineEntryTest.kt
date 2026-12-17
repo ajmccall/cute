@@ -1,25 +1,29 @@
 package md.alasdair.cute.onlinegame
 
-import android.content.Context
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.localgame.BoardHarness
-import md.alasdair.cute.onlinegame.data.OnlineEndpointFile
+import md.alasdair.cute.onlinegame.data.GoogleSignInResult
 import md.alasdair.cute.onlinegame.data.OnlineStoreModule
-import md.alasdair.cute.onlinegame.data.PreassignedSeatFile
 import md.alasdair.cute.ui.theme.CuteTheme
+import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -38,246 +42,460 @@ class OnlineEntryTest {
     private val target = InstrumentationRegistry.getInstrumentation().targetContext
     private val name = "online-entry-${UUID.randomUUID()}"
     private val folder = target.cacheDir.resolve(name).apply { mkdirs() }
-    private val seats = PreferencesOnlineSeatStore(
-        target.getSharedPreferences(name, Context.MODE_PRIVATE),
-        target.dataDir.resolve("shared_prefs/$name.xml")
+    private val signIns = SecurePlayerSignInStore(
+        folder.resolve(OnlineStoreModule.SIGN_IN_FILE),
+        "online-entry-sign-in-$name"
     )
-    private val pendingJoins =
-        SecurePendingJoinStore(folder.resolve("pending-join"), OnlineStoreModule.PENDING_JOIN_KEY)
-
-    private val matchmaking = SecureMatchmakingStore(
-        folder.resolve("matchmaking"),
-        "online-entry-$name"
+    private val requests = SecurePendingRequestStore(
+        folder.resolve(OnlineStoreModule.PENDING_REQUEST_FILE),
+        "online-entry-request-$name"
     )
-
-    /** The app's stores and debug operator files in this test's folder. */
-    private fun repository(transport: ServiceTransport = HttpsServiceTransport()) =
-        onlineSeatRepository(
-            seats,
-            pendingJoins,
-            transport,
-            OnlineEndpointFile(folder.resolve("online-endpoint.json")),
-            PreassignedSeatFile(folder.resolve("online-seat.json")),
-            matchmaking
-        )
+    private val actions = SecurePendingActionStore(
+        folder.resolve(OnlineStoreModule.PENDING_ACTION_FILE),
+        "online-entry-action-$name"
+    )
+    private val google = FakeGoogleSignIn()
 
     @After fun removeSavedData() {
-        target.deleteSharedPreferences(name)
         folder.deleteRecursively()
+        cleanupKey("online-entry-sign-in-$name")
+        cleanupKey("online-entry-request-$name")
+        cleanupKey("online-entry-action-$name")
     }
 
-    @Test
-    fun returningAfterRemovedSeatWasClearedOffersJoinInsteadOfStaleResume() {
-        val seat = OnlineSeat("https://example.test", "old-game", "seat")
-        seats.save(seat)
-        val repository = repository(
-            ServiceTransport { method, url, credential, _ ->
-                check(method == "POST" && url == "https://example.test/v1/games/old-game/associate")
-                check(credential == "seat")
-                HttpResponse(410, "{\"error\":\"gameRemoved\"}")
-            }
-        )
+    private fun cleanupKey(alias: String) {
+        java.security.KeyStore.getInstance("AndroidKeyStore").apply {
+            load(null)
+            deleteEntry(alias)
+        }
+    }
+
+    private fun repository(transport: ServiceTransport) = onlinePlayerRepository(
+        signIns,
+        requests,
+        actions,
+        transport,
+        TestAddress,
+        google
+    )
+
+    private fun fixture(name: String): String = JSONObject(
+        InstrumentationRegistry.getInstrumentation().context.assets.open("$name.json")
+            .bufferedReader().use { it.readText() }
+    ).getJSONObject("response").toString()
+
+    private fun screen(
+        repository: md.alasdair.cute.onlinegame.data.OnlinePlayerRepository,
+        transport: ServiceTransport
+    ) {
         val entry = OnlineEntryViewModel(repository)
-        val game = OnlineGameSeatViewModel(repository)
         rule.setContent {
             CuteTheme {
                 CuteNavigation(
-                    local = { Text("Local board") },
-                    online = { resume, up -> OnlineEntryRoute(resume, entry, up) },
-                    game = {
-                        Button(onClick = { game.removeConfirmedSeat(seat) }) {
-                            Text("Clear removed seat")
-                        }
-                    }
+                    local = {},
+                    online = { resume, chooseName, up ->
+                        OnlineEntryRoute(resume, chooseName, entry, up)
+                    },
+                    name = { done ->
+                        val model: OnlineNameViewModel = viewModel(
+                            factory = object : ViewModelProvider.Factory {
+                                @Suppress("UNCHECKED_CAST")
+                                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                                    OnlineNameViewModel(repository) as T
+                            }
+                        )
+                        OnlineNameRoute(done, model)
+                    },
+                    game = { _ -> androidx.compose.material3.Text("Game destination") }
                 )
             }
         }
+    }
+
+    private fun await(text: String) = rule.waitUntil(10_000) {
+        rule.onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun signedOutEntryOffersOnlyGoogleSignInAndCancellationReturnsToIt() {
+        google.result = GoogleSignInResult.Cancelled
+        screen(repository(Unreachable), Unreachable)
         rule.onNodeWithText("Online play").performClick()
-        rule.waitUntil(5000) { entry.uiState.value is OnlineEntryState.Ready }
-        rule.onNodeWithText("Resume online game").performClick()
-        rule.waitUntil(5000) { game.uiState.value is OnlineEntryState.Ready }
-        rule.onNodeWithText("Clear removed seat").performClick()
-        rule.waitUntil(5000) { game.uiState.value == OnlineEntryState.NoSeat }
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.waitUntil(5000) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText("Join game"))
-                .fetchSemanticsNodes().isNotEmpty()
+        await("Sign in with Google")
+        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Resume online game").assertDoesNotExist()
+
+        rule.onNodeWithText("Sign in with Google").performClick()
+
+        await("Sign in with Google")
+        rule.onNodeWithText("Signing in…").assertDoesNotExist()
+        assertEquals(1, google.calls)
+    }
+
+    @Test
+    fun googleFailureShowsTheFailureAndAllowsAnotherAttempt() {
+        google.result = GoogleSignInResult.Failed
+        screen(repository(Unreachable), Unreachable)
+        rule.onNodeWithText("Online play").performClick()
+        await("Sign in with Google")
+
+        rule.onNodeWithText("Sign in with Google").performClick()
+
+        await("Couldn’t sign in with Google. Try again.")
+        rule.onNodeWithText("Sign in with Google").assertExists()
+    }
+
+    @Test
+    fun firstSignInPrefillsSuggestionAndKeepsInputOnTakenAndInvalidNames() {
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
+        val transport = ServiceTransport { method, url, _, body ->
+            when {
+                method == "POST" && url.endsWith("/v1/sessions") ->
+                    HttpResponse(200, fixture("session-created"))
+                method == "PUT" && url.endsWith("/v1/me/name") ->
+                    when (JSONObject(body!!).getString("name")) {
+                        "GRACE" -> HttpResponse(409, """{"error":"nameTaken"}""")
+                        "Ada 😀" -> HttpResponse(422, """{"error":"invalidName"}""")
+                        else -> HttpResponse(200, """{"player":{"name":"Ada"},"game":null}""")
+                    }
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, """{"game":null}""")
+                else -> HttpResponse(500, "{}")
+            }
         }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Sign in with Google")
+
+        rule.onNodeWithText("Sign in with Google").performClick()
+
+        await("Choose your name")
+        rule.onNodeWithText(
+            "Use 1–20 characters, including at least one letter or number. " +
+                "Spaces, hyphens, apostrophes and full stops are allowed."
+        ).assertExists()
+        val textField = rule.onNode(hasSetTextAction())
+        textField.assertTextContains("Ada")
+        textField.performTextClearance()
+        textField.performTextInput("GRACE")
+        rule.onNodeWithText("Save name").performClick()
+        await("That name is taken.")
+        textField.assertTextContains("GRACE")
+
+        textField.performTextClearance()
+        textField.performTextInput("Ada 😀")
+        rule.onNodeWithText("Save name").performClick()
+        await("Enter a name that follows the rules.")
+        textField.assertTextContains("Ada 😀")
+    }
+
+    @Test
+    fun freshInstallSignInOfAnExistingNamedPlayerOpensResumeForItsGame() {
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "POST" && url.endsWith("/v1/sessions") -> HttpResponse(
+                    200,
+                    JSONObject()
+                        .put("playerToken", "player-token")
+                        .put("player", JSONObject().put("name", "Ada"))
+                        .put("suggestedName", JSONObject.NULL)
+                        .put("game", JSONObject.NULL)
+                        .toString()
+                )
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, fixture("lookup-playing"))
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Sign in with Google")
+
+        rule.onNodeWithText("Sign in with Google").performClick()
+
+        await("Resume online game")
+        rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
+        assertEquals("player-token", signIns.load()?.playerToken)
+    }
+
+    @Test
+    fun exchangeOutageKeepsTheIdTokenForRetryAndNeverOffersJoin() {
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
+        var fail = true
+        var calls = 0
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "POST" && url.endsWith("/v1/sessions") -> {
+                    calls++
+                    if (fail) throw java.io.IOException("offline")
+                    HttpResponse(200, fixture("session-created"))
+                }
+                else -> HttpResponse(200, """{"game":null}""")
+            }
+        }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Sign in with Google")
+
+        rule.onNodeWithText("Sign in with Google").performClick()
+
+        await("Couldn’t reach the online game service.")
+        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Resume online game").assertDoesNotExist()
+        assertNull(signIns.load())
+
+        fail = false
+        rule.onNodeWithText("Retry").performClick()
+
+        await("Choose your name")
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun acceptedNameReturnsToOnlinePlayWithJoinGameAndSignOut() {
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                url.endsWith("/v1/sessions") -> HttpResponse(200, fixture("session-created"))
+                url.endsWith("/v1/me/name") ->
+                    HttpResponse(200, """{"player":{"name":"Ada"},"game":null}""")
+                url.endsWith("/v1/me/game") -> HttpResponse(200, """{"game":null}""")
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Sign in with Google")
+        rule.onNodeWithText("Sign in with Google").performClick()
+        await("Choose your name")
+
+        rule.onNodeWithText("Save name").performClick()
+
+        await("Join game")
+        rule.onNodeWithText("Change name").assertExists()
+        rule.onNodeWithText("Sign out").assertExists()
+        rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
+        assertEquals("Ada", signIns.load()?.name)
+    }
+
+    @Test
+    fun backingOutOfFirstTimeNameChoiceReturnsToSignedOutEntry() {
+        google.result = GoogleSignInResult.SignedIn(googleIdToken())
+        val transport = ServiceTransport { _, url, _, _ ->
+            if (url.endsWith("/v1/sessions")) {
+                HttpResponse(200, fixture("session-created"))
+            } else {
+                HttpResponse(200, """{"game":null}""")
+            }
+        }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Sign in with Google")
+        rule.onNodeWithText("Sign in with Google").performClick()
+        await("Choose your name")
+
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+        await("Sign in with Google")
+        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Resume online game").assertDoesNotExist()
+        rule.waitUntil(5_000) { runCatching { signIns.load() }.getOrNull() == null }
+    }
+
+    @Test
+    fun savedValidSignInReopensWithoutGooglePromptAndShowsResume() {
+        signIns.save(signedInPlayer())
+        val transport = ServiceTransport { method, url, _, _ ->
+            if (method == "GET" && url.endsWith("/v1/me/game")) {
+                HttpResponse(200, fixture("lookup-playing"))
+            } else {
+                HttpResponse(500, "{}")
+            }
+        }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+
+        await("Resume online game")
+        rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
+        assertEquals(0, google.calls)
+    }
+
+    @Test
+    fun changeNameIsPrefilledAndKeepsInputOnRejection() {
+        signIns.save(signedInPlayer(name = "Ada"))
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, fixture("lookup-playing"))
+                method == "PUT" && url.endsWith("/v1/me/name") ->
+                    HttpResponse(409, """{"error":"nameTaken"}""")
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Resume online game")
+
+        rule.onNodeWithText("Change name").performClick()
+        await("Save name")
+        val textField = rule.onNode(hasSetTextAction())
+        textField.assertTextContains("Ada")
+        textField.performTextClearance()
+        textField.performTextInput("Grace")
+        rule.onNodeWithText("Save name").performClick()
+        await("That name is taken.")
+        textField.assertTextContains("Grace")
+    }
+
+    @Test
+    fun signOutClearsTheSignInEvenWhenTheServiceIsUnreachable() {
+        signIns.save(signedInPlayer())
+        screen(repository(Unreachable), Unreachable)
+        rule.onNodeWithText("Online play").performClick()
+
+        await("Couldn’t reach the online game service.")
+        rule.onNodeWithText("Sign out").performClick()
+
+        await("Sign in with Google")
+        assertNull(signIns.load())
         rule.onNodeWithText("Resume online game").assertDoesNotExist()
     }
 
     @Test
-    fun removedBoardJoinStartsMatchmakingWithOneTap() {
-        val seat = OnlineSeat("https://example.test", "old-game", "seat")
-        seats.save(seat)
-        folder.resolve("online-endpoint.json").writeText("""{"baseUrl":"https://example.test"}""")
-        val repository = repository(
-            ServiceTransport { _, url, _, _ ->
-                if (url.endsWith("/associate") || url.endsWith("/old-game")) {
-                    HttpResponse(410, """{"error":"gameRemoved"}""")
-                } else {
-                    HttpResponse(503, "{}")
-                }
-            }
-        )
-        val destination = OnlineGameSeatViewModel(repository)
-        rule.setContent {
-            val state by destination.uiState.collectAsStateWithLifecycle()
-            val current = (state as? OnlineEntryState.Ready)?.seat
-            CuteTheme {
-                if (current != null) {
-                    val game = remember(current.gameId) {
-                        OnlineGameViewModel(current.gameId, repository)
-                    }
-                    OnlineGameScreen(game, onJoinNew = { destination.joinAnother(current) })
-                } else {
-                    OnlineEntryScreen(state, {}, destination::retry, destination::matchmake)
-                }
-            }
+    fun confirmedInvalidSavedSignInShowsTheSignedOutMessageAndHidesGame() {
+        signIns.save(signedInPlayer())
+        val transport = ServiceTransport { _, _, _, _ ->
+            HttpResponse(401, """{"error":"invalidCredential"}""")
         }
-        rule.waitUntil(10000) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText("This game is no longer available."))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.onNodeWithText("Join game").performClick()
-        rule.waitUntil(10000) { destination.uiState.value == OnlineEntryState.JoinDisconnected }
-        assertTrue(matchmaking.load()?.pending != null)
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+
+        await("You’ve been signed out. Sign in again to continue.")
+        rule.onNodeWithText("Sign in with Google").assertExists()
         rule.onNodeWithText("Join game").assertDoesNotExist()
+        assertNull(signIns.load())
     }
 
     @Test
-    fun uncertainCancellationExplainsAndRetriesWithoutClaimingSuccess() {
-        var retries = 0
-        rule.setContent {
-            CuteTheme { OnlineEntryScreen(OnlineEntryState.CancelDisconnected, {}, { retries++ }) }
+    fun outageOffersRetryAndNeverOffersJoinBeforeConfirmation() {
+        signIns.save(signedInPlayer())
+        var fail = true
+        val transport = ServiceTransport { _, url, _, _ ->
+            if (fail) throw java.io.IOException("offline")
+            if (url.endsWith("/v1/me/game")) {
+                HttpResponse(200, """{"game":null}""")
+            } else {
+                HttpResponse(500, "{}")
+            }
         }
-        rule.onNodeWithText("Cancellation is unconfirmed.").assertExists()
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Couldn’t reach the online game service.")
+        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
+
+        fail = false
+        rule.onNodeWithText("Retry").performClick()
+
+        await("Join game")
+        assertTrue(signIns.load() != null)
+    }
+
+    @Test
+    fun confirmedExpiredWaitIsExplainedAndJoinStartsMatchmaking() {
+        signIns.save(signedInPlayer())
+        val joinId = UUID.fromString("00000000-0000-4000-8000-000000000001").toString()
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(410, """{"error":"gameExpired"}""")
+                method == "POST" && url.endsWith("/v1/me/joins") ->
+                    HttpResponse(200, fixture("join-waiting").replace("game-example", "game-new"))
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        val repository = repository(transport)
+        screen(repository, transport)
+        rule.onNodeWithText("Online play").performClick()
+
+        await("Your waiting game expired.")
+        rule.onNodeWithText("Join game").performClick()
+        await("Game destination")
+
+        val status = repository.status.value as
+            md.alasdair.cute.onlinegame.data.OnlineStatus.SignedIn
+        assertEquals(
+            "game-new",
+            (status.game as md.alasdair.cute.onlinegame.data.SignedInGame.Active).snapshot.id
+        )
+        assertTrue(joinId.isNotBlank())
+    }
+
+    @Test
+    fun confirmedRemovalIsExplainedAndAllowsAFreshJoin() {
+        signIns.save(signedInPlayer())
+        val transport = ServiceTransport { method, url, _, _ ->
+            if (method == "GET" && url.endsWith("/v1/me/game")) {
+                HttpResponse(410, """{"error":"gameRemoved"}""")
+            } else {
+                HttpResponse(500, "{}")
+            }
+        }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+
+        await("This game is no longer available.")
+        rule.onNodeWithText("Join game").assertExists()
+    }
+
+    @Test
+    fun unconfirmedCancellationNeverClaimsSuccessAndRetriesTheSameRequest() {
+        signIns.save(signedInPlayer())
+        val cancelId = UUID.fromString("00000000-0000-4000-8000-000000000004").toString()
+        requests.save(
+            PendingRequest(
+                TEST_PLAYER_KEY,
+                "https://example.test",
+                PendingRequestKind.Cancel,
+                cancelId
+            )
+        )
+        val sentIds = java.util.Collections.synchronizedList(mutableListOf<String>())
+        var attempts = 0
+        val transport = ServiceTransport { method, url, _, body ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, fixture("lookup-waiting"))
+                method == "POST" && url.endsWith("/v1/me/cancel-waiting") -> {
+                    sentIds += JSONObject(body!!).getString("cancelId")
+                    attempts++
+                    if (attempts == 1) {
+                        throw java.io.IOException("reply lost")
+                    }
+                    HttpResponse(200, """{"outcome":"cancelled"}""")
+                }
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+
+        await("Cancellation is unconfirmed.")
         rule.onNodeWithText("Your waiting game was cancelled.").assertDoesNotExist()
         rule.onNodeWithText("Retry").performClick()
-        assertTrue(retries == 1)
-    }
 
-    @Test
-    fun confirmedCancellationIsExplainedAndOffersJoin() {
-        rule.setContent {
-            CuteTheme { OnlineEntryScreen(OnlineEntryState.CancellationConfirmed, {}, {}) }
+        rule.waitUntil(10_000) {
+            attempts == 1 &&
+                rule.onAllNodes(androidx.compose.ui.test.hasText("Retry"))
+                    .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Your waiting game was cancelled.").assertExists()
-        rule.onNodeWithText("Join game").assertExists()
-    }
-
-    @Test
-    fun invalidInviteIsExplainedWhenTheScreenOpensAfterRetry() {
-        rule.setContent { CuteTheme { OnlineEntryScreen(OnlineEntryState.InvalidInvite, {}, {}) } }
-        rule.onNodeWithText("This invite can’t be used. Ask for a new one.").assertExists()
-        rule.onNodeWithText("Join game").assertExists()
-    }
-
-    @Test
-    fun joinGameStartsWithoutAskingForAnInvite() {
-        var submitted = false
-        rule.setContent {
-            CuteTheme { OnlineEntryScreen(OnlineEntryState.NoSeat, {}, {}, { submitted = true }) }
-        }
-        rule.onNodeWithText("Join game").performClick()
-        rule.onNodeWithText("Invite").assertDoesNotExist()
-        rule.runOnIdle { assertTrue(submitted) }
-    }
-
-    @Test
-    fun failedConnectionRetainsSamePendingClaimAcrossReopen() {
-        folder.resolve("online-endpoint.json").writeText("""{"baseUrl":"https://127.0.0.1:1"}""")
-        val model = OnlineEntryViewModel(repository())
-        rule.setContent {
-            val state by model.uiState.collectAsStateWithLifecycle()
-            CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::matchmake) }
-        }
-        rule.waitUntil(5000) {
-            rule.onAllNodes(
-                androidx.compose.ui.test.hasText("Join game")
-            ).fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.onNodeWithText("Join game").performClick()
-        rule.onNodeWithText("Invite").assertDoesNotExist()
-        rule.waitUntil(10000) {
-            rule.onAllNodes(
-                androidx.compose.ui.test.hasText("Retry")
-            ).fetchSemanticsNodes().isNotEmpty()
-        }
-        val pending = matchmaking.load()!!.pending!!
-        val reopened = OnlineEntryViewModel(repository())
-        rule.waitUntil(10000) { reopened.uiState.value == OnlineEntryState.PendingJoin }
-        rule.runOnUiThread { reopened.retry() }
-        rule.waitUntil(10000) { reopened.uiState.value == OnlineEntryState.JoinDisconnected }
-        org.junit.Assert.assertEquals(pending, matchmaking.load()!!.pending)
-    }
-
-    @Test
-    fun failedRecoveryPreservesBothPendingClaimAndPreviouslySavedSeat() {
-        val pending = PendingJoin("https://127.0.0.1:1", "invite", "candidate")
-        pendingJoins.save(pending)
-        val seat = OnlineSeat(pending.baseUrl, "old-game", pending.credential)
-        seats.save(seat)
-        val model = OnlineEntryViewModel(repository())
-        rule.setContent {
-            val state by model.uiState.collectAsStateWithLifecycle()
-            CuteTheme { OnlineEntryScreen(state, {}, model::retry, model::matchmake) }
-        }
-        rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.PendingJoin }
-        rule.onNodeWithText("Resume online game").performClick()
-        rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.JoinDisconnected }
-        assertTrue(pending == pendingJoins.load())
-        assertTrue(seat == seats.load())
-        rule.runOnUiThread { model.retry() }
-        rule.waitUntil(10000) { model.uiState.value == OnlineEntryState.JoinDisconnected }
-        assertTrue(pending == pendingJoins.load())
-        assertTrue(seat == seats.load())
-    }
-
-    @Test
-    fun privateDebugProvisioningMakesASeatAvailableForResume() {
-        folder.resolve("online-seat.json").writeText(
-            """{"baseUrl":"https://example.test","gameId":"game-example","credential":"test-seat"}"""
-        )
-        val model = OnlineEntryViewModel(repository())
-        rule.setContent {
-            val state by model.uiState.collectAsStateWithLifecycle()
-            CuteTheme { OnlineEntryScreen(state, {}, model::retry) }
-        }
-        rule.waitUntil(5000) {
-            rule.onAllNodes(
-                androidx.compose.ui.test.hasText("Resume online game")
-            ).fetchSemanticsNodes().isNotEmpty()
-        }
-        org.junit.Assert.assertFalse(folder.resolve("online-seat.json").exists())
-        org.junit.Assert.assertEquals("game-example", seats.load()?.gameId)
-    }
-
-    @Test
-    fun unreadableSeatOffersRetryWithoutPretendingItIsAbsent() {
-        var retried = false
-        rule.setContent {
-            CuteTheme {
-                OnlineEntryScreen(OnlineEntryState.Unreadable, {}, {
-                    retried =
-                        true
-                })
-            }
-        }
-        rule.onNodeWithText("Couldn’t open your saved seat.").assertExists()
+        rule.onNodeWithText("Your waiting game was cancelled.").assertDoesNotExist()
         rule.onNodeWithText("Retry").performClick()
-        rule.runOnIdle { assertTrue(retried) }
-    }
 
-    @Test
-    fun savedSeatOffersResumeWithoutShowingItsCredential() {
-        var resumed = false
-        val state = OnlineEntryState.Ready(
-            OnlineSeat("https://example.test", "game", "private-token")
-        )
-        rule.setContent { CuteTheme { OnlineEntryScreen(state, { resumed = true }, {}) } }
-        rule.onNodeWithText("private-token").assertDoesNotExist()
-        rule.onNodeWithText("Resume online game").performClick()
-        rule.runOnIdle { assertTrue(resumed) }
+        await("Your waiting game was cancelled.")
+        rule.onNodeWithText("Join game").assertExists()
+        assertEquals(listOf(cancelId, cancelId), sentIds)
+        assertNull(requests.load())
     }
 }

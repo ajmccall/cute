@@ -64,7 +64,7 @@ jobs:
             printf '| Android JVM tests, ktlint and lint | %s |\n' "$(status "$android")"
             printf '| iOS build and unit tests | %s |\n' "$(status "$ios")"
             echo
-            echo 'Not run here: Android instrumentation, CuteUITests, iOS OnlineRealServiceTests and OnlineRealServiceAutomaticTests (private fixtures), two-app shared-service checks, and human accessibility checks. See `docs/testing.md` and `docs/scenarios.md`.'
+            echo 'Not run here: Android instrumentation and CuteUITests, opt-in live Google sign-in and lost-join device checks (`scripts/check-lost-join`, including its `--full-suite` private fixtures), two-app shared-service checks, and human accessibility checks. See `docs/testing.md`, `docs/scenarios.md` and `docs/lost-join-reply-check.md`.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   service:

@@ -51,10 +51,10 @@ class HomeLaunchTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         context.filesDir.resolve(FileGameRepository.FILE_NAME).delete()
         context.filesDir.resolve("automatic-doubles.txt").delete()
-        context.filesDir.resolve("online-seat.json").delete()
         context.filesDir.resolve("online-endpoint.json").delete()
-        context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_JOIN_FILE).delete()
-        context.deleteSharedPreferences(OnlineStoreModule.PREFERENCES_NAME)
+        context.noBackupFilesDir.resolve(OnlineStoreModule.SIGN_IN_FILE).delete()
+        context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_REQUEST_FILE).delete()
+        context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_ACTION_FILE).delete()
     }
 
     @Test
@@ -66,15 +66,9 @@ class HomeLaunchTest {
     }
 
     @Test
-    fun onlineJoinUpReturnsThroughEntryToHome() {
+    fun onlineEntryUpReturnsThroughEntryToHome() {
         rule.onNodeWithText("Online play").performClick()
-        rule.onNodeWithText("Join game").performClick()
-        rule.waitUntil(5000) {
-            rule.onAllNodes(
-                hasText("Couldn’t open your saved seat.")
-            ).fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.onNodeWithText("Invite").assertDoesNotExist()
+        rule.onNodeWithText("Sign in with Google").assertExists()
         rule.onNodeWithText("Up").assertDoesNotExist()
         rule.onNodeWithText("Navigate up").assertDoesNotExist()
         rule.onNodeWithContentDescription("Navigate up")
@@ -96,14 +90,11 @@ class HomeLaunchTest {
     }
 
     @Test
-    fun sameProcessRecreationRetainsOnlineJoinDestination() {
+    fun sameProcessRecreationRetainsOnlineEntryDestination() {
         rule.onNodeWithText("Online play").performClick()
-        rule.onNodeWithText("Join game").performClick()
+        rule.onNodeWithText("Sign in with Google").assertExists()
         rule.activityRule.scenario.recreate()
-        rule.waitUntil(5000) {
-            rule.onAllNodes(hasText("Retry")).fetchSemanticsNodes().isNotEmpty()
-        }
-        rule.onNodeWithText("Invite").assertDoesNotExist()
+        rule.onNodeWithText("Sign in with Google").assertExists()
         rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
     }
 
@@ -116,17 +107,17 @@ class HomeLaunchTest {
     }
 
     @Test
-    fun foregroundRetainsFailedJoinAndNativeBackReturnsHome() {
+    fun foregroundRetainsSignInFailureAndNativeBackReturnsHome() {
         rule.onNodeWithText("Online play").performClick()
-        rule.onNodeWithText("Join game").performClick()
-        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.onNodeWithText("Sign in with Google").performClick()
         rule.waitUntil(5000) {
             rule.onAllNodes(
-                hasText("Couldn’t open your saved seat.")
+                hasText("Couldn’t sign in with Google. Try again.")
             ).fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Invite").assertDoesNotExist()
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.onNodeWithText("Couldn’t sign in with Google. Try again.").assertExists()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithText("Pass-and-play").assertExists()
     }
@@ -134,10 +125,10 @@ class HomeLaunchTest {
     @Test
     fun foregroundRetainsOnlineEntry() {
         rule.onNodeWithText("Online play").performClick()
-        rule.onNodeWithText("Join game").assertExists()
+        rule.onNodeWithText("Sign in with Google").assertExists()
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        rule.onNodeWithText("Join game").assertExists()
+        rule.onNodeWithText("Sign in with Google").assertExists()
         rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
     }
 

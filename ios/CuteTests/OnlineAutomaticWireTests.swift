@@ -6,7 +6,7 @@ import Testing
 /// answer action puts on the wire.
 @Suite struct OnlineAutomaticWireTests {
     @Test func aLiveDecisionCarriesThisSeatsAnswerOnly() async throws {
-        let own = try decoded("automatic-own-answer")
+        let own = try decoded("automatic-first-answer")
         #expect(own.game.state == .awaitingAutomatic)
         #expect(own.game.pendingAutomatic?.decisionId == "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90")
         #expect(own.game.pendingAutomatic?.currentStake == 1)
@@ -24,7 +24,7 @@ import Testing
     }
 
     @Test func aResolutionCarriesBothChoicesAndTheOutcome() async throws {
-        let reply = try decoded("automatic-stopped")
+        let reply = try decoded("automatic-resolution")
         #expect(reply.game.automaticOutcome?.choices.white == .continuePlay)
         #expect(reply.game.automaticOutcome?.choices.black == .stop)
         #expect(reply.game.automaticOutcome?.outcome == .whiteContinued)
@@ -34,12 +34,12 @@ import Testing
     }
 
     @Test func anAnswerActionCarriesOnlyTheContractsFields() async throws {
-        let transport = WireTransport(body: try accepted(try read("automatic-own-answer")))
+        let transport = WireTransport(body: try accepted(try read("automatic-first-answer")))
         let service = OnlineService(baseURL: try #require(URL(string: "https://example.test")), transport: transport)
         let action = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b12", expectedRevision: 11,
                                   kind: "answerAutomatic", from: nil, to: nil, promotion: nil,
                                   decisionId: "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", answer: "continue")
-        _ = try await service.submit(action, gameID: "game-example", credential: "private-seat")
+        _ = try await service.submit(action, playerToken: "private-seat")
         let body = try #require(transport.request?.httpBody)
         let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
         #expect(Set(sent.keys) == ["actionId", "expectedRevision", "kind", "decisionId", "answer"])
@@ -71,7 +71,11 @@ private func accepted(_ reply: Data) throws -> Data {
 }
 
 private func decoded(_ name: String) throws -> OnlineGameReply {
-    try JSONDecoder().decode(OnlineGameReply.self, from: read(name))
+    let data = try read(name)
+    if let reply = try? JSONDecoder().decode(OnlineGameReply.self, from: data) { return reply }
+    let lookup = try JSONDecoder().decode(OnlineGameLookup.self, from: data)
+    let game = try #require(lookup.game)
+    return OnlineGameReply(seat: game.seat, game: game)
 }
 
 private final class OnlineWireFixtureBundle: NSObject {}

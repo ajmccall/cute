@@ -21,18 +21,18 @@ class OnlineGameVisibleTest {
     @Test
     fun `a visible board refreshes on entry, then every two seconds, and not once it is hidden`() =
         runTest {
-            phone.seats.saved = SEAT
-            phone.service.game = gameReply()
+            phone.signIns.saved = SIGN_IN
+            phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
             val online = phone.launch()
             online.load()
             val game = OnlineGameViewModel("game-1", online)
-            val reads = phone.service.seats
+            val reads = phone.service.lookups
 
             val visible = launch { game.refreshWhileVisible() }
             runCurrent()
-            assertEquals("refreshed on entry, before any time passes", 1, reads.size)
+            assertEquals("refreshed on entry, before any time passes", 2, reads.size)
             assertEquals(Connection.Current, game.uiState.value.connection)
-            for (expected in 2..3) {
+            for (expected in 3..4) {
                 advanceTimeBy(1_999)
                 runCurrent()
                 assertEquals("still waiting just before two seconds", expected - 1, reads.size)
@@ -44,14 +44,14 @@ class OnlineGameVisibleTest {
             visible.cancel()
             advanceTimeBy(10_000)
             runCurrent()
-            assertEquals("no refresh once the board is hidden", 3, reads.size)
+            assertEquals("no refresh once the board is hidden", 4, reads.size)
 
             val returned = launch { game.refreshWhileVisible() }
             runCurrent()
-            assertEquals("refreshed again on return", 4, reads.size)
+            assertEquals("refreshed again on return", 5, reads.size)
             returned.cancel()
             advanceTimeBy(10_000)
             runCurrent()
-            assertEquals(4, reads.size)
+            assertEquals(5, reads.size)
         }
 }

@@ -1,0 +1,18 @@
+{
+  "description": "Choosing a valid unique name saves it and returns the Player with no game. The name is normalised (NFKC, trimmed, whitespace collapsed).",
+  "request": {
+    "method": "PUT",
+    "path": "/v1/me/name",
+    "seat": "ada",
+    "body": {
+      "name": "  Ada  "
+    }
+  },
+  "status": 200,
+  "response": {
+    "player": {
+      "name": "Ada"
+    },
+    "game": null
+  }
+}

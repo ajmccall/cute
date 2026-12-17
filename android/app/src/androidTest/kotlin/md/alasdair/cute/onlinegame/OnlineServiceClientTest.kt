@@ -16,132 +16,273 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/** The wire client against every shared contract fixture, with no live service. */
 @RunWith(AndroidJUnit4::class)
 class OnlineServiceClientTest {
     @Test
-    fun joinSendsInviteInBodyAndCandidateCredentialAsBearer() {
-        val transport = FixtureTransport(fixture("preassigned-seat.json"))
-        val client = OnlineServiceClient("https://example.test", transport)
-
-        client.join("  private-invite  ", "candidate-credential")
-
-        assertEquals("POST", transport.method)
-        assertEquals("https://example.test/v1/game-joins", transport.url)
-        assertEquals("candidate-credential", transport.credential)
-        val body = JSONObject(transport.body!!)
-        assertEquals(1, body.length())
-        assertEquals("private-invite", body.getString("invite"))
-    }
-
-    @Test
-    fun preassignedSeatReadsTheConfirmedPosition() {
-        val fixture = fixture("preassigned-seat.json")
+    fun sessionPostsIdTokenAndNonceWithoutBearerAndReadsThePlayer() {
+        val fixture = fixture("session-created")
         val transport = FixtureTransport(fixture)
         val client = OnlineServiceClient("https://example.test", transport)
 
-        val reply = client.getGame("game-example", "private-seat") as ServiceReply.Game
+        val reply = client.session("google-id-token-example", "nonce-example")
+
+        assertEquals(SessionReply.SignedIn("player-token-example", null, "Ada"), reply)
+        assertEquals("POST", transport.method)
+        assertEquals("https://example.test/v1/sessions", transport.url)
+        assertEquals(null, transport.credential)
+        assertBodyMatches(fixture, transport.body!!)
+    }
+
+    @Test
+    fun exactSessionRetrySendsTheSameBodyAndKeepsTheSameToken() {
+        val fixture = fixture("session-retry")
+        val bodies = mutableListOf<String?>()
+        val transport = ServiceTransport { _, _, _, body ->
+            bodies += body
+            HttpResponse(fixture.getInt("status"), fixture.getJSONObject("response").toString())
+        }
+        val client = OnlineServiceClient("https://example.test", transport)
+
+        val first = client.session("google-id-token-example", "nonce-example")
+        val retry = client.session("google-id-token-example", "nonce-example")
+
+        assertEquals(first, retry)
+        assertEquals(bodies[0], bodies[1])
+    }
+
+    @Test
+    fun rejectedGoogleCredentialIsInvalidCredential() {
+        val fixture = fixture("session-invalid-credential")
+        val client = OnlineServiceClient("https://example.test", FixtureTransport(fixture))
+
+        assertEquals(
+            SessionReply.Error(401, "invalidCredential"),
+            client.session("invalid-google-id-token", "nonce-invalid")
+        )
+    }
+
+    @Test
+    fun signOutDeletesSessionWithPlayerTokenAndAcceptsNoContent() {
+        for (name in listOf("sign-out", "sign-out-repeat")) {
+            val transport = FixtureTransport(fixture(name), responseBody = "")
+            val client = OnlineServiceClient("https://example.test", transport)
+
+            client.signOut("player-token")
+
+            assertEquals("DELETE", transport.method)
+            assertEquals("https://example.test/v1/session", transport.url)
+            assertEquals("player-token", transport.credential)
+            assertEquals(null, transport.body)
+        }
+    }
+
+    @Test
+    fun lookupReadsTheSeatNamesPositionAndLegalMoves() {
+        val fixture = fixture("lookup-playing")
+        val transport = FixtureTransport(fixture)
+        val client = OnlineServiceClient("https://example.test", transport)
+
+        val reply = client.lookup("player-token") as ServiceReply.Game
 
         assertEquals(Side.White, reply.seat)
-        assertEquals(0L, reply.game.revision)
+        assertEquals(1L, reply.game.revision)
         assertEquals(Position.Opening, reply.game.position)
         assertTrue(Move(Square.of("e2"), Square.of("e4")) in reply.game.legalMoves)
+        assertEquals(SeatNames("Ada", "Grace"), reply.game.names)
         assertEquals("GET", transport.method)
-        assertEquals("https://example.test/v1/games/game-example", transport.url)
-        assertEquals("private-seat", transport.credential)
+        assertEquals("https://example.test/v1/me/game", transport.url)
+        assertEquals("player-token", transport.credential)
     }
 
     @Test
-    fun pendingDoubleIsReadFromTheConfirmedSnapshot() {
-        val response = fixture("preassigned-seat.json")
-        response.getJSONObject("response").getJSONObject("game")
-            .put("state", "awaitingDouble")
-            .put("pendingDouble", JSONObject().put("offerer", "white").put("responder", "black"))
-        val client = OnlineServiceClient("https://example.test", FixtureTransport(response))
+    fun waitingLookupExposesOnlyTheRequestsOwnCapturedName() {
+        val fixture = fixture("lookup-waiting")
+        val client = OnlineServiceClient("https://example.test", FixtureTransport(fixture))
 
-        val game = (client.getGame("game-example", "private-seat") as ServiceReply.Game).game
+        val game = (client.lookup("player-token") as ServiceReply.Game).game
 
-        assertEquals(PendingDouble(Side.White, Side.Black), game.pendingDouble)
+        assertEquals(Snapshot.State.Waiting, game.state)
+        assertEquals(0L, game.revision)
+        assertEquals(SeatNames("Ada", null), game.names)
     }
 
     @Test
-    fun finalResultIncludesEachSeatsAward() {
-        val response = fixture("preassigned-seat.json")
-        response.getJSONObject("response").getJSONObject("game")
-            .put("state", "finished")
-            .put(
-                "result",
-                JSONObject().put("winner", JSONObject.NULL).put("reason", "stalemate")
-                    .put("awardHalfPoints", JSONObject().put("white", 1).put("black", 1))
-            )
-        val client = OnlineServiceClient("https://example.test", FixtureTransport(response))
+    fun confirmedAbsenceIsNoGameNotAnError() {
+        val fixture = fixture("lookup-absent")
+        val client = OnlineServiceClient("https://example.test", FixtureTransport(fixture))
 
-        val game = (client.getGame("game-example", "private-seat") as ServiceReply.Game).game
-
-        assertEquals(GameResult(null, EndReason.Stalemate), game.result)
-        assertEquals(MatchScore(1, 1), game.award)
+        assertEquals(ServiceReply.NoGame, client.lookup("player-token"))
     }
 
     @Test
-    fun aReplyThatCannotBeTranslatedIsAnsweredAsUncertain() {
-        val response = fixture("preassigned-seat.json")
-        response.getJSONObject("response").getJSONObject("game").put("state", "paused")
-        val client = OnlineServiceClient("https://example.test", FixtureTransport(response))
-
-        assertEquals(ServiceReply.Uncertain, client.getGame("game-example", "private-seat"))
+    fun removalAndCancellationLookupsKeepTheirDistinctCodes() {
+        for (name in listOf("lookup-removed", "lookup-cancelled")) {
+            val fixture = fixture(name)
+            val code = fixture.getJSONObject("response").getString("error")
+            val client = OnlineServiceClient("https://example.test", FixtureTransport(fixture))
+            assertEquals(ServiceReply.Error(410, code), client.lookup("player-token"))
+        }
     }
 
     @Test
-    fun automaticDecisionIsReadWithItsOwnStakesAndNoAnswer() {
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                FixtureTransport(fixture("automatic-triggered.json"))
-            )
+    fun nameSaveReadsTheNormalisedNameAndDistinctRejections() {
+        val accepted = fixture("name-accepted")
+        val transport = FixtureTransport(accepted)
+        val client = OnlineServiceClient("https://example.test", transport)
+        assertEquals(NameReply.Saved("Ada"), client.setName("player-token", "  Ada  "))
+        assertEquals("PUT", transport.method)
+        assertEquals("https://example.test/v1/me/name", transport.url)
+        assertEquals("player-token", transport.credential)
+        assertBodyMatches(accepted, transport.body!!)
 
-        val game = (client.getGame("game-example", "seat") as ServiceReply.Game).game
-
-        assertEquals(Snapshot.State.AwaitingAutomatic, game.state)
+        val taken = fixture("name-taken")
         assertEquals(
-            PendingAutomatic(
-                "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
-                1,
-                2,
-                null
-            ),
-            game.pendingAutomatic
+            NameReply.Error(409, "nameTaken"),
+            OnlineServiceClient("https://example.test", FixtureTransport(taken))
+                .setName("player-token", "GRACE")
         )
-        assertEquals(null, game.automaticOutcome)
+        val invalid = fixture("name-invalid")
+        assertEquals(
+            NameReply.Error(422, "invalidName"),
+            OnlineServiceClient("https://example.test", FixtureTransport(invalid))
+                .setName("player-token", "Ada 😀")
+        )
+    }
+
+    @Test
+    fun joinReadsTheAssignedSeatAndCapturedNames() {
+        for (name in listOf("join-waiting", "join-matched")) {
+            val fixture = fixture(name)
+            val transport = FixtureTransport(fixture)
+            val client = OnlineServiceClient("https://example.test", transport)
+            val joinId = fixture.getJSONObject("request").getJSONObject("body")
+                .getString("joinId")
+
+            val reply = client.matchmake("player-token", joinId) as ServiceReply.Game
+
+            assertEquals("POST", transport.method)
+            assertEquals("https://example.test/v1/me/joins", transport.url)
+            assertEquals("player-token", transport.credential)
+            assertBodyMatches(fixture, transport.body!!)
+            assertEquals(
+                if (fixture.getJSONObject("response").getJSONObject("game")
+                        .getString("state") == "waiting"
+                ) {
+                    Snapshot.State.Waiting
+                } else {
+                    Snapshot.State.Playing
+                },
+                reply.game.state
+            )
+            assertEquals(
+                fixture.getJSONObject("response").getString("seat").lowercase(),
+                reply.seat.name.lowercase()
+            )
+        }
+    }
+
+    @Test
+    fun cancellationReadsCancelledOrMatchedOutcome() {
+        val cancelled = fixture("cancel-waiting")
+        val cancelledTransport = FixtureTransport(cancelled)
+        val cancelledClient = OnlineServiceClient("https://example.test", cancelledTransport)
+        val cancelId = cancelled.getJSONObject("request").getJSONObject("body")
+            .getString("cancelId")
+        assertEquals(CancelReply.Cancelled, cancelledClient.cancelWaiting("player-token", cancelId))
+        assertEquals("POST", cancelledTransport.method)
+        assertEquals("https://example.test/v1/me/cancel-waiting", cancelledTransport.url)
+        assertEquals("player-token", cancelledTransport.credential)
+        assertBodyMatches(cancelled, cancelledTransport.body!!)
+
+        val matched = fixture("cancel-matched")
+        val matchedClient = OnlineServiceClient("https://example.test", FixtureTransport(matched))
+        val matchedId = matched.getJSONObject("request").getJSONObject("body")
+            .getString("cancelId")
+        val reply = matchedClient.cancelWaiting("player-token", matchedId) as CancelReply.Other
+        val game = reply.reply as ServiceReply.Game
+        assertEquals(Snapshot.State.Playing, game.stateOrNull())
+        assertEquals(1L, game.game.revision)
+        assertEquals(SeatNames("Ada", "Grace"), game.game.names)
+    }
+
+    @Test
+    fun actionPostsTheActionBodyAndReadsAcceptedRevision() {
+        val fixture = fixture("move-accepted")
+        val transport = FixtureTransport(fixture)
+        val client = OnlineServiceClient("https://example.test", transport)
+        val action = MoveAction("8327a1aa-0f32-4ef3-bf91-d21bd80728a7", 1, "e2", "e4")
+
+        val reply = client.move("player-token", action) as ServiceReply.Game
+
+        assertEquals(2L, reply.acceptedRevision)
+        assertEquals(2L, reply.game.revision)
+        assertEquals("POST", transport.method)
+        assertEquals("https://example.test/v1/me/game/actions", transport.url)
+        assertEquals("player-token", transport.credential)
+        assertBodyMatches(fixture, transport.body!!)
+    }
+
+    @Test
+    fun offerDoubleSendsOnlyItsIdentityRevisionAndKind() {
+        val transport = FixtureTransport(fixture("move-accepted"))
+        val client = OnlineServiceClient("https://example.test", transport)
+
+        client.move("player-token", MoveAction("offer-id", 4, kind = "offerDouble"))
+
+        val body = JSONObject(transport.body!!)
+        assertEquals(3, body.length())
+        assertEquals("offer-id", body.getString("actionId"))
+        assertEquals(4L, body.getLong("expectedRevision"))
+        assertEquals("offerDouble", body.getString("kind"))
+    }
+
+    @Test
+    fun automaticAnswerSendsDecisionIdentityAndChoice() {
+        val fixture = fixture("automatic-first-answer")
+        val transport = FixtureTransport(fixture)
+        val client = OnlineServiceClient("https://example.test", transport)
+        val action = MoveAction(
+            "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b12",
+            12,
+            decisionId = "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
+            answer = "continue",
+            kind = "answerAutomatic"
+        )
+
+        val reply = client.move("player-token", action) as ServiceReply.Game
+
+        assertEquals(13L, reply.acceptedRevision)
+        assertBodyMatches(fixture, transport.body!!)
     }
 
     @Test
     fun answeredSeatReadsOnlyItsOwnAnswerAndTheOpponentReadsNone() {
         val answered = OnlineServiceClient(
             "https://example.test",
-            FixtureTransport(fixture("automatic-first-answer.json"))
+            FixtureTransport(fixture("automatic-first-answer"))
         )
         val opponent = OnlineServiceClient(
             "https://example.test",
-            FixtureTransport(fixture("automatic-opponent-read.json"))
+            FixtureTransport(fixture("automatic-opponent-read"))
         )
+        val own = answered.lookup("player-token") as ServiceReply.Game
+        val other = opponent.lookup("player-token") as ServiceReply.Game
 
-        val own = (answered.getGame("game-example", "seat") as ServiceReply.Game).game
-        val other = (opponent.getGame("game-example", "seat") as ServiceReply.Game).game
-
-        assertEquals(AutomaticAnswer.Continue, own.pendingAutomatic?.yourAnswer)
-        assertEquals(null, other.pendingAutomatic?.yourAnswer)
-        assertEquals(own.pendingAutomatic?.decisionId, other.pendingAutomatic?.decisionId)
-        assertEquals(null, other.result)
+        assertEquals(AutomaticAnswer.Continue, own.game.pendingAutomatic?.yourAnswer)
+        assertEquals(null, other.game.pendingAutomatic?.yourAnswer)
+        assertEquals(own.game.pendingAutomatic?.decisionId, other.game.pendingAutomatic?.decisionId)
+        assertEquals(null, other.game.result)
     }
 
     @Test
     fun resolvedDecisionPublishesBothChoicesAndTheOutcome() {
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                FixtureTransport(fixture("automatic-resolution.json"))
-            )
+        val client = OnlineServiceClient(
+            "https://example.test",
+            FixtureTransport(fixture("automatic-resolution"))
+        )
 
-        val game = (client.getGame("game-example", "seat") as ServiceReply.Game).game
+        val game = (client.lookup("player-token") as ServiceReply.Game).game
 
         assertEquals(
             AutomaticOutcome(
@@ -158,118 +299,67 @@ class OnlineServiceClientTest {
     }
 
     @Test
-    fun answerAutomaticSendsItsDecisionIdentityAndAnswer() {
-        val fixture = fixture("automatic-first-answer.json")
-        val transport = FixtureTransport(fixture)
-        val client = OnlineServiceClient("https://example.test", transport)
-        val action =
-            MoveAction(
-                "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b12",
-                11,
-                decisionId = "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
-                answer = "continue",
-                kind = "answerAutomatic"
-            )
-
-        val reply = client.move("game-example", "private-seat", action) as ServiceReply.Game
-
-        assertEquals(12L, reply.acceptedRevision)
-        val body = JSONObject(transport.body!!)
-        val expected = fixture.getJSONObject("request").getJSONObject("body")
-        assertEquals(expected.length(), body.length())
-        expected.keys().forEach {
-            assertEquals(expected.get(it).toString(), body.get(it).toString())
-        }
-    }
-
-    @Test
-    fun missingCredentialIsSentAsAnUnauthenticatedRequest() {
-        var sentCredential: String? = "unexpected"
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { _, _, credential, _ ->
-                    sentCredential = credential
-                    HttpResponse(401, "{\"error\":\"invalidCredential\"}")
-                }
-            )
-        assertEquals(
-            ServiceReply.Error(401, "invalidCredential"),
-            client.getGame("game-example", null)
+    fun wrongSeatAndStaleRevisionAreDistinguished() {
+        val action = MoveAction("8327a1aa-0f32-4ef3-bf91-d21bd80728a7", 1, "e2", "e4")
+        val wrongSeat = OnlineServiceClient(
+            "https://example.test",
+            FixtureTransport(fixture("wrong-seat"))
         )
-        assertEquals(null, sentCredential)
+        val stale = OnlineServiceClient(
+            "https://example.test",
+            FixtureTransport(fixture("stale-revision"))
+        )
+        assertEquals(
+            ServiceReply.Error(422, "actionNotAllowed"),
+            wrongSeat.move("player-token", action)
+        )
+        assertEquals(
+            ServiceReply.Error(409, "staleRevision"),
+            stale.move("player-token", action)
+        )
     }
 
     @Test
-    fun acceptedMoveUsesTheOriginalActionAndReturnsTheCommittedRevision() {
-        val fixture = fixture("move-accepted.json")
-        val transport = FixtureTransport(fixture)
-        val client = OnlineServiceClient("https://example.test", transport)
-        val action = MoveAction("8327a1aa-0f32-4ef3-bf91-d21bd80728a7", 0, "e2", "e4")
-
-        val reply = client.move("game-example", "private-seat", action) as ServiceReply.Game
-
-        assertEquals(1L, reply.acceptedRevision)
-        assertEquals(1L, reply.game.revision)
-        assertEquals("POST", transport.method)
-        assertEquals("https://example.test/v1/games/game-example/actions", transport.url)
-        val body = JSONObject(transport.body!!)
-        val expected = fixture.getJSONObject("request").getJSONObject("body")
-        assertEquals(expected.length(), body.length())
-        expected.keys().forEach {
-            assertEquals(expected.get(it).toString(), body.get(it).toString())
+    fun lostReplyRetryKeepsTheOriginalActionAndPlayerToken() {
+        val fixture = fixture("lost-reply-retry")
+        val bodies = mutableListOf<String?>()
+        val credentials = mutableListOf<String?>()
+        val transport = ServiceTransport { _, _, credential, body ->
+            bodies += body
+            credentials += credential
+            if (bodies.size == 1) throw java.io.IOException("reply lost")
+            HttpResponse(fixture.getInt("status"), fixture.getJSONObject("response").toString())
         }
-    }
-
-    @Test
-    fun offerDoubleSendsOnlyItsOriginalIdentityRevisionAndKind() {
-        val transport = FixtureTransport(fixture("move-accepted.json"))
         val client = OnlineServiceClient("https://example.test", transport)
-        val action = MoveAction("offer-id", 4, kind = "offerDouble")
-
-        client.move("game-example", "private-seat", action)
-
-        val body = JSONObject(transport.body!!)
-        assertEquals(3, body.length())
-        assertEquals("offer-id", body.getString("actionId"))
-        assertEquals(4L, body.getLong("expectedRevision"))
-        assertEquals("offerDouble", body.getString("kind"))
+        val action = MoveAction("8327a1aa-0f32-4ef3-bf91-d21bd80728a7", 1, "e2", "e4")
+        assertEquals(ServiceReply.Uncertain, client.move("player-token", action))
+        val retry = client.move("player-token", action) as ServiceReply.Game
+        assertEquals(2L, retry.acceptedRevision)
+        assertEquals(bodies[0], bodies[1])
+        assertEquals(listOf("player-token", "player-token"), credentials)
     }
 
     @Test
     fun serverFailureDoesNotReportAnActionAsRejected() {
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                ServiceTransport { _, _, _, _ ->
-                    HttpResponse(503, "")
-                }
-            )
-        val reply = client.move("game-example", "private-seat", MoveAction("id", 0, "e2", "e4"))
-        assertEquals(ServiceReply.Uncertain, reply)
+        val client = OnlineServiceClient(
+            "https://example.test",
+            ServiceTransport { _, _, _, _ -> HttpResponse(503, "") }
+        )
+        assertEquals(
+            ServiceReply.Uncertain,
+            client.move("player-token", MoveAction("id", 0, "e2", "e4"))
+        )
     }
 
     @Test
-    fun wrongSeatAndStaleRevisionAreDistinguished() {
-        val action = MoveAction("8327a1aa-0f32-4ef3-bf91-d21bd80728a7", 0, "e2", "e4")
-        val wrongSeat =
-            OnlineServiceClient(
-                "https://example.test",
-                FixtureTransport(fixture("wrong-seat.json"))
-            )
-        val stale =
-            OnlineServiceClient(
-                "https://example.test",
-                FixtureTransport(fixture("stale-revision.json"))
-            )
-        assertEquals(
-            ServiceReply.Error(422, "actionNotAllowed"),
-            wrongSeat.move("game-example", "seat", action)
+    fun aReplyThatCannotBeTranslatedIsAnsweredAsUncertain() {
+        val response = fixture("lookup-playing").getJSONObject("response")
+        response.getJSONObject("game").put("state", "paused")
+        val client = OnlineServiceClient(
+            "https://example.test",
+            FixtureTransport(fixture("lookup-playing"), response.toString())
         )
-        assertEquals(
-            ServiceReply.Error(409, "staleRevision"),
-            stale.move("game-example", "seat", action)
-        )
+        assertEquals(ServiceReply.Uncertain, client.lookup("player-token"))
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -278,49 +368,42 @@ class OnlineServiceClientTest {
     }
 
     @Test
-    fun confirmedSnapshotIncludesStatusAndCaptures() {
-        val client =
-            OnlineServiceClient(
-                "https://example.test",
-                FixtureTransport(fixture("preassigned-seat.json"))
-            )
-        val game = (client.getGame("game-example", "seat") as ServiceReply.Game).game
+    fun confirmedSnapshotIncludesStatusCapturesStakeAndSeatNames() {
+        val fixture = fixture("lookup-playing")
+        val client = OnlineServiceClient("https://example.test", FixtureTransport(fixture))
+        val game = (client.lookup("player-token") as ServiceReply.Game).game
         assertEquals(false, game.inCheck)
         assertEquals(1, game.stake)
         assertEquals(Captures.None, game.captures)
         assertEquals(null, game.nextDoubler)
+        assertEquals(SeatNames("Ada", "Grace"), game.names)
     }
 
-    @Test
-    fun lostReplyRetryKeepsTheOriginalAction() {
-        val fixture = fixture("lost-reply-retry.json")
-        val bodies = mutableListOf<String?>()
-        val transport = ServiceTransport { _, _, _, body ->
-            bodies.add(body)
-            if (bodies.size == 1) throw java.io.IOException("reply lost")
-            HttpResponse(fixture.getInt("status"), fixture.getJSONObject("response").toString())
+    private fun assertBodyMatches(fixture: JSONObject, sent: String) {
+        val expected = fixture.getJSONObject("request").getJSONObject("body")
+        val body = JSONObject(sent)
+        assertEquals(expected.length(), body.length())
+        expected.keys().forEach {
+            assertEquals(expected.get(it).toString(), body.get(it).toString())
         }
-        val client = OnlineServiceClient("https://example.test", transport)
-        val action = MoveAction("8327a1aa-0f32-4ef3-bf91-d21bd80728a7", 0, "e2", "e4")
-        assertEquals(ServiceReply.Uncertain, client.move("game-example", "seat", action))
-        val retry = client.move("game-example", "seat", action) as ServiceReply.Game
-        assertEquals(1L, retry.acceptedRevision)
-        assertEquals(bodies[0], bodies[1])
     }
+
+    private fun ServiceReply.Game.stateOrNull(): Snapshot.State = game.state
 
     private fun fixture(name: String): JSONObject = JSONObject(
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            name
-        ).bufferedReader().use {
-            it.readText()
-        }
+        InstrumentationRegistry.getInstrumentation().context.assets.open("$name.json")
+            .bufferedReader().use { it.readText() }
     )
 
-    private class FixtureTransport(private val fixture: JSONObject) : ServiceTransport {
+    private class FixtureTransport(
+        private val fixture: JSONObject,
+        private val responseBody: String = fixture.getJSONObject("response").toString()
+    ) : ServiceTransport {
         var method = ""
         var url = ""
         var credential: String? = ""
         var body: String? = null
+
         override fun request(
             method: String,
             url: String,
@@ -331,10 +414,7 @@ class OnlineServiceClientTest {
             this.url = url
             this.credential = credential
             this.body = body
-            return HttpResponse(
-                fixture.getInt("status"),
-                fixture.getJSONObject("response").toString()
-            )
+            return HttpResponse(fixture.getInt("status"), responseBody)
         }
     }
 }

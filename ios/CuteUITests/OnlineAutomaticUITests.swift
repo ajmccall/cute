@@ -142,6 +142,7 @@ final class OnlineAutomaticUITests: XCTestCase {
     @MainActor private func open(_ reply: [String: Any], answer: [String: Any]? = nil) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "automatic-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
                                  "CUTE_UITEST_ONLINE_REPLY": json(reply)]
         if let answer { app.launchEnvironment["CUTE_UITEST_ONLINE_MOVE_REPLY"] = json(accepted(answer)) }
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
@@ -165,7 +166,7 @@ final class OnlineAutomaticUITests: XCTestCase {
     }
 
     private func base() throws -> [String: Any] {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "automatic-decision", withExtension: "json"))
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "automatic-triggered", withExtension: "json"))
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         return try XCTUnwrap(fixture["response"] as? [String: Any])
     }
@@ -175,6 +176,7 @@ final class OnlineAutomaticUITests: XCTestCase {
         var reply = try base()
         reply["seat"] = seat
         var game = try XCTUnwrap(reply["game"] as? [String: Any])
+        game["seat"] = seat
         var automatic = try XCTUnwrap(game["pendingAutomatic"] as? [String: Any])
         automatic["yourAnswer"] = NSNull()
         game["pendingAutomatic"] = automatic
@@ -189,7 +191,7 @@ final class OnlineAutomaticUITests: XCTestCase {
         var automatic = try XCTUnwrap(game["pendingAutomatic"] as? [String: Any])
         automatic["yourAnswer"] = choice
         game["pendingAutomatic"] = automatic
-        game["revision"] = 12
+        game["revision"] = 13
         reply["game"] = game
         return reply
     }
@@ -205,7 +207,7 @@ final class OnlineAutomaticUITests: XCTestCase {
         case (_, "continue"): "blackContinued"
         default: "bothStopped"
         }
-        game["revision"] = 13
+        game["revision"] = 14
         game["state"] = continued ? "playing" : "finished"
         game["stake"] = continued ? 2 : 1
         game["pendingAutomatic"] = NSNull()

@@ -1,46 +1,26 @@
 import SwiftUI
 
-struct OnlineEntryScreen: View {
-    let access: OnlineAccess
-    #if DEBUG
-    @State private var showingCheckpoint = false
-    #endif
-    var body: some View {
-        List {
-            switch access.status {
-            case .seat(let game):
-                NavigationLink("Resume online game") { OnlineBoardScreen(game: game, access: access) }
-            case .cannotRead:
-                Text("Couldn’t open your saved seat.")
-                Button("Retry") { access.open() }
-            case .pendingJoin:
-                NavigationLink("Resume online game") { OnlineJoinScreen(access: access) }
-            case .noSeat, .joinNotSent, .inviteRefused, .gameRemoved, .gameExpired:
-                NavigationLink("Join game") { OnlineJoinScreen(access: access) }
-            case .checking:
-                EmptyView()
-            }
-            #if DEBUG
-            Button("Connection checkpoint") { showingCheckpoint = true }
-                .foregroundStyle(.primary)
-            #endif
-        }
-        #if DEBUG
-        .fullScreenCover(isPresented: $showingCheckpoint) { OnlineCheckpointView(access: access) }
-        #endif
-        .navigationTitle("Online play")
-    }
-}
-
 struct OnlineBoardScreen: View {
     let game: OnlineGame
     let access: OnlineAccess
     @Environment(\.scenePhase) private var scenePhase
     @State private var joiningFreshGame = false
-    @State private var discardFailed = false
     @State private var confirmingResignation = false
 
     var body: some View {
+        Group {
+            if let notice = access.signedOutNotice {
+                SignedOutMessage(notice: notice)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                boardContent
+            }
+        }
+        .navigationTitle("Online play")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var boardContent: some View {
         ScrollView {
             VStack(spacing: 16) {
                 connectionStatus
@@ -48,8 +28,13 @@ struct OnlineBoardScreen: View {
                 if let reply = game.reply {
                     if reply.game.state == .waiting {
                         Text("Waiting for an opponent")
-                        if reply.seat == .white { Text("You are White") }
-                        else { Text("You are Black") }
+                            .font(.title2.weight(.semibold))
+                            .accessibilityAddTraits(.isHeader)
+                        if let name = reply.game.names.name(for: reply.seat) {
+                            Text(OnlineBoardText.waitingIdentity(side: reply.seat, name: name))
+                                .font(.body)
+                                .accessibilityIdentifier("waitingIdentity")
+                        }
                         if game.connection == .current {
                             Button("Cancel waiting") { Task { await game.cancelWaiting() } }
                                 .buttonStyle(.bordered).tint(.primary)
@@ -64,14 +49,8 @@ struct OnlineBoardScreen: View {
                     }
                 }
                 if game.connection == .current, game.reply?.game.state == .finished {
-                    Button("Join another game") {
-                        Task {
-                            await access.joinAfterFinished(game)
-                            if case .noSeat = access.status { discardFailed = false; joiningFreshGame = true }
-                            else { discardFailed = true }
-                        }
-                    }.buttonStyle(.bordered).tint(.primary)
-                    if discardFailed { Text("Couldn’t confirm the latest game state. Try again.") }
+                    Button("Join another game") { joiningFreshGame = true }
+                        .buttonStyle(.bordered).tint(.primary)
                 }
                 if let reply = game.reply, let position = reply.game.position {
                     let snapshot = reply.game
@@ -107,6 +86,12 @@ struct OnlineBoardScreen: View {
                         AutomaticDecisionPanel(decision: decision, canAnswer: game.canAnswerAutomatic,
                                                answer: { answer in Task { await game.answerAutomatic(answer) } })
                     }
+                    if snapshot.state != .waiting, let opponentName = snapshot.names.opponentName(of: reply.seat) {
+                        Text(OnlineBoardText.opponentIdentity(name: opponentName, side: reply.seat.opponent))
+                            .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("opponentIdentity")
+                    }
                     let lead = MaterialLead(in: position)
                     CapturesView(side: reply.seat.opponent, captures: snapshot.captures, lead: lead)
                     BoardView(position: position, sideAtBottom: reply.seat, selection: game.selection,
@@ -132,15 +117,11 @@ struct OnlineBoardScreen: View {
                     if let outcome = snapshot.automaticOutcome {
                         AutomaticResolutionPanel(outcome: outcome)
                     }
-                } else if game.reply?.game.state == .waiting {
-                    Text("Waiting for Black")
                 }
             }
             .padding(.vertical)
         }
-        .navigationTitle("Online play")
         .navigationDestination(isPresented: $joiningFreshGame) { OnlineJoinScreen(access: access) }
-        .navigationBarTitleDisplayMode(.inline)
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await game.refreshWhileVisible()
@@ -175,19 +156,8 @@ struct OnlineBoardScreen: View {
                 if game.cancelled { Text("Your waiting game was cancelled.") }
                 else if game.expired { Text("Your waiting game expired.") }
                 else { Text("This game is no longer available.") }
-                Button("Join game") {
-                    Task {
-                        switch await access.releaseRemovedGame(game) {
-                        case .discarded:
-                            discardFailed = false
-                            joiningFreshGame = true
-                        case .failed: discardFailed = true
-                        case .notRemoved: break
-                        }
-                    }
-                }
-                .buttonStyle(.bordered).tint(.primary)
-                if discardFailed { Text("Couldn’t open your saved seat.") }
+                Button("Join game") { joiningFreshGame = true }
+                    .buttonStyle(.bordered).tint(.primary)
             }
         case .disconnected:
             VStack {
@@ -250,7 +220,6 @@ private struct AutomaticDecisionPanel: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelStyle()
     }
-
 }
 
 /// The resolved decision: both choices and, when both continued, the stake play has resumed at. The final result

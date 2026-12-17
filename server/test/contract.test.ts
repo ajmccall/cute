@@ -1,55 +1,207 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync,readFileSync,rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from '../src/server.js';
+import { createTestGoogle, type TestGoogle } from '../test-support/google.js';
+import { namedPlayer, auth, join as joinGame } from '../test-support/players.js';
 
 type App = ReturnType<typeof createServer>;
-type Seats = {id:string;white:string;black:string};
-type Fixture = {description?:string;request:{method:string;path:string;seat:string;body?:Record<string,unknown>};status:number;response:unknown};
-// Decision identities are generated per game, so fixtures carry this example value and the runner substitutes the live one.
-const exampleDecision='7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90';
+type Fixture = {
+  description?: string;
+  google?: Record<string, unknown>;
+  request: { method: string; path: string; seat?: string; body?: Record<string, unknown> };
+  status: number;
+  response: unknown;
+};
+const exampleDecision = '7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90';
+const exampleToken = 'player-token-example';
 
-function provision():{dir:string;db:string;seats:Seats} {
-  const dir=mkdtempSync(join(tmpdir(),'contract-')),db=join(dir,'db');
-  const p=spawnSync(process.execPath,['--import','tsx','src/cli.ts','provision','--db',db,'--preassigned'],{encoding:'utf8'});
-  assert.equal(p.status,0,p.stderr);
-  return {dir,db,seats:JSON.parse(p.stdout)};
+const fixture = (name: string) => JSON.parse(readFileSync(`contract/fixtures/${name}.json`, 'utf8')) as Fixture;
+const clone = (value: unknown) => structuredClone(value);
+
+function sortMoves(game: any) { if (game?.legalMoves) game.legalMoves.sort((a: unknown, b: unknown) => JSON.stringify(a).localeCompare(JSON.stringify(b))); }
+
+function normalize(value: any, live: { decisionId?: string }): any {
+  if (Array.isArray(value)) return value.map(item => normalize(item, live));
+  if (!value || typeof value !== 'object') return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key === 'playerToken' && typeof item === 'string') result[key] = exampleToken;
+    else if (key === 'decisionId' && typeof item === 'string') {
+      if (item !== exampleDecision) live.decisionId = item;
+      result[key] = exampleDecision;
+    } else result[key] = normalize(item, live);
+  }
+  if (typeof result.id === 'string' && 'revision' in result && 'state' in result) result.id = 'game-example';
+  sortMoves(result);
+  return result;
 }
 
-function sortMoves(game:any) {if(game?.legalMoves) game.legalMoves.sort((a:unknown,b:unknown)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));}
-
-async function check(app:App,seats:Seats,name:string,live:{decisionId?:string}):Promise<void> {
-  const fixture=JSON.parse(readFileSync(`contract/fixtures/${name}.json`,'utf8')) as Fixture;
-  const request=fixture.request, body=request.body && {...request.body};
-  if(body?.decisionId===exampleDecision) body.decisionId=live.decisionId;
-  const reply=await app.inject({method:request.method as 'GET',url:request.path.replace('game-example',seats.id),headers:{authorization:`Bearer ${seats[request.seat as 'white'|'black']}`},...(body?{payload:body}:{})});
-  assert.equal(reply.statusCode,fixture.status,name);
-  const actual=reply.json();
-  if(actual.game?.pendingAutomatic) live.decisionId=actual.game.pendingAutomatic.decisionId;
-  if(actual.game) {actual.game.id='game-example';if(actual.game.pendingAutomatic) actual.game.pendingAutomatic.decisionId=exampleDecision;if(actual.game.automaticOutcome) actual.game.automaticOutcome.decisionId=exampleDecision;}
-  sortMoves(actual.game);sortMoves((fixture.response as any).game);
-  assert.deepEqual(actual,fixture.response,name);
+async function execute(app: App, google: TestGoogle, tokens: Record<string, string>, name: string, live: { decisionId?: string; googleTokens: Record<string, string> }) {
+  const spec = fixture(name);
+  const body = spec.request.body ? clone(spec.request.body) as Record<string, unknown> : undefined;
+  if (body?.idToken === 'google-id-token-example' && typeof body.nonce === 'string') {
+    body.idToken = live.googleTokens[body.nonce] ??= google.sign(body.nonce, spec.google ?? {});
+  }
+  if (body?.decisionId === exampleDecision && live.decisionId) body.decisionId = live.decisionId;
+  const token = spec.request.seat ? tokens[spec.request.seat] : undefined;
+  if (spec.request.seat) assert.ok(token, `fixture ${name} needs a live token for ${spec.request.seat}`);
+  const reply = await app.inject({
+    method: spec.request.method as 'GET' | 'POST' | 'PUT' | 'DELETE',
+    url: spec.request.path,
+    ...(token ? { headers: auth(token) } : {}),
+    ...(body ? { payload: body } : {}),
+  });
+  return { spec, reply };
 }
 
-test('shared preassigned, move, rejection and retry fixtures match the live API',async()=>{
- const {dir,db,seats}=provision(),app=createServer(db);
- try {for(const name of ['preassigned-seat','wrong-seat','move-accepted','stale-revision','lost-reply-retry']) await check(app,seats,name,{});}
- finally {await app.close();rmSync(dir,{recursive:true,force:true});}
+async function check(app: App, google: TestGoogle, tokens: Record<string, string>, name: string, live: { decisionId?: string; googleTokens: Record<string, string> }) {
+  const { spec, reply } = await execute(app, google, tokens, name, live);
+  assert.equal(reply.statusCode, spec.status, `${name}: ${reply.body}`);
+  if (spec.status === 204) {
+    assert.equal(reply.body, '', `${name} returned a body`);
+    assert.equal(reply.headers['cache-control'], 'no-store');
+    return null;
+  }
+  const actual = reply.json();
+  const normalized = normalize(actual, live);
+  const expected = clone(spec.response);
+  function sortExpected(value: any): any {
+    if (Array.isArray(value)) return value.map(sortExpected);
+    if (!value || typeof value !== 'object') return value;
+    const result: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) result[key] = sortExpected(item);
+    sortMoves(result);
+    return result;
+  }
+  assert.deepEqual(normalized, sortExpected(expected), name);
+  return actual;
+}
+
+type Context = { dir: string; db: string; app: App; google: TestGoogle; tokens: Record<string, string>; live: { decisionId?: string; googleTokens: Record<string, string>; }; close(): Promise<void> };
+async function context(): Promise<Context> {
+  const dir = mkdtempSync(join(tmpdir(), 'contract-')), db = join(dir, 'db'), google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  return { dir, db, app, google, tokens: {}, live: { googleTokens: {} }, async close() { await app.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+async function whiteWaitingContext(): Promise<Context> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const ctx = await context();
+    const ada = await namedPlayer(ctx.app, ctx.google, 'Ada', { sub: 'fixture-ada' });
+    const grace = await namedPlayer(ctx.app, ctx.google, 'Grace', { sub: 'fixture-grace' });
+    ctx.tokens = { white: ada.token, black: grace.token, ada: ada.token, grace: grace.token };
+    const joined = await joinGame(ctx.app, ada.token, '00000000-0000-4000-8000-000000000001');
+    if (joined.status === 200 && joined.body.seat === 'white') return ctx;
+    await ctx.close();
+  }
+  throw new Error('could not create a white-seated waiting game');
+}
+async function matchedWhiteContext(): Promise<Context> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const ctx = await context();
+    const ada = await namedPlayer(ctx.app, ctx.google, 'Ada', { sub: 'fixture-ada' });
+    const grace = await namedPlayer(ctx.app, ctx.google, 'Grace', { sub: 'fixture-grace' });
+    ctx.tokens = { white: ada.token, black: grace.token, ada: ada.token, grace: grace.token };
+    const first = await joinGame(ctx.app, ada.token);
+    if (first.status === 200 && first.body.seat === 'white') {
+      const second = await joinGame(ctx.app, grace.token);
+      assert.equal(second.status, 200, JSON.stringify(second.body));
+      assert.equal(second.body.seat, 'black');
+      assert.equal(second.body.game.id, first.body.game.id);
+      return ctx;
+    }
+    await ctx.close();
+  }
+  throw new Error('could not create a white-created matched game');
+}
+
+test('session, sign-out, name and confirmed-absence fixtures match the live API', async () => {
+  const ctx = await context();
+  try {
+    await check(ctx.app, ctx.google, ctx.tokens, 'session-invalid-credential', ctx.live);
+    const created = await check(ctx.app, ctx.google, ctx.tokens, 'session-created', ctx.live);
+    assert.ok(created?.playerToken);
+    ctx.tokens.ada = created.playerToken;
+    const retried = await check(ctx.app, ctx.google, ctx.tokens, 'session-retry', ctx.live);
+    assert.equal(retried?.playerToken, created.playerToken);
+    await check(ctx.app, ctx.google, ctx.tokens, 'name-accepted', ctx.live);
+    const grace = await namedPlayer(ctx.app, ctx.google, 'Grace', { sub: 'fixture-grace' });
+    ctx.tokens.grace = grace.token;
+    await check(ctx.app, ctx.google, ctx.tokens, 'name-taken', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'name-invalid', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'lookup-absent', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'sign-out', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'sign-out-repeat', ctx.live);
+    const denied = await ctx.app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(ctx.tokens.ada) });
+    assert.equal(denied.statusCode, 401);
+    assert.deepEqual(denied.json(), { error: 'invalidCredential' });
+  } finally { await ctx.close(); }
 });
 
-test('automatic double fixtures match the live API for both seats',async()=>{
- const {dir,db,seats}=provision(),app=createServer(db),live:{decisionId?:string}={};
- try {
-  // Ten opening moves leave five of the eight knight and bishop starting squares cleared, one short of the milestone.
-  let revision=0;
-  for(const [i,squares] of ['b1c3','b8c6','g1f3','g8f6','d2d3','a7a6','c1g5','h7h6','e2e3','g7g6'].entries()) {
-    const reply=await app.inject({method:'POST',url:`/v1/games/${seats.id}/actions`,headers:{authorization:`Bearer ${seats[i%2?'black':'white']}`},payload:{actionId:randomUUID(),expectedRevision:revision,kind:'move',from:squares.slice(0,2),to:squares.slice(2)}});
-    assert.equal(reply.statusCode,200,reply.body);revision=reply.json().game.revision;
+test('join, lookup, cancel and game-action fixtures match the live API', async () => {
+  const ctx = await whiteWaitingContext();
+  try {
+    // join-waiting was exercised while constructing the deterministic white-seated waiting game.
+    const spec = fixture('join-waiting');
+    const joined = await ctx.app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(ctx.tokens.white), payload: { joinId: '00000000-0000-4000-8000-000000000001' } });
+    assert.equal(joined.statusCode, spec.status);
+    // The exact retry replays the original waiting response.
+    const normalized = normalize(joined.json(), ctx.live);
+    const expected = clone(spec.response) as any;
+    expected.game.legalMoves.sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    assert.deepEqual(normalized, expected);
+    await check(ctx.app, ctx.google, ctx.tokens, 'lookup-waiting', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'join-matched', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'lookup-playing', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'cancel-matched', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'wrong-seat', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'move-accepted', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'stale-revision', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'lost-reply-retry', ctx.live);
+  } finally { await ctx.close(); }
+});
+
+test('automatic double action and finished lookup fixtures match the live API for both seats', async () => {
+  const ctx = await matchedWhiteContext();
+  try {
+    const openingPrefix = 'b1c3 b8c6 g1f3 g8f6 d2d3 a7a6 c1g5 h7h6 e2e3 g7g6'.split(' ');
+    let revision = 1;
+    for (const [i, squares] of openingPrefix.entries()) {
+      const seat = i % 2 ? 'black' : 'white';
+      const reply = await ctx.app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(ctx.tokens[seat]), payload: { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) } });
+      assert.equal(reply.statusCode, 200, reply.body);
+      revision = reply.json().game.revision;
+    }
+    assert.equal(revision, 11);
+    for (const name of ['automatic-triggered', 'automatic-first-answer', 'automatic-opponent-read', 'automatic-answer-locked', 'automatic-resolution', 'automatic-old-decision', 'automatic-answer-retry', 'lookup-finished']) {
+      await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+    }
+  } finally { await ctx.close(); }
+});
+
+test('cancellation and removed-game lookup fixtures match the live API', async () => {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const ctx = await context();
+    const ada = await namedPlayer(ctx.app, ctx.google, 'Ada', { sub: 'fixture-ada' });
+    ctx.tokens = { white: ada.token, ada: ada.token };
+    const joined = await joinGame(ctx.app, ada.token);
+    if (joined.status !== 200 || joined.body.seat !== 'white') { await ctx.close(); continue; }
+    try {
+      await check(ctx.app, ctx.google, ctx.tokens, 'cancel-waiting', ctx.live);
+      await check(ctx.app, ctx.google, ctx.tokens, 'lookup-cancelled', ctx.live);
+      // A fresh join after cancellation is allowed; operator reset then yields gameRemoved.
+      const fresh = await joinGame(ctx.app, ada.token);
+      assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+      const id = fresh.body.game.id;
+      const reset = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', ctx.db, '--game', id], { encoding: 'utf8' });
+      assert.equal(reset.status, 0, reset.stderr);
+      await check(ctx.app, ctx.google, ctx.tokens, 'lookup-removed', ctx.live);
+    } finally { await ctx.close(); }
+    return;
   }
-  for(const name of ['automatic-triggered','automatic-first-answer','automatic-opponent-read','automatic-answer-locked','automatic-resolution','automatic-old-decision','automatic-answer-retry']) await check(app,seats,name,live);
- } finally {await app.close();rmSync(dir,{recursive:true,force:true});}
+  throw new Error('could not create a white-seated waiting game');
 });

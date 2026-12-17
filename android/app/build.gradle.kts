@@ -8,6 +8,14 @@ plugins {
 }
 
 val lostJoinTrust = providers.gradleProperty("cuteLostJoinTrust").orNull
+// The Google web OAuth client ID (the ID tokens' audience). Kept out of the repository:
+// set cuteGoogleWebClientId in a local gradle.properties (or -P) or
+// CUTE_GOOGLE_WEB_CLIENT_ID in the environment. See docs/android-online-checkpoint.md.
+val googleWebClientId = providers.gradleProperty("cuteGoogleWebClientId")
+    .orElse(providers.environmentVariable("CUTE_GOOGLE_WEB_CLIENT_ID"))
+    .orElse("")
+    .get()
+
 if (lostJoinTrust != null) {
     layout.buildDirectory.set(file(lostJoinTrust).resolveSibling("android-build"))
 }
@@ -28,6 +36,11 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"${googleWebClientId.replace("\"", "\\\"")}\""
+        )
     }
 
     if (lostJoinTrust != null) {
@@ -55,6 +68,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     sourceSets.getByName("androidTest").assets.srcDir("../../server/contract/fixtures")
     packaging {
@@ -85,6 +99,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

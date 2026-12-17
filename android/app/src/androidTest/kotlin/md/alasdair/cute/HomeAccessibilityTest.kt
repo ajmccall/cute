@@ -48,9 +48,10 @@ class HomeAccessibilityTest {
                 CuteTheme(darkTheme = dark) {
                     CuteNavigation(
                         local = { Text("Local destination") },
-                        online = { resume, up ->
-                            OnlineEntryScreen(OnlineEntryState.NoSeat, resume, {}, onUp = up)
+                        online = { _, _, up ->
+                            OnlineEntryScreen(OnlineEntryState.SignedOut(), onUp = up)
                         },
+                        name = {},
                         game = {}
                     )
                 }
@@ -87,7 +88,7 @@ class HomeAccessibilityTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         rule.onNodeWithText("Online play").performScrollTo().performClick()
-        rule.onNodeWithText("Join game").assertIsDisplayed()
+        rule.onNodeWithText("Sign in with Google").assertIsDisplayed()
         rule.onNodeWithText("Up").assertDoesNotExist()
         rule.onNodeWithContentDescription("Navigate up")
             .assertIsDisplayed()

@@ -1,63 +1,89 @@
 import SwiftUI
 
-extension EnvironmentValues {
-    @Entry var onlineInviteDraft = ""
-}
-
 struct OnlineJoinScreen: View {
     let access: OnlineAccess
     @State private var showBoard = false
+    @State private var started = false
+    @State private var startedGameID: String?
     @Environment(\.scenePhase) private var scenePhase
-
-    private var hasSeat: Bool {
-        if case .seat = access.status { return true }
-        return false
-    }
 
     var body: some View {
         Group {
-            if showBoard, case .seat(let game) = access.status {
+            if let notice = access.signedOutNotice {
+                SignedOutMessage(notice: notice)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if case .signedOut = access.status {
+                EmptyView()
+            } else if showBoard, let game = access.signedInGame {
                 OnlineBoardScreen(game: game, access: access)
             } else {
                 Form {
-                    switch access.status {
-                    case .checking, .noSeat, .seat, .pendingJoin(.notSent), .pendingJoin(.checking):
-                        Text("Checking join…")
-                    case .inviteRefused:
-                        Text("This invite can’t be used. Ask for a new one.")
-                    case .gameExpired:
-                        Text("Your waiting game expired.")
-                    case .gameRemoved:
-                        Text("This game is no longer available.")
-                    case .joinNotSent(.noAnswer), .pendingJoin(.noAnswer):
-                        Text("Couldn’t confirm the latest game state.")
-                        Button("Retry") { Task { await join() } }
-                    case .joinNotSent(.couldNotSave), .pendingJoin(.couldNotSave), .cannotRead:
-                        Text("Couldn’t open your saved seat.")
-                        Button("Retry") { Task { await join() } }
-                    }
+                    statusContent
                 }
                 .tint(.primary)
                 .navigationTitle("Join game")
-                .task { await join() }
+                .task {
+                    if !started {
+                        startedGameID = access.signedInGame?.id
+                        started = true
+                    }
+                    await join()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active else { return }
+                    retryPendingJoin()
+                }
             }
         }
-        .onChange(of: hasSeat) {
-            if hasSeat { showBoard = true }
+        .onChange(of: access.signedInGame?.id) { _, id in
+            guard let id, id != startedGameID, access.signedInGame != nil else { return }
+            showBoard = true
         }
-        .onChange(of: scenePhase) {
-            guard scenePhase == .active else { return }
-            switch access.status {
-            case .pendingJoin(.notSent), .pendingJoin(.noAnswer), .pendingJoin(.couldNotSave):
-                Task { await join() }
-            default:
-                break
+    }
+
+    @ViewBuilder private var statusContent: some View {
+        switch access.status {
+        case .checkingSignIn, .signingIn, .choosingName:
+            Text("Checking join…")
+        case .signInUnreachable:
+            Text("Couldn’t reach the online game service.")
+            Button("Retry") { Task { await access.retrySignIn() } }
+        case .signedOut:
+            EmptyView()
+        case .signedIn(let signed):
+            switch signed.game {
+            case .pendingJoin(.notSent), .pendingJoin(.checking), .checking, .none:
+                Text("Checking join…")
+            case .pendingJoin(.noAnswer), .pendingJoin(.couldNotSave):
+                Text("Couldn’t confirm the latest game state.")
+                Button("Retry") { Task { await join() } }
+            case .pendingJoin(.unreachable), .unreachable:
+                Text("Couldn’t reach the online game service.")
+                Button("Retry") { Task { await join() } }
+            case .game:
+                Text("Checking join…")
+            case .gone(let removal):
+                Text(OnlineEntryScreen.removalText(removal))
+                Button("Join game") { Task { await join() } }
             }
         }
     }
 
     private func join() async {
-        await access.startOrResumeJoin()
-        if case .seat = access.status { showBoard = true }
+        await access.join()
+        if let game = access.signedInGame, game.id != startedGameID {
+            showBoard = true
+        }
+    }
+
+    private func retryPendingJoin() {
+        guard case .signedIn(let signed) = access.status,
+              case .pendingJoin(let step) = signed.game else { return }
+        switch step {
+        case .notSent, .noAnswer, .couldNotSave, .unreachable:
+            Task { await join() }
+        case .checking:
+            break
+        }
     }
 }

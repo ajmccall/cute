@@ -40,11 +40,27 @@ struct OnlineSnapshot: Equatable {
         let outcome: Outcome
     }
 
+    /// The names captured on each occupied Seat when it was taken. An open Seat is nil.
+    struct CapturedNames: Equatable {
+        let white: String?
+        let black: String?
+
+        func name(for color: PieceColor) -> String? {
+            color == .white ? white : black
+        }
+
+        func opponentName(of color: PieceColor) -> String? {
+            name(for: color.opponent)
+        }
+    }
+
     /// The highest stake. Once a game is played for it, neither player can offer a double.
     static let maximumStake = 64
 
     let id: String
     let revision: Int
+    /// The requesting Player's Seat.
+    let seat: PieceColor
     let state: State
     /// Nil only while the game is waiting for an opponent.
     let position: Position?
@@ -59,6 +75,7 @@ struct OnlineSnapshot: Equatable {
     let legalMoves: [Move]
     let pendingAutomatic: AutomaticDecision?
     let automaticOutcome: AutomaticOutcome?
+    let names: CapturedNames
 
     var isAtMaximumStake: Bool { stake >= Self.maximumStake }
 }
@@ -73,7 +90,7 @@ struct OnlineGameReply {
     /// stakes, the consequences and this seat's choice, so no turn or check is announced beside it.
     var status: BoardStatus? {
         guard let position = game.position else { return nil }
-        if game.state == .awaitingAutomatic { return nil }
+        if game.state == .waiting || game.state == .awaitingAutomatic { return nil }
         if let offer = game.pendingDouble {
             return seat == offer.offerer
                 ? .waitingForAnswer(responder: offer.responder)
@@ -82,6 +99,53 @@ struct OnlineGameReply {
         if let result = game.result { return .finished(result) }
         return .toMove(position.sideToMove, inCheck: game.inCheck == true)
     }
+}
+
+/// The reply to `POST /v1/sessions`.
+struct OnlineSessionReply: Decodable {
+    struct Player: Decodable {
+        let name: String?
+    }
+
+    let playerToken: String
+    let player: Player
+    let suggestedName: String?
+    let game: OnlineSnapshot?
+
+    private enum CodingKeys: CodingKey { case playerToken, player, suggestedName, game }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        playerToken = try container.decode(String.self, forKey: .playerToken)
+        guard !playerToken.isEmpty else { throw OnlineServiceError.invalidResponse }
+        player = try container.decode(Player.self, forKey: .player)
+        suggestedName = try container.decodeIfPresent(String.self, forKey: .suggestedName)
+        game = try container.decodeIfPresent(OnlineSnapshot.self, forKey: .game)
+    }
+}
+
+/// The reply to `PUT /v1/me/name`.
+struct OnlineNameReply: Decodable {
+    struct Player: Decodable {
+        let name: String
+    }
+
+    let player: Player
+    let game: OnlineSnapshot?
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        player = try container.decode(Player.self, forKey: .player)
+        guard !player.name.isEmpty else { throw OnlineServiceError.invalidResponse }
+        game = try container.decodeIfPresent(OnlineSnapshot.self, forKey: .game)
+    }
+
+    private enum CodingKeys: CodingKey { case player, game }
+}
+
+/// The reply to `GET /v1/me/game`. `game` is nil only for confirmed absence.
+struct OnlineGameLookup: Decodable {
+    let game: OnlineSnapshot?
 }
 
 struct OnlineActionReply {
@@ -102,6 +166,7 @@ extension OnlineSnapshot: Decodable {
         guard !wire.id.isEmpty, wire.revision >= 0 else { throw OnlineServiceError.invalidResponse }
         id = wire.id
         revision = wire.revision
+        seat = try Translate.color(wire.seat)
         state = try Translate.state(wire.state)
         if let fen = wire.fen {
             guard let parsed = Position(fen: fen) else { throw OnlineServiceError.invalidResponse }
@@ -142,6 +207,7 @@ extension OnlineSnapshot: Decodable {
                                             black: try Translate.answer($0.choices.black)),
                              outcome: try Translate.outcome($0.outcome))
         }
+        names = CapturedNames(white: wire.names.white, black: wire.names.black)
     }
 }
 
@@ -152,6 +218,7 @@ extension OnlineGameReply: Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         seat = try Translate.color(container.decode(String.self, forKey: .seat))
         game = try container.decode(OnlineSnapshot.self, forKey: .game)
+        guard seat == game.seat else { throw OnlineServiceError.invalidResponse }
     }
 }
 
@@ -163,6 +230,7 @@ extension OnlineActionReply: Decodable {
         seat = try Translate.color(container.decode(String.self, forKey: .seat))
         acceptedRevision = try container.decode(Int.self, forKey: .acceptedRevision)
         game = try container.decode(OnlineSnapshot.self, forKey: .game)
+        guard seat == game.seat else { throw OnlineServiceError.invalidResponse }
     }
 }
 
@@ -320,8 +388,13 @@ private struct WireGame: Decodable {
         let choices: Choices
         let outcome: String
     }
+    struct Names: Decodable {
+        let white: String?
+        let black: String?
+    }
     let id: String
     let revision: Int
+    let seat: String
     let state: String
     let fen: String?
     let inCheck: Bool?
@@ -333,4 +406,5 @@ private struct WireGame: Decodable {
     let legalMoves: [Move]
     let pendingAutomatic: AutomaticDecision?
     let automaticOutcome: AutomaticOutcome?
+    let names: Names
 }

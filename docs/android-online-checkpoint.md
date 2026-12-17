@@ -1,118 +1,74 @@
-# Android physical HTTPS checkpoint
+# Android online playtest checkpoint
 
-This is a **debug-only test-build checkpoint**, not the online board or an invitation flow. It makes an authenticated GET from the actual Android app process, checks that a request without an Authorization header receives HTTP 401, and checks that the server certificate is rejected before its CA is installed. A passing fixture or emulator test is not the physical checkpoint. Both phones' real-service results are needed for the connection-first checkpoint in [the service spec](online-game-service.md).
+This is a **debug-only test-build checkpoint** for the current Player sign-in online flow: Google sign-in, choosing a name, and playing or resuming the signed-in Player's game and matchmaking requests. It is not an invite flow, and no game ID, seat colour or credential is pasted into the app. The service creates a Player only after Google sign-in and name confirmation. A passing fixture or emulator test is not a real Google or two-phone checkpoint. Real Google sign-in, live service checks and both-phone evidence need operator configuration and a Google account on the device; without them those checks cannot run and are operator-blocked.
 
 ## Prerequisites
 
-- A real Android test phone, unlocked, with USB debugging enabled and on the same Wi-Fi as the Mac. Set `ANDROID_SERIAL` below to **that phone's** serial; never run device commands without it. This checkpoint does not need an emulator or `adb reverse`.
-- The real service running on the Mac, listening on its Wi-Fi address, with a preassigned game and Android seat. Follow [the service operator instructions](../server/README.md) to create the dedicated CA, provision both seats and start HTTPS. The server certificate's SAN must match the host in `baseUrl`. Obtain the game's ID (`id`), the Android seat colour and its 32-byte seat credential (`white` or `black`) privately from the operator's `seats.json`. Do not display or share that file.
-- Obtain only the CA **certificate** for the phone, not its private key. Initially, the phone must not already trust this CA; remove an earlier installation of this dedicated CA first if necessary. Do not remove other people's trust anchors.
-- The debug build trusts the Android user CA store in addition to system CAs, **only in debug builds**. It does not turn off TLS certificate or hostname verification. Use a dedicated test phone and install only the intended playtest CA; all user-installed CAs are trusted by this debug app. The release build does not contain this override. Android target 36 does not require the later local-network runtime permission.
+- Android Studio's bundled JetBrains Runtime and a device of your own: an emulator instance on its own port with `ANDROID_SERIAL` set (Android rule 8.8), or a dedicated physical test phone with USB debugging enabled. Never address another session's device.
+- The local service started from this worktree as [the operator instructions](../server/README.md) describe. Use a **fresh empty version 4 SQLite database**: there is no migration from earlier versions and no provisioning, invite or seat-script step. Set `--google-client-id` to the same web OAuth client ID the app uses. Create the dedicated local CA and a server certificate whose SAN matches the `https://<host>:<port>` the app will use. Keep the database, CA private key, server key and tokens private.
+- The **web** Google OAuth client ID, configured at build time without committing it. Set the Gradle property `cuteGoogleWebClientId` in a local `~/.gradle/gradle.properties` or pass `-PcuteGoogleWebClientId=...`, or set the `CUTE_GOOGLE_WEB_CLIENT_ID` environment variable. The build writes it to `BuildConfig.GOOGLE_WEB_CLIENT_ID`; an unconfigured build leaves it blank, so Sign in with Google fails with “Couldn’t sign in with Google. Try again.” The Android OAuth client is registered against package `md.alasdair.cute` and the signing certificate's SHA-1 (the debug keystore by default). Do not put the client ID, tokens or Google account details in the repository, logs or reports.
+- Only the dedicated CA **certificate** for the phone, not its private key. For an untrusted-CA check, remove any earlier installation of that CA first; do not remove other trust anchors.
 
-## Build and provision
+## Build and point the debug app at the service
 
-From this worktree, select the phone explicitly and build with the project's JBR:
+From this worktree, select the device explicitly and build with the project's JBR and the web client ID:
 
 ```sh
-export ANDROID_SERIAL='<phone serial from adb devices>'
+export ANDROID_SERIAL='emulator-<port>' # or the physical phone's serial
 export JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home'
-(cd android && ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" assembleDebug assembleDebugAndroidTest)
+export CUTE_GOOGLE_WEB_CLIENT_ID='<web OAuth client ID>'
+(cd android && ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" assembleDebug)
 adb -s "$ANDROID_SERIAL" install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb -s "$ANDROID_SERIAL" install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 ```
 
-If installation fails because an existing app has a different signing key, stop and resolve it with the operator. **Do not uninstall** an existing app to make the test install: that would delete its local match. The test APK is separately installed and the checkpoint test is explicitly invoked; the ordinary pass-and-play launch is unchanged.
-
-In the same private terminal session, create a mode-600 temporary configuration file. The credential prompt is hidden; none of its content is placed in a shell command, command-line argument, source file, ordinary log or test report. Enter the actual HTTPS base URL (for example `https://192.0.2.10:8443`, using the certificate's matching SAN), game ID and `white` or `black`; then paste the seat credential at the hidden prompt.
+The debug build reads its HTTPS service address from the app-private file `files/online-endpoint.json`, containing only `{"baseUrl":"https://<host>:8443"}`. The host and port must match the server certificate's SAN. Stream the file into the sandbox with mode 600 rather than shared storage:
 
 ```sh
 umask 077
-CONFIG=$(mktemp -t cute-android-checkpoint)
-python3 - "$CONFIG" <<'PY'
-import getpass, json, sys
-config = {
-    'baseUrl': input('HTTPS base URL: ').strip(),
-    'gameId': input('Game ID: ').strip(),
-    'seat': input('Seat (white/black): ').strip(),
-    'credential': getpass.getpass('Seat credential (hidden): ').strip(),
-}
-with open(sys.argv[1], 'w') as f:
-    json.dump(config, f)
-PY
+ENDPOINT=$(mktemp -t cute-android-endpoint)
+printf '{"baseUrl":"%s"}\n' 'https://192.0.2.10:8443' > "$ENDPOINT"
+adb -s "$ANDROID_SERIAL" shell "run-as md.alasdair.cute sh -c 'umask 077; mkdir -p files; cat > files/online-endpoint.json'" < "$ENDPOINT"
+rm -f "$ENDPOINT"
 ```
 
-Keep the file and terminal private. The following command streams it over USB into the debug app's private sandbox with mode 600, not onto shared phone storage. It must be repeated before **each** stage because the test deletes its private copy before making a request. The debug manifest disables app backup. This is ephemeral checkpoint provisioning, not the eventual secure persisted online seat. A rooted/compromised phone or a user with debugging access can still read debug-app data; do not use production secrets.
+The endpoint file contains no Player token, name or credential. A release build has no server address and cannot import this debug configuration.
 
-```sh
-adb -s "$ANDROID_SERIAL" shell "run-as md.alasdair.cute sh -c 'umask 077; mkdir -p files; cat > files/online-checkpoint.json'" < "$CONFIG"
-```
+## Debug-only CA trust
 
-## Stage 1: untrusted CA
+The debug manifest sets `allowBackup="false"` and uses `src/debug/res/xml/playtest_network_security.xml`. Its `<debug-overrides>` trusts the Android **user** CA store in addition to system CAs, only in debug builds. It does not disable TLS certificate or hostname verification. The release build has no override. Install the dedicated CA in the phone's user CA store through Android Settings (Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate; exact labels vary). Android target 36 needs no later local-network runtime permission; `adb reverse` is not needed on the same Wi-Fi.
 
-Before installing the dedicated CA, run:
+Before installing the CA, opening **Online play → Sign in with Google** with a configured client ID must fail to reach the service (“Couldn’t reach the online game service.”) rather than sign in or join. After installing the CA, the same flow can reach the service: Google returns an ID token, the service verifies it and returns a Player token, and the app opens **Choose your name** on first sign-in. An unexpected success before trusting the CA means the CA is already trusted or the setup differs; stop and investigate. Never disable certificate checking.
 
-```sh
-adb -s "$ANDROID_SERIAL" shell am instrument -w \
-  -e class md.alasdair.cute.onlinegame.PhysicalHttpsCheckpointTest \
-  -e onlineCheckpoint untrusted \
-  md.alasdair.cute.test/androidx.test.runner.AndroidJUnitRunner
-```
+## Secure storage and Player scope
 
-Require `OK (1 test)`. This stage accepts only an `SSLHandshakeException`, not a timeout or other connectivity error. It makes the request without a credential. A pass demonstrates that this connection's certificate was rejected; it does not by itself prove a valid hostname or correct CA. An unexpected successful connection means the CA is already trusted or the setup differs; stop and investigate. Never disable certificate checking.
+The current app stores the signed-in Player, any pending join or cancellation, and any unresolved action in `noBackupFilesDir` as AES-GCM records encrypted with Android Keystore keys (`cute-player-sign-in`, `cute-player-request`, `cute-player-action`). A damaged or unreadable record is kept and reported rather than overwritten or deleted. There is no migration from the old installation, seat-credential, invite or plaintext records; start with a fresh install and a fresh version 4 database.
 
-## Stage 2: trusted CA and authentication
+The Google ID token's `sub` is read locally as the stable Player key and saved with the sign-in. Pending join, cancellation and action records are scoped to that key, not to the ephemeral Player token. A newer sign-in for the same Player keeps their pending records and sends them with the current token; a different Player's sign-in clears the old Player's pending records and never shows or replays them. Sign-out and a confirmed invalid sign-in clear the local sign-in but keep pending records scoped to that Player so another Player never sees them. The app sends the current Player token as `Authorization: Bearer` on every online route.
 
-Install the dedicated CA certificate in the phone's user CA store through Android Settings (Security & privacy → More security settings → Encryption & credentials → Install a certificate → CA certificate; exact labels vary). The device may require a screen lock. Re-provision the private file with the same `adb ... run-as ...` command above, then run:
-
-```sh
-adb -s "$ANDROID_SERIAL" shell am instrument -w \
-  -e class md.alasdair.cute.onlinegame.PhysicalHttpsCheckpointTest \
-  -e onlineCheckpoint trusted \
-  md.alasdair.cute.test/androidx.test.runner.AndroidJUnitRunner
-```
-
-Require `OK (1 test)`. The app's ordinary HTTPS transport first sends a GET with **no Authorization header** and requires 401. It then uses the app's service client for an authenticated GET, requires a successful snapshot for the provisioned seat and verifies the game ID. Normal TLS chain and hostname checks remain on. Report the phone model, Android version, date, stage outcomes and whether the other phone passed, **without** the URL, game ID, credential, configuration or provisioning output. A failed test or no test is not a pass; `adb shell am instrument` exit status alone is not reliable evidence.
-
-## Provision the preassigned online board
-
-After the connection-first emulator or physical checkpoint, the same debug build can import the preassigned seat for board testing. Reuse the private `$CONFIG` file above and stream it into a different app-private input file:
-
-```sh
-adb -s "$ANDROID_SERIAL" shell "run-as md.alasdair.cute sh -c 'umask 077; mkdir -p files; cat > files/online-seat.json'" < "$CONFIG"
-```
-
-In the app, open **Online play**, then **Resume online game**. The debug build imports the input only if no saved seat exists. It commits the seat before deleting the input. It never overwrites an existing or unreadable seat with a new input. This is a preassigned-seat checkpoint, not the invited-game flow; do not give another phone this seat credential. For this intermediate checkpoint only, the product owner chose to show “No preassigned online seat.” when there is no seat; #81 replaces that temporary message with the schema's Join game flow.
-
-**Security gate:** the owner allowed simple app-private key/value storage for this slice, with encryption deferred. The seat credential and pending action are stored in plaintext inside the app sandbox; this is not a secure credential store and does not satisfy the later secure-join criterion. The app excludes the online preference, its `.bak` companion, and temporary provisioning files from cloud backup and device transfer in both release and debug builds; debug cloud backup is disabled entirely. Local match backup eligibility is unchanged. A compromised/rooted device or debugger can still read the credential. Use only throwaway playtest credentials on a dedicated device. Address secure credential storage before a production-ready feature.
-
-To verify the actual packaged debug and release policies after building both APKs, run from the repository root (adjust the build-tools version if needed):
+The release build keeps the saved local match eligible for cloud backup; the online records live in the no-backup directory. `online_data_extraction.xml` excludes the debug endpoint and opt-in rotation test input from both backup transports. To verify the packaged debug and release policies after building both APKs, run from the repository root (adjust the build-tools version, here 37.0.0, if needed):
 
 ```sh
 (cd android && ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" assembleDebug assembleRelease)
 python3 scripts/check-online-backup-policy.py \
-  "$HOME/Library/Android/sdk/build-tools/36.1.0/aapt2" \
+  "$HOME/Library/Android/sdk/build-tools/37.0.0/aapt2" \
   android/app/build/outputs/apk/debug/app-debug.apk \
   android/app/build/outputs/apk/release/app-release-unsigned.apk
 ```
 
-The check verifies the manifest references the packaged policy, both backup transports exclude only the online preference, its backup companion and private provisioning files, debug backup stays disabled, and release backup for the local match stays eligible. It does not simulate every Android backup transport or prove secure credential storage.
+The check verifies the manifest references the packaged policy, both transports exclude the current online files, debug backup stays disabled, and release backup for the local match stays eligible. It does not simulate every Android backup transport or prove secure credential storage.
 
-## Configure Black's invite build
+## Current checks and checkpoints
 
-The operator configures the service endpoint separately from the invite. On the dedicated **debug** build, create a private JSON file containing only `{"baseUrl":"https://<host>:<port>"}` and stream it into the app sandbox (with `ANDROID_SERIAL` set to this device):
-
-```sh
-adb -s "$ANDROID_SERIAL" shell "run-as md.alasdair.cute sh -c 'umask 077; mkdir -p files; cat > files/online-endpoint.json'" < "$ENDPOINT_CONFIG"
-```
-
-The HTTPS hostname must match the certificate; the same debug-only CA trust and normal TLS checks apply. The file contains no seat or invite credential. The player opens Online play, chooses Join game, pastes the invite and explicitly taps Join. Do not place an invite or credential in the endpoint file. A release build does not import this debug configuration. An existing or unreadable seat is not overwritten. Pending joins are encrypted using Android Keystore in the app's no-backup directory before a request is sent; the preassigned/accepted seat remains in the separately excluded app-private preference described above.
+- **Local JVM tests:** from `android/`, `./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitTest` covers sign-in exchange and Player scoping, name save, join/cancel/action retry, board connection states and automatic doubles. `ktlintCheck lintDebug` checks style and lint. These need no Google account, endpoint or CA.
+- **Instrumented tests:** with `ANDROID_SERIAL` set to your device, `./gradlew -Dorg.gradle.java.home="$JAVA_HOME" connectedDebugAndroidTest` runs the fixture wire and client tests against `server/contract/fixtures`, secure store and storage-boundary tests, online entry/board/navigation/accessibility tests, and Home preservation checks. The tests inject fakes or fixtures and do not need a live Google sign-in. Rule 7.7 requires reading the result count from the XML under `build/outputs/androidTest-results/connected/`; a run of zero tests is a failure.
+- **Lost join reply check:** `scripts/check-lost-join android` builds the app from this worktree, starts its own isolated HTTPS service and reply-dropping proxy, and drives the real UI on its own emulator; see [docs/lost-join-reply-check.md](lost-join-reply-check.md). The app must sign in and choose a name through Google before matchmaking, so this check is operator-blocked without configured `cuteGoogleWebClientId`/`CUTE_GOOGLE_WEB_CLIENT_ID` and a Google account available to Credential Manager on the emulator.
+- **Real-service two-phone checkpoint:** after the local checks, run both apps against one service instance from this worktree with a fresh database and the dedicated CA, then record only outcomes, counts, device/API level and date. Keep the endpoint URL, Player tokens, Google ID tokens, names, game IDs and screenshots with private data out of reports. Without a configured web client ID, a Google account on the device and a trusted CA, real sign-in and live checks are operator-blocked and are not evidence.
 
 ## Cleanup
 
 ```sh
-rm -f "$CONFIG"
-unset CONFIG
-adb -s "$ANDROID_SERIAL" shell run-as md.alasdair.cute rm -f files/online-checkpoint.json files/online-seat.json
+adb -s "$ANDROID_SERIAL" shell run-as md.alasdair.cute rm -f \
+  files/online-endpoint.json files/rotation-test.json
 ```
 
-Remove the dedicated playtest CA from the phone when the playtest ends. The host's temporary file is deleted, but ordinary file deletion is not a guarantee of physical erasure. The checkpoint test deletes its sandbox copy even on parse failure; board provisioning retains unreadable input to avoid discarding a seat. After an interrupted provisioning or process kill, run the cleanup command above. Do not include secrets in ticket comments or screenshots. This test does not implement durable seat storage, online play, polling, moves, or the separate two-phone shared-board checkpoint.
+Remove the dedicated playtest CA from the phone when the playtest ends. Destroy private host files (database, CA and server keys) when the playtest ends. Ordinary file deletion is not a guarantee of physical erasure. Do not include secrets in ticket comments or screenshots.

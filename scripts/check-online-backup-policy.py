@@ -5,11 +5,8 @@ import subprocess
 import sys
 
 EXPECTED = {
-    ("sharedpref", "online-play.xml"),
-    ("sharedpref", "online-play.xml.bak"),
-    ("file", "online-checkpoint.json"),
-    ("file", "online-seat.json"),
-    ("file", "online-real-service-test.json"),
+    ("file", "online-endpoint.json"),
+    ("file", "rotation-test.json"),
 }
 
 

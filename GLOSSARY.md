@@ -29,14 +29,18 @@ Two people taking turns on the same device in the same game.
 **Online game**:
 A **Game** in which White and Black play from separate devices.
 
+**Player**:
+A person known to the online game service by signing in with Google, shown to an opponent by a chosen name. A Player has at most one current **Seat**.
+_Avoid_: Account, user, installation
+
 **Seat**:
-The right to play as White or Black in one **Online game**. Leaving the board does not give up the seat.
+A **Player**’s right to play as White or Black in one **Online game**. Leaving the board does not give up the Seat.
 
 **Waiting game**:
 An **Online game** with one occupied **Seat** that is available for another player to join.
 
 **Pending join**:
-A join this phone saved and then sent, whose outcome the online game service has not yet confirmed. It is kept until the service answers, and is never treated as absent. At most one per phone, and never with a **Seat**.
+A **Player**’s saved join request whose outcome the online game service has not yet confirmed. At most one per **Player**; it remains pending until confirmed.
 
 **Captures**:
 The opponent's pieces one colour has taken in the current game, each as the piece that stood on the captured square.

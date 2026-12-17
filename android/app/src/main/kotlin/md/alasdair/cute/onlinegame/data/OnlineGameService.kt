@@ -1,101 +1,57 @@
 package md.alasdair.cute.onlinegame.data
 
 import javax.inject.Inject
-import md.alasdair.cute.chess.Side
 import md.alasdair.cute.onlinegame.CancelReply
-import md.alasdair.cute.onlinegame.MatchmakingJoin
 import md.alasdair.cute.onlinegame.MoveAction
-import md.alasdair.cute.onlinegame.OnlineSeat
+import md.alasdair.cute.onlinegame.NameReply
 import md.alasdair.cute.onlinegame.OnlineServiceClient
-import md.alasdair.cute.onlinegame.PendingJoin
 import md.alasdair.cute.onlinegame.ServiceReply
 import md.alasdair.cute.onlinegame.ServiceTransport
+import md.alasdair.cute.onlinegame.SessionReply
 
 /** This phone's route to the online game service. Its calls block: never the main thread. */
 interface OnlineGameService {
-    /** Sends a Pending join. Sending the same one again is answered as the first was. */
-    fun join(pending: PendingJoin): JoinResult
+    fun exchange(baseUrl: String, idToken: String, nonce: String): SessionReply
 
-    fun associate(seat: OnlineSeat, installation: String): ServiceReply
+    fun signOut(baseUrl: String, playerToken: String)
 
-    fun matchmake(pending: MatchmakingJoin): JoinResult
+    fun lookup(baseUrl: String, playerToken: String): ServiceReply
 
-    fun cancelWaiting(seat: OnlineSeat, cancelId: String): CancelReply
+    fun setName(baseUrl: String, playerToken: String, name: String): NameReply
 
-    fun game(seat: OnlineSeat): ServiceReply
+    fun matchmake(baseUrl: String, playerToken: String, joinId: String): ServiceReply
 
-    fun act(seat: OnlineSeat, action: MoveAction): ServiceReply
+    fun cancelWaiting(baseUrl: String, playerToken: String, cancelId: String): CancelReply
+
+    fun act(baseUrl: String, playerToken: String, action: MoveAction): ServiceReply
 }
 
-/** What the service said to a Pending join. */
-sealed interface JoinResult {
-    /** The Seat is this phone's. [reply] is the Game as the service confirmed it. */
-    data class Joined(val seat: OnlineSeat, val reply: ServiceReply.Game) : JoinResult
-
-    /** The Invite can't be used, and never will be for this Pending join. */
-    data object Refused : JoinResult
-
-    /** The Game the Pending join claimed a Seat in has been removed. */
-    data object Removed : JoinResult
-
-    data object Expired : JoinResult
-
-    /** Nothing that settles the join: it may or may not have reached the service. */
-    data object NoAnswer : JoinResult
-}
-
-/** The service over HTTPS, at each Seat's or Pending join's own address. */
+/** The service over HTTPS at the Player's configured address, authenticated by Player token. */
 class ClientOnlineGameService @Inject constructor(private val transport: ServiceTransport) :
     OnlineGameService {
-    override fun join(pending: PendingJoin): JoinResult {
-        val reply = client(pending.baseUrl).join(pending.invite, pending.credential)
-        return when {
-            reply is ServiceReply.Game && reply.seat == Side.Black ->
-                JoinResult.Joined(
-                    OnlineSeat(pending.baseUrl, reply.game.id, pending.credential),
-                    reply
-                )
-            reply is ServiceReply.Error &&
-                reply.status == 403 &&
-                reply.code == "inviteUnavailable" -> JoinResult.Refused
-            reply is ServiceReply.Error && reply.status == 410 && reply.code == "gameRemoved" ->
-                JoinResult.Removed
-            else -> JoinResult.NoAnswer
-        }
-    }
+    override fun exchange(baseUrl: String, idToken: String, nonce: String): SessionReply =
+        client(baseUrl).session(idToken, nonce)
 
-    override fun associate(seat: OnlineSeat, installation: String): ServiceReply =
-        client(seat.baseUrl).associate(seat.gameId, seat.credential, installation)
+    override fun signOut(baseUrl: String, playerToken: String) =
+        client(baseUrl).signOut(playerToken)
 
-    override fun matchmake(pending: MatchmakingJoin): JoinResult {
-        val reply = client(
-            pending.baseUrl
-        ).matchmake(pending.installation, pending.joinId, pending.credential)
-        return if (reply is ServiceReply.Game) {
-            JoinResult.Joined(OnlineSeat(pending.baseUrl, reply.game.id, pending.credential), reply)
-        } else if (reply is ServiceReply.Error &&
-            reply.status == 410 &&
-            reply.code == "gameExpired"
-        ) {
-            JoinResult.Expired
-        } else if (reply is ServiceReply.Error &&
-            reply.status == 410 &&
-            reply.code in listOf("gameRemoved", "gameCancelled")
-        ) {
-            JoinResult.Removed
-        } else {
-            JoinResult.NoAnswer
-        }
-    }
+    override fun lookup(baseUrl: String, playerToken: String): ServiceReply =
+        client(baseUrl).lookup(playerToken)
 
-    override fun cancelWaiting(seat: OnlineSeat, cancelId: String): CancelReply =
-        client(seat.baseUrl).cancelWaiting(seat.gameId, seat.credential, cancelId)
+    override fun setName(baseUrl: String, playerToken: String, name: String): NameReply =
+        client(baseUrl).setName(playerToken, name)
 
-    override fun game(seat: OnlineSeat): ServiceReply =
-        client(seat.baseUrl).getGame(seat.gameId, seat.credential)
+    override fun matchmake(baseUrl: String, playerToken: String, joinId: String): ServiceReply =
+        client(baseUrl).matchmake(playerToken, joinId)
 
-    override fun act(seat: OnlineSeat, action: MoveAction): ServiceReply =
-        client(seat.baseUrl).move(seat.gameId, seat.credential, action)
+    override fun cancelWaiting(
+        baseUrl: String,
+        playerToken: String,
+        cancelId: String
+    ): CancelReply = client(baseUrl).cancelWaiting(playerToken, cancelId)
+
+    override fun act(baseUrl: String, playerToken: String, action: MoveAction): ServiceReply =
+        client(baseUrl).move(playerToken, action)
 
     private fun client(baseUrl: String) = OnlineServiceClient(baseUrl, transport)
 }

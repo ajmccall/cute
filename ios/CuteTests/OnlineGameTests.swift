@@ -5,14 +5,14 @@ import Testing
 
 @MainActor @Suite struct OnlineGameTests {
     @Test func uncertainCancellationRetriesSameRequestAndShowsMatchedGame() async throws {
-        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
         var waiting = try #require(response["game"] as? [String: Any])
         waiting["state"] = "waiting"
         response["game"] = waiting
         let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
         let store = PendingTestStore()
         let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
-        let first = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let first = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await first.refresh()
         transport.failActions = true
         await first.cancelWaiting()
@@ -22,7 +22,7 @@ import Testing
         waiting["state"] = "playing"
         waiting["revision"] = 1
         transport.body = try JSONSerialization.data(withJSONObject: ["outcome": "matched", "seat": "white", "game": waiting])
-        let reopened = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let reopened = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await reopened.refresh()
         let posts = transport.requests.filter { $0.httpMethod == "POST" }
         #expect(posts.count == 2)
@@ -34,13 +34,13 @@ import Testing
 
     @Test(arguments: ["gameExpired", "gameRemoved"])
     func cancellationReceivesDefinitiveRemoval(code: String) async throws {
-        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
         var snapshot = try #require(response["game"] as? [String: Any])
         snapshot["state"] = "waiting"
         response["game"] = snapshot
         let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         transport.removalCode = code
         await game.cancelWaiting()
@@ -50,25 +50,25 @@ import Testing
     }
 
     @Test func cancellationConfirmsItsOwnOutcome() async throws {
-        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
         var snapshot = try #require(response["game"] as? [String: Any])
         snapshot["state"] = "waiting"
         response["game"] = snapshot
         let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         transport.body = Data(#"{"outcome":"cancelled"}"#.utf8)
         await game.cancelWaiting()
         #expect(game.connection == .unavailable)
         #expect(game.cancelled)
-        #expect(store.cancellationID != nil)
+        #expect(store.cancellationID == nil)
     }
 
     @Test func lostResignationIsNotShownAsAFinalResult() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         #expect(game.canResign)
         transport.failActions = true
@@ -80,8 +80,8 @@ import Testing
     }
 
     @Test func resetIsDistinguishedFromAnUnavailableConnection() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let transport = OnlineGameTestTransport(body: try playingReply())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         await game.refresh()
         transport.removed = true
         await game.refresh()
@@ -90,8 +90,8 @@ import Testing
     }
 
     @Test func expiredWaitingGameIsDistinguishedFromConnectionFailure() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let transport = OnlineGameTestTransport(body: try playingReply())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         await game.refresh()
         transport.removalCode = "gameExpired"
         await game.refresh()
@@ -102,30 +102,31 @@ import Testing
 
     @Test(arguments: ["take", "decline"])
     func responderSubmitsOnlyAnUnchangedPendingDouble(kind: String) async throws {
-        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
         response["seat"] = "black"
         var snapshot = try #require(response["game"] as? [String: Any])
+        snapshot["seat"] = "black"
         snapshot["state"] = "awaitingDouble"
         snapshot["pendingDouble"] = ["offerer": "white", "responder": "black"]
         response["game"] = snapshot
         let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         #expect(game.canAnswerDouble)
         #expect(!game.canResign)
         transport.failActions = true
         await game.answerDouble(take: kind == "take")
         #expect(store.pending?.kind == kind)
-        #expect(store.pending?.expectedRevision == 0)
+        #expect(store.pending?.expectedRevision == 1)
         #expect(game.reply?.game.state == .awaitingDouble)
         #expect(!game.canAnswerDouble)
     }
 
     @Test func openingDoubleIsSavedAndNotShownUntilConfirmed() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         #expect(game.canOfferDouble)
         transport.failActions = true
@@ -137,9 +138,9 @@ import Testing
     }
 
     @Test func foregroundRefreshShowsCheckingAndBlocksActionsUntilCurrent() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         game.tap(Square("e2")!)
         transport.holdFetch = true
@@ -160,8 +161,8 @@ import Testing
     }
 
     @Test func cancelledOldPollCannotMakeAForegroundRefreshCurrent() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let transport = OnlineGameTestTransport(body: try playingReply())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         let clock = TestClock()
         let visible = Task { await game.refreshWhileVisible(clock: clock) }
         while clock.sleepers == 0 { await Task.yield() }
@@ -180,19 +181,19 @@ import Testing
         await visible.value
         while transport.fetchGate == nil { await Task.yield() }
         #expect(game.connection == .checking)
-        #expect(game.reply?.game.revision == 0)
+        #expect(game.reply?.game.revision == 1)
         transport.fetchGate?.resume()
         while clock.sleepers == 0 { await Task.yield() }
         #expect(game.connection == .current)
-        #expect(game.reply?.game.revision == 1)
+        #expect(game.reply?.game.revision == 2)
         foreground.cancel()
         await foreground.value
     }
 
     @Test func acceptedActionDuringBackgroundCannotBypassForegroundCheck() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         let clock = TestClock()
         let visible = Task { await game.refreshWhileVisible(clock: clock) }
         while clock.sleepers == 0 { await Task.yield() }
@@ -212,19 +213,19 @@ import Testing
         while transport.fetchGate == nil { await Task.yield() }
         #expect(store.pending == nil)
         #expect(game.connection == .checking)
-        #expect(game.reply?.game.revision == 0)
+        #expect(game.reply?.game.revision == 1)
         transport.fetchGate?.resume()
         while clock.sleepers == 0 { await Task.yield() }
         #expect(game.connection == .current)
-        #expect(game.reply?.game.revision == 1)
+        #expect(game.reply?.game.revision == 2)
         #expect(transport.requests.filter { $0.httpMethod == "POST" }.count == 1)
         foreground.cancel()
         await foreground.value
     }
 
     @Test func visibleBoardRefreshesOnEntryThenEveryTwoSecondsUntilItsTaskEnds() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let transport = OnlineGameTestTransport(body: try playingReply())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         let clock = TestClock()
         let visible = Task { await game.refreshWhileVisible(clock: clock) }
         while clock.sleepers == 0 { await Task.yield() }
@@ -253,9 +254,9 @@ import Testing
     }
 
     @Test(.timeLimit(.minutes(1))) func removedGameStopsPollingAndStillSuspendsWhenItsTaskEnds() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         transport.removalCode = "gameRemoved"
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         let clock = TestClock()
         let visible = Task { await game.refreshWhileVisible(clock: clock) }
         while game.connection != .unavailable { await Task.yield() }
@@ -270,9 +271,9 @@ import Testing
     }
 
     @Test func moveTappedDuringAnUnchangedPollIsNotLost() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         game.tap(Square("e2")!)
         transport.holdFetch = true
@@ -287,14 +288,17 @@ import Testing
         await polling.value
         await move.value
         #expect(transport.requests.filter { $0.httpMethod == "POST" }.count == 1)
-        #expect(game.reply?.game.revision == 1)
+        #expect(game.reply?.game.revision == 2)
     }
 
     @Test func aWrongTurnSeatCannotSelectEvenIfTheReplyContainsMoves() async throws {
-        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
         response["seat"] = "black"
+        var gameSnapshot = try #require(response["game"] as? [String: Any])
+        gameSnapshot["seat"] = "black"
+        response["game"] = gameSnapshot
         let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         await game.refresh()
         game.tap(Square("e2")!)
         #expect(game.selection == nil)
@@ -306,33 +310,33 @@ import Testing
         ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5", "d6")
     ])
     func specialMovePreviewsComeFromTheService(fen: String, from: String, to: String) async throws {
-        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
         var snapshot = try #require(response["game"] as? [String: Any])
         snapshot["fen"] = fen
         snapshot["legalMoves"] = [["from": from, "to": to]]
         response["game"] = snapshot
         let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         await game.refresh()
         game.tap(try #require(Square(from)))
         #expect(game.destinations == [try #require(Square(to))])
     }
 
     @Test func aSnapshotForAnotherGameCannotBecomeTheConfirmedBoard() async throws {
-        var response = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
         var snapshot = try #require(response["game"] as? [String: Any])
         snapshot["id"] = "different-game"
         response["game"] = snapshot
         let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         await game.refresh()
         #expect(game.reply == nil)
         #expect(game.connection == .disconnected)
     }
 
     @Test func refreshingAnUnchangedRevisionPreservesAnInProgressSelection() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let transport = OnlineGameTestTransport(body: try playingReply())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         await game.refresh()
         game.tap(Square("e2")!)
         await game.refresh(polling: true)
@@ -341,52 +345,52 @@ import Testing
     }
 
     @Test func failedPendingSaveDoesNotSendTheMove() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         game.tap(Square("e2")!)
         store.failSave = true
         await game.move(to: Square("e4")!)
         #expect(transport.requests.count == 1)
         #expect(store.pending == nil)
-        #expect(game.reply?.game.revision == 0)
+        #expect(game.reply?.game.revision == 1)
         #expect(game.connection == .disconnected)
     }
 
     @Test func lostReplyRetriesTheSameSavedActionAfterReopening() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()
         let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
-        let first = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let first = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await first.refresh()
         first.tap(Square("e2")!)
         transport.failActions = true
         await first.move(to: Square("e4")!)
-        #expect(first.reply?.game.revision == 0)
+        #expect(first.reply?.game.revision == 1)
         #expect(first.connection == .disconnected)
         let pending = try #require(store.pending)
         transport.failActions = false
         transport.body = try fixtureResponse("lost-reply-retry")
-        let reopened = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let reopened = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await reopened.refresh()
         let sentBodies = transport.requests.filter { $0.httpMethod == "POST" }.compactMap(\.httpBody)
         #expect(sentBodies.count == 2)
         #expect(sentBodies.first == sentBodies.last)
         #expect(store.savedActions.first?.actionId == pending.actionId)
         #expect(store.pending == nil)
-        #expect(reopened.reply?.game.revision == 1)
+        #expect(reopened.reply?.game.revision == 2)
     }
 
     @Test func promotionCanBeCancelledWithoutSubmitting() async throws {
-        var reply = try #require(JSONSerialization.jsonObject(with: fixtureResponse("preassigned-seat")) as? [String: Any])
+        var reply = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
         var snapshot = try #require(reply["game"] as? [String: Any])
         snapshot["fen"] = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1"
         snapshot["legalMoves"] = ["queen", "rook", "bishop", "knight"].map { ["from": "a7", "to": "a8", "promotion": $0] }
         reply["game"] = snapshot
         let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: reply))
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         game.tap(Square("a7")!)
         await game.move(to: Square("a8")!)
@@ -406,57 +410,66 @@ import Testing
     }
 
     @Test func staleMoveIsNotRetriedAgainstANewerRevision() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         game.tap(Square("e2")!)
         transport.body = try fixtureResponse("move-accepted")
         transport.rejectActions = true
         await game.move(to: Square("e4")!)
         #expect(store.pending == nil)
-        #expect(game.reply?.game.revision == 1)
+        #expect(game.reply?.game.revision == 2)
         #expect(transport.requests.filter { $0.httpMethod == "POST" }.count == 1)
         #expect(game.actionRejected)
     }
 
     @Test func movingSendsOnlyAStoredIntentAndShowsTheConfirmedReply() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
+        let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await game.refresh()
         game.tap(Square("e2")!)
         transport.body = try fixtureResponse("move-accepted")
         await game.move(to: Square("e4")!)
         #expect(transport.requests.last?.httpMethod == "POST")
         #expect(store.savedActions.count == 1)
-        #expect(store.savedActions.first?.expectedRevision == 0)
+        #expect(store.savedActions.first?.expectedRevision == 1)
         #expect(store.pending == nil)
-        #expect(game.reply?.game.revision == 1)
+        #expect(game.reply?.game.revision == 2)
         #expect(game.position?[Square("e4")!]?.kind == .pawn)
     }
 
     @Test func olderRefreshDoesNotReplaceConfirmedNewerRevision() async throws {
         let transport = OnlineGameTestTransport(body: try fixtureResponse("move-accepted"))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         await game.refresh()
-        transport.body = try fixtureResponse("preassigned-seat")
+        transport.body = try playingReply()
         await game.refresh()
-        #expect(game.reply?.game.revision == 1)
+        #expect(game.reply?.game.revision == 2)
         #expect(game.position?.sideToMove == .black)
         game.tap(Square("e7")!)
         #expect(game.selection == nil)
     }
 
     @Test func confirmedOpeningShowsOnlyServerLegalDestinations() async throws {
-        let transport = OnlineGameTestTransport(body: try fixtureResponse("preassigned-seat"))
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", credential: "private-seat", pendingStore: PendingTestStore())
+        let transport = OnlineGameTestTransport(body: try playingReply())
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), gameID: "game-example", playerToken: "private-seat", pendingStore: PendingTestStore())
         await game.refresh()
         game.tap(Square("e2")!)
         #expect(game.selection == Square("e2"))
         #expect(game.destinations == Set([Square("e3")!, Square("e4")!]))
         #expect(game.position == .opening)
     }
+}
+
+/// The contract's playing snapshot wrapped as a reply from `GET /v1/me/game` (the snapshot itself carries seat).
+private func playingReply() throws -> Data {
+    let data = try fixtureResponse("lookup-playing")
+    let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let game = try #require(object["game"] as? [String: Any])
+    let seat = try #require(game["seat"] as? String)
+    return try JSONSerialization.data(withJSONObject: ["seat": seat, "game": game])
 }
 
 private func fixtureResponse(_ name: String) throws -> Data {

@@ -1,36 +1,37 @@
 package md.alasdair.cute.onlinegame
 
+import java.util.Base64
 import kotlinx.coroutines.CoroutineDispatcher
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.data.Captures
-import md.alasdair.cute.onlinegame.data.JoinResult
+import md.alasdair.cute.onlinegame.data.GoogleSignIn
+import md.alasdair.cute.onlinegame.data.GoogleSignInResult
 import md.alasdair.cute.onlinegame.data.OnlineGameService
-import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
-import md.alasdair.cute.onlinegame.data.PreassignedSeatSource
+import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
 import md.alasdair.cute.onlinegame.data.ServerAddressSource
 
 /**
- * One phone's online storage and its route to the online game service, all in memory.
- * [launch] opens them again as a relaunch does: a new repository over what was saved.
+ * One phone's Player sign-in, pending requests, pending action and route to the online game
+ * service, all in memory. [launch] opens them again as a relaunch does.
  */
 class OnlinePhone(private val dispatcher: CoroutineDispatcher) {
-    val seats = InMemorySeatStore()
-    val pendingJoins = InMemoryPendingJoinStore()
+    val signIns = InMemorySignInStore()
+    val requests = InMemoryRequestStore()
+    val actions = InMemoryPendingActionStore()
     val service = InMemoryService()
-    val matchmaking = InMemoryMatchmakingStore()
+    val google = FakeGoogleSignIn()
     var address = ServerAddressSource { ADDRESS }
-    val preassigned = InMemoryPreassignedSeat()
 
-    fun launch() = OnlineSeatRepository(
-        seats,
-        pendingJoins,
+    fun launch() = OnlinePlayerRepository(
+        signIns,
+        requests,
+        actions,
         service,
         address,
-        preassigned,
-        matchmaking,
+        google,
         dispatcher
     )
 
@@ -39,20 +40,23 @@ class OnlinePhone(private val dispatcher: CoroutineDispatcher) {
     }
 }
 
-class InMemoryMatchmakingStore : MatchmakingStore {
-    var record: MatchmakingRecord? = null
-    var failsSaves = false
-    val installation get() = record?.installation
-    val pending get() = record?.pending
-    override fun load() = record
-    override fun save(record: MatchmakingRecord) {
-        check(!failsSaves)
-        this.record = record
+class FakeGoogleSignIn : GoogleSignIn {
+    var result: GoogleSignInResult = GoogleSignInResult.Failed
+    var signsOut = 0
+    val nonces = mutableListOf<String>()
+
+    override suspend fun signIn(nonce: String): GoogleSignInResult {
+        nonces += nonce
+        return result
+    }
+
+    override suspend fun signOut() {
+        signsOut++
     }
 }
 
-class InMemorySeatStore : OnlineSeatStore {
-    var saved: OnlineSeat? = null
+class InMemorySignInStore : PlayerSignInStore {
+    var saved: PlayerSignIn? = null
     var unreadable = false
     var failsSaves = false
     var failsClears = false
@@ -60,138 +64,204 @@ class InMemorySeatStore : OnlineSeatStore {
     /** Runs when a write has just happened, before the store returns to its caller. */
     var afterWrite: () -> Unit = {}
 
-    override fun load(): OnlineSeat? {
-        check(!unreadable) { "Unreadable Seat record" }
+    override fun load(): PlayerSignIn? {
+        check(!unreadable) { "Unreadable Player sign-in record" }
         return saved
     }
 
-    override fun save(seat: OnlineSeat) {
-        check(!unreadable && !failsSaves) { "Could not save the Seat" }
-        saved = seat
-        afterWrite()
-    }
-
-    override fun clearRemoved(baseUrl: String, credential: String) {
-        check(!failsClears)
-        val seat = load() ?: return
-        check(seat.baseUrl == baseUrl && seat.credential == credential) { "Another Seat is saved" }
-        saved = null
-        afterWrite()
-    }
-}
-
-class InMemoryPendingJoinStore : PendingJoinStore {
-    var saved: PendingJoin? = null
-    var unreadable = false
-    var failsSaves = false
-    var failsClears = false
-
-    /** Runs when a write has just happened, before the store returns to its caller. */
-    var afterWrite: () -> Unit = {}
-
-    override fun load(): PendingJoin? {
-        check(!unreadable) { "Unreadable Pending join record" }
-        return saved
-    }
-
-    override fun save(pending: PendingJoin) {
-        check(!unreadable && !failsSaves) { "Could not save the Pending join" }
-        saved = pending
+    override fun save(value: PlayerSignIn) {
+        check(!unreadable && !failsSaves) { "Could not save the Player sign-in" }
+        saved = value
         afterWrite()
     }
 
     override fun clear() {
-        check(!unreadable && !failsClears) { "Could not clear the Pending join" }
+        check(!failsClears) { "Could not clear the Player sign-in" }
         saved = null
         afterWrite()
     }
 }
 
-/** The online game service as a phone meets it: [answer] decides each join it receives. */
+class InMemoryRequestStore : PendingRequestStore {
+    var saved: PendingRequest? = null
+    var unreadable = false
+    var failsSaves = false
+    var failsClears = false
+    var afterWrite: () -> Unit = {}
+
+    override fun load(): PendingRequest? {
+        check(!unreadable) { "Unreadable pending request record" }
+        return saved
+    }
+
+    override fun save(value: PendingRequest) {
+        check(!unreadable && !failsSaves) { "Could not save the pending request" }
+        val existing = saved
+        check(
+            existing == null ||
+                existing == value ||
+                existing.playerKey != value.playerKey
+        ) { "Another pending request is saved" }
+        saved = value
+        afterWrite()
+    }
+
+    override fun clear(request: PendingRequest) {
+        check(!unreadable && !failsClears) { "Could not clear the pending request" }
+        val existing = saved ?: return
+        check(existing == request) { "Another pending request is saved" }
+        saved = null
+        afterWrite()
+    }
+}
+
+class InMemoryPendingActionStore : PendingActionStore {
+    var saved: SavedPendingAction? = null
+    var unreadable = false
+    var failsSaves = false
+    var failsClears = false
+    var afterWrite: () -> Unit = {}
+
+    override fun load(): SavedPendingAction? {
+        check(!unreadable) { "Unreadable pending action record" }
+        return saved
+    }
+
+    override fun save(value: SavedPendingAction) {
+        check(!unreadable && !failsSaves) { "Could not save the pending action" }
+        val existing = saved
+        check(
+            existing == null ||
+                existing == value ||
+                existing.playerKey != value.playerKey
+        ) { "Another pending action is saved" }
+        saved = value
+        afterWrite()
+    }
+
+    override fun clear(pending: SavedPendingAction) {
+        check(!unreadable && !failsClears) { "Could not clear the pending action" }
+        val existing = saved ?: return
+        check(existing == pending) { "Another pending action is saved" }
+        saved = null
+        afterWrite()
+    }
+}
+
+data class ExchangeCall(val baseUrl: String, val idToken: String, val nonce: String)
+
+data class NameCall(val baseUrl: String, val playerToken: String, val name: String)
+
+data class JoinCall(val baseUrl: String, val playerToken: String, val joinId: String)
+
+data class CancelCall(val baseUrl: String, val playerToken: String, val cancelId: String)
+
+data class ActCall(val baseUrl: String, val playerToken: String, val action: MoveAction)
+
+/** The online game service as a phone meets it; each answer is chosen by the test. */
 class InMemoryService : OnlineGameService {
-    val associations = mutableListOf<Pair<OnlineSeat, String>>()
-    var associationAnswer: (
-        OnlineSeat,
-        String
-    ) -> ServiceReply = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
-    override fun associate(seat: OnlineSeat, installation: String): ServiceReply {
-        associations += seat to installation
-        return associationAnswer(seat, installation)
+    val exchanges = mutableListOf<ExchangeCall>()
+    var exchangeAnswer: (ExchangeCall) -> SessionReply = { SessionReply.Uncertain }
+    val signOuts = mutableListOf<Pair<String, String>>()
+    val lookups = mutableListOf<Pair<String, String>>()
+    var lookupAnswer: (baseUrl: String, playerToken: String) -> ServiceReply = {
+            _,
+            _
+        ->
+        ServiceReply.NoGame
+    }
+    val names = mutableListOf<NameCall>()
+    var nameAnswer: (NameCall) -> NameReply = { NameReply.Uncertain }
+    val matches = mutableListOf<JoinCall>()
+    var matchAnswer: (JoinCall) -> ServiceReply = { ServiceReply.Uncertain }
+    val cancels = mutableListOf<CancelCall>()
+    var cancelAnswer: (CancelCall) -> CancelReply = { CancelReply.Other(ServiceReply.Uncertain) }
+    val acts = mutableListOf<ActCall>()
+    var actAnswer: (ActCall) -> ServiceReply = { ServiceReply.Uncertain }
+
+    override fun exchange(baseUrl: String, idToken: String, nonce: String): SessionReply {
+        val call = ExchangeCall(baseUrl, idToken, nonce)
+        exchanges += call
+        return exchangeAnswer(call)
     }
 
-    val cancellations = mutableListOf<String>()
-    var cancelAnswer: (
-        OnlineSeat,
-        String
-    ) -> CancelReply = { _, _ -> CancelReply.Other(ServiceReply.Uncertain) }
-    override fun cancelWaiting(seat: OnlineSeat, cancelId: String): CancelReply {
-        cancellations += cancelId
-        return cancelAnswer(seat, cancelId)
+    override fun signOut(baseUrl: String, playerToken: String) {
+        signOuts += baseUrl to playerToken
     }
 
-    val matches = mutableListOf<MatchmakingJoin>()
-    var matchAnswer: (MatchmakingJoin) -> JoinResult = { JoinResult.NoAnswer }
-    override fun matchmake(pending: MatchmakingJoin): JoinResult {
-        matches += pending
-        return matchAnswer(pending)
+    override fun lookup(baseUrl: String, playerToken: String): ServiceReply {
+        lookups += baseUrl to playerToken
+        return lookupAnswer(baseUrl, playerToken)
     }
 
-    val joins = mutableListOf<PendingJoin>()
-    val seats = mutableListOf<OnlineSeat>()
-    val actions = mutableListOf<MoveAction>()
-    var answer: (PendingJoin) -> JoinResult = { JoinResult.NoAnswer }
-    var game: ServiceReply = ServiceReply.Uncertain
-
-    override fun join(pending: PendingJoin): JoinResult {
-        joins += pending
-        return answer(pending)
+    override fun setName(baseUrl: String, playerToken: String, name: String): NameReply {
+        val call = NameCall(baseUrl, playerToken, name)
+        names += call
+        return nameAnswer(call)
     }
 
-    override fun game(seat: OnlineSeat): ServiceReply {
-        seats += seat
-        return game
+    override fun matchmake(baseUrl: String, playerToken: String, joinId: String): ServiceReply {
+        val call = JoinCall(baseUrl, playerToken, joinId)
+        matches += call
+        return matchAnswer(call)
     }
 
-    override fun act(seat: OnlineSeat, action: MoveAction): ServiceReply {
-        seats += seat
-        actions += action
-        return game
+    override fun cancelWaiting(
+        baseUrl: String,
+        playerToken: String,
+        cancelId: String
+    ): CancelReply {
+        val call = CancelCall(baseUrl, playerToken, cancelId)
+        cancels += call
+        return cancelAnswer(call)
+    }
+
+    override fun act(baseUrl: String, playerToken: String, action: MoveAction): ServiceReply {
+        val call = ActCall(baseUrl, playerToken, action)
+        acts += call
+        return actAnswer(call)
     }
 }
 
-class InMemoryPreassignedSeat : PreassignedSeatSource {
-    var waiting: OnlineSeat? = null
+const val PLAYER_KEY = "player-subject"
+const val OTHER_PLAYER_KEY = "other-player-subject"
 
-    override fun read(): OnlineSeat? = waiting
-
-    override fun discard() {
-        waiting = null
-    }
+/** A Google ID token carrying [subject] in its payload, as the repository reads it locally. */
+fun googleIdToken(subject: String = PLAYER_KEY): String {
+    fun part(json: String) = Base64.getUrlEncoder().withoutPadding()
+        .encodeToString(json.toByteArray(Charsets.UTF_8))
+    return "${part("{\"alg\":\"none\"}")}.${part("{\"sub\":\"$subject\"}")}.sig"
 }
 
-/** This phone's Seat in `game-1`, as [PENDING] wins it. */
-val SEAT = OnlineSeat(OnlinePhone.ADDRESS, "game-1", "seat-credential")
+/** A signed-in Player with a confirmed name. */
+val SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, PLAYER_KEY, "player-token", "Ada")
 
-val PENDING = PendingJoin(OnlinePhone.ADDRESS, "invite-1", "seat-credential")
+/** A saved sign-in still choosing a first name. */
+val NAMELESS_SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, PLAYER_KEY, "player-token", null, "Ada")
 
 val ACTION = MoveAction("action-1", 1, "e2", "e4")
 
-/** The Game as the service confirms it to Black, with one legal move. */
-fun gameReply(gameId: String = "game-1") = ServiceReply.Game(
-    Side.Black,
+/** The Game the service confirms, with captured names and one legal move. */
+fun gameReply(
+    gameId: String = "game-1",
+    seat: Side = Side.White,
+    state: Snapshot.State = Snapshot.State.Playing,
+    revision: Long = 1
+) = ServiceReply.Game(
+    seat,
     Snapshot(
-        gameId, 1, Snapshot.State.Playing, Position.Opening, false, 1, null, Captures.None,
-        listOf(Move(Square.of("e2"), Square.of("e4")))
+        gameId,
+        revision,
+        state,
+        Position.Opening,
+        false,
+        1,
+        null,
+        Captures.None,
+        listOf(Move(Square.of("e2"), Square.of("e4"))),
+        names = SeatNames("Ada", "Grace")
     ),
     null
 )
 
-val JOIN_REPLY = gameReply()
-
-/** The Seat the service gives for [pending]: in [gameId], under the join's own credential. */
-fun seatFor(pending: PendingJoin, gameId: String = "game-1") =
-    OnlineSeat(pending.baseUrl, gameId, pending.credential)
-
-/** The service's answer that confirms [pending]. */
-fun joined(pending: PendingJoin, gameId: String = "game-1") =
-    JoinResult.Joined(seatFor(pending, gameId), gameReply(gameId))
+val GAME_REPLY = gameReply()
