@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Doubling cube</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div role="img" aria-label="{{label}}" style="width: {{box}}; height: {{box}}; position: relative; flex: none">
+  <sc-if value="{{isA}}" hint-placeholder-val="{{ true }}">
+    <div style="position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: {{gap}}; background: {{a.face}}; border: {{a.border}}; border-radius: {{radius}}; box-shadow: {{a.shadow}}; outline: {{a.outline}}; outline-offset: {{ringOffset}}; font-family: Newsreader, Georgia, serif; color: {{a.num}}">
+      <span style="font-size: {{numSize}}; font-weight: 600; line-height: 0.9; font-variant-numeric: lining-nums">{{value}}</span>
+      <div style="display: flex; gap: {{pipGap}}">
+        <sc-for list="{{pips}}" as="p" hint-placeholder-count="6">
+          <span style="width: {{pipSize}}; height: {{pipSize}}; border-radius: 50%; background: {{p.a}}"></span>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{isB}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: {{gap}}; background: #1B222B; border: {{b.border}}; border-radius: {{radius}}; box-shadow: {{b.shadow}}; outline: {{b.outline}}; outline-offset: {{ringOffset}}; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; color: {{b.num}}">
+      <span style="font-size: {{numSizeB}}; font-weight: 600; line-height: 0.85; text-shadow: {{b.textShadow}}">{{value}}</span>
+      <div style="display: flex; gap: {{pipGap}}">
+        <sc-for list="{{pips}}" as="p" hint-placeholder-count="6">
+          <span style="width: {{tickW}}; height: {{tickH}}; border-radius: 1px; background: {{p.b}}"></span>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{isC}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: {{gap}}; background: {{c.fill}}; border: {{c.border}}; border-radius: 2px; outline: {{c.outline}}; outline-offset: 3px; font-family: 'IBM Plex Mono', ui-monospace, monospace; color: {{c.text}}">
+      <span style="font-size: {{numSizeC}}; font-weight: 600; line-height: 0.9; letter-spacing: -0.02em">{{value}}</span>
+      <div style="display: flex; gap: {{pipGap}}">
+        <sc-for list="{{pips}}" as="p" hint-placeholder-count="6">
+          <span style="width: {{tickW}}; height: {{tickH}}; background: {{p.c}}"></span>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"set":{"editor":"enum","options":["a","b","c"],"default":"a"},"value":{"editor":"enum","options":[1,2,4,8,16,32,64],"default":4},"size":{"editor":"int","min":24,"max":160,"default":96},"state":{"editor":"enum","options":["held","proposed","primed"],"default":"held"},"$preview":{"width":96,"height":96}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const set = this.props.set ?? 'a';
+    const value = Number(this.props.value ?? 4);
+    const s = Number(this.props.size ?? 96);
+    const state = this.props.state ?? 'held';
+    const L = Math.max(0, Math.min(6, Math.round(Math.log2(value || 1))));
+    const k = s / 56;
+    const px = (n) => (Math.round(n * 10) / 10) + 'px';
+    const proposed = state === 'proposed';
+    const primed = state === 'primed';
+
+    const aFace = ['#FBF6EA', '#FBF3E2', '#FAEDD5', '#F9E4C4', '#F7D8B3', '#F4C9A6', '#F0B79B'][L];
+    const aNum = ['#1F1A14', '#1F1A14', '#5C3A10', '#7A3410', '#8A2B12', '#9A2015', '#7E1411'][L];
+    const aGlow = ['rgba(0,0,0,0)', 'rgba(232,190,110,0.35)', 'rgba(232,170,80,0.45)', 'rgba(224,138,60,0.5)', 'rgba(212,98,42,0.55)', 'rgba(190,58,34,0.6)', 'rgba(158,31,26,0.7)'][L];
+    const aSpread = [0, 2, 3, 4, 6, 8, 10][L] * k;
+    const aBlur = [0, 8, 12, 16, 22, 28, 36][L] * k;
+
+    const bNum = ['#ECE7DC', '#F3E3C1', '#FFD27A', '#FFB255', '#FF8A3D', '#FF5A36', '#FF3B30'][L];
+    const bGlow = ['rgba(236,231,220,0.10)', 'rgba(243,227,193,0.22)', 'rgba(255,210,122,0.32)', 'rgba(255,178,85,0.42)', 'rgba(255,138,61,0.52)', 'rgba(255,90,54,0.62)', 'rgba(255,59,48,0.78)'][L];
+    const bBlur = [4, 10, 16, 22, 28, 36, 46][L] * k;
+    const bSpread = [0, 1, 2, 3, 4, 6, 8][L] * k;
+
+    const cFill = ['#FFFFFF', '#FCEDE6', '#F9D5C6', '#F2AE95', '#E9805F', '#DD5539', '#C2321C'][L];
+    const cText = L === 6 ? '#FFFFFF' : '#111111';
+
+    const pips = [0, 1, 2, 3, 4, 5].map((i) => ({
+      a: i < L ? aNum : 'rgba(31,26,20,0.18)',
+      b: i < L ? bNum : 'rgba(236,231,220,0.18)',
+      c: i < L ? cText : (L === 6 ? 'rgba(255,255,255,0.35)' : 'rgba(17,17,17,0.18)')
+    }));
+
+    const stateText = proposed ? ', offered' : (primed ? ', automatic double next' : '');
+    return {
+      label: 'Doubling cube showing ' + value + stateText,
+      value,
+      isA: set === 'a', isB: set === 'b', isC: set === 'c',
+      box: px(s),
+      radius: px(s * 0.18),
+      gap: px(s * 0.07),
+      numSize: px(s * 0.46),
+      numSizeB: px(s * 0.54),
+      numSizeC: px(s * 0.4),
+      pipSize: px(Math.max(3, s * 0.075)),
+      pipGap: px(Math.max(2, s * 0.04)),
+      tickW: px(Math.max(3, s * 0.08)),
+      tickH: px(Math.max(2, s * 0.05)),
+      ringOffset: px(Math.max(3, s * 0.1)),
+      pips,
+      a: {
+        face: aFace, num: aNum,
+        border: (proposed ? '1.5px dashed ' : '1.5px solid ') + '#1F1A14',
+        shadow: 'inset 0 ' + px(-s * 0.06) + ' 0 rgba(31,26,20,0.14), 0 1px 2px rgba(31,26,20,0.25), 0 0 ' + px(aBlur) + ' ' + px(aSpread) + ' ' + aGlow,
+        outline: primed ? '2px solid ' + aNum : '0 solid transparent'
+      },
+      b: {
+        num: bNum,
+        border: proposed ? '1.5px dashed ' + bNum : '1px solid rgba(236,231,220,0.16)',
+        shadow: '0 0 ' + px(bBlur) + ' ' + px(bSpread) + ' ' + bGlow + ', inset 0 0 ' + px(s * 0.3) + ' ' + bGlow,
+        textShadow: '0 0 ' + px(s * 0.2) + ' ' + bGlow,
+        outline: primed ? '2px solid ' + bNum : '0 solid transparent'
+      },
+      c: {
+        fill: cFill, text: cText,
+        border: proposed ? '2px dashed #111111' : '2px solid #111111',
+        outline: primed ? '2px solid #111111' : '0 solid transparent'
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!-- @dsCard group="Actions" height=260 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600;700&amp;display=swap">
+<style>
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-display); }
+.wrap { padding: 20px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.cap { font-family: var(--font-mono); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--ink-muted); text-transform: uppercase; margin: 0 0 8px; }
+
+</style>
+</head>
+<body>
+<div class="wrap" style="width: 342px; display: block">
+  <section role="alertdialog" aria-labelledby="dlg" style="padding: 16px; background: var(--white); border: var(--rule-strong) solid var(--ink); display: flex; flex-direction: column; gap: 10px">
+    <p class="label" style="margin: 0">RESIGN</p>
+    <h1 id="dlg" class="decision" style="margin: 0">Resign this game?</h1>
+    <p class="body" style="margin: 0">White wins 4 points and the game.</p>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2)">
+      <button type="button" class="button" style="height: 48px; background: var(--ink); color: var(--on-ink); border: none; border-radius: var(--radius-sm); font-size: 16px">Resign</button>
+      <button type="button" style="height: 48px; background: transparent; border: var(--rule) solid var(--ink); border-radius: var(--radius-sm); font: 600 15px var(--font-display); color: var(--ink)">Keep playing</button>
+    </div>
+  </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+ "lockup_pt": [
+  250.99,
+  162.84
+ ],
+ "mark_visible_pt": 42.6,
+ "G1": 38.0,
+ "G2": 20.7,
+ "cap_up": 50.4,
+ "cap_chess": 11.2,
+ "ios_launch_pt": [
+  240.0,
+  155.7
+ ],
+ "android_fg_scale": 0.7359,
+ "android_mark_extent_dp": 45.3,
+ "android_farthest_corner_dp": 32.0,
+ "splash_mark_extent_dp": 130.1,
+ "branding_scale": 0.701,
+ "branding_wordmark_dp": [
+  176.0,
+  57.7
+ ]
+}
