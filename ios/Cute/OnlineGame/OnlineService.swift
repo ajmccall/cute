@@ -1,6 +1,6 @@
 import Foundation
 
-struct OnlineAction: Codable {
+struct OnlineAction: Codable, Equatable {
     let actionId: String
     let expectedRevision: Int
     let kind: String
@@ -46,67 +46,58 @@ enum OnlineServiceError: Error {
     case server(status: Int, code: String?)
 }
 
+/// The HTTPS routes of the shared contract (server/contract/openapi.json, version 2.0.0). One credential type:
+/// the Player token from `POST /v1/sessions`.
 struct OnlineService {
     let baseURL: URL
     let transport: any OnlineTransport
 
-    func matchmake(joinID: String, credential: String, installation: String) async throws -> OnlineGameReply {
-        var request = try makeRequest(path: "v1/matchmaking/joins", credential: installation)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(["joinId": joinID, "credential": credential])
+    func createSession(idToken: String, nonce: String) async throws -> OnlineSessionReply {
+        var request = try makeRequest(path: "v1/sessions", method: "POST")
+        request.httpBody = try encode(["idToken": idToken, "nonce": nonce])
         return try await send(request)
     }
 
-    func associate(gameID: String, credential: String, installation: String) async throws -> OnlineGameReply {
-        var request = try makeRequest(id: gameID, credential: credential)
-        request.url?.append(component: "associate")
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(["installation": installation])
+    /// Best-effort sign-out; the contract always answers 204, even for a dead or missing token.
+    func signOut(playerToken: String) async throws {
+        var request = try makeRequest(path: "v1/session", method: "DELETE", playerToken: playerToken)
+        request.httpBody = nil
+        let (_, response) = try await transport.send(request)
+        guard response.statusCode == 204 else {
+            throw OnlineServiceError.server(status: response.statusCode, code: nil)
+        }
+    }
+
+    func lookupGame(playerToken: String) async throws -> OnlineSnapshot? {
+        let request = try makeRequest(path: "v1/me/game", method: "GET", playerToken: playerToken)
+        let reply: OnlineGameLookup = try await send(request)
+        return reply.game
+    }
+
+    func saveName(_ name: String, playerToken: String) async throws -> OnlineNameReply {
+        var request = try makeRequest(path: "v1/me/name", method: "PUT", playerToken: playerToken)
+        request.httpBody = try encode(["name": name])
         return try await send(request)
     }
 
-    func cancelWaiting(gameID: String, credential: String, cancelID: String) async throws -> OnlineCancellationReply {
-        var request = try makeRequest(id: gameID, credential: credential)
-        request.url?.append(component: "cancel-waiting")
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(["cancelId": cancelID])
+    func join(joinID: String, playerToken: String) async throws -> OnlineGameReply {
+        var request = try makeRequest(path: "v1/me/joins", method: "POST", playerToken: playerToken)
+        request.httpBody = try encode(["joinId": joinID])
         return try await send(request)
     }
 
-    func join(invite: String, credential: String) async throws -> OnlineGameReply {
-        var request = try makeRequest(path: "v1/game-joins", credential: credential)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(["invite": invite])
+    func cancelWaiting(cancelID: String, playerToken: String) async throws -> OnlineCancellationReply {
+        var request = try makeRequest(path: "v1/me/cancel-waiting", method: "POST", playerToken: playerToken)
+        request.httpBody = try encode(["cancelId": cancelID])
         return try await send(request)
     }
 
-    func game(id: String, credential: String?) async throws -> OnlineGameReply {
-        let request = try makeRequest(id: id, credential: credential)
-        return try await send(request)
-    }
-
-    func submit(_ action: OnlineAction, gameID: String, credential: String) async throws -> OnlineActionReply {
-        var request = try makeRequest(id: gameID, credential: credential, action: true)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    func submit(_ action: OnlineAction, playerToken: String) async throws -> OnlineActionReply {
+        var request = try makeRequest(path: "v1/me/game/actions", method: "POST", playerToken: playerToken)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         request.httpBody = try encoder.encode(action)
         return try await send(request)
-    }
-
-    private func makeRequest(id: String, credential: String?, action: Bool = false) throws -> URLRequest {
-        guard !id.isEmpty, id != ".", id != "..", !id.contains("/"), !id.contains("\\")
-        else { throw OnlineServiceError.invalidURL }
-        var request = try makeRequest(path: "v1/games", credential: credential)
-        var url = request.url!.appending(component: id)
-        if action { url.append(component: "actions") }
-        request.url = url
-        return request
     }
 
     /// The one check of a server address: HTTPS and a host, with no user, password, query, fragment or path.
@@ -118,11 +109,21 @@ struct OnlineService {
             && components.fragment == nil && (components.path.isEmpty || components.path == "/")
     }
 
-    private func makeRequest(path: String, credential: String?) throws -> URLRequest {
+    private func encode(_ body: [String: String]) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(body)
+    }
+
+    private func makeRequest(path: String, method: String, playerToken: String? = nil) throws -> URLRequest {
         guard Self.accepts(baseURL) else { throw OnlineServiceError.invalidURL }
         var request = URLRequest(url: baseURL.appending(path: path))
-        if let credential {
-            request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization")
+        request.httpMethod = method
+        if let playerToken {
+            request.setValue("Bearer \(playerToken)", forHTTPHeaderField: "Authorization")
+        }
+        if method == "POST" || method == "PUT" {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         return request
     }
@@ -130,7 +131,8 @@ struct OnlineService {
     private func send<Reply: Decodable>(_ request: URLRequest) async throws -> Reply {
         let (data, response) = try await transport.send(request)
         guard response.statusCode == 200 else {
-            throw OnlineServiceError.server(status: response.statusCode, code: try? JSONDecoder().decode(OnlineErrorBody.self, from: data).error)
+            throw OnlineServiceError.server(status: response.statusCode,
+                                            code: try? JSONDecoder().decode(OnlineErrorBody.self, from: data).error)
         }
         return try JSONDecoder().decode(Reply.self, from: data)
     }

@@ -2,852 +2,973 @@ import Foundation
 import Testing
 @testable import Cute
 
-/// What this phone holds for online play, through `OnlineAccess`, with its saved record and the
-/// online game service both in memory.
+/// The Online play state machine through `OnlineAccess`, with the contract's HTTP routes in memory and the
+/// real Player-scoped secure rules in an in-memory store.
 @MainActor @Suite struct OnlineAccessTests {
-    @Test func uncertainWaitingCancellationIsSavedBeforeSendingAndRetriedAfterLaunch() async throws {
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        let phone = Phone(seat: seat)
-        phone.service.joinedGame.state = "waiting"
-        let game = try #require(phone.launch().game)
-        await game.refresh()
-        phone.service.reachable = false
-        await game.cancelWaiting()
-        let first = try #require(phone.service.cancellations.first)
-        #expect(phone.store.savedCancellation == first)
-        let reopened = try #require(phone.launch().game)
-        phone.service.reachable = true
-        await reopened.refresh()
-        #expect(phone.service.cancellations == [first, first])
-        #expect(reopened.connection == .unavailable)
+    // MARK: - Entry and saved sign-in
+
+    @Test func aSavedSignInShowsTheConfirmedGameWithoutAnotherGooglePrompt() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot(state: "playing", revision: 4)
+        let google = StubGoogle()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: google)
+        await access.open()
+        guard case .signedIn(let signed) = access.status, case .game(let game) = signed.game else {
+            Issue.record("Expected a signed-in Player with their game")
+            return
+        }
+        #expect(signed.name == "Ada")
+        #expect(game.reply?.game.id == "game-example")
+        #expect(game.reply?.game.revision == 4)
+        #expect(game.reply?.game.names.white == "Ada")
+        #expect(game.reply?.game.names.black == "Grace")
+        #expect(google.nonces.isEmpty, "A valid saved sign-in needs no Google prompt")
+        #expect(backend.requests.map(\.path) == ["/v1/me/game"])
+        #expect(backend.requests.first?.authorization == "Bearer player-token")
     }
 
-    @Test func cancellationThatCannotBeSavedIsNotSent() async throws {
-        let phone = Phone(seat: OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
-        phone.service.joinedGame.state = "waiting"
-        let game = try #require(phone.launch().game)
-        await game.refresh()
-        phone.store.failing = [.saveCancellation]
-        await game.cancelWaiting()
-        #expect(phone.service.cancellations.isEmpty)
-        #expect(game.connection == .disconnected)
+    @Test func noSavedSignInStartsSignedOutWithNoGameAccess() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        #expect(access.signedOutNotice == nil)
+        if case .signedOut(nil) = access.status {} else { Issue.record("Expected signed out") }
+        #expect(backend.requests.isEmpty)
     }
 
-    @Test func matchingWinsWhileCancellationIsPending() async throws {
-        let phone = Phone(seat: OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
-        phone.service.joinedGame.state = "waiting"
-        let game = try #require(phone.launch().game)
-        await game.refresh()
-        phone.service.cancellationMatched = true
-        await game.cancelWaiting()
-        #expect(game.connection == .current)
-        #expect(game.reply?.game.state == .playing)
-        #expect(phone.store.savedCancellation == nil)
+    @Test func aSavedUnnamedSignInOpensNameChoiceWithoutShowingGameData() async {
+        let store = InMemoryPlayerStore(signIn: signIn(name: nil))
+        let backend = FakeBackend()
+        backend.lookupUnnamed = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        guard case .choosingName(let choice) = access.status else {
+            Issue.record("Expected the name screen for an unnamed Player")
+            return
+        }
+        #expect(choice.isInitial)
+        #expect(choice.currentName == nil)
+        #expect(access.signedInGame == nil)
     }
 
-    @Test func cancellationSurvivesReopeningTheKeychainRecord() async throws {
-        let account = UUID().uuidString
-        let store = KeychainOnlineSeatStore(account: account)
-        defer { try? store.removeForTesting() }
-        try store.provision(OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
-        let service = InMemoryOnlineService()
-        service.joinedGame.state = "waiting"
-        let address = TestServerAddress()
-        let access = OnlineAccess(store: store, route: service, address: address)
-        let game = try #require(access.game)
-        await game.refresh()
-        service.reachable = false
-        await game.cancelWaiting()
-        let first = try #require(service.cancellations.first)
-        let reopened = OnlineAccess(store: KeychainOnlineSeatStore(account: account), route: service, address: address)
-        service.reachable = true
-        await (try #require(reopened.game)).refresh()
-        #expect(service.cancellations == [first, first])
-        #expect(try #require(reopened.game).connection == .unavailable)
+    @Test func anUnreadableSignInOffersRetryWithoutDiscardingTheRecord() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        store.unreadable = true
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        #expect(access.signedOutNotice == .unreadable)
+        store.unreadable = false
+        let kept = try? store.signIn()
+        #expect(kept != nil, "The unreadable record is not discarded")
+        await access.open()
+        #expect(access.signedInGame != nil)
     }
 
-    @Test func aFinishedLegacySeatIsAssociatedBeforeJoiningAgain() async throws {
-        let account = UUID().uuidString
-        let store = KeychainOnlineSeatStore(account: account)
-        defer { try? store.removeForTesting() }
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        try store.provision(seat)
-        let service = InMemoryOnlineService()
-        service.joinedGame.state = "finished"
-        let access = OnlineAccess(store: store, route: HTTPOnlineServiceRoute(transport: service), address: TestServerAddress())
-        let game = try #require(access.game)
-        await game.refresh()
-        await access.joinAfterFinished(game)
-        #expect(service.associations.count == 1)
-        #expect(try store.installationSecret() == service.associations.first)
+    @Test func aSignInCheckOutageKeepsTheSignInAndOffersRetry() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupFails = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        if case .signInUnreachable = access.status {} else { Issue.record("Expected the sign-in outage state") }
+        #expect(access.signedOutNotice == nil, "An outage is not sign-out")
+        let kept = try? store.signIn()
+        #expect(kept != nil)
+        backend.lookupFails = false
+        backend.lookupGame = snapshot()
+        await access.retrySignIn()
+        #expect(access.signedInGame?.reply?.game.id == "game-example")
     }
 
-    @Test func finishedGameCanJoinAgainWithANewSeatAndTheSameInstallation() async throws {
-        let account = UUID().uuidString
-        let store = KeychainOnlineSeatStore(account: account)
-        defer { try? store.removeForTesting() }
-        let oldSeat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        try store.provision(oldSeat)
-        let service = InMemoryOnlineService()
-        service.joinedGame.state = "finished"
-        let address = TestServerAddress()
-        address.url = serviceAddress
-        let access = OnlineAccess(store: store, route: HTTPOnlineServiceRoute(transport: service), address: address)
-        let game = try #require(access.game)
-        await game.refresh()
-        await access.joinAfterFinished(game)
-        service.joinedGame.state = "waiting"
-        await access.startOrResumeJoin()
-        let newSeat = try #require(try store.seat())
-        #expect(newSeat.gameID == "game-2")
-        #expect(newSeat.credential != oldSeat.credential)
-        #expect(service.matchmakingInstallation == service.associations.first)
+    @Test func aConfirmedInvalidSavedSignInClearsTheRecordAndShowsTheSignedOutMessage() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.invalidToken = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        #expect(access.signedOutNotice == .invalidSignIn)
+        let cleared = try? store.signIn()
+        #expect(cleared == nil)
+        #expect(access.signedInGame == nil)
     }
 
-    @Test func uncertainAssociationRetainsSeatAndRetriesTheSameInstallation() async throws {
-        let account = UUID().uuidString
-        let store = KeychainOnlineSeatStore(account: account)
-        defer { try? store.removeForTesting() }
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        try store.provision(seat)
-        let service = InMemoryOnlineService()
-        service.joinedGame.state = "finished"
-        let access = OnlineAccess(store: store, route: HTTPOnlineServiceRoute(transport: service), address: TestServerAddress())
-        let game = try #require(access.game)
-        await game.refresh()
-        service.associationStatus = 503
-        await access.joinAfterFinished(game)
-        #expect(try store.seat() == seat)
-        let savedSecret = try store.installationSecret()
-        let secret = try #require(savedSecret)
-        service.associationStatus = 200
-        await access.joinAfterFinished(game)
-        #expect(service.associations == [secret, secret])
-        #expect(try store.seat() == nil)
+    @Test func anOutstandingReplyFromTheOldSignInDoesNotRestoreItsView() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        backend.holdLookup = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        let opening = Task { await access.open() }
+        while backend.lookupGate == nil { await Task.yield() }
+        await access.signOut()
+        #expect(access.signedOutNotice == nil)
+        backend.releaseLookup()
+        await opening.value
+        if case .signedOut(nil) = access.status {} else { Issue.record("An old reply restored a signed-in view") }
+        #expect(access.signedInGame == nil)
     }
 
-    @Test func authenticatedRemovalSettlesLegacyAssociation() async throws {
-        let account = UUID().uuidString
-        let store = KeychainOnlineSeatStore(account: account)
-        defer { try? store.removeForTesting() }
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        try store.provision(seat)
-        let service = InMemoryOnlineService()
-        service.removedGames.insert("game-1")
-        service.associationStatus = 410
-        let access = OnlineAccess(store: store, route: HTTPOnlineServiceRoute(transport: service), address: TestServerAddress())
-        let game = try #require(access.game)
-        await game.refresh()
-        #expect(await access.releaseRemovedGame(game) == .discarded)
-        #expect(try store.seat() == nil)
-        #expect(try store.installationSecret() == service.associations.first)
+    @Test func newestSignInOnAnotherPhoneRecoversLatestConfirmedGameOnThisFreshInstall() async throws {
+        let store = InMemoryPlayerStore(signIn: OnlineSignIn(endpoint: serviceAddress, playerToken: "newest-token", playerKey: "ada-sub", name: "Ada"))
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot(state: "playing", revision: 7)
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        #expect(access.signedInGame?.reply?.game.revision == 7)
+        #expect(backend.requests.map(\.path) == ["/v1/me/game"])
+        #expect(backend.requests.contains { $0.path == "/v1/me/joins" } == false, "No join request is reconstructed")
     }
 
-    @Test func aPhoneWithNothingSavedHoldsNoSeat() {
-        let phone = Phone()
-        #expect(phone.launch().held == "no Seat")
+    // MARK: - Google sign-in and name gate
+
+    @Test func signInWithGoogleCreatesAPlayerAndOpensTheSuggestedNameScreen() async throws {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        let google = StubGoogle(subject: "ada-sub")
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: google)
+        await access.open()
+        await access.signInWithGoogle()
+        guard case .choosingName(let choice) = access.status else {
+            Issue.record("A new Player must choose a name before Join or Resume")
+            return
+        }
+        #expect(choice.prefilled == "Ada")
+        #expect(choice.isInitial)
+        #expect(try store.signIn()?.name == nil, "The suggestion is never saved silently")
+        let session = try #require(backend.requests.first { $0.path == "/v1/sessions" })
+        #expect(session.authorization == nil)
+        #expect(session.body?["nonce"] as? String == google.nonces.first)
+        #expect(session.body?["idToken"] as? String == StubGoogle.token(subject: "ada-sub", nonce: google.nonces[0]))
+        #expect(backend.requests.contains { $0.path == "/v1/me/name" } == false)
     }
 
-    @Test func aSavedSeatIsHeldWithItsGame() throws {
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        let phone = Phone(seat: seat)
-        let access = phone.launch()
-        #expect(access.held == "Seat")
-        #expect(try #require(access.game).isSeat(seat))
+    @Test func cancellingGoogleSignInReturnsToTheSignedOutEntryWithoutChangingAnything() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        let google = StubGoogle(outcome: .cancelled)
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: google)
+        await access.open()
+        await access.signInWithGoogle()
+        if case .signedOut(nil) = access.status {} else { Issue.record("Expected the signed-out entry with no error") }
+        let cleared = try? store.signIn()
+        #expect(cleared == nil)
+        #expect(backend.requests.isEmpty)
     }
 
-    @Test func aRecordThatCannotBeReadIsNotTreatedAsAbsent() {
-        let phone = Phone(seat: OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
-        phone.store.unreadable = true
-        let access = phone.launch()
-        #expect(access.held == "cannot read")
-        phone.store.unreadable = false
-        access.open()
-        #expect(access.held == "Seat")
+    @Test func anUnsuccessfulGoogleSignInShowsTheGoogleFailureMessage() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle(outcome: .failed))
+        await access.open()
+        await access.signInWithGoogle()
+        #expect(access.signedOutNotice == .signInFailed)
     }
 
-    @Test func aNewJoinIsSavedAsAPendingJoinBeforeItIsSent() async throws {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        let access = phone.launch()
+    @Test func anInvalidSessionExchangeShowsTheGoogleFailureMessage() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        backend.sessionStatus = 401
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.signInWithGoogle()
+        #expect(access.signedOutNotice == .signInFailed)
+        let cleared = try? store.signIn()
+        #expect(cleared == nil)
+    }
+
+    @Test func anExchangeOutageKeepsTheNonceAndRetryResendsTheSameRequest() async throws {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        backend.sessionFails = true
+        let google = StubGoogle()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: google)
+        await access.open()
+        await access.signInWithGoogle()
+        #expect(access.signedOutNotice == .serviceUnreachable)
+        let cleared = try? store.signIn()
+        #expect(cleared == nil)
+        let first = try #require(backend.requests.first { $0.path == "/v1/sessions" })
+        backend.sessionFails = false
+        await access.retrySignIn()
+        let sessionRequests = backend.requests.filter { $0.path == "/v1/sessions" }
+        #expect(sessionRequests.count == 2)
+        #expect(sessionRequests.first?.body?["nonce"] as? String == sessionRequests.last?.body?["nonce"] as? String)
+        #expect(sessionRequests.first?.body?["idToken"] as? String == sessionRequests.last?.body?["idToken"] as? String)
+        #expect(google.nonces.count == 1, "Retry reuses the exchange, not a new Google prompt")
+        #expect(first.path == "/v1/sessions")
+        if case .choosingName = access.status {} else { Issue.record("Expected the name screen after the retried exchange") }
+    }
+
+    @Test func signInWithAConfirmedNameShowsTheConfirmedGameStatus() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        backend.sessionReply = makeSessionReply(name: "Ada", suggested: nil)
+        backend.lookupGame = snapshot(state: "waiting", revision: 0)
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.signInWithGoogle()
+        guard case .signedIn(let signed) = access.status, case .game = signed.game else {
+            Issue.record("Expected a signed-in Player with their returned game")
+            return
+        }
+        #expect(signed.name == "Ada")
+        #expect((try? store.signIn())?.name == "Ada")
+    }
+
+    @Test func savingTheNamePersistsItAndUnblocksGameAccess() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        backend.lookupUnnamed = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.signInWithGoogle()
+        await access.saveName("  Ada  ")
+        let put = backend.requests.first { $0.path == "/v1/me/name" }
+        #expect(put?.body?["name"] as? String == "  Ada  ", "The entered text is sent for the service to normalise")
+        #expect(put?.authorization == "Bearer player-token")
+        #expect((try? store.signIn())?.name == "Ada")
+        #expect(access.signedInName == "Ada")
+        if case .signedIn(let signed) = access.status, case .none = signed.game {} else {
+            Issue.record("A confirmed name with no game offers Join")
+        }
+    }
+
+    @Test func aTakenNameKeepsTheEnteredTextAndShowsTheTakenError() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        backend.nameStatus = 409
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.signInWithGoogle()
+        await access.saveName("Grace")
+        #expect(access.nameError == .taken)
+        if case .choosingName = access.status {} else { Issue.record("A taken name stays on the name screen") }
+        #expect((try? store.signIn())?.name == nil)
+    }
+
+    @Test func anInvalidNameKeepsTheEnteredTextAndShowsTheInvalidError() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        backend.nameStatus = 422
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.signInWithGoogle()
+        await access.saveName("Ada 😀")
+        #expect(access.nameError == .invalid)
+        if case .choosingName = access.status {} else { Issue.record("An invalid name stays on the name screen") }
+        #expect((try? store.signIn())?.name == nil)
+    }
+
+    @Test func aNameSaveOutageKeepsTheNameScreenAndRetriesTheSameConfirmedResult() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        backend.nameFails = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.signInWithGoogle()
+        await access.saveName("Ada")
+        #expect(access.nameError == .unreachable)
+        #expect((try? store.signIn())?.name == nil)
+        backend.nameFails = false
+        await access.saveName("Ada")
+        #expect(access.nameError == nil)
+        #expect(access.signedInName == "Ada")
+    }
+
+    @Test func backFromFirstTimeNameChoiceReturnsToTheSignedOutEntryWithoutChoosingAName() async {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.signInWithGoogle()
+        access.cancelNameChoice()
+        if case .signedOut(nil) = access.status {} else { Issue.record("Back returns to the signed-out entry") }
+        let cleared = try? store.signIn()
+        #expect(cleared == nil)
+        #expect(backend.requests.contains { $0.path == "/v1/me/name" } == false)
+    }
+
+    @Test func renamingAConfirmedPlayerLeavesCapturedSeatNamesAndNativeBackUnchanged() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn(name: "Ada"))
+        let backend = FakeBackend()
+        let original = snapshot(state: "playing", revision: 2, names: ("Ada", "Grace"))
+        backend.lookupGame = original
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        access.beginRename()
+        guard case .choosingName(let choice) = access.status else {
+            Issue.record("Change name opens the same name screen prefilled")
+            return
+        }
+        #expect(choice.prefilled == "Ada")
+        #expect(!choice.isInitial)
+        access.cancelNameChoice()
+        #expect(access.signedInName == "Ada")
+        #expect(access.signedInGame?.reply?.game.names.white == "Ada")
+
+        access.beginRename()
+        backend.nextName = "Ada2"
+        backend.lookupGame = original
+        await access.saveName("Ada2")
+        #expect(access.signedInName == "Ada2")
+        #expect((try? store.signIn())?.name == "Ada2")
+        #expect(access.signedInGame?.reply?.game.names.white == "Ada", "A rename never changes the captured Seat name")
+        #expect(access.signedInGame?.reply?.game.names.black == "Grace")
+    }
+
+    // MARK: - Sign out
+
+    @Test func signOutClearsLocalSignInEvenWhenTheServiceIsUnreachableAndLeavesTheGameAlone() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot(state: "waiting")
+        let google = StubGoogle()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: google)
+        await access.open()
+        backend.signOutFails = true
+        await access.signOut()
+        if case .signedOut(nil) = access.status {} else { Issue.record("Expected signed out") }
+        let cleared = try? store.signIn()
+        #expect(cleared == nil)
+        #expect(google.signOuts == 1)
+        #expect(backend.requests.contains { $0.path.contains("cancel-waiting") || $0.path.contains("joins") } == false)
+        #expect(backend.requests.contains { $0.method == "DELETE" && $0.path == "/v1/session" && $0.authorization == "Bearer player-token" })
+        await access.open()
+        if case .signedOut(nil) = access.status {} else { Issue.record("Sign-out survives reopening offline") }
+    }
+
+    // MARK: - Join, pending join, removal
+
+    @Test func joinSavesThePendingJoinBeforeSendingAndShowsTheWaitingSeat() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = nil
+        let waiting = snapshot(state: "waiting", revision: 0, names: ("Ada", nil))
+        backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
         var savedWhenSent: OnlinePendingJoin?
-        var heldWhenSent: String?
-        phone.service.whenJoinArrives = {
-            savedWhenSent = phone.store.savedJoin
-            heldWhenSent = access.held
+        var statusWhenSent: OnlineAccess.PendingJoinStep?
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        backend.whenJoinArrives = {
+            savedWhenSent = try? store.pendingJoin(for: "ada-sub")
+            if case .signedIn(let signed) = access.status, case .pendingJoin(let step) = signed.game {
+                statusWhenSent = step
+            }
         }
-        await access.join("  invite-1\n")
-        let sent = try #require(phone.service.joins.first)
-        #expect(phone.service.joins.count == 1)
-        #expect(sent.endpoint == serviceAddress)
-        #expect(sent.invite == "invite-1")
-        #expect(savedWhenSent?.endpoint == serviceAddress)
-        #expect(savedWhenSent?.invite == "invite-1")
-        #expect(savedWhenSent?.credential == sent.credential)
-        #expect(heldWhenSent == "Pending join: checking")
-    }
-
-    @Test func eachNewJoinCarriesItsOwnCredentialOf32RandomBytes() async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        let access = phone.launch()
-        await access.join("no-such-invite")
-        await access.join("no-such-invite")
-        let credentials = phone.service.joins.map(\.credential)
-        #expect(credentials.count == 2)
-        #expect(Set(credentials).count == 2)
-        for credential in credentials {
-            // Unpadded base64url: only its alphabet, and 43 characters for 32 bytes.
-            #expect(credential.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
-            let base64 = credential.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-            #expect(Data(base64Encoded: base64 + "=")?.count == 32)
-        }
-    }
-
-    @Test func aJoinThatCannotBeSavedIsNotSent() async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.store.failing = [.saveJoin]
-        let access = phone.launch()
-        await access.join("invite-1")
-        #expect(phone.service.joins.isEmpty)
-        #expect(access.held == "join not sent: could not save")
-        #expect(phone.store.savedJoin == nil)
-    }
-
-    @Test func aJoinedSeatIsSavedAndItsPendingJoinRemoved() async throws {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = "game-7"
-        let access = phone.launch()
-        await access.join("invite-1")
-        let sent = try #require(phone.service.joins.first)
-        #expect(phone.store.savedSeat == OnlineSeat(endpoint: serviceAddress, gameID: "game-7", credential: sent.credential))
-        #expect(phone.store.savedJoin == nil)
-        #expect(access.held == "Seat")
-        let game = try #require(access.game)
-        #expect(game.reply?.seat == .black)
-        #expect(game.position == .opening)
-        #expect(phone.launch().held == "Seat")
-    }
-
-    @Test func aRefusedInviteRemovesThePendingJoin() async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        let access = phone.launch()
-        await access.join("no-such-invite")
-        #expect(phone.service.joins.count == 1)
-        #expect(access.held == "Invite refused")
-        #expect(phone.store.savedJoin == nil)
-        #expect(phone.store.savedSeat == nil)
-        #expect(phone.launch().held == "no Seat")
-    }
-
-    @Test func aRemovedGameRemovesThePendingJoinAtOnce() async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = "game-7"
-        phone.service.removedGames = ["game-7"]
-        let access = phone.launch()
-        await access.join("invite-1")
-        #expect(phone.service.joins.count == 1)
-        #expect(access.held == "Game removed")
-        #expect(phone.store.savedJoin == nil)
-        #expect(phone.store.savedSeat == nil)
-    }
-
-    @Test func aJoinWithNoAnswerIsKeptAndSentAgainUnchanged() async throws {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = "game-7"
-        phone.service.reachable = false
-        let access = phone.launch()
-        await access.join("invite-1")
-        #expect(access.held == "Pending join: no answer")
-        let kept = try #require(phone.store.savedJoin)
+        await access.open()
         await access.join()
-        #expect(access.held == "Pending join: no answer")
-        #expect(phone.service.joins.count == 2)
-        for sent in phone.service.joins {
-            #expect(sent.endpoint == serviceAddress)
-            #expect(sent.invite == "invite-1")
-            #expect(sent.credential == kept.credential)
-        }
-        #expect(phone.store.savedJoin?.credential == kept.credential)
+        let joinRequest = try #require(backend.requests.first { $0.path == "/v1/me/joins" })
+        #expect(savedWhenSent?.joinID == joinRequest.body?["joinId"] as? String)
+        #expect(savedWhenSent?.playerKey == "ada-sub")
+        #expect(statusWhenSent == .checking)
+        #expect(joinRequest.authorization == "Bearer player-token")
+        #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
+        let game = try #require(access.signedInGame)
+        #expect(game.reply?.game.state == .waiting)
+        #expect(game.reply?.seat == .white)
+        #expect(game.reply?.game.names.white == "Ada")
+        #expect(game.reply?.game.names.black == nil)
     }
 
-    @Test func aPendingJoinIsResumedAfterRelaunchWithTheSameRequest() async throws {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = "game-7"
-        phone.service.losesNextReply = true
-        await phone.launch().join("invite-1")
-        let first = try #require(phone.service.joins.first)
+    @Test func aPendingJoinThatCannotBeSavedIsNotSent() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        store.saveJoinFails = true
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.join()
+        #expect(backend.requests.contains { $0.path == "/v1/me/joins" } == false)
+        if case .signedIn(let signed) = access.status, case .pendingJoin(.couldNotSave) = signed.game {} else {
+            Issue.record("A join that could not be saved is not sent")
+        }
+        #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
+    }
 
-        phone.address.url = URL(string: "https://elsewhere.test")
-        let relaunched = phone.launch()
-        #expect(relaunched.held == "Pending join: not sent")
-        #expect(phone.service.joins.count == 1)
+    @Test func aLostJoinReplyStaysPendingAndReopenRetriesTheSameRequest() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = nil
+        backend.joinFails = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.join()
+        if case .signedIn(let signed) = access.status, case .pendingJoin(.noAnswer) = signed.game {} else {
+            Issue.record("An unanswered join stays pending")
+        }
+        let first = try #require(backend.requests.first { $0.path == "/v1/me/joins" })
+        let saved = try #require(try store.pendingJoin(for: "ada-sub"))
+        #expect(saved.joinID == first.body?["joinId"] as? String)
 
+        backend.joinFails = false
+        let waiting = snapshot(state: "waiting", revision: 0, seat: "black", names: (nil, "Ada"))
+        backend.joinOutcomes = [.reply(seat: "other-seat-not-used", game: waiting)]
+        let relaunched = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await relaunched.open()
+        // The saved pending join is available to check through Resume, not replaced by a new Join.
+        if case .signedIn(let signed) = relaunched.status, case .pendingJoin(.notSent) = signed.game {} else {
+            Issue.record("Reopening keeps the unresolved join available to check")
+        }
         await relaunched.join()
-        #expect(phone.service.joins.count == 2)
-        let again = try #require(phone.service.joins.last)
-        #expect(again.endpoint == serviceAddress)
-        #expect(again.invite == "invite-1")
-        #expect(again.credential == first.credential)
-        #expect(relaunched.held == "Seat")
-        #expect(phone.store.savedSeat == OnlineSeat(endpoint: serviceAddress, gameID: "game-7", credential: first.credential))
-        #expect(phone.store.savedJoin == nil)
+        let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
+        #expect(joins.count == 2)
+        #expect(joins.first?.body?["joinId"] as? String == joins.last?.body?["joinId"] as? String)
+        #expect(joins.first?.authorization == joins.last?.authorization)
+        #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
+        #expect(relaunched.signedInGame?.reply?.game.state == .waiting)
     }
 
-    @Test func aPendingJoinReadOnceTheRecordCanBeReadIsNotYetSent() async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.reachable = false
-        await phone.launch().join("invite-1")
-
-        phone.store.unreadable = true
-        let relaunched = phone.launch()
-        #expect(relaunched.held == "cannot read")
-        phone.store.unreadable = false
-        relaunched.open()
-        #expect(relaunched.held == "Pending join: not sent")
-        #expect(phone.service.joins.count == 1)
-    }
-
-    @Test func aJoinLeftUnansweredInThisLaunchIsStillUnansweredWhenTheRecordIsReadAgain() async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.reachable = false
-        let access = phone.launch()
-        await access.join("invite-1")
-        access.open()
-        #expect(access.held == "Pending join: no answer")
-        #expect(phone.service.joins.count == 1)
-    }
-
-    @Test(arguments: [(nil, true), ("", true), (" \n", true), ("invite-1", false)] as [(String?, Bool)])
-    func aJoinWithoutAnInviteOrAServerAddressIsNotSent(invite: String?, hasAddress: Bool) async {
-        let phone = Phone()
-        phone.address.url = hasAddress ? serviceAddress : nil
-        phone.service.invites["invite-1"] = "game-7"
-        let access = phone.launch()
-        await access.join(invite)
-        #expect(access.held == "join not sent: no answer")
-        #expect(phone.service.joins.isEmpty)
-        #expect(phone.store.savedJoin == nil)
-    }
-
-    @Test func aNewJoinIsNotStartedWhileTheRecordCannotBeRead() async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = "game-7"
-        let access = phone.launch()
-        phone.store.unreadable = true
-        await access.join("invite-1")
-        #expect(access.held == "join not sent: no answer")
-        #expect(phone.service.joins.isEmpty)
-        #expect(phone.store.savedJoin == nil)
-    }
-
-    @Test func aPendingJoinIsKeptAndNotSentWhileTheRecordCannotBeRead() async throws {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = "game-7"
-        phone.service.reachable = false
-        let access = phone.launch()
-        await access.join("invite-1")
-        let kept = try #require(phone.store.savedJoin)
-
-        phone.store.unreadable = true
-        await access.join("invite-2")
-        #expect(access.held == "Pending join: no answer")
-        #expect(phone.service.joins.count == 1)
-        #expect(phone.store.savedJoin?.invite == "invite-1")
-        #expect(phone.store.savedJoin?.credential == kept.credential)
-    }
-
-    @Test func aJoinedSeatThatCannotBeSavedKeepsThePendingJoin() async throws {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = "game-7"
-        phone.store.failing = [.acceptJoin]
-        let access = phone.launch()
-        await access.join("invite-1")
-        #expect(access.held == "Pending join: no answer")
-        let kept = try #require(phone.store.savedJoin)
-        #expect(phone.store.savedSeat == nil)
-
-        phone.store.failing = []
+    @Test func joinThatWinsMatchingShowsTheStartedGame() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = nil
+        let playing = snapshot(state: "playing", revision: 1, seat: "black", names: ("Grace", "Ada"))
+        backend.joinOutcomes = [.reply(seat: "black", game: playing)]
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
         await access.join()
-        #expect(access.held == "Seat")
-        #expect(phone.store.savedSeat == OnlineSeat(endpoint: serviceAddress, gameID: "game-7", credential: kept.credential))
+        #expect(access.signedInGame?.reply?.game.state == .playing)
+        #expect(access.signedInGame?.reply?.seat == .black)
+        #expect(access.signedInGame?.reply?.game.names.black == "Ada")
+        #expect(access.signedInGame?.reply?.game.names.white == "Grace")
     }
 
-    @Test(arguments: ["refused", "removed"])
-    func aSettledJoinWhosePendingJoinCannotBeRemovedIsKept(answer: String) async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        if answer == "removed" {
-            phone.service.invites["invite-1"] = "game-7"
-            phone.service.removedGames = ["game-7"]
+    @Test func joinActiveGameClearsThePendingJoinAndShowsTheCurrentGame() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        let playing = snapshot(state: "playing", revision: 3)
+        backend.joinOutcomes = [.refusal(status: 409, code: "activeGame")]
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        backend.lookupGame = playing
+        await access.join()
+        #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
+        #expect(access.signedInGame?.reply?.game.revision == 3)
+    }
+
+    @Test func anExpiredJoinShowsExpiryAllowsJoinAgainAndClearsThePendingJoin() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = nil
+        backend.joinOutcomes = [.refusal(status: 410, code: "gameExpired")]
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.join()
+        guard case .signedIn(let signed) = access.status, case .gone(.expired) = signed.game else {
+            Issue.record("An expired wait is reported as expiry")
+            return
         }
-        phone.store.failing = [.discardJoin]
-        let access = phone.launch()
-        await access.join("invite-1")
-        #expect(access.held == "Pending join: could not save")
-        #expect(phone.store.savedJoin?.invite == "invite-1")
-    }
-
-    @Test(arguments: [
-        JoinedGame(seat: "white"), JoinedGame(id: ""), JoinedGame(state: "waiting"), JoinedGame(state: "unknown"),
-        JoinedGame(revision: -1), JoinedGame(fen: "not a position"), JoinedGame(fen: nil),
-    ])
-    func aJoinedReplyThatIsNotBlacksSeatInAStartedGameIsNoAnswer(game: JoinedGame) async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = game.id
-        phone.service.joinedGame = game
-        let access = phone.launch()
-        await access.join("invite-1")
-        #expect(access.held == "Pending join: no answer")
-        #expect(phone.store.savedSeat == nil)
-        #expect(phone.store.savedJoin?.invite == "invite-1")
-    }
-
-    @Test func aPhoneThatHoldsASeatDoesNotStartAJoin() async {
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        let phone = Phone(seat: seat)
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = "game-7"
-        let access = phone.launch()
-        await access.join("invite-1")
-        #expect(access.held == "Seat")
-        #expect(phone.service.joins.isEmpty)
-        #expect(phone.store.savedSeat == seat)
-    }
-
-    @Test(.timeLimit(.minutes(1))) func aSecondJoinWhileOneIsBeingCheckedSendsNothingMore() async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.invites["invite-1"] = "game-7"
-        phone.service.holdsNextJoin = true
-        let access = phone.launch()
-        let first = Task { await access.join("invite-1") }
-        await phone.service.joinArrives()
+        #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
+        let waiting = snapshot(state: "waiting", revision: 0)
+        backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
         await access.join()
-        #expect(phone.service.joins.count == 1)
-        #expect(access.held == "Pending join: checking")
-        phone.service.releaseJoin()
-        await first.value
-        #expect(access.held == "Seat")
+        #expect(access.signedInGame?.reply?.game.state == .waiting)
     }
 
-    @Test func aRemovedGamesSeatIsKeptUntilThePlayerDiscardsIt() async throws {
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        let phone = Phone(seat: seat)
-        phone.service.removedGames = ["game-1"]
-        let access = phone.launch()
-        let game = try #require(access.game)
+    @Test func lookupRemovalShowsGoneAndAllowsAFreshJoin() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        backend.lookupGame = nil
+        backend.lookupRemoval = "gameRemoved"
+        await access.foreground()
+        guard case .signedIn(let signed) = access.status, case .gone(.removed) = signed.game else {
+            Issue.record("A confirmed removal is not absence or an outage")
+            return
+        }
+        let keptSignIn = try? store.signIn()
+        #expect(keptSignIn != nil, "A removed game keeps the saved sign-in")
+        let waiting = snapshot(state: "waiting", revision: 0)
+        backend.lookupRemoval = nil
+        backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
+        await access.join()
+        #expect(access.signedInGame?.reply?.game.state == .waiting)
+    }
+
+    @Test func aLookupOutageDuringPlayKeepsTheSavedSignInAndRetryRecovers() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        backend.lookupFails = true
+        await access.foreground()
+        guard case .signedIn(let signed) = access.status else {
+            Issue.record("An outage does not sign the Player out")
+            return
+        }
+        #expect(signed.outage)
+        #expect(signed.game.isGame, "The last confirmed game status is preserved")
+        let keptSignIn = try? store.signIn()
+        #expect(keptSignIn != nil)
+        backend.lookupFails = false
+        await access.foreground()
+        guard case .signedIn(let refreshed) = access.status else { return }
+        #expect(!refreshed.outage)
+        #expect(refreshed.game.isGame)
+    }
+
+    @Test func aFinishedGameAllowsAnotherJoinWithoutChangingTheSavedSignIn() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot(state: "finished", revision: 5)
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        #expect(access.signedInGame?.reply?.game.state == .finished)
+        let nextWaiting = snapshot(id: "game-2", state: "waiting", revision: 0, names: ("Ada", nil))
+        backend.joinOutcomes = [.reply(seat: "white", game: nextWaiting)]
+        await access.join()
+        #expect(access.signedInGame?.reply?.game.id == "game-2")
+        #expect(backend.requests.contains { $0.path == "/v1/me/joins" })
+    }
+
+    @Test func aPlayerCanOnlyCancelExplicitlyAndUncertainCancellationRetriesTheSameRequest() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot(state: "waiting", revision: 0, names: ("Ada", nil))
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        let game = try #require(access.signedInGame)
+        #expect(backend.requests.contains { $0.path == "/v1/me/cancel-waiting" } == false,
+                "Opening a waiting game does not cancel it")
+        await game.refresh()
+        backend.cancelFails = true
+        await game.cancelWaiting()
+        #expect(game.connection == .disconnected)
+        let first = try #require(backend.requests.first { $0.path == "/v1/me/cancel-waiting" })
+        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-example") == first.body?["cancelId"] as? String)
+
+        backend.cancelFails = false
+        let matchedGame = snapshot(state: "playing", revision: 1)
+        backend.cancelMatched = (seat: "white", game: matchedGame)
+        let relaunched = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await relaunched.open()
+        let reopened = try #require(relaunched.signedInGame)
+        await reopened.refresh()
+        let cancels = backend.requests.filter { $0.path == "/v1/me/cancel-waiting" }
+        #expect(cancels.count == 2)
+        #expect(cancels.first?.body?["cancelId"] as? String == cancels.last?.body?["cancelId"] as? String)
+        #expect(cancels.first?.authorization == cancels.last?.authorization)
+        #expect(reopened.connection == .current)
+        #expect(reopened.reply?.game.state == .playing)
+        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-example") == nil)
+    }
+
+    @Test func aConfirmedCancellationClearsTheWaitingGameAndAllowsAFreshJoin() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot(state: "waiting", revision: 0, names: ("Ada", nil))
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        let game = try #require(access.signedInGame)
+        await game.refresh()
+        await game.cancelWaiting()
+        #expect(game.connection == .unavailable)
+        #expect(game.cancelled)
+        guard case .signedIn(let signed) = access.status, case .gone(.cancelled) = signed.game else {
+            Issue.record("A confirmed cancellation is known to the entry")
+            return
+        }
+        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-example") == nil)
+        let waiting = snapshot(id: "game-3", state: "waiting", revision: 0, names: ("Ada", nil))
+        backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
+        await access.join()
+        #expect(access.signedInGame?.reply?.game.id == "game-3")
+    }
+
+    @Test func pendingRequestsAreNeverShownOrReplayedUnderAnotherPlayer() async throws {
+        let store = InMemoryPlayerStore()
+        let backend = FakeBackend()
+        backend.sessionReply = makeSessionReply(token: "ada-token", name: "Ada", suggested: nil)
+        let google = StubGoogle(subject: "ada-sub")
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: google)
+        await access.open()
+        await access.signInWithGoogle()
+        // Fracture the join so a Pending join stays saved under Ada.
+        backend.lookupGame = nil
+        backend.joinFails = true
+        await access.join()
+        let adaJoin = try #require(try store.pendingJoin(for: "ada-sub"))
+        await access.signOut()
+        let kept = try? store.pendingJoin(for: "ada-sub")
+        #expect(kept != nil, "Signing out keeps the Player's pending join")
+
+        google.subject = "grace-sub"
+        backend.sessionReply = makeSessionReply(token: "grace-token", name: "Grace", suggested: nil)
+        backend.joinFails = false
+        await access.open()
+        await access.signInWithGoogle()
+        let oldJoin = try? store.pendingJoin(for: "ada-sub")
+        #expect(oldJoin == nil, "A new Player's sign-in clears the old Player's request")
+        let waiting = snapshot(id: "game-grace", state: "waiting", revision: 0, names: ("Grace", nil))
+        backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
+        await access.join()
+        let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
+        #expect(joins.last?.body?["joinId"] as? String != adaJoin.joinID)
+        #expect(joins.last?.authorization == "Bearer grace-token")
+        #expect(access.signedInGame?.reply?.game.id == "game-grace")
+    }
+
+    @Test func reopeningAfterRemovalClearsTheOldGamesPendingRequestsBeforeAFreshJoin() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let oldAction = OnlineAction(actionId: UUID().uuidString, expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil)
+        try store.savePendingAction(oldAction, for: "ada-sub", gameID: "game-example")
+        let backend = FakeBackend()
+        backend.lookupRemoval = "gameRemoved"
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        guard case .signedIn(let signed) = access.status, case .gone(.removed) = signed.game else {
+            Issue.record("A removed game is reported on reopening")
+            return
+        }
+        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-example") == nil)
+        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-example") == nil)
+        backend.lookupRemoval = nil
+        let waiting = snapshot(id: "game-new", state: "waiting", revision: 0, names: ("Ada", nil))
+        backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
+        await access.join()
+        #expect(access.signedInGame?.reply?.game.id == "game-new")
+    }
+
+    @Test func aGameRemovedWhileOpenIsHiddenFromTheEntryAndAllowsAFreshJoin() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        let game = try #require(access.signedInGame)
+        await game.refresh()
+        backend.lookupRemoval = "gameExpired"
         await game.refresh()
         #expect(game.connection == .unavailable)
-        #expect(access.held == "Seat")
-        #expect(phone.store.savedSeat == seat)
-        #expect(phone.launch().held == "Seat")
-
-        #expect(access.discardRemovedGame(game) == .discarded)
-        #expect(access.held == "no Seat")
-        #expect(phone.store.savedSeat == nil)
-        #expect(phone.launch().held == "no Seat")
-    }
-
-    @Test func aSeatWhoseGameIsNotRemovedCannotBeDiscarded() async throws {
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        let phone = Phone(seat: seat)
-        let access = phone.launch()
-        let game = try #require(access.game)
-        await game.refresh()
-        #expect(game.connection == .current)
-        #expect(access.discardRemovedGame(game) == .notRemoved)
-        #expect(access.held == "Seat")
-        #expect(phone.store.savedSeat == seat)
-    }
-
-    @Test func onlyThePhonesOwnGameCanBeDiscarded() async throws {
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        let phone = Phone(seat: seat)
-        phone.service.removedGames = ["game-1"]
-        let access = phone.launch()
-        let earlier = try #require(phone.launch().game)
-        await earlier.refresh()
-        #expect(earlier.connection == .unavailable)
-        #expect(access.discardRemovedGame(earlier) == .notRemoved)
-        #expect(access.held == "Seat")
-        #expect(phone.store.savedSeat == seat)
-    }
-
-    @Test(arguments: ["cannot be read", "cannot be removed"])
-    func aSeatThatCannotBeDiscardedIsKept(failure: String) async throws {
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        let phone = Phone(seat: seat)
-        phone.service.removedGames = ["game-1"]
-        let access = phone.launch()
-        let game = try #require(access.game)
-        await game.refresh()
-        if failure == "cannot be read" { phone.store.unreadable = true } else { phone.store.failing = [.removeSeat] }
-        #expect(access.discardRemovedGame(game) == .failed)
-        #expect(access.held == "Seat")
-        #expect(phone.store.savedSeat == seat)
-    }
-
-    @Test func aSeatsUnresolvedActionIsKeptWithTheSeatAcrossALaunch() async throws {
-        let phone = Phone(seat: OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
-        let game = try #require(phone.launch().game)
-        await game.refresh()
-        phone.service.reachable = false
-        await game.resign()
-        #expect(game.connection == .disconnected)
-        #expect(phone.service.actionsSent.map(\.kind) == ["resign"])
-
-        phone.service.reachable = true
-        let relaunched = try #require(phone.launch().game)
-        await relaunched.refresh()
-        #expect(relaunched.connection == .current)
-        #expect(phone.service.actionsSent.map(\.kind) == ["resign", "resign"])
-        #expect(phone.service.actionsSent.first?.actionId == phone.service.actionsSent.last?.actionId)
-        await relaunched.refresh()
-        #expect(phone.service.actionsSent.count == 2)
-    }
-
-    @Test func discardingASeatRemovesItsUnresolvedAction() async throws {
-        let phone = Phone(seat: OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
-        phone.address.url = serviceAddress
-        let access = phone.launch()
-        let game = try #require(access.game)
-        await game.refresh()
-        phone.service.reachable = false
-        await game.resign()
-        phone.service.reachable = true
-        phone.service.removedGames = ["game-1"]
-        await game.refresh()
-        #expect(phone.service.actionsSent.count == 2)
-        #expect(access.discardRemovedGame(game) == .discarded)
-        #expect(phone.store.savedAction == nil)
-
-        phone.service.invites["invite-2"] = "game-9"
-        await access.join("invite-2")
-        let fresh = try #require(access.game)
-        await fresh.refresh()
-        #expect(fresh.connection == .current)
-        #expect(phone.service.actionsSent.count == 2)
-    }
-
-    @Test func anOperatorsSavedAddressIsWhereANewJoinIsSent() async throws {
-        let suite = "OnlineAccessTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let phone = Phone()
-        phone.service.invites["invite-1"] = "game-7"
-        let access = phone.launch(address: SavedOnlineServerAddress(defaults: defaults))
-        #expect(access.endpointConfiguration == "")
-        #expect(access.configureEndpoint(" https://operator.test:8443\n"))
-        #expect(access.endpointConfiguration == "https://operator.test:8443")
-        await access.join("invite-1")
-        #expect(phone.service.joins.first?.endpoint == URL(string: "https://operator.test:8443"))
-        #expect(Phone().launch(address: SavedOnlineServerAddress(defaults: defaults)).endpointConfiguration == "https://operator.test:8443")
-    }
-
-    @Test(arguments: ["", "not an address", "http://operator.test", "https://user:password@operator.test",
-                      "https://operator.test/?x=1", "https://operator.test/#fragment", "https://operator.test/prefix"])
-    func anUnsafeServerAddressIsNotSaved(address: String) async throws {
-        let suite = "OnlineAccessTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let phone = Phone()
-        phone.service.invites["invite-1"] = "game-7"
-        let access = phone.launch(address: SavedOnlineServerAddress(defaults: defaults))
-        #expect(!access.configureEndpoint(address))
-        #expect(access.endpointConfiguration == "")
-        await access.join("invite-1")
-        #expect(access.held == "join not sent: no answer")
-        #expect(phone.service.joins.isEmpty)
-    }
-
-    @Test func aProvisionedSeatIsHeld() throws {
-        let seat = OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential")
-        let phone = Phone()
-        let access = phone.launch()
-        try access.provision(seat)
-        #expect(access.held == "Seat")
-        #expect(access.game?.isSeat(seat) == true)
-        #expect(phone.store.savedSeat == seat)
-    }
-
-    @Test func provisioningCannotReplaceAPendingJoin() async {
-        let phone = Phone()
-        phone.address.url = serviceAddress
-        phone.service.reachable = false
-        let access = phone.launch()
-        await access.join("invite-1")
-        #expect(throws: (any Error).self) {
-            try access.provision(OnlineSeat(endpoint: serviceAddress, gameID: "game-1", credential: "seat-credential"))
+        #expect(game.expired)
+        guard case .signedIn(let signed) = access.status, case .gone(.expired) = signed.game else {
+            Issue.record("The entry learns of the removal")
+            return
         }
-        #expect(access.held == "Pending join: no answer")
-        #expect(phone.store.savedJoin?.invite == "invite-1")
-        #expect(phone.store.savedSeat == nil)
+        let waiting = snapshot(id: "game-fresh", state: "waiting", revision: 0)
+        backend.lookupRemoval = nil
+        backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
+        await access.join()
+        #expect(access.signedInGame?.reply?.game.id == "game-fresh")
+    }
+
+    @Test func anInvalidSignInDuringPlayHidesTheBoardAndPendingActionStaysPlayerScoped() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        let game = try #require(access.signedInGame)
+        await game.refresh()
+        backend.invalidToken = true
+        await game.refresh()
+        #expect(access.signedOutNotice == .invalidSignIn)
+        #expect(access.signedInGame == nil)
+        let clearedSignIn = try? store.signIn()
+        #expect(clearedSignIn == nil)
+        #expect(game.connection != .current, "Cached game data is not presented as current after sign-out")
     }
 }
 
 private let serviceAddress = URL(string: "https://service.test")!
 
-/// What the service's reply to an accepted join says. The defaults are what the contract gives:
-/// Black's Seat in a started game.
-struct JoinedGame: Sendable, CustomTestStringConvertible {
-    var seat = "black"
-    var id = "game-7"
-    var state = "playing"
-    var revision = 0
-    var fen: String? = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-
-    var testDescription: String { "seat \(seat), id \"\(id)\", \(state), revision \(revision), fen \(fen ?? "nil")" }
+private func signIn(name: String? = "Ada", token: String = "player-token", key: String = "ada-sub") -> OnlineSignIn {
+    OnlineSignIn(endpoint: serviceAddress, playerToken: token, playerKey: key, name: name)
 }
 
-/// A game reply as the service sends it.
-private func gameReply(_ joined: JoinedGame) -> Data {
-    let game: [String: Any] = [
-        "id": joined.id, "revision": joined.revision, "state": joined.state, "fen": joined.fen ?? NSNull(), "inCheck": false,
-        "captures": ["white": [String](), "black": [String]()], "stake": 1, "nextDoubler": NSNull(),
-        "pendingDouble": NSNull(), "result": NSNull(), "legalMoves": [[String: String]](),
+private func makeSessionReply(token: String = "player-token", name: String?, suggested: String?) -> [String: Any] {
+    [
+        "playerToken": token,
+        "player": ["name": name.map { $0 as Any } ?? NSNull()],
+        "suggestedName": suggested.map { $0 as Any } ?? NSNull(),
+        "game": NSNull(),
     ]
-    return try! JSONSerialization.data(withJSONObject: ["seat": joined.seat, "game": game])
 }
 
-/// One phone: what it has saved, the service it reaches and its server address, kept across launches.
-@MainActor private final class Phone {
-    let store: InMemorySeatStore
-    let service = InMemoryOnlineService()
-    let address = TestServerAddress()
-
-    init(seat: OnlineSeat? = nil) {
-        store = InMemorySeatStore(seat: seat)
+private func snapshot(id: String = "game-example", state: String = "playing", revision: Int = 0,
+                      seat: String = "white", names: (String?, String?) = ("Ada", "Grace")) -> [String: Any] {
+    let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    var game: [String: Any] = [
+        "id": id, "revision": revision, "seat": seat, "state": state,
+        "fen": fen, "inCheck": false,
+        "captures": ["white": [String](), "black": [String]()],
+        "stake": 1, "nextDoubler": NSNull(), "pendingDouble": NSNull(),
+        "result": NSNull(), "legalMoves": [[String: String]](),
+        "pendingAutomatic": NSNull(), "automaticOutcome": NSNull(),
+        "names": ["white": names.0.map { $0 as Any } ?? NSNull(), "black": names.1.map { $0 as Any } ?? NSNull()],
+    ]
+    if state == "finished" {
+        game["result"] = ["winner": "white", "reason": "resignation", "awardHalfPoints": ["white": 2, "black": 0]]
     }
+    if state == "waiting" {
+        game["fen"] = NSNull()
+        game["inCheck"] = NSNull()
+    }
+    return game
+}
 
-    /// A launch of the app: a new `OnlineAccess` over what the phone already has.
-    func launch(address: (any OnlineServerAddress)? = nil) -> OnlineAccess {
-        OnlineAccess(store: store, route: service, address: address ?? self.address)
+private extension OnlineAccess.GameState {
+    var isGame: Bool {
+        if case .game = self { return true }
+        return false
     }
 }
 
-private extension OnlineAccess {
-    /// The status in words, so a test can state the one it expects.
-    var held: String {
-        switch status {
-        case .checking: "checking"
-        case .noSeat: "no Seat"
-        case .joinNotSent(.noAnswer): "join not sent: no answer"
-        case .joinNotSent(.couldNotSave): "join not sent: could not save"
-        case .pendingJoin(.notSent): "Pending join: not sent"
-        case .pendingJoin(.checking): "Pending join: checking"
-        case .pendingJoin(.noAnswer): "Pending join: no answer"
-        case .pendingJoin(.couldNotSave): "Pending join: could not save"
-        case .inviteRefused: "Invite refused"
-        case .gameRemoved: "Game removed"
-        case .gameExpired: "Game expired"
+/// The contract's HTTP routes in memory, with per-test outcomes and request evidence.
+@MainActor private final class FakeBackend: OnlineTransport {
+    struct Request {
+        let method: String
+        let path: String
+        let body: [String: Any]?
+        let authorization: String?
+    }
+    enum JoinOutcome {
+        case reply(seat: String, game: [String: Any])
+        case refusal(status: Int, code: String)
+    }
+    private(set) var requests: [Request] = []
+    var invalidToken = false
+    var sessionReply: [String: Any] = makeSessionReply(name: nil, suggested: "Ada")
+    var sessionStatus: Int?
+    var sessionFails = false
+    var lookupGame: [String: Any]?
+    var lookupRemoval: String?
+    var lookupUnnamed = false
+    var lookupFails = false
+    var holdLookup = false
+    var lookupGate: CheckedContinuation<Void, Never>?
+    var nameStatus: Int?
+    var nameFails = false
+    var nextName: String?
+    var joinOutcomes: [JoinOutcome] = []
+    var joinFails = false
+    var whenJoinArrives: () -> Void = {}
+    var cancelFails = false
+    var cancelMatched: (seat: String, game: [String: Any])?
+    var actionFails = false
+    var actionRejectStatus: Int?
+    var signOutFails = false
 
-        case .seat: "Seat"
-        case .cannotRead: "cannot read"
+    func releaseLookup() {
+        lookupGate?.resume()
+        lookupGate = nil
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let method = request.httpMethod ?? "GET"
+        let path = request.url?.path ?? ""
+        let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let authorization = request.value(forHTTPHeaderField: "Authorization")
+        requests.append(Request(method: method, path: path, body: body, authorization: authorization))
+
+        if method == "DELETE" && path == "/v1/session" {
+            if signOutFails { throw URLError(.cannotConnectToHost) }
+            return respond(request, 204, nil)
+        }
+        if method == "POST" && path == "/v1/sessions" {
+            if sessionStatus == 401 { return respond(request, 401, ["error": "invalidCredential"]) }
+            if sessionFails { throw URLError(.cannotConnectToHost) }
+            lookupUnnamed = ((sessionReply["player"] as? [String: Any])?["name"] as? String) == nil
+            return respond(request, 200, sessionReply)
+        }
+        if invalidToken { return respond(request, 401, ["error": "invalidCredential"]) }
+        switch (method, path) {
+        case ("GET", "/v1/me/game"):
+            if holdLookup {
+                holdLookup = false
+                await withCheckedContinuation { lookupGate = $0 }
+            }
+            if lookupFails { throw URLError(.cannotConnectToHost) }
+            if let lookupRemoval { return respond(request, 410, ["error": lookupRemoval]) }
+            if lookupUnnamed { return respond(request, 422, ["error": "actionNotAllowed"]) }
+            return respond(request, 200, ["game": lookupGame.map { $0 as Any } ?? NSNull()])
+        case ("PUT", "/v1/me/name"):
+            if let nameStatus {
+                switch nameStatus {
+                case 409: return respond(request, 409, ["error": "nameTaken"])
+                case 422: return respond(request, 422, ["error": "invalidName"])
+                default: return respond(request, nameStatus, ["error": "tryLater"])
+                }
+            }
+            if nameFails { throw URLError(.cannotConnectToHost) }
+            let entered = body?["name"] as? String ?? ""
+            let normalized = nextName ?? entered.trimmingCharacters(in: .whitespacesAndNewlines)
+            lookupUnnamed = false
+            return respond(request, 200, ["player": ["name": normalized], "game": lookupGame.map { $0 as Any } ?? NSNull()])
+        case ("POST", "/v1/me/joins"):
+            whenJoinArrives()
+            if joinFails { throw URLError(.cannotConnectToHost) }
+            let outcome = joinOutcomes.isEmpty ? JoinOutcome.reply(seat: "white", game: snapshot(state: "waiting", names: ("Ada", nil))) : joinOutcomes.removeFirst()
+            switch outcome {
+            case .reply(let seat, let game):
+                lookupGame = game
+                let snapshotSeat = game["seat"] as? String ?? seat
+                return respond(request, 200, ["seat": snapshotSeat, "game": game])
+            case .refusal(let status, let code):
+                return respond(request, status, ["error": code])
+            }
+        case ("POST", "/v1/me/cancel-waiting"):
+            if cancelFails { throw URLError(.cannotConnectToHost) }
+            if let cancelMatched {
+                lookupGame = cancelMatched.game
+                return respond(request, 200, ["outcome": "matched", "seat": cancelMatched.seat, "game": cancelMatched.game])
+            }
+            return respond(request, 200, ["outcome": "cancelled"])
+        case ("POST", "/v1/me/game/actions"):
+            if actionFails { throw URLError(.cannotConnectToHost) }
+            if let actionRejectStatus {
+                let code = actionRejectStatus == 409 ? "staleRevision" : "actionNotAllowed"
+                return respond(request, actionRejectStatus, ["error": code])
+            }
+            var game = lookupGame ?? snapshot(revision: 0)
+            let seat = game["seat"] as? String ?? "white"
+            let accepted = (game["revision"] as? Int ?? 0) + 1
+            game["revision"] = accepted
+            lookupGame = game
+            return respond(request, 200, ["seat": seat, "acceptedRevision": accepted, "game": game])
+        default:
+            return respond(request, 400, ["error": "invalidRequest"])
         }
     }
 
-    var game: OnlineGame? {
-        if case .seat(let game) = status { game } else { nil }
+    private func respond(_ request: URLRequest, _ status: Int, _ object: Any?) -> (Data, HTTPURLResponse) {
+        let data = object.map { try! JSONSerialization.data(withJSONObject: $0) } ?? Data()
+        return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 }
 
-/// The phone's saved record in memory, with the rules of the real one: a Seat with its unresolved
-/// action, or a Pending join, never both, and nothing saved over what is already there.
-@MainActor private final class InMemorySeatStore: OnlineSeatStore {
+/// The real record's rules in memory, with injectable failures.
+@MainActor private final class InMemoryPlayerStore: OnlinePlayerStore {
     struct Failure: Error {}
-    enum Write { case saveJoin, acceptJoin, discardJoin, removeSeat, saveCancellation }
-
-    private(set) var savedSeat: OnlineSeat?
-    private(set) var savedJoin: OnlinePendingJoin?
-    private(set) var savedCancellation: String?
-    private(set) var savedAction: OnlineAction?
-    /// The writes that fail.
-    var failing: Set<Write> = []
-    /// While true, the record cannot be read, so every read fails and so does every write that reads first.
+    private var savedSignIn: OnlineSignIn?
+    private var savedJoin: OnlinePendingJoin?
+    private var savedAction: (playerKey: String, gameID: String, action: OnlineAction)?
+    private var savedCancellation: (playerKey: String, gameID: String, cancelID: String)?
     var unreadable = false
+    var saveJoinFails = false
 
-    init(seat: OnlineSeat?) {
-        savedSeat = seat
-    }
+    init(signIn: OnlineSignIn? = nil) { savedSignIn = signIn }
 
-    private func read<Value>(_ value: Value) throws -> Value {
+    private func read() throws {
         if unreadable { throw Failure() }
-        return value
     }
 
-    func cancellation() throws -> String? { try read(savedCancellation) }
-    func saveCancellation(_ id: String) throws {
-        guard !failing.contains(.saveCancellation) else { throw Failure() }
-        savedCancellation = id
+    func signIn() throws -> OnlineSignIn? { try read(); return savedSignIn }
+    func saveSignIn(_ signIn: OnlineSignIn) throws {
+        try read()
+        if savedSignIn?.playerKey != signIn.playerKey {
+            savedJoin = nil
+            savedAction = nil
+            savedCancellation = nil
+        }
+        savedSignIn = signIn
     }
-    func clearCancellation() throws { savedCancellation = nil }
-    func seat() throws -> OnlineSeat? { try read(savedSeat) }
-    func pendingJoin() throws -> OnlinePendingJoin? { try read(savedJoin) }
-    func load() throws -> OnlineAction? { try read(savedAction) }
-
-    func saveJoin(_ join: OnlinePendingJoin) throws {
-        guard !failing.contains(.saveJoin), savedSeat == nil, savedJoin == nil else { throw Failure() }
+    func updateName(_ name: String, for playerKey: String) throws {
+        try read()
+        guard savedSignIn?.playerKey == playerKey else { throw Failure() }
+        savedSignIn?.name = name
+    }
+    func clearSignIn() throws {
+        try read()
+        savedSignIn = nil
+    }
+    func pendingJoin(for playerKey: String) throws -> OnlinePendingJoin? {
+        try read()
+        return savedJoin?.playerKey == playerKey ? savedJoin : nil
+    }
+    func savePendingJoin(_ join: OnlinePendingJoin) throws {
+        try read()
+        if saveJoinFails { throw Failure() }
+        guard savedSignIn?.playerKey == join.playerKey else { throw Failure() }
+        if let savedJoin, savedJoin.playerKey == join.playerKey, savedJoin.joinID != join.joinID { throw Failure() }
         savedJoin = join
     }
-
-    func acceptJoin(_ seat: OnlineSeat) throws {
-        guard !failing.contains(.acceptJoin), !unreadable, savedJoin != nil, savedSeat == nil else { throw Failure() }
-        savedSeat = seat
-        savedJoin = nil
-        savedAction = nil
+    func clearPendingJoin(for playerKey: String, joinID: String) throws {
+        try read()
+        guard let savedJoin, savedJoin.playerKey == playerKey, savedJoin.joinID == joinID else { throw Failure() }
+        self.savedJoin = nil
     }
-
-    func discardJoin() throws {
-        guard !failing.contains(.discardJoin), !unreadable, savedJoin != nil, savedSeat == nil else { throw Failure() }
-        savedJoin = nil
+    func pendingAction(for playerKey: String, gameID: String) throws -> OnlineAction? {
+        try read()
+        guard let savedAction, savedAction.playerKey == playerKey, savedAction.gameID == gameID else { return nil }
+        return savedAction.action
     }
-
-    func provision(_ seat: OnlineSeat) throws {
-        guard savedSeat == nil, savedJoin == nil else { throw Failure() }
-        savedSeat = seat
+    func savePendingAction(_ action: OnlineAction, for playerKey: String, gameID: String) throws {
+        try read()
+        guard savedSignIn?.playerKey == playerKey else { throw Failure() }
+        if let savedAction, savedAction.playerKey == playerKey, savedAction.gameID == gameID,
+           savedAction.action.actionId != action.actionId { throw Failure() }
+        savedAction = (playerKey, gameID, action)
     }
-
-    func removeSeat(_ seat: OnlineSeat) throws {
-        guard !failing.contains(.removeSeat), !unreadable, savedSeat == seat, savedJoin == nil else { throw Failure() }
-        savedSeat = nil
-        savedAction = nil
+    func clearPendingAction(for playerKey: String, gameID: String) throws {
+        try read()
+        guard let savedAction, savedAction.playerKey == playerKey, savedAction.gameID == gameID else { throw Failure() }
+        self.savedAction = nil
     }
-
-    func save(_ action: OnlineAction) throws {
-        guard savedSeat != nil || savedJoin != nil, savedAction == nil else { throw Failure() }
-        savedAction = action
+    func pendingCancellation(for playerKey: String, gameID: String) throws -> String? {
+        try read()
+        guard let savedCancellation, savedCancellation.playerKey == playerKey, savedCancellation.gameID == gameID else { return nil }
+        return savedCancellation.cancelID
     }
-
-    func clear() throws {
-        guard savedSeat != nil || savedJoin != nil else { throw Failure() }
-        savedAction = nil
+    func savePendingCancellation(_ id: String, for playerKey: String, gameID: String) throws {
+        try read()
+        guard savedSignIn?.playerKey == playerKey else { throw Failure() }
+        if let savedCancellation, savedCancellation.playerKey == playerKey, savedCancellation.gameID == gameID,
+           savedCancellation.cancelID != id { throw Failure() }
+        savedCancellation = (playerKey, gameID, id)
     }
-}
-
-/// The online game service in memory: its open Invites, the Seats claimed with them and the games it has removed.
-@MainActor private final class InMemoryOnlineService: OnlineServiceRoute, OnlineTransport {
-    /// Each open Invite and the game it is for.
-    var invites: [String: String] = [:]
-    /// While false, nothing the phone sends gets an answer.
-    var reachable = true
-    /// When true, the service acts on the next join and its reply is lost on the way back.
-    var losesNextReply = false
-    /// What the reply to an accepted join says, apart from the game's ID.
-    var joinedGame = JoinedGame()
-    /// When true, the next join waits, unanswered, until `releaseJoin()`.
-    var holdsNextJoin = false
-    /// The games the service has removed.
-    var removedGames: Set<String> = []
-    /// Runs as a join arrives, before it is answered.
-    var whenJoinArrives: () -> Void = {}
-    /// The credential that claimed each Invite's Seat.
-    private(set) var claims: [String: String] = [:]
-    /// Every join the phone sent, in order.
-    private(set) var joins: [OnlinePendingJoin] = []
-    /// Every action a Seat's game sent, in order, whether or not it was answered.
-    private(set) var actionsSent: [OnlineAction] = []
-    private(set) var cancellations: [String] = []
-    var associations: [String] = []
-    var associationStatus = 200
-    var matchmakingInstallation: String?
-    var cancellationMatched = false
-    private var heldJoin: CheckedContinuation<Void, Never>?
-    private let arrivals = AsyncStream.makeStream(of: Void.self)
-
-    /// Returns when a join arrives that no earlier call returned for, or at once if the test is
-    /// cancelled, as its time limit does.
-    func joinArrives() async {
-        for await _ in arrivals.stream { return }
+    func clearPendingCancellation(for playerKey: String, gameID: String) throws {
+        try read()
+        guard let savedCancellation, savedCancellation.playerKey == playerKey, savedCancellation.gameID == gameID else { throw Failure() }
+        self.savedCancellation = nil
     }
-
-    func releaseJoin() {
-        heldJoin?.resume()
-        heldJoin = nil
-    }
-
-    func join(_ join: OnlinePendingJoin) async -> OnlineJoinResult {
-        joins.append(join)
-        arrivals.continuation.yield()
-        whenJoinArrives()
-        if holdsNextJoin {
-            holdsNextJoin = false
-            await withCheckedContinuation { heldJoin = $0 }
-        }
-        guard reachable else { return .noAnswer }
-        guard let gameID = invites[join.invite] else { return .refused }
-        if removedGames.contains(gameID) { return .removed }
-        if let holder = claims[join.invite], holder != join.credential { return .refused }
-        claims[join.invite] = join.credential
-        if losesNextReply {
-            losesNextReply = false
-            return .noAnswer
-        }
-        var game = joinedGame
-        game.id = gameID
-        // As the route over HTTPS does: a reply that can't be translated settles nothing.
-        guard let reply = try? JSONDecoder().decode(OnlineGameReply.self, from: gameReply(game)) else { return .noAnswer }
-        return .joined(OnlineSeat(endpoint: join.endpoint, gameID: gameID, credential: join.credential), reply)
-    }
-
-    func service(at endpoint: URL) -> OnlineService { OnlineService(baseURL: endpoint, transport: self) }
-
-    /// A Seat's game reads its state with `GET /v1/games/<id>` and acts with `POST /v1/games/<id>/actions`.
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        if request.url?.path == "/v1/matchmaking/joins" {
-            matchmakingInstallation = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "")
-            return (gameReply(JoinedGame(seat: "white", id: "game-2", state: "waiting")), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-        }
-        if request.url?.lastPathComponent == "associate" {
-            let body = try JSONDecoder().decode([String: String].self, from: request.httpBody!)
-            associations.append(body["installation"]!)
-            let responseBody = associationStatus == 200 ? gameReply(JoinedGame(seat: "white", id: "game-1", state: joinedGame.state)) : Data(#"{"error":"gameRemoved"}"#.utf8)
-            return (responseBody, HTTPURLResponse(url: request.url!, statusCode: associationStatus, httpVersion: nil, headerFields: nil)!)
-        }
-        if request.url?.lastPathComponent == "cancel-waiting" {
-            let body = try JSONDecoder().decode([String: String].self, from: request.httpBody!)
-            cancellations.append(body["cancelId"]!)
-            guard reachable else { throw URLError(.cannotConnectToHost) }
-            let data: Data
-            if cancellationMatched {
-                var matched = try JSONSerialization.jsonObject(with: gameReply(JoinedGame(seat: "white", id: "game-1", revision: 1))) as! [String: Any]
-                matched["outcome"] = "matched"
-                data = try JSONSerialization.data(withJSONObject: matched)
-            } else { data = Data(#"{"outcome":"cancelled"}"#.utf8) }
-            return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-        }
-        let action = try request.httpBody.map { try JSONDecoder().decode(OnlineAction.self, from: $0) }
-        if let action { actionsSent.append(action) }
-        guard reachable, let url = request.url, url.pathComponents.count > 3 else { throw URLError(.cannotConnectToHost) }
-        let id = url.pathComponents[3]
-        func answer(_ status: Int, _ body: Data) -> (Data, HTTPURLResponse) {
-            (body, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
-        }
-        if removedGames.contains(id) { return answer(410, Data(#"{"error":"gameRemoved"}"#.utf8)) }
-        let credential = request.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "")
-        let seat = claims.values.contains { $0 == credential } ? "black" : "white"
-        guard let action else { return answer(200, gameReply(JoinedGame(seat: seat, id: id, state: joinedGame.state))) }
-        var reply = try JSONSerialization.jsonObject(with: gameReply(JoinedGame(seat: seat, id: id, revision: action.expectedRevision + 1))) as! [String: Any]
-        reply["acceptedRevision"] = action.expectedRevision + 1
-        return answer(200, try JSONSerialization.data(withJSONObject: reply))
+    func clearPendingGameRequests(for playerKey: String) throws {
+        try read()
+        if savedAction?.playerKey == playerKey { savedAction = nil }
+        if savedCancellation?.playerKey == playerKey { savedCancellation = nil }
     }
 }
 
-@MainActor private final class TestServerAddress: OnlineServerAddress {
-    var url: URL?
-    var saved = ""
+@MainActor private final class StubGoogle: GoogleSignInProvider {
+    enum Outcome { case success, cancelled, failed }
+    var subject: String
+    var outcome: Outcome
+    private(set) var nonces: [String] = []
+    private(set) var signOuts = 0
+
+    init(subject: String = "ada-sub", outcome: Outcome = .success) {
+        self.subject = subject
+        self.outcome = outcome
+    }
+
+    func signIn(nonce: String) async throws -> String {
+        nonces.append(nonce)
+        switch outcome {
+        case .success: return Self.token(subject: subject, nonce: nonce)
+        case .cancelled: throw GoogleSignInError.cancelled
+        case .failed: throw GoogleSignInError.failed
+        }
+    }
+
+    func signOut() { signOuts += 1 }
+
+    nonisolated static func token(subject: String, nonce: String) -> String {
+        func encode(_ object: [String: String]) -> String {
+            let data = try! JSONSerialization.data(withJSONObject: object)
+            return data.base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+        }
+        return "\(encode(["alg": "RS256"])).\(encode(["sub": subject, "nonce": nonce])).test-signature"
+    }
+}
+
+@MainActor private final class TestAddress: OnlineServerAddress {
+    var url: URL? = serviceAddress
     func current() -> URL? { url }
-    func save(_ address: String) { saved = address }
 }

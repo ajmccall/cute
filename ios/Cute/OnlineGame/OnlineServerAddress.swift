@@ -1,30 +1,19 @@
 import Foundation
 
-/// Where a new join finds the online game service.
+/// Where online play finds the service. The operator sets the HTTPS address in the machine-local
+/// `ios/Config/Local.xcconfig`; it reaches the app through Info.plist.
 protocol OnlineServerAddress {
-    /// The address a new join is sent to, or nil when there is none.
+    /// The configured address, or nil when there is none or it is not an acceptable HTTPS address.
     func current() -> URL?
-    #if DEBUG
-    /// The address an operator saved, as they typed it, or "" when none is saved.
-    var saved: String { get }
-    /// Saves the operator's address.
-    func save(_ address: String)
-    #endif
 }
 
-#if DEBUG
-/// Debug builds only: the address an operator saves through the connection checkpoint.
-struct SavedOnlineServerAddress: OnlineServerAddress {
-    let defaults: UserDefaults
-    private let key = "onlinePlaytestEndpoint"
+struct ConfiguredOnlineServerAddress: OnlineServerAddress {
+    var bundle: Bundle = .main
 
-    var saved: String { defaults.string(forKey: key) ?? "" }
-    func current() -> URL? { defaults.string(forKey: key).flatMap(URL.init(string:)) }
-    func save(_ address: String) { defaults.set(address, forKey: key) }
+    func current() -> URL? {
+        guard let raw = bundle.object(forInfoDictionaryKey: "OnlineServerAddress") as? String else { return nil }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: value), OnlineService.accepts(url) else { return nil }
+        return url
+    }
 }
-#else
-/// A release build has no server address, so it cannot start a join.
-struct NoOnlineServerAddress: OnlineServerAddress {
-    func current() -> URL? { nil }
-}
-#endif

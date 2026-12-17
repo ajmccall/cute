@@ -145,6 +145,38 @@ import Testing
         #expect(throws: OnlineServiceError.self) { try reply(seat: untranslatable.seat, untranslatable.changes) }
     }
 
+    @Test func translatesTheRequestingSeatAndCapturedNames() throws {
+        let translated = try reply(seat: "black", ["names": #"{"white": "Ada", "black": "Grace"}"#])
+        #expect(translated.seat == .black)
+        #expect(translated.game.seat == .black)
+        #expect(translated.game.names.name(for: .white) == "Ada")
+        #expect(translated.game.names.name(for: .black) == "Grace")
+        #expect(translated.game.names.opponentName(of: .black) == "Ada")
+        let waiting = try reply(["state": json("waiting"), "names": #"{"white": "Ada", "black": null}"#])
+        #expect(waiting.game.names.name(for: .white) == "Ada")
+        #expect(waiting.game.names.name(for: .black) == nil)
+    }
+
+    @Test func aReplyWhoseWrapperSeatDiffersFromTheSnapshotIsInvalid() {
+        #expect(throws: OnlineServiceError.self) {
+            try JSONDecoder().decode(OnlineGameReply.self, from: Data(#"{"seat": "black", "game": \#(gameJSON(seat: "white"))}"#.utf8))
+        }
+    }
+
+    @Test func translatesTheSessionRepliesAndAbsence() throws {
+        let created = try JSONDecoder().decode(OnlineSessionReply.self, from: Data(#"{"playerToken": "token", "player": {"name": null}, "suggestedName": "Ada", "game": null}"#.utf8))
+        #expect(created.playerToken == "token")
+        #expect(created.player.name == nil)
+        #expect(created.suggestedName == "Ada")
+        let named = try JSONDecoder().decode(OnlineNameReply.self, from: Data(#"{"player": {"name": "Ada"}, "game": null}"#.utf8))
+        #expect(named.player.name == "Ada")
+        let absent = try JSONDecoder().decode(OnlineGameLookup.self, from: Data(#"{"game": null}"#.utf8))
+        #expect(absent.game == nil)
+        #expect(throws: OnlineServiceError.self) {
+            try JSONDecoder().decode(OnlineSessionReply.self, from: Data(#"{"playerToken": "", "player": {"name": null}, "suggestedName": null, "game": null}"#.utf8))
+        }
+    }
+
     @Test func translatesTheSeatOfActionAndCancellationReplies() throws {
         let action = try JSONDecoder().decode(OnlineActionReply.self, from: Data(#"{"acceptedRevision": 3, "seat": "white", "game": \#(gameJSON())}"#.utf8))
         #expect(action.seat == .white)
@@ -176,19 +208,20 @@ nonisolated struct Untranslatable: Sendable, CustomTestStringConvertible {
 private nonisolated func json(_ text: String) -> String { "\"\(text)\"" }
 
 /// A playing game at the opening, White to move, with each of `changes` replacing a value by its JSON.
-private func gameJSON(_ changes: [String: String] = [:]) -> String {
+private func gameJSON(seat: String = "white", _ changes: [String: String] = [:]) -> String {
     var game = [
-        "id": json("game-1"), "revision": "3", "state": json("playing"),
+        "id": json("game-1"), "revision": "3", "seat": json(seat), "state": json("playing"),
         "fen": json("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"), "inCheck": "false",
         "captures": #"{"white": [], "black": []}"#, "stake": "1", "nextDoubler": "null", "pendingDouble": "null",
-        "result": "null", "legalMoves": "[]",
+        "result": "null", "legalMoves": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
+        "names": #"{"white": "Ada", "black": "Grace"}"#,
     ]
     game.merge(changes) { $1 }
     return "{" + game.map { "\(json($0.key)): \($0.value)" }.joined(separator: ", ") + "}"
 }
 
 private func replyData(seat: String = "white", _ changes: [String: String] = [:]) -> Data {
-    Data(#"{"seat": \#(json(seat)), "game": \#(gameJSON(changes))}"#.utf8)
+    Data(#"{"seat": \#(json(seat)), "game": \#(gameJSON(seat: seat, changes))}"#.utf8)
 }
 
 private func reply(seat: String = "white", _ changes: [String: String] = [:]) throws -> OnlineGameReply {

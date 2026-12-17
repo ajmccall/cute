@@ -7,28 +7,15 @@ enum OnlineAutomaticAnswer: String, Sendable {
     case stop = "stop"
 }
 
-protocol OnlinePendingStore {
-    func load() throws -> OnlineAction?
-    func save(_ action: OnlineAction) throws
-    func clear() throws
-    func cancellation() throws -> String?
-    func saveCancellation(_ id: String) throws
-    func clearCancellation() throws
-}
-
-extension OnlinePendingStore {
-    func cancellation() throws -> String? { nil }
-    func saveCancellation(_ id: String) throws { throw OnlineServiceError.invalidResponse }
-    func clearCancellation() throws { throw OnlineServiceError.invalidResponse }
-}
-
 /// A seat's view of confirmed service state. Chess authority stays with the service.
 @Observable final class OnlineGame {
     enum Connection { case checking, current, unconfirmed, disconnected, unavailable }
     private let service: OnlineService
     private let gameID: String
-    private let credential: String
+    private let playerToken: String
     private let pendingStore: any OnlinePendingStore
+    private let onInvalidCredential: (@MainActor () -> Void)?
+    private let onRemoved: (@MainActor (String?) -> Void)?
     private var busy = false
     private var lifecycleGeneration = 0
     private var visits = 0
@@ -41,16 +28,21 @@ extension OnlinePendingStore {
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
 
-    init(service: OnlineService, gameID: String, credential: String, pendingStore: any OnlinePendingStore, initialReply: OnlineGameReply? = nil) {
+    init(service: OnlineService, gameID: String, playerToken: String, pendingStore: any OnlinePendingStore,
+         initialReply: OnlineGameReply? = nil,
+         onInvalidCredential: (@MainActor () -> Void)? = nil,
+         onRemoved: (@MainActor (String?) -> Void)? = nil) {
         self.service = service
         self.gameID = gameID
-        self.credential = credential
+        self.playerToken = playerToken
         self.pendingStore = pendingStore
+        self.onInvalidCredential = onInvalidCredential
+        self.onRemoved = onRemoved
         if let initialReply { try? accept(initialReply) }
     }
 
+    var id: String { gameID }
     var position: Position? { reply?.game.position }
-    func isSeat(_ seat: OnlineSeat) -> Bool { seat.gameID == gameID && seat.credential == credential }
     var canMove: Bool {
         connection == .current && reply?.game.state == .playing && position?.sideToMove == reply?.seat
     }
@@ -148,20 +140,33 @@ extension OnlinePendingStore {
             } else if let pending = try pendingStore.load() {
                 try await send(pending, generation: generation)
             } else {
-                let next = try await service.game(id: gameID, credential: credential)
+                let next = try await currentGame()
                 guard !Task.isCancelled, generation == lifecycleGeneration else { return }
                 try accept(next)
                 connection = .current
             }
-        } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && Self.removalCodes.contains(code ?? "") {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
             markRemoved(code)
+        } catch OnlineServiceError.server(let status, let code) where status == 401 && code == "invalidCredential" {
+            guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            connection = .disconnected
+            onInvalidCredential?()
         } catch {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
             selection = nil
             cancelPromotion()
             connection = .disconnected
         }
+    }
+
+    private static let removalCodes: Set<String> = ["gameRemoved", "gameExpired", "gameCancelled"]
+
+    /// The Player's current game as this board's snapshot.
+    private func currentGame() async throws -> OnlineGameReply {
+        let snapshot = try await service.lookupGame(playerToken: playerToken)
+        guard let snapshot else { throw OnlineServiceError.invalidResponse }
+        return OnlineGameReply(seat: snapshot.seat, game: snapshot)
     }
 
     /// Cancellation is an explicit durable request, never implied by leaving the screen.
@@ -181,9 +186,13 @@ extension OnlinePendingStore {
             }
             connection = .unconfirmed
             try await sendCancellation(id, generation: generation)
-        } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && Self.removalCodes.contains(code ?? "") {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
             markRemoved(code)
+        } catch OnlineServiceError.server(let status, let code) where status == 401 && code == "invalidCredential" {
+            guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            connection = .disconnected
+            onInvalidCredential?()
         } catch {
             guard generation == lifecycleGeneration else { return }
             connection = .disconnected
@@ -196,17 +205,25 @@ extension OnlinePendingStore {
         reply = nil
         selection = nil
         cancelPromotion()
+        try? pendingStore.clear()
+        try? pendingStore.clearCancellation()
         connection = .unavailable
+        onRemoved?(code)
     }
 
     private func sendCancellation(_ id: String, generation: Int) async throws {
-        let result = try await service.cancelWaiting(gameID: gameID, credential: credential, cancelID: id)
+        let result = try await service.cancelWaiting(cancelID: id, playerToken: playerToken)
         switch result.outcome {
         case "cancelled":
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
             cancelled = true
             reply = nil
+            selection = nil
+            cancelPromotion()
+            try? pendingStore.clear()
+            try? pendingStore.clearCancellation()
             connection = .unavailable
+            onRemoved?("gameCancelled")
         case "matched":
             guard let seat = result.seat, let game = result.game, game.state != .waiting
             else { throw OnlineServiceError.invalidResponse }
@@ -288,11 +305,14 @@ extension OnlinePendingStore {
             connection = .unconfirmed
             selection = nil
             try await send(action, generation: generation)
-        } catch OnlineServiceError.server(let status, let code) where status == 410 && code == "gameRemoved" {
+        } catch OnlineServiceError.server(let status, let code) where status == 410 && Self.removalCodes.contains(code ?? "") {
             guard generation == lifecycleGeneration else { return }
-            reply = nil
+            markRemoved(code)
+        } catch OnlineServiceError.server(let status, let code) where status == 401 && code == "invalidCredential" {
+            guard generation == lifecycleGeneration else { return }
             selection = nil
-            connection = .unavailable
+            connection = .disconnected
+            onInvalidCredential?()
         } catch {
             guard generation == lifecycleGeneration else { return }
             selection = nil
@@ -302,7 +322,7 @@ extension OnlinePendingStore {
 
     private func send(_ action: OnlineAction, generation: Int) async throws {
         do {
-            let response = try await service.submit(action, gameID: gameID, credential: credential)
+            let response = try await service.submit(action, playerToken: playerToken)
             let next = OnlineGameReply(seat: response.seat, game: response.game)
             try validate(next)
             try pendingStore.clear()
@@ -313,7 +333,7 @@ extension OnlinePendingStore {
             try pendingStore.clear()
             actionRejected = true
             guard generation == lifecycleGeneration else { return }
-            let next = try await service.game(id: gameID, credential: credential)
+            let next = try await currentGame()
             guard generation == lifecycleGeneration else { return }
             try accept(next)
             connection = .current

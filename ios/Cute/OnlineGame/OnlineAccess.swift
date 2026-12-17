@@ -2,278 +2,562 @@ import Foundation
 import Observation
 import Security
 
-/// The one owner of what this phone holds for online play: its Seat, or its Pending join.
+/// The one owner of this phone's online play state: the signed-in Player, the name gate, and the Player's
+/// current game, pending join and removals. Every secure write happens before its request is sent, and a stale
+/// reply from an older sign-in never restores a view.
 @Observable final class OnlineAccess {
-    enum Status {
-        /// The saved record has not been read yet.
+    enum SignedOutNotice: Equatable {
+        /// Confirmed invalid saved sign-in.
+        case invalidSignIn
+        /// Google sign-in did not succeed.
+        case signInFailed
+        /// The service could not be reached before a game was displayed.
+        case serviceUnreachable
+        /// The saved sign-in record could not be read; it is not discarded.
+        case unreadable
+    }
+
+    enum GameRemoval: Equatable {
+        case removed, expired, cancelled
+    }
+
+    enum PendingJoinStep: Equatable {
+        case notSent, checking, noAnswer, couldNotSave, unreachable
+    }
+
+    enum NameError: Equatable {
+        case taken, invalid, unreachable, unreadable
+    }
+
+    struct NameChoice: Equatable {
+        let prefilled: String
+        let currentName: String?
+        let isInitial: Bool
+    }
+
+    enum GameState {
         case checking
-        case noSeat
-        /// A new join was not sent, and the phone holds nothing.
-        case joinNotSent(JoinProblem)
+        case none
         case pendingJoin(PendingJoinStep)
-        /// The service refused the Invite, and the Pending join is removed.
-        case inviteRefused
-        /// The service said the Invite's game is gone, and the Pending join is removed.
-        case gameRemoved
-        case gameExpired
-        case seat(OnlineGame)
-        /// The saved record cannot be read. It is not treated as absent.
-        case cannotRead
+        case game(OnlineGame)
+        case gone(GameRemoval)
+        case unreachable
     }
 
-    enum JoinProblem {
-        /// There was no Invite or no server address to send it to, or the saved record could not be read.
-        case noAnswer
-        /// The Pending join could not be saved.
-        case couldNotSave
+    struct SignedIn {
+        let name: String
+        var game: GameState
+        var outage: Bool
     }
 
-    /// How far this launch has got with the Pending join.
-    enum PendingJoinStep {
-        /// Read from the saved record, and not sent in this launch.
-        case notSent
-        case checking
-        /// Tried in this launch, and the service has not confirmed its outcome.
-        case noAnswer
-        /// The service settled the join, but the Pending join could not be removed.
-        case couldNotSave
+    enum Status {
+        case checkingSignIn
+        /// The saved sign-in is kept, but the service could not be reached to check it.
+        case signInUnreachable
+        case signedOut(SignedOutNotice?)
+        case signingIn
+        case choosingName(NameChoice)
+        case signedIn(SignedIn)
     }
 
-    enum Discard {
-        case discarded
-        /// The game is not this phone's Seat, or the service has not said it is removed.
-        case notRemoved
-        /// The Seat could not be read or removed, so it is kept.
-        case failed
+    private struct PendingExchange {
+        let endpoint: URL
+        let idToken: String
+        let nonce: String
     }
 
-    private(set) var status: Status = .checking
-    private let store: any OnlineSeatStore
-    private let route: any OnlineServiceRoute
+    private(set) var status: Status = .checkingSignIn
+    private(set) var nameError: NameError?
+    private(set) var savingName = false
+    private let store: any OnlinePlayerStore
+    private let transport: any OnlineTransport
     private let address: any OnlineServerAddress
-    private var joining = false
+    private let google: any GoogleSignInProvider
+    private var generation = 0
+    private var hasOpened = false
+    private var pendingExchange: PendingExchange?
+    private var renameReturn: SignedIn?
 
-    init(store: any OnlineSeatStore, route: any OnlineServiceRoute, address: any OnlineServerAddress) {
+    init(store: any OnlinePlayerStore, transport: any OnlineTransport,
+         address: any OnlineServerAddress, google: any GoogleSignInProvider) {
         self.store = store
-        self.route = route
+        self.transport = transport
         self.address = address
-        open()
+        self.google = google
     }
 
-    /// Reads what the phone has saved. A Pending join keeps the step this launch has reached with it.
-    func open() {
-        open(initialReply: nil)
-    }
+    // MARK: - Entry and sign-in
 
-    private func open(initialReply: OnlineGameReply?) {
-        do {
-            let join = try store.pendingJoin()
-            let matchmakingJoin = try store.matchmakingJoin()
-            guard let seat = try store.seat() else {
-                if join == nil && matchmakingJoin == nil {
-                    status = .noSeat
-                } else if case .pendingJoin = status {
-                    // Already known: reading it again does not undo what this launch did with it.
-                } else {
-                    status = .pendingJoin(.notSent)
-                }
-                return
-            }
-            status = .seat(OnlineGame(service: route.service(at: seat.endpoint), gameID: seat.gameID, credential: seat.credential,
-                                      pendingStore: store, initialReply: initialReply))
-        } catch {
-            status = .cannotRead
+    /// Called when Online play appears. The first appearance checks any saved sign-in; a later appearance
+    /// checks the signed-in Player's current game again while preserving what was already confirmed.
+    func entryAppeared() async {
+        if !hasOpened {
+            hasOpened = true
+            await open()
+        } else if case .signedIn = status {
+            await refreshSignedIn()
         }
     }
 
-    /// Resume a legacy invite claim as saved; otherwise start or retry matchmaking.
-    func startOrResumeJoin() async {
+    /// Reads the saved sign-in and checks it. A saved record that cannot be read is not treated as absent.
+    func open() async {
+        generation += 1
+        let g = generation
+        let saved: OnlineSignIn?
         do {
-            if try store.pendingJoin() != nil {
-                await join()
-            } else {
-                await matchmake()
-            }
+            saved = try store.signIn()
         } catch {
-            status = .cannotRead
-        }
-    }
-
-    /// Retry the exact durable matchmaking request; never send before the Keychain write succeeds.
-    func matchmake() async {
-        guard !joining else { return }
-        if case .seat = status { return }
-        joining = true
-        defer { joining = false }
-        let join: OnlineMatchmakingJoin
-        do {
-            guard try store.seat() == nil, try store.pendingJoin() == nil else { return }
-            if let saved = try store.matchmakingJoin() {
-                join = saved
-            } else {
-                guard let endpoint = address.current() else { status = .joinNotSent(.noAnswer); return }
-                guard let installation = try store.installationSecret() ?? Self.newCredential(),
-                      let credential = Self.newCredential() else { status = .joinNotSent(.couldNotSave); return }
-                join = OnlineMatchmakingJoin(endpoint: endpoint, installation: installation,
-                                             joinID: UUID().uuidString.lowercased(), credential: credential)
-                try store.saveMatchmakingJoin(join)
-            }
-        } catch {
-            status = .joinNotSent(.couldNotSave)
+            guard g == generation else { return }
+            status = .signedOut(.unreadable)
             return
         }
-        status = .pendingJoin(.checking)
-        let awaitResult = await route.matchmake(join)
-        switch awaitResult {
-        case .joined(let seat, let reply):
-            do { try store.acceptMatchmakingJoin(seat) } catch { status = .pendingJoin(.couldNotSave); return }
-            open(initialReply: reply)
-        case .removed, .expired:
-            do {
-                try store.discardMatchmakingJoin()
-                if case .expired = awaitResult { status = .gameExpired } else { status = .gameRemoved }
-            }
-            catch { status = .pendingJoin(.couldNotSave) }
-        case .refused, .noAnswer:
-            status = .pendingJoin(.noAnswer)
+        guard g == generation else { return }
+        guard let saved else {
+            status = .signedOut(nil)
+            return
+        }
+        let previous: SignedIn? = if case .signedIn(let signed) = status { signed } else { nil }
+        if previous == nil { status = .checkingSignIn }
+        await lookup(saved, previous: previous, generation: g, savedSignInCheck: true)
+    }
+
+    /// Foreground return to Online play re-checks the signed-in Player's game status.
+    func foreground() async {
+        if case .signedIn = status {
+            await refreshSignedIn()
         }
     }
 
-    func join(_ enteredInvite: String? = nil) async {
-        guard !joining else { return }
-        if case .seat = status { return }
-        joining = true
-        defer { joining = false }
-        let before = status
-        let saved: OnlinePendingJoin?
+    private func refreshSignedIn() async {
+        generation += 1
+        let g = generation
+        let saved: OnlineSignIn?
         do {
-            saved = try store.pendingJoin()
+            saved = try store.signIn()
         } catch {
-            // Not treated as absent: nothing is saved over the record, and nothing is sent.
-            switch before {
-            case .pendingJoin: status = .pendingJoin(.noAnswer)
-            case .cannotRead: break
-            case .checking, .noSeat, .joinNotSent, .inviteRefused, .gameRemoved, .gameExpired, .seat: status = .joinNotSent(.noAnswer)
+            guard g == generation else { return }
+            status = .signedOut(.unreadable)
+            return
+        }
+        guard g == generation else { return }
+        guard let saved else {
+            status = .signedOut(nil)
+            return
+        }
+        let previous: SignedIn? = if case .signedIn(let signed) = status { signed } else { nil }
+        await lookup(saved, previous: previous, generation: g, savedSignInCheck: false)
+    }
+
+    /// Retry after a service outage: resend the same exchange if one is waiting, otherwise re-check.
+    func retrySignIn() async {
+        if let exchange = pendingExchange {
+            await sendExchange(exchange)
+        } else if case .signedOut(.serviceUnreachable) = status {
+            await signInWithGoogle()
+        } else {
+            await open()
+        }
+    }
+
+    func signInWithGoogle() async {
+        guard case .signedOut = status else { return }
+        generation += 1
+        let g = generation
+        guard let endpoint = address.current() else {
+            guard g == generation else { return }
+            status = .signedOut(.serviceUnreachable)
+            return
+        }
+        status = .signingIn
+        let nonce = Self.newToken() ?? UUID().uuidString
+        let idToken: String
+        do {
+            idToken = try await google.signIn(nonce: nonce)
+        } catch GoogleSignInError.cancelled {
+            guard g == generation else { return }
+            status = .signedOut(nil)
+            return
+        } catch {
+            guard g == generation else { return }
+            status = .signedOut(.signInFailed)
+            return
+        }
+        guard g == generation else { return }
+        await sendExchange(PendingExchange(endpoint: endpoint, idToken: idToken, nonce: nonce), generation: g)
+    }
+
+    private func sendExchange(_ exchange: PendingExchange, generation parent: Int? = nil) async {
+        if parent == nil { generation += 1 }
+        let g = parent ?? generation
+        status = .signingIn
+        let service = OnlineService(baseURL: exchange.endpoint, transport: transport)
+        do {
+            let reply = try await service.createSession(idToken: exchange.idToken, nonce: exchange.nonce)
+            guard g == generation else { return }
+            await acceptSession(reply, exchange: exchange, generation: g)
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 401 && code == "invalidCredential" {
+            guard g == generation else { return }
+            pendingExchange = nil
+            status = .signedOut(.signInFailed)
+        } catch {
+            guard g == generation else { return }
+            pendingExchange = exchange
+            status = .signedOut(.serviceUnreachable)
+        }
+    }
+
+    private func acceptSession(_ reply: OnlineSessionReply, exchange: PendingExchange, generation g: Int) async {
+        let signIn = OnlineSignIn(endpoint: exchange.endpoint, playerToken: reply.playerToken,
+                                  playerKey: Self.subject(fromIDToken: exchange.idToken) ?? "",
+                                  name: reply.player.name)
+        do {
+            try store.saveSignIn(signIn)
+        } catch {
+            guard g == generation else { return }
+            status = .signedOut(.unreadable)
+            return
+        }
+        pendingExchange = nil
+        if let name = reply.player.name {
+            let previous = SignedIn(name: name, game: .checking, outage: false)
+            status = .signedIn(previous)
+            await lookup(signIn, previous: previous, generation: g, savedSignInCheck: false)
+        } else {
+            nameError = nil
+            status = .choosingName(NameChoice(prefilled: reply.suggestedName ?? "", currentName: nil, isInitial: true))
+        }
+    }
+
+    // MARK: - Name
+
+    func beginRename() {
+        guard case .signedIn(let signed) = status else { return }
+        generation += 1
+        renameReturn = signed
+        nameError = nil
+        status = .choosingName(NameChoice(prefilled: signed.name, currentName: signed.name, isInitial: false))
+    }
+
+    /// Native back from the name screen. First-time back returns to the signed-out entry and clears the saved
+    /// sign-in; a rename leaves the current name unchanged.
+    func cancelNameChoice() {
+        generation += 1
+        nameError = nil
+        savingName = false
+        let wasInitial: Bool
+        if case .choosingName(let choice) = status {
+            wasInitial = choice.isInitial
+        } else {
+            wasInitial = true
+        }
+        if !wasInitial, let restore = renameReturn {
+            renameReturn = nil
+            status = .signedIn(restore)
+        } else {
+            renameReturn = nil
+            try? store.clearSignIn()
+            status = .signedOut(nil)
+        }
+    }
+
+    func clearNameError() {
+        nameError = nil
+    }
+
+    func saveName(_ entered: String) async {
+        guard !savingName, case .choosingName(let choice) = status else { return }
+        let saved: OnlineSignIn?
+        do {
+            saved = try store.signIn()
+        } catch {
+            nameError = .unreadable
+            return
+        }
+        guard let signIn = saved else {
+            status = .signedOut(nil)
+            return
+        }
+        generation += 1
+        let g = generation
+        savingName = true
+        nameError = nil
+        defer { if g == generation { savingName = false } }
+        let service = OnlineService(baseURL: signIn.endpoint, transport: transport)
+        do {
+            let reply = try await service.saveName(entered, playerToken: signIn.playerToken)
+            guard g == generation else { return }
+            let name = reply.player.name
+            do {
+                try store.updateName(name, for: signIn.playerKey)
+            } catch {
+                guard g == generation else { return }
+                nameError = .unreadable
+                return
             }
+            var updated = signIn
+            updated.name = name
+            let previousGame: GameState = choice.isInitial ? .checking : (renameReturn?.game ?? .checking)
+            let previous = SignedIn(name: name, game: previousGame, outage: false)
+            renameReturn = nil
+            status = .signedIn(previous)
+            await lookup(updated, previous: previous, generation: g, savedSignInCheck: false)
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "nameTaken" {
+            guard g == generation else { return }
+            nameError = .taken
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 422 && code == "invalidName" {
+            guard g == generation else { return }
+            nameError = .invalid
+        } catch OnlineServiceError.server(let httpStatus, _) where httpStatus == 400 {
+            guard g == generation else { return }
+            nameError = .invalid
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 401 && code == "invalidCredential" {
+            guard g == generation else { return }
+            invalidateSignIn()
+        } catch {
+            guard g == generation else { return }
+            nameError = .unreachable
+        }
+    }
+
+    // MARK: - Sign out
+
+    /// Clears the saved sign-in at once, even offline; the service sign-out is best-effort and changes no game.
+    func signOut() async {
+        generation += 1
+        let g = generation
+        let saved = try? store.signIn()
+        do {
+            try store.clearSignIn()
+        } catch {
+            guard g == generation else { return }
+            status = .signedOut(.unreadable)
+            return
+        }
+        guard g == generation else { return }
+        pendingExchange = nil
+        nameError = nil
+        renameReturn = nil
+        savingName = false
+        status = .signedOut(nil)
+        google.signOut()
+        if let saved {
+            let service = OnlineService(baseURL: saved.endpoint, transport: transport)
+            try? await service.signOut(playerToken: saved.playerToken)
+        }
+    }
+
+    private func invalidateSignIn() {
+        generation += 1
+        try? store.clearSignIn()
+        pendingExchange = nil
+        nameError = nil
+        renameReturn = nil
+        savingName = false
+        status = .signedOut(.invalidSignIn)
+    }
+
+    // MARK: - Game lookup
+
+    private func lookup(_ signIn: OnlineSignIn, previous: SignedIn?, generation g: Int, savedSignInCheck: Bool) async {
+        let service = OnlineService(baseURL: signIn.endpoint, transport: transport)
+        do {
+            let snapshot = try await service.lookupGame(playerToken: signIn.playerToken)
+            guard g == generation else { return }
+            var confirmedSignIn = signIn
+            let name: String
+            if let savedName = signIn.name {
+                name = savedName
+            } else if let snapshot, let own = snapshot.names.name(for: snapshot.seat) {
+                name = own
+                confirmedSignIn.name = own
+                try? store.updateName(own, for: signIn.playerKey)
+            } else {
+                nameError = nil
+                status = .choosingName(NameChoice(prefilled: "", currentName: nil, isInitial: true))
+                return
+            }
+            let gameState: GameState
+            if let snapshot {
+                gameState = .game(makeGame(snapshot, signIn: confirmedSignIn, generation: g))
+                if let pending = try? store.pendingJoin(for: signIn.playerKey) {
+                    try? store.clearPendingJoin(for: signIn.playerKey, joinID: pending.joinID)
+                }
+            } else if (try? store.pendingJoin(for: signIn.playerKey)) != nil {
+                gameState = .pendingJoin(previousPendingStep(previous))
+            } else {
+                gameState = .none
+            }
+            status = .signedIn(SignedIn(name: name, game: gameState, outage: false))
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 401 && code == "invalidCredential" {
+            guard g == generation else { return }
+            invalidateSignIn()
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 422 && code == "actionNotAllowed" {
+            guard g == generation else { return }
+            nameError = nil
+            status = .choosingName(NameChoice(prefilled: "", currentName: nil, isInitial: true))
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 410 {
+            guard g == generation else { return }
+            let removal = Self.removal(code)
+            if let savedName = signIn.name {
+                clearRemovedGameRequests(playerKey: signIn.playerKey)
+                status = .signedIn(SignedIn(name: savedName, game: .gone(removal), outage: false))
+            } else {
+                nameError = nil
+                status = .choosingName(NameChoice(prefilled: "", currentName: nil, isInitial: true))
+            }
+        } catch {
+            guard g == generation else { return }
+            if let previous {
+                status = .signedIn(SignedIn(name: previous.name, game: previous.game, outage: true))
+            } else if savedSignInCheck {
+                status = .signInUnreachable
+            } else {
+                status = .signedOut(.serviceUnreachable)
+            }
+        }
+    }
+
+    private func previousPendingStep(_ previous: SignedIn?) -> PendingJoinStep {
+        if case .pendingJoin(let step) = previous?.game {
+            switch step {
+            case .noAnswer, .couldNotSave, .unreachable: return step
+            case .notSent, .checking: return .notSent
+            }
+        }
+        return .notSent
+    }
+
+    private static func removal(_ code: String?) -> GameRemoval {
+        switch code {
+        case "gameExpired": .expired
+        case "gameCancelled": .cancelled
+        default: .removed
+        }
+    }
+
+    private func clearRemovedGameRequests(playerKey: String) {
+        if let pending = try? store.pendingJoin(for: playerKey) {
+            try? store.clearPendingJoin(for: playerKey, joinID: pending.joinID)
+        }
+        try? store.clearPendingGameRequests(for: playerKey)
+    }
+
+    private func makeGame(_ snapshot: OnlineSnapshot, signIn: OnlineSignIn, generation g: Int) -> OnlineGame {
+        let service = OnlineService(baseURL: signIn.endpoint, transport: transport)
+        let reply = OnlineGameReply(seat: snapshot.seat, game: snapshot)
+        let pendingStore = store.pendingStore(playerKey: signIn.playerKey, gameID: snapshot.id)
+        let gameID = snapshot.id
+        let playerKey = signIn.playerKey
+        return OnlineGame(service: service, gameID: gameID, playerToken: signIn.playerToken,
+                          pendingStore: pendingStore, initialReply: reply,
+                          onInvalidCredential: { [weak self] in self?.invalidCredential(from: g) },
+                          onRemoved: { [weak self] code in
+                              self?.gameRemoved(gameID: gameID, playerKey: playerKey, code: code, generation: g)
+                          })
+    }
+
+    private func invalidCredential(from g: Int) {
+        guard g == generation else { return }
+        invalidateSignIn()
+    }
+
+    private func gameRemoved(gameID: String, playerKey: String, code: String?, generation g: Int) {
+        guard g == generation, case .signedIn(let signed) = status else { return }
+        guard case .game(let game) = signed.game, game.id == gameID else { return }
+        clearRemovedGameRequests(playerKey: playerKey)
+        status = .signedIn(SignedIn(name: signed.name, game: .gone(Self.removal(code)), outage: signed.outage))
+    }
+
+    // MARK: - Join and pending join
+
+    /// Joins matchmaking, or retries the Player's saved pending join unchanged. The pending join is saved
+    /// before it is sent; if it cannot be saved, nothing is sent.
+    func join() async {
+        guard case .signedIn(let signed) = status else { return }
+        let saved: OnlineSignIn?
+        do {
+            saved = try store.signIn()
+        } catch {
+            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.couldNotSave), outage: false))
+            return
+        }
+        guard let signIn = saved else {
+            status = .signedOut(nil)
             return
         }
         let join: OnlinePendingJoin
-        if let saved {
-            join = saved
+        if let pending = try? store.pendingJoin(for: signIn.playerKey) {
+            join = pending
         } else {
-            guard let invite = enteredInvite?.trimmingCharacters(in: .whitespacesAndNewlines), !invite.isEmpty,
-                  let endpoint = address.current() else { status = .joinNotSent(.noAnswer); return }
-            guard let credential = Self.newCredential() else { status = .joinNotSent(.couldNotSave); return }
-            join = OnlinePendingJoin(endpoint: endpoint, invite: invite, credential: credential)
-            do { try store.saveJoin(join) } catch { status = .joinNotSent(.couldNotSave); return }
+            join = OnlinePendingJoin(playerKey: signIn.playerKey, endpoint: signIn.endpoint,
+                                     joinID: UUID().uuidString.lowercased())
+            do {
+                try store.savePendingJoin(join)
+            } catch {
+                status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.couldNotSave), outage: false))
+                return
+            }
         }
-        status = .pendingJoin(.checking)
-        switch await route.join(join) {
-        case .joined(let seat, let reply):
-            guard Self.isBlacksSeatInAStartedGame(reply) else { status = .pendingJoin(.noAnswer); return }
-            do { try store.acceptJoin(seat) } catch { status = .pendingJoin(.noAnswer); return }
-            open(initialReply: reply)
-        case .refused:
-            discardJoin(settledAs: .inviteRefused)
-        case .removed:
-            discardJoin(settledAs: .gameRemoved)
-        case .expired:
-            discardJoin(settledAs: .gameExpired)
-        case .noAnswer:
-            status = .pendingJoin(.noAnswer)
-        }
-    }
-
-    /// The service settled the join without a Seat, so the Pending join is removed. If it cannot be, it is kept.
-    private func discardJoin(settledAs settled: Status) {
+        generation += 1
+        let g = generation
+        status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.checking), outage: false))
+        let service = OnlineService(baseURL: join.endpoint, transport: transport)
         do {
-            try store.discardJoin()
-            status = settled
+            let reply = try await service.join(joinID: join.joinID, playerToken: signIn.playerToken)
+            guard g == generation else { return }
+            try? store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
+            let game = makeGame(reply.game, signIn: signIn, generation: g)
+            status = .signedIn(SignedIn(name: signed.name, game: .game(game), outage: false))
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "activeGame" {
+            guard g == generation else { return }
+            try? store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
+            await lookup(signIn, previous: signed, generation: g, savedSignInCheck: false)
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 401 && code == "invalidCredential" {
+            guard g == generation else { return }
+            invalidateSignIn()
+        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 410 {
+            guard g == generation else { return }
+            try? store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
+            status = .signedIn(SignedIn(name: signed.name, game: .gone(Self.removal(code)), outage: false))
         } catch {
-            status = .pendingJoin(.couldNotSave)
+            guard g == generation else { return }
+            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.noAnswer), outage: false))
         }
     }
 
-    /// An Invite gives Black's Seat in a game that has started. Any other reply settles nothing.
-    private static func isBlacksSeatInAStartedGame(_ reply: OnlineGameReply) -> Bool {
-        reply.seat == .black && reply.game.state != .waiting
+    // MARK: - Views' convenience
+
+    var signedOutNotice: SignedOutNotice? {
+        if case .signedOut(let notice) = status { notice } else { nil }
     }
 
-    /// A Seat credential of this phone's own making: 32 random bytes, as unpadded base64url.
-    private static func newCredential() -> String? {
+    var signedInGame: OnlineGame? {
+        if case .signedIn(let signed) = status, case .game(let game) = signed.game { game } else { nil }
+    }
+
+    var signedInName: String? {
+        if case .signedIn(let signed) = status { signed.name } else { nil }
+    }
+
+    // MARK: - Identity helpers
+
+    /// 32 random bytes as unpadded base64url: a Player token, exchange nonce, join ID or cancellation ID.
+    static func newToken() -> String? {
         var bytes = [UInt8](repeating: 0, count: 32)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
         return Data(bytes).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    /// Retain the old seat until association is confirmed, including after an uncertain reply.
-    func joinAfterFinished(_ game: OnlineGame) async {
-        guard case .seat(let held) = status, held === game, game.connection == .current,
-              game.reply?.game.state == .finished, !joining else { return }
-        joining = true
-        defer { joining = false }
-        guard await resolveAssociationAndRemove(game, allowFinished: true) else { return }
-        status = .noSeat
+    /// The Google subject claim, used only as this phone's local key for Player-scoped pending requests.
+    static func subject(fromIDToken token: String) -> String? {
+        let parts = token.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 2 else { return nil }
+        var base64 = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while base64.count % 4 != 0 { base64.append("=") }
+        guard let data = Data(base64Encoded: base64),
+              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let subject = payload["sub"] as? String, !subject.isEmpty else { return nil }
+        return subject
     }
-
-    func releaseRemovedGame(_ game: OnlineGame) async -> Discard {
-        guard case .seat(let held) = status, held === game, game.connection == .unavailable, !joining else { return .notRemoved }
-        joining = true
-        defer { joining = false }
-        guard await resolveAssociationAndRemove(game, allowFinished: false) else { return .failed }
-        status = .noSeat
-        return .discarded
-    }
-
-    private func resolveAssociationAndRemove(_ game: OnlineGame, allowFinished: Bool) async -> Bool {
-        do {
-            guard let seat = try store.seat(), game.isSeat(seat) else { return false }
-            let installation: String
-            if let saved = try store.installationSecret() { installation = saved }
-            else {
-                guard let generated = Self.newCredential() else { return false }
-                try store.saveInstallationSecret(generated)
-                installation = generated
-            }
-            do {
-                let reply = try await route.service(at: seat.endpoint).associate(gameID: seat.gameID, credential: seat.credential, installation: installation)
-                guard allowFinished, reply.game.id == seat.gameID, reply.game.state == .finished else { return false }
-            } catch OnlineServiceError.server(let status, let code) where status == 410 && ["gameRemoved", "gameExpired", "gameCancelled"].contains(code) {
-                // Authenticated removal settles association without discarding the installation identity.
-            }
-            try store.removeSeat(seat)
-            return true
-        } catch { return false }
-    }
-
-    func discardRemovedGame(_ removed: OnlineGame) -> Discard {
-        guard case .seat(let game) = status, game === removed, removed.connection == .unavailable else { return .notRemoved }
-        do {
-            guard let seat = try store.seat(), removed.isSeat(seat) else { return .failed }
-            try store.removeSeat(seat)
-            status = .noSeat
-            return .discarded
-        } catch {
-            return .failed
-        }
-    }
-
-    #if DEBUG
-    /// Debug builds only: the server address an operator saved through the connection checkpoint.
-    var endpointConfiguration: String { address.saved }
-
-    func configureEndpoint(_ value: String) -> Bool {
-        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: value), OnlineService.accepts(url) else { return false }
-        address.save(value)
-        return true
-    }
-
-    /// Debug builds only: installs a Seat an operator provisioned. It cannot replace what the phone already holds.
-    func provision(_ seat: OnlineSeat) throws {
-        try store.provision(seat)
-        open()
-    }
-    #endif
 }

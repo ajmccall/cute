@@ -6,7 +6,7 @@ import Testing
 /// decision and its resolution.
 @Suite struct OnlineBoardTextTests {
     private func snapshot(_ overrides: [String: Any] = [:]) throws -> OnlineSnapshot {
-        let url = try #require(Bundle(for: OnlineTextFixtureBundle.self).url(forResource: "automatic-decision", withExtension: "json"))
+        let url = try #require(Bundle(for: OnlineTextFixtureBundle.self).url(forResource: "automatic-triggered", withExtension: "json"))
         let fixture = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         var reply = try #require(fixture["response"] as? [String: Any])
         var game = try #require(reply["game"] as? [String: Any])
@@ -51,6 +51,16 @@ import Testing
     }
 
     /// No move is legal while the decision waits, so the board announces no turn beside it.
+    @Test func theWaitingIdentityNamesTheCapturedSeatAndColour() {
+        #expect(OnlineBoardText.waitingIdentity(side: .white, name: "Ada") == "You are White · Ada")
+        #expect(OnlineBoardText.waitingIdentity(side: .black, name: "Grace") == "You are Black · Grace")
+    }
+
+    @Test func theOpponentIdentityNamesTheCapturedOpponentAndColour() {
+        #expect(OnlineBoardText.opponentIdentity(name: "Grace", side: .black) == "Grace is Black")
+        #expect(OnlineBoardText.opponentIdentity(name: "Ada", side: .white) == "Ada is White")
+    }
+
     @Test func theStatusIsSuppressedDuringAPendingAutomaticDecision() throws {
         let reply = OnlineGameReply(seat: .white, game: try snapshot())
         #expect(reply.game.state == .awaitingAutomatic)

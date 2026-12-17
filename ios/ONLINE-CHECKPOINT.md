@@ -1,28 +1,56 @@
-# iOS authenticated connection checkpoint (test build only)
+# iOS online play operator setup and live check
 
-This is a DEBUG-only operator probe, endpoint configuration and seat provisioning path. It does not satisfy the two-phone shared-board checkpoint. No physical-phone result is implied by these steps.
+Online play signs in with Google, exchanges the ID token for a Player token and uses matchmaking
+through the contract in [`server/contract/openapi.json`](../server/contract/openapi.json). There is
+no game ID, seat credential, invite or endpoint form in the app.
 
-For an invited game, provision White and issue Black's invite as in the server README. Install White's seat using the authenticated checkpoint below. On Black's test installation, open **Online play → Connection checkpoint**, enter the same HTTPS endpoint and tap **Save endpoint**, then close the checkpoint; no game ID or seat credential is needed on Black. Send Black only the invite privately. Black opens **Join game**, pastes the invite and taps **Join**. The endpoint is retained separately from the device-only Keychain join record. The app uses normal system TLS trust; the endpoint and CA setup apply equally to both phones. A pending join is retained securely across exit and resumed with **Resume online game**. A replaced or expired invite can be discarded only after the service conclusively rejects it.
+## Machine-local configuration (never committed)
 
-1. Follow [`server/README.md`](../server/README.md) to make a private CA and IP-matched server certificate, provision a **preassigned** game, and start the HTTPS service bound to the Mac's Wi-Fi IPv4 address. Keep that terminal running. Both phones and the Mac must be on the same Wi-Fi. Keep `seats.json`, the database, keys and certificates in the private directory; never commit, log, attach, screenshot or send their contents in issue comments.
-2. Install **only the CA certificate**, not its key, on the iPhone and enable full trust for that CA under Settings → General → About → Certificate Trust Settings, as described by the Apple system-trust link in the service spec. A signed server certificate must contain the actual Wi-Fi IP in its SAN. Do not disable ATS, install a custom trust bypass, or use an HTTP endpoint. Remove this test CA and its trust after the playtest.
-3. Open `ios/Cute.xcodeproj` in Xcode, select the Cute scheme's Debug Run configuration and the physical iPhone as destination. If necessary select the operator's signing team under the app target's Signing & Capabilities; do not commit local signing changes. Build and run on that phone. Accept the local-network permission when prompted. Release builds do not contain this probe.
-4. The app opens the normal local board. Scroll down, select **Online play**, then **Connection checkpoint**. Enter `https://<Mac Wi-Fi IPv4>:8443` and the `id` from the private `seats.json`. Enter the `white` value in **Seat credential** on the iPhone, in private. The field is masked; manually enter it from a private view of the file rather than sharing the credential through logs, shared clipboard, source, screenshots or chat. Never enter both seat credentials on the same tester's device. The form holds the credential in memory until closed. It saves the endpoint only when **Save endpoint** is tapped and saves the seat only when the operator explicitly provisions it after a successful authenticated check.
-5. Tap **Check authenticated connection**. Record only the shown seat and revision (expected White and revision 0 for a newly provisioned game), device/iOS and toolchain versions, and whether it succeeded. Tap **Check without credential**: the expected result is **Missing credential rejected (401).** Any other result is a failure. To provision the preassigned seat for the online board, repeat the authenticated check and tap **Save preassigned seat**. This stores the endpoint, game ID and credential in a device-only Keychain item, along with any unresolved move. It refuses to replace an existing seat. Tap the **Cancel** (×) control, then use **Resume online game**. Do not record the endpoint, game ID or credential in public evidence.
-6. The Android tester separately runs the corresponding authenticated request with Black's credential. Record both actual-device outcomes and the missing-credential result without secrets. A failed connection is not a passed checkpoint: check Wi-Fi, local-network permission, IP SAN and system trust. Server logs deliberately omit authorization and provisioning output. The probe deliberately refuses redirects and uses ordinary system TLS verification; it has no trust override.
+`ios/Config/Secrets.xcconfig` holds empty defaults and includes the gitignored
+`ios/Config/Local.xcconfig`. Copy `Local.xcconfig.example` to `Local.xcconfig` and fill in:
 
-If iOS offers to save the seat credential in Passwords at any point, choose **Not Now** and report it; the seat is intended to remain in the app's device-only Keychain record. The provisioning form clears its credential before it closes to avoid triggering that system prompt, but actual-device behavior still needs verification.
+- `DEVELOPMENT_TEAM` — the Apple Personal Team used for local simulator signing. Google Sign-In
+  stores its auth state in the Keychain, which needs an Apple-issued
+  `com.apple.application-identifier` entitlement; an unsigned ad-hoc simulator build fails sign-in.
+- `GID_CLIENT_ID` — the iOS-type Google OAuth client ID whose bundle ID is `md.alasdair.cute`.
+- `GID_SERVER_CLIENT_ID` — the web-type Google OAuth client ID; it becomes the ID token audience
+  the service verifies.
+- `GID_REVERSED_CLIENT_ID` — `com.googleusercontent.apps.<number>-<suffix>`, the callback URL scheme.
+- `ONLINE_SERVER_ADDRESS` — the operator's HTTPS service address, for example
+  `https://192.168.1.10:8443`.
 
-## Automated real-service invite scenarios
+`Config/Info.plist` reads these build settings. Empty values let Online play open, but Google
+sign-in cannot complete and no service address is configured. Never commit `Local.xcconfig`, the
+Team ID, client IDs, player tokens or private service files.
 
-`OnlineInviteUITests` includes two opt-in scenarios which skip unless their private fixture is present in `ios/CuteUITests/Fixtures/` before the test build. Never commit the fixtures. `real-invite.json` contains `endpoint` and `invite`: point it at an isolated HTTPS proxy using a normally trusted local test CA, backed by a fresh service database. The proxy must consume and drop the first successful join response **after** the service commits, then forward subsequent responses. The test first injects a Keychain-save failure, then claims, exits with the reply lost and resumes. Check the original White seat sees revision 1 and another credential is rejected. `real-replacement.json` contains `endpoint`, `oldInvite` and `newInvite` from a different fresh game after issuing the invite twice; its HTTPS endpoint must forward normally. The test rejects the old invite and joins with the new one; check the original White credential remains valid. Install only the test CA in the session's own simulator, keep the private files and result bundles private, remove the fixtures and CA with the simulator afterwards, and never log invite values. These are test-only launch fixtures, not shipped controls.
+## Service and certificate
 
-A simulator-only local HTTPS test, even one against the real service, cannot demonstrate the phones' Wi-Fi, permission or certificate-trust setup. Spoken accessibility and the shared-board, restart and lost-reply checks also remain separate.
+Follow [`server/README.md`](../server/README.md) to create a private CA and an IP-matched server
+certificate, start the version 4 database and the HTTPS service bound to the Mac's Wi-Fi address
+with `--google-client-id <web client ID>`. Start with an empty database: Players are created by
+signing in and choosing a name; there is no provisioning or invite step. Trust only the public CA
+on the device and keep normal system TLS validation; never disable ATS or hostname verification.
 
-## Automated real-service cube and reset scenarios
+## Live check in the simulator
 
-`OnlineRealServiceTests` uses opt-in, private JSON files in `ios/CuteTests/Fixtures/` and the simulator's ordinary system TLS trust. Never commit the files. Each test requires a fresh database and service because it changes the game: `real-cube.json`, `real-decline.json`, `real-mate.json`, `real-move-loss.json`, `real-result-loss.json`, and `real-restart.json` each contain `endpoint`, `id`, `white`, and `black` from preassigned provisioning. The cube test drops a successful offer reply after the real server commits, reopens, takes and resigns; the decline test declines; the mate test plays Fool's Mate. The move-loss and result-loss tests drop a committed move and resignation reply respectively and verify retry on both seats. For `real-restart.json`, a test-only external supervisor observes the offered state through an authenticated GET, restarts the service using the same database within the transport's eight-second reply-drop window, and verifies the restart before accepting the retry result. It is not enough merely to delay a reply.
+1. Open `ios/Cute.xcodeproj` with `Local.xcconfig` filled in, choose the Cute scheme and the
+   session's simulator, and check the signed build has the keychain entitlement:
+   `codesign -d --entitlements - <DerivedData>/Build/Products/Debug-iphonesimulator/Cute.app`
+   lists `com.apple.application-identifier`.
+2. Install the public CA for that simulator only:
+   `xcrun simctl keychain <UDID> add-root-cert <ca.pem>`.
+3. Launch Cute, choose **Online play**, **Sign in with Google** and complete the system Google
+   sheet. On first sign-in choose a name, then use **Join game** and **Resume online game**.
+4. Check the captured name and colour while waiting, the opponent's captured name and colour above
+   the board, the final board, and have VoiceOver read them. A rename leaves captured Seat names
+   unchanged. **Sign out** clears the local sign-in without giving up the Seat.
 
-For `real-reset.json`, use a separate database: provision both seats, reset that game, provision a fresh White game and issue its invite, then start the service. The fixture has `endpoint`, `oldId`, `oldBlack`, `newId`, and `invite`. The test checks that the old Black seat receives confirmed removal, removes only that seat, and claims the fresh invite in the same private Keychain account. Remove fixtures, private databases and CA trust afterwards. The ordinary suite skips these tests when their fixture is absent; it is not a substitute for running them against the real service.
+These live Google, signing, HTTPS and spoken VoiceOver results are the ticket's acceptance evidence;
+simulated test inputs do not replace them.
 
-`OnlineEvidenceUITests` also has opt-in real-service UI tests. `real-ui-disconnect.json` contains `endpoint`, `id`, and `white` from an isolated preassigned game. An external supervisor stops the service when the test retains `online-game-C8-current`, then restarts the same database when the test taps Retry. The test checks the cached board, disabled selection and reconnect. `real-ui-reset.json` contains `endpoint`, `oldId`, `oldBlack`, and `invite`. In the exercised setup the initial service used a preassigned game; a separate copy of that database was reset by the operator CLI, provisioned with a new White game and invite, and served on the same endpoint after the UI saved the old seat. The UI then received the authenticated removal, joined the fresh game and reopened it. A supervisor coordinated the switch after the checkpoint was dismissed. These two tests use actual HTTPS and Keychain, not the fixture transport. Their launch fixtures, XCTest logs and result bundles can contain credentials: keep them private, export only inspected non-secret screenshots, and remove the private artifacts and CA with the simulator.
+## Automated checks
+
+The ordinary unit and UI suites run without Google configuration through test-only scripted
+sign-in inputs. `LostJoinReplyUITests` is opt-in through `scripts/check-lost-join ios` and signs in
+through the real Google flow, so it needs the local configuration above and an interactive Google
+account in the simulator; otherwise it skips.

@@ -6,7 +6,7 @@ import Testing
 /// answer, and the resolution both seats receive. The milestone itself is the service's to evaluate.
 @MainActor @Suite struct OnlineAutomaticTests {
     @Test func triggeredMoveShowsTheDecisionAndBlocksEveryOtherGameAction() async throws {
-        let game = try await opened("automatic-decision")
+        let game = try await opened("automatic-triggered")
         #expect(game.reply?.game.state == .awaitingAutomatic)
         #expect(game.pendingAutomatic?.currentStake == 1)
         #expect(game.pendingAutomatic?.proposedStake == 2)
@@ -23,7 +23,7 @@ import Testing
 
     @Test(arguments: [OnlineAutomaticAnswer.continuePlay, OnlineAutomaticAnswer.stop])
     func answeringSendsTheDecisionIdentityAndShowsOnlyThisSeatsChoice(answer: OnlineAutomaticAnswer) async throws {
-        let transport = try Transport(body: read("automatic-decision"))
+        let transport = try Transport(body: read("automatic-triggered"))
         let store = AutomaticPendingStore()
         let game = try await opened(transport, store: store)
         transport.body = try action(answerReply(answer))
@@ -32,7 +32,7 @@ import Testing
         #expect(sent.kind == "answerAutomatic")
         #expect(sent.decisionId == "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90")
         #expect(sent.answer == answer.rawValue)
-        #expect(sent.expectedRevision == 11)
+        #expect(sent.expectedRevision == 12)
         #expect(store.pending == nil)
         #expect(game.pendingAutomatic?.yourAnswer == answer)
         #expect(!game.canAnswerAutomatic, "A confirmed answer replaces the choices")
@@ -50,10 +50,10 @@ import Testing
     }
 
     @Test func bothContinueResumesTheSamePositionAtDoubleTheStake() async throws {
-        let transport = try Transport(body: read("automatic-decision"))
+        let transport = try Transport(body: read("automatic-triggered"))
         let store = AutomaticPendingStore()
         let game = try await opened(transport, store: store)
-        transport.body = try action(read("automatic-continued"))
+        transport.body = try action(continuedReply())
         await game.answerAutomatic(.continuePlay)
         #expect(game.reply?.game.state == .playing)
         #expect(game.reply?.game.stake == 2)
@@ -69,7 +69,7 @@ import Testing
 
     @Test(arguments: [("continue", "stop", "white"), ("stop", "continue", "black"), ("stop", "stop", nil)])
     func aStopResolvesAtTheOldStakeWithBothChoices(white: String, black: String, winner: String?) async throws {
-        let transport = try Transport(body: read("automatic-decision"))
+        let transport = try Transport(body: read("automatic-triggered"))
         let game = try await opened(transport, store: AutomaticPendingStore())
         transport.body = try action(resolutionReply(white: white, black: black))
         await game.answerAutomatic(.continuePlay)
@@ -87,10 +87,10 @@ import Testing
     }
 
     @Test func aLostAnswerReplyRetriesTheSameRequestOnce() async throws {
-        let transport = try Transport(body: read("automatic-decision"))
+        let transport = try Transport(body: read("automatic-triggered"))
         let store = AutomaticPendingStore()
         let service = OnlineService(baseURL: try #require(URL(string: "https://example.test")), transport: transport)
-        let first = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let first = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await first.refresh()
         #expect(first.canAnswerAutomatic)
         transport.failActions = true
@@ -100,8 +100,8 @@ import Testing
         #expect(first.reply?.game.state == .awaitingAutomatic)
         let saved = try #require(store.pending)
         transport.failActions = false
-        transport.body = try action(read("automatic-own-answer"))
-        let reopened = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        transport.body = try action(read("automatic-first-answer"))
+        let reopened = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await reopened.refresh()
         let bodies = transport.requests.filter { $0.httpMethod == "POST" }.compactMap(\.httpBody)
         #expect(bodies.count == 2)
@@ -113,17 +113,17 @@ import Testing
     }
 
     @Test func aLostResolvingAnswerRecoversTheResolutionAfterReopening() async throws {
-        let transport = try Transport(body: read("automatic-decision"))
+        let transport = try Transport(body: read("automatic-triggered"))
         let store = AutomaticPendingStore()
         let service = OnlineService(baseURL: try #require(URL(string: "https://example.test")), transport: transport)
-        let first = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        let first = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await first.refresh()
         transport.failActions = true
         await first.answerAutomatic(.continuePlay)
         #expect(first.reply?.game.result == nil)
         transport.failActions = false
-        transport.body = try action(read("automatic-stopped"))
-        let reopened = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+        transport.body = try action(read("automatic-resolution"))
+        let reopened = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
         await reopened.refresh()
         let bodies = transport.requests.filter { $0.httpMethod == "POST" }.compactMap(\.httpBody)
         #expect(bodies.count == 2)
@@ -135,11 +135,11 @@ import Testing
     }
 
     @Test func anAnswerToAnOlderDecisionIsRejectedAndTheBoardRefreshes() async throws {
-        let transport = try Transport(body: read("automatic-decision"))
+        let transport = try Transport(body: read("automatic-triggered"))
         let store = AutomaticPendingStore()
         let game = try await opened(transport, store: store)
         transport.rejectActions = true
-        transport.body = try read("automatic-continued")
+        transport.body = try continuedReply()
         await game.answerAutomatic(.continuePlay)
         #expect(store.pending == nil, "A rejected request is not retried against a newer position")
         #expect(game.actionRejected)
@@ -149,7 +149,7 @@ import Testing
     }
 
     @Test func aSeatThatHasAnsweredCannotAnswerTwice() async throws {
-        let transport = try Transport(body: read("automatic-own-answer"))
+        let transport = try Transport(body: read("automatic-first-answer"))
         let store = AutomaticPendingStore()
         let game = try await opened(transport, store: store)
         #expect(game.pendingAutomatic?.yourAnswer == .continuePlay)
@@ -160,10 +160,10 @@ import Testing
     }
 
     @Test func anOlderReplyNeverReplacesANewerResolvedView() async throws {
-        let transport = try Transport(body: read("automatic-continued"))
+        let transport = try Transport(body: try continuedReply())
         let game = try await opened(transport, store: AutomaticPendingStore())
         #expect(game.reply?.game.stake == 2)
-        transport.body = try read("automatic-decision")
+        transport.body = try read("automatic-triggered")
         await game.refresh()
         #expect(game.reply?.game.state == .playing)
         #expect(game.reply?.game.stake == 2)
@@ -171,10 +171,10 @@ import Testing
     }
 
     @Test func answeringIsNotOfferedOnceTheDecisionHasResolved() async throws {
-        let transport = try Transport(body: read("automatic-decision"))
+        let transport = try Transport(body: read("automatic-triggered"))
         let store = AutomaticPendingStore()
         let game = try await opened(transport, store: store)
-        transport.body = try read("automatic-continued")
+        transport.body = try continuedReply()
         await game.refresh(polling: true)
         #expect(!game.canAnswerAutomatic)
         await game.answerAutomatic(.stop)
@@ -203,19 +203,39 @@ private func opened(_ name: String) async throws -> OnlineGame {
 
 private func opened(_ transport: Transport, store: AutomaticPendingStore) async throws -> OnlineGame {
     let service = OnlineService(baseURL: try #require(URL(string: "https://example.test")), transport: transport)
-    let game = OnlineGame(service: service, gameID: "game-example", credential: "private-seat", pendingStore: store)
+    let game = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
     await game.refresh()
     return game
 }
 
 /// The live decision as a seat that has answered reads it, with the choice swapped for the one under test.
 private func answerReply(_ answer: OnlineAutomaticAnswer) throws -> Data {
-    var reply = try #require(JSONSerialization.jsonObject(with: read("automatic-own-answer")) as? [String: Any])
+    var reply = try #require(JSONSerialization.jsonObject(with: read("automatic-first-answer")) as? [String: Any])
     var game = try #require(reply["game"] as? [String: Any])
     var decision = try #require(game["pendingAutomatic"] as? [String: Any])
     decision["yourAnswer"] = answer.rawValue
     game["pendingAutomatic"] = decision
     reply["game"] = game
+    return try JSONSerialization.data(withJSONObject: reply)
+}
+
+/// Both seats continued: the contract's decision resolves to play at twice the old stake.
+private func continuedReply() throws -> Data {
+    var reply = try #require(JSONSerialization.jsonObject(with: read("automatic-triggered")) as? [String: Any])
+    reply["seat"] = "white"
+    var game = try #require(reply["game"] as? [String: Any])
+    game["seat"] = "white"
+    game["state"] = "playing"
+    game["revision"] = 13
+    game["stake"] = 2
+    game["pendingAutomatic"] = NSNull()
+    game["automaticOutcome"] = [
+        "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
+        "currentStake": 1, "proposedStake": 2,
+        "choices": ["white": "continue", "black": "continue"], "outcome": "bothContinued",
+    ]
+    reply["game"] = game
+    reply["acceptedRevision"] = 13
     return try JSONSerialization.data(withJSONObject: reply)
 }
 
@@ -228,9 +248,10 @@ private func resolutionReply(white: String, black: String) throws -> Data {
     case (_, "continue"): "blackContinued"
     default: "bothStopped"
     }
-    var reply = try #require(JSONSerialization.jsonObject(with: read(continued ? "automatic-continued" : "automatic-stopped")) as? [String: Any])
+    var reply = try #require(JSONSerialization.jsonObject(with: continued ? continuedReply() : read("automatic-resolution")) as? [String: Any])
     reply["seat"] = "white"
     var game = try #require(reply["game"] as? [String: Any])
+    game["seat"] = "white"
     var resolution = try #require(game["automaticOutcome"] as? [String: Any])
     resolution["choices"] = ["white": white, "black": black]
     resolution["outcome"] = outcome
@@ -266,7 +287,11 @@ private final class Transport: OnlineTransport {
 private final class AutomaticPendingStore: OnlinePendingStore {
     private(set) var pending: OnlineAction?
     private(set) var sent: [OnlineAction] = []
+    private var cancellationID: String?
     func load() throws -> OnlineAction? { pending }
     func save(_ action: OnlineAction) throws { pending = action; sent.append(action) }
     func clear() throws { pending = nil }
+    func cancellation() throws -> String? { cancellationID }
+    func saveCancellation(_ id: String) throws { cancellationID = id }
+    func clearCancellation() throws { cancellationID = nil }
 }

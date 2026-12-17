@@ -6,7 +6,6 @@ struct CuteApp: App {
     @State private var game: LocalGame
     @State private var online: OnlineAccess
     private let defaults: UserDefaults
-    private let onlineInviteDraft: String
 
     init() {
         #if DEBUG
@@ -22,16 +21,16 @@ struct CuteApp: App {
         #if DEBUG
         let harness = UITestHarness.Online(environment: ProcessInfo.processInfo.environment)
         _online = State(initialValue: OnlineAccess(
-            store: harness.makeSeatStore(),
-            route: harness.makeRoute(),
-            address: harness.makeAddress(saved: SavedOnlineServerAddress(defaults: defaults))))
-        onlineInviteDraft = harness.invite
+            store: harness.makeStore(),
+            transport: harness.makeTransport(),
+            address: harness.makeAddress(),
+            google: harness.makeGoogleSignIn()))
         #else
         _online = State(initialValue: OnlineAccess(
-            store: KeychainOnlineSeatStore(),
-            route: HTTPOnlineServiceRoute(transport: URLSessionOnlineTransport()),
-            address: NoOnlineServerAddress()))
-        onlineInviteDraft = ""
+            store: KeychainOnlinePlayerStore(),
+            transport: URLSessionOnlineTransport(),
+            address: ConfiguredOnlineServerAddress(),
+            google: SystemGoogleSignInProvider()))
         #endif
     }
 
@@ -41,7 +40,6 @@ struct CuteApp: App {
                 HomeScreen(game: game, online: online)
             }
             .defaultAppStorage(defaults)
-            .environment(\.onlineInviteDraft, onlineInviteDraft)
         }
     }
 

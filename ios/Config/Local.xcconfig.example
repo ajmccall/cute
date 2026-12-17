@@ -1,0 +1,19 @@
+// Copy this file to Local.xcconfig (gitignored) and fill in the values for this Mac.
+// Local.xcconfig is listed at the bottom of Secrets.xcconfig; its values override the
+// empty defaults there.
+
+// The Apple Personal Team ID selected for local simulator signing. Google Sign-In
+// stores its auth state in the Keychain, which needs an Apple-issued signing identity.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+
+// The iOS-type Google OAuth client ID whose bundle ID is md.alasdair.cute.
+GID_CLIENT_ID = 000000000000-example.apps.googleusercontent.com
+
+// The web-type Google OAuth client ID. It becomes the ID token audience the service checks.
+GID_SERVER_CLIENT_ID = 000000000000-webexample.apps.googleusercontent.com
+
+// The reversed iOS client ID: com.googleusercontent.apps.<number>-<suffix>.
+GID_REVERSED_CLIENT_ID = com.googleusercontent.apps.000000000000-example
+
+// The operator's HTTPS online game service address, for example https://192.168.1.10:8443.
+ONLINE_SERVER_ADDRESS = https://192.168.1.10:8443
