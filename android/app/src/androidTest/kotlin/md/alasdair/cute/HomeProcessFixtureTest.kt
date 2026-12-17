@@ -10,10 +10,11 @@ import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
-import md.alasdair.cute.onlinegame.OnlineSeat
-import md.alasdair.cute.onlinegame.PendingJoin
-import md.alasdair.cute.onlinegame.PreferencesOnlineSeatStore
-import md.alasdair.cute.onlinegame.SecurePendingJoinStore
+import md.alasdair.cute.onlinegame.PendingRequest
+import md.alasdair.cute.onlinegame.PendingRequestKind
+import md.alasdair.cute.onlinegame.PlayerSignIn
+import md.alasdair.cute.onlinegame.SecurePendingRequestStore
+import md.alasdair.cute.onlinegame.SecurePlayerSignInStore
 import md.alasdair.cute.onlinegame.data.OnlineStoreModule
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -56,20 +57,32 @@ class HomeProcessFixtureTest {
             )
         )
         repository.saveAutomaticDoubles(true)
-        val name = OnlineStoreModule.PREFERENCES_NAME
-        context.deleteSharedPreferences(name)
         context.filesDir.resolve("online-seat.json").delete()
-        val pendingFile = context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_JOIN_FILE)
-        pendingFile.delete()
+        val signInFile = context.noBackupFilesDir.resolve(OnlineStoreModule.SIGN_IN_FILE)
+        val requestFile = context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_REQUEST_FILE)
+        val actionFile = context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_ACTION_FILE)
+        signInFile.delete()
+        actionFile.delete()
         if (fixture == "seat") {
-            PreferencesOnlineSeatStore(
-                context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE),
-                context.dataDir.resolve("shared_prefs/$name.xml")
-            ).save(OnlineSeat("https://127.0.0.1:9", "home-process", "fixture"))
-        } else if (fixture == "pending") {
-            SecurePendingJoinStore(pendingFile, OnlineStoreModule.PENDING_JOIN_KEY).save(
-                PendingJoin("https://127.0.0.1:9", "fixture-invite", "fixture-credential")
+            requestFile.delete()
+            SecurePlayerSignInStore(signInFile, OnlineStoreModule.SIGN_IN_KEY).save(
+                PlayerSignIn("https://127.0.0.1:9", "fixture-token", "Ada")
             )
+        } else if (fixture == "pending") {
+            SecurePlayerSignInStore(signInFile, OnlineStoreModule.SIGN_IN_KEY).save(
+                PlayerSignIn("https://127.0.0.1:9", "fixture-token", "Ada")
+            )
+            SecurePendingRequestStore(requestFile, OnlineStoreModule.PENDING_REQUEST_KEY).save(
+                PendingRequest(
+                    "fixture-token",
+                    "https://127.0.0.1:9",
+                    PendingRequestKind.Join,
+                    "00000000-0000-4000-8000-000000000001"
+                )
+            )
+        } else {
+            requestFile.delete()
         }
+        Unit
     }
 }

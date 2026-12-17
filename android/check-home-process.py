@@ -88,9 +88,12 @@ for fixture in ("local", "seat", "pending", "voluntary", "automatic-first", "aut
     if fixture not in ("seat", "pending"):
         tap("Pass-and-play")
         expected = local_expected
-    else:
+    elif fixture == "pending":
         tap("Online play")
         expected = "Resume online game"
+    else:
+        tap("Online play")
+        expected = "Sign out"
     wait_for(expected)
     # A live process retains its destination.
     adb("shell", "input", "keyevent", "HOME")

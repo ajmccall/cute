@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
-import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
+import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
 
 /**
  * Only confirmed snapshots are rendered. An unresolved action is saved before it is sent. The
@@ -25,7 +25,7 @@ import md.alasdair.cute.onlinegame.data.OnlineSeatRepository
 @HiltViewModel(assistedFactory = OnlineGameViewModel.Factory::class)
 class OnlineGameViewModel @AssistedInject constructor(
     @Assisted gameId: String,
-    repository: OnlineSeatRepository
+    repository: OnlinePlayerRepository
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -33,17 +33,14 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     private val online = repository.openGame(gameId)
-    private val seat = online.seat
 
     private val state = MutableStateFlow(
-        online.joinReply
-            ?.takeIf { it.game.id == seat.gameId }
-            ?.let { OnlineGameState(game = it.game, seat = it.seat) }
+        online.initialGame?.let { OnlineGameState(game = it.game, seat = it.seat) }
             ?: OnlineGameState()
     )
     val uiState = state.asStateFlow()
     private var generation = 0L
-    private var pending: MoveAction? = seat.pending
+    private var pending: MoveAction? = online.pendingAction
 
     init {
         if (pending != null) sendPending()
@@ -65,7 +62,12 @@ class OnlineGameViewModel @AssistedInject constructor(
 
     private suspend fun onForeground() {
         if (state.value.connection in
-            setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)
+            setOf(
+                Connection.Removed,
+                Connection.Expired,
+                Connection.Cancelled,
+                Connection.SignedOut
+            )
         ) {
             return
         }
@@ -80,30 +82,51 @@ class OnlineGameViewModel @AssistedInject constructor(
     suspend fun refresh() {
         if (pending != null ||
             state.value.connection in
-            setOf(Connection.Removed, Connection.Expired, Connection.Cancelled)
+            setOf(
+                Connection.Removed,
+                Connection.Expired,
+                Connection.Cancelled,
+                Connection.SignedOut
+            )
         ) {
             return
         }
         val started = generation
         val reply = online.fetch()
-        if (started != generation || pending != null) return
+        if (started != generation || pending != null || !online.isCurrent()) return
         when (reply) {
             is ServiceReply.Game -> accept(reply)
-            is ServiceReply.Error -> if (reply.status == 410 &&
-                reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")
-            ) {
-                generation++
-                val connection = when (reply.code) {
-                    "gameExpired" -> Connection.Expired
-                    "gameCancelled" -> Connection.Cancelled
-                    else -> Connection.Removed
-                }
-                state.update { it.copy(connection = connection, game = null) }
-            } else {
-                state.update { it.copy(connection = Connection.Disconnected) }
+            ServiceReply.NoGame -> gone("gameRemoved", started)
+            is ServiceReply.Error -> when {
+                reply.status == 401 && reply.code == "invalidCredential" ->
+                    signedOut(started)
+                reply.status == 410 &&
+                    reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled") ->
+                    gone(reply.code, started)
+                else -> state.update { it.copy(connection = Connection.Disconnected) }
             }
             ServiceReply.Uncertain -> state.update { it.copy(connection = Connection.Disconnected) }
         }
+    }
+
+    private suspend fun gone(code: String, started: Long) {
+        if (started != generation) return
+        generation++
+        val connection = when (code) {
+            "gameExpired" -> Connection.Expired
+            "gameCancelled" -> Connection.Cancelled
+            else -> Connection.Removed
+        }
+        state.update { it.copy(connection = connection, game = null) }
+        online.confirmGone(code)
+    }
+
+    private suspend fun signedOut(started: Long) {
+        if (started != generation) return
+        generation++
+        pending = null
+        state.update { it.copy(connection = Connection.SignedOut, game = null) }
+        online.invalidateSignIn()
     }
 
     fun move(move: Move) {
@@ -208,7 +231,14 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     fun retry() {
-        if (pending != null) sendPending() else viewModelScope.launch { refresh() }
+        if (pending != null) {
+            sendPending()
+        } else {
+            viewModelScope.launch {
+                state.update { it.copy(connection = Connection.Checking) }
+                refresh()
+            }
+        }
     }
 
     private fun sendPending() {
@@ -220,9 +250,10 @@ class OnlineGameViewModel @AssistedInject constructor(
                 // Re-save even on Retry: a previous commit or its acknowledgement can have failed.
                 online.savePendingAction(action)
                 val reply = online.send(action)
+                if (!online.isCurrent()) return@launch
                 when (reply) {
                     is ServiceReply.Game -> {
-                        if (reply.game.id != seat.gameId) {
+                        if (reply.game.id != online.gameId) {
                             state.update { it.copy(connection = Connection.Disconnected) }
                         } else {
                             online.savePendingAction(null)
@@ -230,28 +261,34 @@ class OnlineGameViewModel @AssistedInject constructor(
                             accept(reply)
                         }
                     }
+                    ServiceReply.NoGame -> gone("gameRemoved", generation)
                     is ServiceReply.Error -> {
-                        if (reply.status == 410 &&
-                            reply.code in setOf("gameRemoved", "gameExpired", "gameCancelled")
-                        ) {
-                            generation++
-                            val connection = when (reply.code) {
-                                "gameExpired" -> Connection.Expired
-                                "gameCancelled" -> Connection.Cancelled
-                                else -> Connection.Removed
+                        when {
+                            reply.status == 401 && reply.code == "invalidCredential" ->
+                                signedOut(generation)
+                            reply.status == 410 &&
+                                reply.code in setOf(
+                                    "gameRemoved",
+                                    "gameExpired",
+                                    "gameCancelled"
+                                ) ->
+                                gone(reply.code, generation)
+                            reply.code == "staleRevision" ||
+                                reply.code == "actionNotAllowed" ||
+                                reply.code == "actionIdReused" -> {
+                                online.savePendingAction(null)
+                                pending = null
+                                state.update {
+                                    it.copy(
+                                        connection = Connection.Disconnected,
+                                        actionRejected = true
+                                    )
+                                }
+                                refresh()
                             }
-                            state.update { it.copy(connection = connection, game = null) }
-                        } else if (reply.code == "staleRevision" ||
-                            reply.code == "actionNotAllowed"
-                        ) {
-                            online.savePendingAction(null)
-                            pending = null
-                            state.update {
-                                it.copy(connection = Connection.Disconnected, actionRejected = true)
+                            else -> state.update {
+                                it.copy(connection = Connection.Disconnected)
                             }
-                            refresh()
-                        } else {
-                            state.update { it.copy(connection = Connection.Disconnected) }
                         }
                     }
                     ServiceReply.Uncertain -> state.update {
@@ -267,7 +304,8 @@ class OnlineGameViewModel @AssistedInject constructor(
     }
 
     private fun accept(reply: ServiceReply.Game) {
-        if (reply.game.id != seat.gameId) {
+        if (!online.isCurrent()) return
+        if (reply.game.id != online.gameId) {
             state.update { it.copy(connection = Connection.Disconnected) }
             return
         }
@@ -295,5 +333,6 @@ enum class Connection {
     Disconnected,
     Removed,
     Expired,
-    Cancelled
+    Cancelled,
+    SignedOut
 }

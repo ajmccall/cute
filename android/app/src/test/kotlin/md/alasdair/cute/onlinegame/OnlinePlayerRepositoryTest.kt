@@ -1,0 +1,858 @@
+package md.alasdair.cute.onlinegame
+
+import java.util.UUID
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.onlinegame.data.GoogleSignInResult
+import md.alasdair.cute.onlinegame.data.NameError
+import md.alasdair.cute.onlinegame.data.NameSaveResult
+import md.alasdair.cute.onlinegame.data.OnlineStatus
+import md.alasdair.cute.onlinegame.data.PendingStep
+import md.alasdair.cute.onlinegame.data.PendingUi
+import md.alasdair.cute.onlinegame.data.ServerAddressSource
+import md.alasdair.cute.onlinegame.data.SignedInGame
+import md.alasdair.cute.onlinegame.data.SignedOutReason
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class OnlinePlayerRepositoryTest {
+    private fun TestScope.phone() = OnlinePhone(StandardTestDispatcher(testScheduler))
+
+    @Test
+    fun `no saved sign-in starts signed out without calling the service`() = runTest {
+        val phone = phone()
+        val online = phone.launch()
+
+        online.load()
+
+        assertEquals(OnlineStatus.SignedOut(), online.status.value)
+        assertTrue(phone.service.lookups.isEmpty())
+    }
+
+    @Test
+    fun `Google cancellation returns to signed out without an exchange`() = runTest {
+        val phone = phone()
+        phone.google.result = GoogleSignInResult.Cancelled
+        val online = phone.launch()
+
+        online.signIn()
+
+        assertEquals(OnlineStatus.SignedOut(), online.status.value)
+        assertTrue(phone.service.exchanges.isEmpty())
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `Google failure explains that sign-in failed`() = runTest {
+        val phone = phone()
+        phone.google.result = GoogleSignInResult.Failed
+        val online = phone.launch()
+
+        online.signIn()
+
+        assertEquals(OnlineStatus.SignedOut(SignedOutReason.SignInFailed), online.status.value)
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `first sign-in saves Player token and suggestion and opens choosing name`() = runTest {
+        val phone = phone()
+        phone.google.result = GoogleSignInResult.SignedIn("google-id-token")
+        phone.service.exchangeAnswer = {
+            SessionReply.SignedIn("new-player-token", null, "Ada")
+        }
+        val online = phone.launch()
+
+        online.signIn()
+
+        assertEquals(OnlineStatus.ChoosingName("Ada"), online.status.value)
+        assertEquals(
+            PlayerSignIn(OnlinePhone.ADDRESS, "new-player-token", null, "Ada"),
+            phone.signIns.saved
+        )
+        assertEquals(1, phone.service.exchanges.size)
+        assertTrue(phone.service.exchanges.single().nonce.isNotBlank())
+        assertEquals("google-id-token", phone.service.exchanges.single().idToken)
+        assertTrue(phone.service.lookups.isEmpty())
+    }
+
+    @Test
+    fun `fresh sign-in of an existing named Player opens the lookup and its game`() = runTest {
+        val phone = phone()
+        phone.google.result = GoogleSignInResult.SignedIn("google-id-token")
+        phone.service.exchangeAnswer = {
+            SessionReply.SignedIn("player-token", "Ada", null)
+        }
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+
+        online.signIn()
+
+        assertEquals(
+            OnlineStatus.SignedIn("Ada", SignedInGame.Active(GAME_REPLY.game, Side.White)),
+            online.status.value
+        )
+        assertEquals(listOf(OnlinePhone.ADDRESS to "player-token"), phone.service.lookups)
+    }
+
+    @Test
+    fun `sign-in exchange retry resends the same ID token and nonce after an outage`() = runTest {
+        val phone = phone()
+        phone.google.result = GoogleSignInResult.SignedIn("google-id-token")
+        phone.service.exchangeAnswer = { SessionReply.Uncertain }
+        val online = phone.launch()
+        online.signIn()
+        assertEquals(OnlineStatus.SignInUnreachable, online.status.value)
+        assertNull(phone.signIns.saved)
+
+        phone.service.exchangeAnswer = {
+            SessionReply.SignedIn("player-token", "Ada", null)
+        }
+        online.retry()
+
+        assertEquals(2, phone.service.exchanges.size)
+        assertEquals(phone.service.exchanges[0], phone.service.exchanges[1])
+        assertEquals(SIGN_IN, phone.signIns.saved)
+        assertTrue(online.status.value is OnlineStatus.SignedIn)
+    }
+
+    @Test
+    fun `a rejected exchange shows sign-in failed and stores nothing`() = runTest {
+        val phone = phone()
+        phone.google.result = GoogleSignInResult.SignedIn("invalid-google-id-token")
+        phone.service.exchangeAnswer = { SessionReply.Error(401, "invalidCredential") }
+        val online = phone.launch()
+
+        online.signIn()
+
+        assertEquals(OnlineStatus.SignedOut(SignedOutReason.SignInFailed), online.status.value)
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `saved sign-in with a confirmed name looks up the Player's game`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+
+        online.load()
+
+        assertEquals(
+            OnlineStatus.SignedIn("Ada", SignedInGame.Active(GAME_REPLY.game, Side.White)),
+            online.status.value
+        )
+        assertEquals(listOf(OnlinePhone.ADDRESS to "player-token"), phone.service.lookups)
+    }
+
+    @Test
+    fun `confirmed absence offers Join and does not assume a removal`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        val online = phone.launch()
+
+        online.load()
+
+        assertEquals(
+            OnlineStatus.SignedIn("Ada", SignedInGame.None),
+            online.status.value
+        )
+    }
+
+    @Test
+    fun `service outage during lookup keeps the saved sign-in and offers Retry`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.Uncertain }
+        val online = phone.launch()
+
+        online.load()
+        assertEquals(
+            OnlineStatus.SignedIn("Ada", SignedInGame.Unreachable),
+            online.status.value
+        )
+        assertEquals(SIGN_IN, phone.signIns.saved)
+
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        online.retry()
+        assertEquals(
+            OnlineStatus.SignedIn("Ada", SignedInGame.Active(GAME_REPLY.game, Side.White)),
+            online.status.value
+        )
+    }
+
+    @Test
+    fun `confirmed invalid saved sign-in clears the sign-in and hides game data`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.requests.saved = joinRequest("old-join")
+        phone.actions.saved = SavedPendingAction("player-token", "game-1", ACTION)
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(401, "invalidCredential") }
+        val online = phone.launch()
+
+        online.load()
+
+        assertEquals(OnlineStatus.SignedOut(SignedOutReason.Invalidated), online.status.value)
+        assertNull(phone.signIns.saved)
+        assertNull(phone.requests.saved)
+        assertNull(phone.actions.saved)
+    }
+
+    @Test
+    fun `an unreadable saved sign-in is not discarded and offers Retry`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.signIns.unreadable = true
+        val online = phone.launch()
+
+        online.load()
+        assertEquals(OnlineStatus.CannotReadSignIn, online.status.value)
+        assertEquals(SIGN_IN, phone.signIns.saved)
+
+        phone.signIns.unreadable = false
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        online.retry()
+        assertTrue(online.status.value is OnlineStatus.SignedIn)
+    }
+
+    @Test
+    fun `saved sign-in without a name opens choosing name with its stored suggestion`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = NAMELESS_SIGN_IN
+        val online = phone.launch()
+
+        online.load()
+
+        assertEquals(OnlineStatus.ChoosingName("Ada"), online.status.value)
+        assertTrue(phone.service.lookups.isEmpty())
+    }
+
+    @Test
+    fun `name save stores the confirmed name and returns to the game lookup`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = NAMELESS_SIGN_IN
+        phone.service.nameAnswer = { NameReply.Saved(it.name) }
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+
+        val result = online.saveName("Ada")
+
+        assertEquals(NameSaveResult.Saved, result)
+        assertEquals(
+            PlayerSignIn(OnlinePhone.ADDRESS, "player-token", "Ada", null),
+            phone.signIns.saved
+        )
+        assertEquals(
+            OnlineStatus.SignedIn("Ada", SignedInGame.Active(GAME_REPLY.game, Side.White)),
+            online.status.value
+        )
+        assertEquals(
+            NameCall(OnlinePhone.ADDRESS, "player-token", "Ada"),
+            phone.service.names.single()
+        )
+    }
+
+    @Test
+    fun `taken and invalid names reject with their own errors and keep the Player unnamed`() =
+        runTest {
+            for ((code, expected) in listOf(
+                "nameTaken" to NameError.Taken,
+                "invalidName" to NameError.Invalid
+            )) {
+                val phone = phone()
+                phone.signIns.saved = NAMELESS_SIGN_IN
+                phone.service.nameAnswer =
+                    { NameReply.Error(if (code == "nameTaken") 409 else 422, code) }
+                val online = phone.launch()
+                online.load()
+
+                assertEquals(NameSaveResult.Rejected(expected), online.saveName("bad"))
+                assertEquals(OnlineStatus.ChoosingName("Ada"), online.status.value)
+                assertEquals(NAMELESS_SIGN_IN, phone.signIns.saved)
+            }
+        }
+
+    @Test
+    fun `name save outage reports unreachable and keeps the sign-in for Retry`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = NAMELESS_SIGN_IN
+        phone.service.nameAnswer = { NameReply.Uncertain }
+        val online = phone.launch()
+        online.load()
+
+        assertEquals(NameSaveResult.Unreachable, online.saveName("Ada"))
+        assertEquals(OnlineStatus.ChoosingName("Ada"), online.status.value)
+        assertEquals(NAMELESS_SIGN_IN, phone.signIns.saved)
+
+        phone.service.nameAnswer = { NameReply.Saved(it.name) }
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        assertEquals(NameSaveResult.Saved, online.saveName("Ada"))
+        assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.None), online.status.value)
+    }
+
+    @Test
+    fun `a rename accepted by the service keeps captured Seat names unchanged`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        phone.service.nameAnswer = { NameReply.Saved(it.name) }
+        val online = phone.launch()
+        online.load()
+
+        assertEquals(NameSaveResult.Saved, online.saveName("Ada Lovelace"))
+        val status = online.status.value as OnlineStatus.SignedIn
+        assertEquals("Ada Lovelace", status.name)
+        assertEquals(SeatNames("Ada", "Grace"), (status.game as SignedInGame.Active).snapshot.names)
+        assertEquals(
+            PlayerSignIn(OnlinePhone.ADDRESS, "player-token", "Ada Lovelace"),
+            phone.signIns.saved
+        )
+        assertEquals(1, phone.service.lookups.size)
+    }
+
+    @Test
+    fun `name save with an invalid sign-in clears it and signs out`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = NAMELESS_SIGN_IN
+        phone.service.nameAnswer = { NameReply.Error(401, "invalidCredential") }
+        val online = phone.launch()
+        online.load()
+
+        assertEquals(NameSaveResult.SignedOut, online.saveName("Ada"))
+        assertEquals(OnlineStatus.SignedOut(SignedOutReason.Invalidated), online.status.value)
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `sign out clears the saved sign-in offline and keeps hiding Player data`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+
+        online.signOut()
+        advanceUntilIdle()
+
+        assertEquals(OnlineStatus.SignedOut(), online.status.value)
+        assertNull(phone.signIns.saved)
+        assertEquals(listOf(OnlinePhone.ADDRESS to "player-token"), phone.service.signOuts)
+        assertEquals(1, phone.google.signsOut)
+    }
+
+    @Test
+    fun `abandoning first-time name choice returns to the signed-out entry`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = NAMELESS_SIGN_IN
+        val online = phone.launch()
+        online.load()
+        assertEquals(OnlineStatus.ChoosingName("Ada"), online.status.value)
+
+        online.abandonFirstNameChoice()
+        advanceUntilIdle()
+
+        assertEquals(OnlineStatus.SignedOut(), online.status.value)
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `join saves one durable join id before sending and clears it on confirmation`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        phone.service.matchAnswer = {
+            assertEquals(phone.requests.saved?.requestId, it.joinId)
+            assertEquals(PendingRequestKind.Join, phone.requests.saved?.kind)
+            gameReply(state = Snapshot.State.Waiting, revision = 0)
+        }
+        val online = phone.launch()
+        online.load()
+
+        online.matchmake()
+
+        val call = phone.service.matches.single()
+        assertEquals("player-token", call.playerToken)
+        assertEquals(call.joinId, UUID.fromString(call.joinId).toString())
+        assertNull(phone.requests.saved)
+        assertEquals(
+            OnlineStatus.SignedIn(
+                "Ada",
+                SignedInGame.Active(
+                    gameReply(state = Snapshot.State.Waiting, revision = 0).game,
+                    Side.White
+                )
+            ),
+            online.status.value
+        )
+    }
+
+    @Test
+    fun `a join that cannot be saved securely is never sent`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        phone.requests.failsSaves = true
+        val online = phone.launch()
+        online.load()
+
+        online.matchmake()
+
+        assertTrue(phone.service.matches.isEmpty())
+        assertEquals(
+            OnlineStatus.SignedIn(
+                "Ada",
+                SignedInGame.None,
+                PendingUi.Join(PendingStep.NotSaved)
+            ),
+            online.status.value
+        )
+    }
+
+    @Test
+    fun `a pending join whose lookup confirms expiry is cleared and lets the Player join again`() =
+        runTest {
+            val phone = phone()
+            phone.signIns.saved = SIGN_IN
+            phone.requests.saved = joinRequest("saved-join")
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameExpired") }
+            val online = phone.launch()
+
+            online.load()
+
+            assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Expired), online.status.value)
+            assertNull(phone.requests.saved)
+
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+            phone.service.matchAnswer = { gameReply(state = Snapshot.State.Waiting, revision = 0) }
+            online.matchmake()
+            assertEquals(1, phone.service.matches.size)
+        }
+
+    @Test
+    fun `an unanswered join stays pending and Resume sends the identical request`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        phone.service.matchAnswer = { ServiceReply.Uncertain }
+        val online = phone.launch()
+        online.load()
+        online.matchmake()
+        val request = phone.requests.saved
+        assertTrue(request != null)
+        assertEquals(
+            PendingUi.Join(PendingStep.NoAnswer),
+            (online.status.value as OnlineStatus.SignedIn).pending
+        )
+
+        val reopened = phone.launch()
+        reopened.load()
+        assertEquals(
+            PendingUi.Join(PendingStep.Waiting),
+            (reopened.status.value as OnlineStatus.SignedIn).pending
+        )
+        assertEquals(1, phone.service.matches.size)
+
+        phone.service.matchAnswer = { gameReply() }
+        reopened.resume()
+        assertEquals(2, phone.service.matches.size)
+        assertEquals(phone.service.matches[0], phone.service.matches[1])
+        assertNull(phone.requests.saved)
+        assertTrue((reopened.status.value as OnlineStatus.SignedIn).game is SignedInGame.Active)
+    }
+
+    @Test
+    fun `reopening does not resend a pending join before Resume`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.requests.saved = joinRequest("saved-join")
+        val online = phone.launch()
+
+        online.load()
+
+        assertEquals(0, phone.service.matches.size)
+        assertEquals(
+            PendingUi.Join(PendingStep.Waiting),
+            (online.status.value as OnlineStatus.SignedIn).pending
+        )
+        assertEquals(1, phone.service.lookups.size)
+    }
+
+    @Test
+    fun `an active game refusal on join clears the request and shows the current game`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        var lookups = 0
+        phone.service.lookupAnswer = { _, _ ->
+            if (lookups++ == 0) ServiceReply.NoGame else GAME_REPLY
+        }
+        phone.service.matchAnswer = { ServiceReply.Error(409, "activeGame") }
+        val online = phone.launch()
+        online.load()
+
+        online.matchmake()
+
+        assertNull(phone.requests.saved)
+        assertEquals(
+            OnlineStatus.SignedIn(
+                "Ada",
+                SignedInGame.Active(GAME_REPLY.game, Side.White)
+            ),
+            online.status.value
+        )
+    }
+
+    @Test
+    fun `join expiry clears the pending request and allows another join`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        phone.service.matchAnswer = { ServiceReply.Error(410, "gameExpired") }
+        val online = phone.launch()
+        online.load()
+
+        online.matchmake()
+
+        assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Expired), online.status.value)
+        assertNull(phone.requests.saved)
+
+        phone.service.matchAnswer = { gameReply(state = Snapshot.State.Waiting, revision = 0) }
+        online.matchmake()
+        assertEquals(2, phone.service.matches.size)
+        assertEquals(
+            OnlineStatus.SignedIn(
+                "Ada",
+                SignedInGame.Active(
+                    gameReply(state = Snapshot.State.Waiting, revision = 0).game,
+                    Side.White
+                )
+            ),
+            online.status.value
+        )
+    }
+
+    @Test
+    fun `lookup reports expiry and the Player can join again`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameExpired") }
+        phone.service.matchAnswer = { gameReply(state = Snapshot.State.Waiting, revision = 0) }
+        val online = phone.launch()
+        online.load()
+        assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Expired), online.status.value)
+
+        online.matchmake()
+
+        assertEquals(1, phone.service.matches.size)
+        assertNotEquals("game-1", phone.service.matches.single().joinId)
+    }
+
+    @Test
+    fun `confirmed removal is explained and allows joining a fresh game`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
+        phone.service.matchAnswer =
+            { gameReply(gameId = "game-2", state = Snapshot.State.Waiting, revision = 0) }
+        val online = phone.launch()
+        online.load()
+        assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Removed), online.status.value)
+
+        online.matchmake()
+
+        assertEquals(
+            OnlineStatus.SignedIn(
+                "Ada",
+                SignedInGame.Active(
+                    gameReply(gameId = "game-2", state = Snapshot.State.Waiting, revision = 0).game,
+                    Side.White
+                )
+            ),
+            online.status.value
+        )
+    }
+
+    @Test
+    fun `finished game keeps its final board and allows joining another`() = runTest {
+        val phone = phone()
+        val finished = gameReply(state = Snapshot.State.Finished)
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> finished }
+        phone.service.matchAnswer =
+            { gameReply(gameId = "game-2", state = Snapshot.State.Waiting, revision = 0) }
+        val online = phone.launch()
+        online.load()
+
+        online.matchmake()
+
+        assertEquals(1, phone.service.matches.size)
+        assertEquals(
+            "game-2",
+            ((online.status.value as OnlineStatus.SignedIn).game as SignedInGame.Active).snapshot.id
+        )
+    }
+
+    @Test
+    fun `an unfinished game blocks another join`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+
+        online.matchmake()
+
+        assertTrue(phone.service.matches.isEmpty())
+        assertNull(phone.requests.saved)
+    }
+
+    @Test
+    fun `cancellation saves its id before sending and confirms matched or cancelled`() = runTest {
+        val waiting = gameReply(state = Snapshot.State.Waiting, revision = 0)
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> waiting }
+        phone.service.cancelAnswer = {
+            assertEquals(phone.requests.saved?.requestId, it.cancelId)
+            CancelReply.Cancelled
+        }
+        val online = phone.launch()
+        online.load()
+
+        online.cancelWaiting()
+
+        assertNull(phone.requests.saved)
+        assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Cancelled), online.status.value)
+        assertEquals(1, phone.service.cancels.size)
+
+        val matchedPhone = phone()
+        matchedPhone.signIns.saved = SIGN_IN
+        matchedPhone.service.lookupAnswer = { _, _ -> waiting }
+        matchedPhone.service.cancelAnswer = {
+            CancelReply.Other(gameReply(state = Snapshot.State.Playing))
+        }
+        val matched = matchedPhone.launch()
+        matched.load()
+        matched.cancelWaiting()
+        assertEquals(
+            OnlineStatus.SignedIn(
+                "Ada",
+                SignedInGame.Active(gameReply().game, Side.White)
+            ),
+            matched.status.value
+        )
+    }
+
+    @Test
+    fun `uncertain cancellation stays pending and retries the same id`() = runTest {
+        val waiting = gameReply(state = Snapshot.State.Waiting, revision = 0)
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> waiting }
+        phone.service.cancelAnswer = { CancelReply.Other(ServiceReply.Uncertain) }
+        val online = phone.launch()
+        online.load()
+
+        online.cancelWaiting()
+        val saved = phone.requests.saved
+        assertTrue(saved != null)
+        assertEquals(PendingRequestKind.Cancel, saved?.kind)
+        assertEquals(
+            PendingUi.Cancel(PendingStep.NoAnswer),
+            (online.status.value as OnlineStatus.SignedIn).pending
+        )
+
+        phone.service.cancelAnswer = { CancelReply.Cancelled }
+        online.retry()
+
+        assertEquals(2, phone.service.cancels.size)
+        assertEquals(phone.service.cancels[0], phone.service.cancels[1])
+        assertNull(phone.requests.saved)
+    }
+
+    @Test
+    fun `a cancellation that cannot be saved is never sent`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer =
+            { _, _ -> gameReply(state = Snapshot.State.Waiting, revision = 0) }
+        phone.requests.failsSaves = true
+        val online = phone.launch()
+        online.load()
+
+        online.cancelWaiting()
+
+        assertTrue(phone.service.cancels.isEmpty())
+        assertEquals(
+            PendingUi.Cancel(PendingStep.NotSaved),
+            (online.status.value as OnlineStatus.SignedIn).pending
+        )
+    }
+
+    @Test
+    fun `pending action is saved with Player and game and found after relaunch`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+        val game = online.openGame("game-1")
+
+        game.savePendingAction(ACTION)
+
+        assertEquals(SavedPendingAction("player-token", "game-1", ACTION), phone.actions.saved)
+        val relaunched = phone.launch()
+        relaunched.load()
+        assertEquals(ACTION, relaunched.openGame("game-1").pendingAction)
+        relaunched.openGame("game-1").savePendingAction(null)
+        assertNull(phone.actions.saved)
+    }
+
+    @Test
+    fun `a pending action from another Player is never shown or reused`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.actions.saved = SavedPendingAction("other-player-token", "game-1", ACTION)
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+
+        assertNull(online.openGame("game-1").pendingAction)
+        assertEquals(
+            SavedPendingAction("other-player-token", "game-1", ACTION),
+            phone.actions.saved
+        )
+    }
+
+    @Test
+    fun `a pending request from another Player is ignored and never replayed`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.requests.saved = joinRequest("other-players-join", token = "other-player-token")
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        phone.service.matchAnswer = { gameReply(state = Snapshot.State.Waiting, revision = 0) }
+        val online = phone.launch()
+        online.load()
+        assertEquals(
+            OnlineStatus.SignedIn("Ada", SignedInGame.None),
+            online.status.value
+        )
+
+        online.matchmake()
+
+        val sent = phone.service.matches.single()
+        assertNotEquals("other-players-join", sent.joinId)
+        assertEquals("player-token", sent.playerToken)
+    }
+
+    @Test
+    fun `a pending action that cannot be saved is reported and not sent`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+        val game = online.openGame("game-1")
+        phone.actions.failsSaves = true
+
+        val failure = runCatching { game.savePendingAction(ACTION) }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertNull(phone.actions.saved)
+    }
+
+    @Test
+    fun `a game session reaches lookup and actions with the Player token`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        phone.service.actAnswer = { GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+        val game = online.openGame("game-1")
+
+        assertEquals(GAME_REPLY, game.fetch())
+        assertEquals(GAME_REPLY, game.send(ACTION))
+
+        assertEquals(
+            listOf(OnlinePhone.ADDRESS to "player-token"),
+            phone.service.lookups.distinct()
+        )
+        assertEquals(
+            ActCall(OnlinePhone.ADDRESS, "player-token", ACTION),
+            phone.service.acts.single()
+        )
+    }
+
+    @Test
+    fun `invalidating a session clears sign-in, pending data and the active game view`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+        val game = online.openGame("game-1")
+        game.savePendingAction(ACTION)
+
+        game.invalidateSignIn()
+
+        assertEquals(OnlineStatus.SignedOut(SignedOutReason.Invalidated), online.status.value)
+        assertNull(phone.signIns.saved)
+        assertNull(phone.actions.saved)
+        assertTrue(!game.isCurrent())
+    }
+
+    @Test
+    fun `a build without a server address signs in nowhere and keeps Retry`() = runTest {
+        val phone = phone()
+        phone.google.result = GoogleSignInResult.SignedIn("google-id-token")
+        phone.address = ServerAddressSource { error("This build has no server address") }
+        val online = phone.launch()
+
+        online.signIn()
+
+        assertEquals(OnlineStatus.SignInUnreachable, online.status.value)
+        assertTrue(phone.service.exchanges.isEmpty())
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `signing out then in as another Player hides the old Player's pending request`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.requests.saved = joinRequest("old-join")
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        val online = phone.launch()
+        online.load()
+        online.signOut()
+
+        phone.google.result = GoogleSignInResult.SignedIn("new-google-token")
+        phone.service.exchangeAnswer = {
+            SessionReply.SignedIn("new-player-token", "Grace", null)
+        }
+        online.signIn()
+
+        val status = online.status.value as OnlineStatus.SignedIn
+        assertEquals("Grace", status.name)
+        assertEquals("new-player-token", phone.signIns.saved?.playerToken)
+        assertEquals("old-join", phone.requests.saved?.requestId)
+        assertNull(status.pending)
+        assertTrue(phone.service.matches.isEmpty())
+    }
+
+    private fun joinRequest(requestId: String, token: String = "player-token") = PendingRequest(
+        token,
+        OnlinePhone.ADDRESS,
+        PendingRequestKind.Join,
+        requestId
+    )
+}

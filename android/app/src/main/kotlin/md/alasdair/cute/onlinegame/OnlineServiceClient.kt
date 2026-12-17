@@ -1,6 +1,5 @@
 package md.alasdair.cute.onlinegame
 
-import android.net.Uri
 import androidx.core.net.toUri
 import java.io.IOException
 import java.net.URL
@@ -28,30 +27,71 @@ class OnlineServiceClient(
         )
     }
 
-    fun join(invite: String, credential: String): ServiceReply = execute {
-        val body = JSONObject().put("invite", invite.trim()).toString()
-        transport.request("POST", "$base/v1/game-joins", credential, body)
-    }
-
-    fun matchmake(installation: String, joinId: String, credential: String): ServiceReply =
-        execute {
-            val body = JSONObject().put("joinId", joinId).put("credential", credential).toString()
-            transport.request("POST", "$base/v1/matchmaking/joins", installation, body)
+    fun session(idToken: String, nonce: String): SessionReply = try {
+        val body = JSONObject().put("idToken", idToken).put("nonce", nonce).toString()
+        val response = transport.request("POST", "$base/v1/sessions", null, body)
+        when {
+            response.status >= 500 -> SessionReply.Uncertain
+            response.status == 200 -> {
+                val json = JSONObject(response.body)
+                val player = json.getJSONObject("player")
+                val token = json.getString("playerToken")
+                check(token.isNotBlank())
+                SessionReply.SignedIn(
+                    token,
+                    if (player.isNull("name")) null else player.getString("name"),
+                    if (json.isNull("suggestedName")) null else json.getString("suggestedName")
+                )
+            }
+            else -> SessionReply.Error(response.status, errorCode(response))
         }
-
-    fun associate(id: String, credential: String, installation: String): ServiceReply = execute {
-        val body = JSONObject().put("installation", installation).toString()
-        transport.request("POST", "$base/v1/games/${Uri.encode(id)}/associate", credential, body)
+    } catch (_: IOException) {
+        SessionReply.Uncertain
+    } catch (_: JSONException) {
+        SessionReply.Uncertain
+    } catch (_: IllegalStateException) {
+        SessionReply.Uncertain
     }
 
-    fun cancelWaiting(id: String, credential: String, cancelId: String): CancelReply = try {
+    fun signOut(playerToken: String) {
+        try {
+            transport.request("DELETE", "$base/v1/session", playerToken, null)
+        } catch (_: IOException) {
+            // Local sign-out already cleared the saved sign-in; the service token expires when
+            // another phone signs in or a later sign-out clears it.
+        }
+    }
+
+    fun lookup(playerToken: String): ServiceReply = execute(allowAbsentGame = true) {
+        transport.request("GET", "$base/v1/me/game", playerToken, null)
+    }
+
+    fun setName(playerToken: String, name: String): NameReply = try {
+        val body = JSONObject().put("name", name).toString()
+        val response = transport.request("PUT", "$base/v1/me/name", playerToken, body)
+        when {
+            response.status >= 500 -> NameReply.Uncertain
+            response.status == 200 -> {
+                val json = JSONObject(response.body)
+                NameReply.Saved(json.getJSONObject("player").getString("name"))
+            }
+            else -> NameReply.Error(response.status, errorCode(response))
+        }
+    } catch (_: IOException) {
+        NameReply.Uncertain
+    } catch (_: JSONException) {
+        NameReply.Uncertain
+    }
+
+    fun matchmake(playerToken: String, joinId: String): ServiceReply = execute {
+        val body = JSONObject().put("joinId", joinId).toString()
+        transport.request("POST", "$base/v1/me/joins", playerToken, body)
+    }
+
+    fun cancelWaiting(playerToken: String, cancelId: String): CancelReply = try {
         val body = JSONObject().put("cancelId", cancelId).toString()
-        val response = transport.request(
-            "POST",
-            "$base/v1/games/${Uri.encode(id)}/cancel-waiting",
-            credential,
-            body
-        )
+        val response =
+            transport.request("POST", "$base/v1/me/cancel-waiting", playerToken, body)
         if (response.status != 200) {
             CancelReply.Other(decode(response))
         } else {
@@ -69,14 +109,11 @@ class OnlineServiceClient(
         CancelReply.Other(ServiceReply.Uncertain)
     }
 
-    fun getGame(id: String, credential: String?): ServiceReply =
-        execute { transport.request("GET", "$base/v1/games/${Uri.encode(id)}", credential, null) }
-
-    fun move(id: String, credential: String, action: MoveAction): ServiceReply {
-        val body = JSONObject().put(
-            "actionId",
-            action.actionId
-        ).put("expectedRevision", action.expectedRevision).put("kind", action.kind)
+    fun move(playerToken: String, action: MoveAction): ServiceReply {
+        val body = JSONObject()
+            .put("actionId", action.actionId)
+            .put("expectedRevision", action.expectedRevision)
+            .put("kind", action.kind)
         if (action.kind == "move") {
             body.put("from", action.from).put("to", action.to)
             if (action.promotion != null) body.put("promotion", action.promotion)
@@ -86,17 +123,15 @@ class OnlineServiceClient(
             body.put("answer", checkNotNull(action.answer))
         }
         return execute {
-            transport.request(
-                "POST",
-                "$base/v1/games/${Uri.encode(id)}/actions",
-                credential,
-                body.toString()
-            )
+            transport.request("POST", "$base/v1/me/game/actions", playerToken, body.toString())
         }
     }
 
-    private inline fun execute(request: () -> HttpResponse): ServiceReply = try {
-        decode(request())
+    private inline fun execute(
+        allowAbsentGame: Boolean = false,
+        request: () -> HttpResponse
+    ): ServiceReply = try {
+        decode(request(), allowAbsentGame)
     } catch (_: IOException) {
         ServiceReply.Uncertain
     } catch (_: JSONException) {
@@ -105,20 +140,22 @@ class OnlineServiceClient(
         ServiceReply.Uncertain
     }
 
-    private fun decode(response: HttpResponse): ServiceReply {
+    private fun decode(response: HttpResponse, allowAbsentGame: Boolean = false): ServiceReply {
         if (response.status >= 500) return ServiceReply.Uncertain
         val json = JSONObject(response.body)
-        if (response.status !=
-            200
-        ) {
+        if (response.status != 200) {
             return ServiceReply.Error(response.status, json.getString("error"))
         }
+        if (allowAbsentGame && json.isNull("game")) return ServiceReply.NoGame
         val game = json.getJSONObject("game")
         val moves = game.getJSONArray("legalMoves")
+        val names = game.getJSONObject("names")
         return OnlineReply.game(
-            json.getString("seat"),
+            game.getString("seat"),
             WireGame(
-                game.getString("id"), game.getLong("revision"), game.getString("state"),
+                game.getString("id"),
+                game.getLong("revision"),
+                game.getString("state"),
                 if (game.isNull("fen")) null else game.getString("fen"),
                 if (game.isNull("inCheck")) null else game.getBoolean("inCheck"),
                 game.getInt("stake"),
@@ -130,15 +167,21 @@ class OnlineServiceClient(
                     WireMove(
                         move.getString("from"),
                         move.getString("to"),
-                        move.optString("promotion").ifEmpty {
+                        if (move.isNull("promotion") || !move.has("promotion")) {
                             null
+                        } else {
+                            move.getString("promotion")
                         }
                     )
                 },
-                game.optJSONObject("pendingDouble")?.let {
+                names = WireNames(
+                    if (names.isNull("white")) null else names.getString("white"),
+                    if (names.isNull("black")) null else names.getString("black")
+                ),
+                pendingDouble = game.optJSONObject("pendingDouble")?.let {
                     WireDouble(it.getString("offerer"), it.getString("responder"))
                 },
-                game.optJSONObject("result")?.let {
+                result = game.optJSONObject("result")?.let {
                     val awards = it.getJSONObject("awardHalfPoints")
                     WireResult(
                         if (it.isNull("winner")) null else it.getString("winner"),
@@ -147,7 +190,7 @@ class OnlineServiceClient(
                         awards.getInt("black")
                     )
                 },
-                game.optJSONObject("pendingAutomatic")?.let {
+                pendingAutomatic = game.optJSONObject("pendingAutomatic")?.let {
                     WireAutomatic(
                         it.getString("decisionId"),
                         it.getInt("currentStake"),
@@ -155,7 +198,7 @@ class OnlineServiceClient(
                         if (it.isNull("yourAnswer")) null else it.getString("yourAnswer")
                     )
                 },
-                game.optJSONObject("automaticOutcome")?.let {
+                automaticOutcome = game.optJSONObject("automaticOutcome")?.let {
                     val choices = it.getJSONObject("choices")
                     WireOutcome(
                         it.getString("decisionId"),
@@ -170,10 +213,33 @@ class OnlineServiceClient(
         )
     }
 
+    private fun errorCode(response: HttpResponse): String = try {
+        JSONObject(response.body).getString("error")
+    } catch (_: JSONException) {
+        "unknown"
+    }
+
     private fun captureList(game: JSONObject, colour: String): List<String> {
         val captures = game.getJSONObject("captures").getJSONArray(colour)
         return (0 until captures.length()).map { captures.getString(it) }
     }
+}
+
+sealed interface SessionReply {
+    data class SignedIn(val playerToken: String, val name: String?, val suggestedName: String?) :
+        SessionReply
+
+    data class Error(val status: Int, val code: String) : SessionReply
+
+    data object Uncertain : SessionReply
+}
+
+sealed interface NameReply {
+    data class Saved(val name: String) : NameReply
+
+    data class Error(val status: Int, val code: String) : NameReply
+
+    data object Uncertain : NameReply
 }
 
 data class MoveAction(
@@ -186,16 +252,24 @@ data class MoveAction(
     val decisionId: String? = null,
     val answer: String? = null
 )
+
 sealed interface ServiceReply {
     data class Game(val seat: Side, val game: Snapshot, val acceptedRevision: Long?) :
         ServiceReply
+
     data class Error(val status: Int, val code: String) : ServiceReply
+
+    /** The authenticated Player has no retained game; confirmed absence, not a removal. */
+    data object NoGame : ServiceReply
+
     data object Uncertain : ServiceReply
 }
+
 sealed interface CancelReply {
     data object Cancelled : CancelReply
     data class Other(val reply: ServiceReply) : CancelReply
 }
+
 data class HttpResponse(val status: Int, val body: String)
 fun interface ServiceTransport {
     fun request(method: String, url: String, credential: String?, body: String?): HttpResponse
@@ -214,9 +288,7 @@ class HttpsServiceTransport @Inject constructor() : ServiceTransport {
             connection.connectTimeout = 10_000
             connection.readTimeout = 10_000
             connection.requestMethod = method
-            if (credential !=
-                null
-            ) {
+            if (credential != null) {
                 connection.setRequestProperty("Authorization", "Bearer $credential")
             }
             connection.setRequestProperty("Accept", "application/json")

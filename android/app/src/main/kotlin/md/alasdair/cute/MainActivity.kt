@@ -9,6 +9,7 @@ import java.util.UUID
 import md.alasdair.cute.localgame.BoardRoute
 import md.alasdair.cute.onlinegame.OnlineEntryRoute
 import md.alasdair.cute.onlinegame.OnlineGameRoute
+import md.alasdair.cute.onlinegame.OnlineNameRoute
 import md.alasdair.cute.ui.theme.CuteTheme
 
 @AndroidEntryPoint
@@ -22,8 +23,15 @@ class MainActivity : ComponentActivity() {
             CuteTheme {
                 CuteNavigation(
                     local = { BoardRoute() },
-                    online = { resume, up -> OnlineEntryRoute(onResume = resume, onUp = up) },
-                    game = { OnlineGameRoute() }
+                    online = { resume, chooseName, up ->
+                        OnlineEntryRoute(
+                            onResume = resume,
+                            onChooseName = chooseName,
+                            onUp = up
+                        )
+                    },
+                    name = { done -> OnlineNameRoute(onDone = done) },
+                    game = { backToEntry -> OnlineGameRoute(onSignedOut = backToEntry) }
                 )
             }
         }

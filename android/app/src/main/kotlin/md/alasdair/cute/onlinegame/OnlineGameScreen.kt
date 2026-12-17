@@ -71,6 +71,7 @@ fun OnlineGameScreen(
                 )
                 Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
             }
+            Connection.SignedOut -> Text(stringResource(R.string.online_signed_out))
             Connection.Current -> Unit
         }
         val game = state.game
@@ -80,7 +81,15 @@ fun OnlineGameScreen(
         }
         if (game?.state == Snapshot.State.Waiting) {
             if (seat != null) {
-                Text(stringResource(R.string.online_assigned_colour, sideName(seat)))
+                game.names.of(seat)?.let { ownName ->
+                    Text(
+                        stringResource(
+                            R.string.online_waiting_identity,
+                            sideName(seat),
+                            ownName
+                        )
+                    )
+                }
             }
             Text(stringResource(R.string.online_waiting))
             if (state.connection == Connection.Current) {
@@ -89,6 +98,15 @@ fun OnlineGameScreen(
         }
         val position = game?.position
         if (game != null && position != null && seat != null) {
+            game.names.of(seat.opponent)?.let { opponentName ->
+                Text(
+                    stringResource(
+                        R.string.online_opponent_identity,
+                        opponentName,
+                        sideName(seat.opponent)
+                    )
+                )
+            }
             OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
             val current = state.connection == Connection.Current
             val sideToMove = position.sideToMove
