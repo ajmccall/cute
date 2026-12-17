@@ -1,9 +1,23 @@
 {
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "actionId": "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b11",
+      "expectedRevision": 11,
+      "kind": "move",
+      "from": "f1",
+      "to": "e2"
+    }
+  },
+  "status": 200,
   "response": {
     "seat": "white",
+    "acceptedRevision": 12,
     "game": {
       "id": "game-example",
-      "revision": 11,
+      "revision": 12,
       "state": "awaitingAutomatic",
       "fen": "r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6",
       "inCheck": false,
@@ -22,7 +36,12 @@
         "proposedStake": 2,
         "yourAnswer": null
       },
-      "automaticOutcome": null
+      "automaticOutcome": null,
+      "seat": "white",
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      }
     }
   }
 }

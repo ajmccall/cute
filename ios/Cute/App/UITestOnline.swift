@@ -4,302 +4,376 @@ import Security
 
 extension UITestHarness {
     /// Debug builds only: chooses the online adapters `CuteApp` passes to `OnlineAccess`, from the launch
-    /// environment. A UI test can give its scenario a Keychain account of its own, a saved Seat whose game the
-    /// service's replies are scripted for, a scripted answer to a join, a failing save and a server address.
-    /// With none of its keys set these are the adapters a debug build plays with. Release builds contain none of this.
+    /// environment. A UI test can give its scenario a Keychain account of its own, a saved sign-in with a
+    /// scripted game, a scripted Google sign-in, a scripted answer to each contract route, a failing save and
+    /// a server address. Release builds contain none of this.
     struct Online {
         /// The scenario's own Keychain account, in place of the app's.
         static let accountKey = "CUTE_UITEST_ONLINE_ACCOUNT"
-        /// A game reply as JSON. The phone starts with a Seat in that game, held in memory, and the
-        /// service answers every request from the keys below instead of the network.
+        /// A game snapshot reply as JSON. The scenario starts with a saved sign-in holding a Seat in that game.
         static let replyKey = "CUTE_UITEST_ONLINE_REPLY"
-        /// With `replyKey`: the reply to an action, which becomes the game's state.
+        /// With `replyKey`: the reply to an action, whose game becomes the current state.
         static let moveReplyKey = "CUTE_UITEST_ONLINE_MOVE_REPLY"
-        /// With `replyKey`: the game's state from the second read onwards.
+        /// With `replyKey`: the game's state from the third lookup onwards.
         static let pollReplyKey = "CUTE_UITEST_ONLINE_POLL_REPLY"
-        /// With `replyKey`, "1": the service says the game is removed.
+        /// With `replyKey`, "1"/"removed"/"expired"/"cancelled": the service says the game is gone.
         static let gameRemovedKey = "CUTE_UITEST_ONLINE_GAME_REMOVED"
         /// With `moveReplyKey`, "1": the reply to an action takes eight seconds.
         static let holdActionKey = "CUTE_UITEST_HOLD_ACTION"
-        /// The HTTP status the service answers a join with, instead of the network. It also gives a
-        /// new join a server address.
+        /// "1": any authenticated route confirms the saved sign-in is invalid.
+        static let invalidSignInKey = "CUTE_UITEST_ONLINE_INVALID_SIGN_IN"
+        /// "1": game lookups fail as if offline.
+        static let lookupFailKey = "CUTE_UITEST_ONLINE_LOOKUP_FAIL"
+        /// "1": only the next game lookup fails, as if offline; the following one succeeds.
+        static let lookupFailOnceKey = "CUTE_UITEST_ONLINE_LOOKUP_FAIL_ONCE"
+        /// "1": seed a saved sign-in with a confirmed name and no game.
+        static let seedSignInKey = "CUTE_UITEST_ONLINE_SEED_SIGN_IN"
+        /// The saved Player's confirmed name, "Ada" when absent.
+        static let seedNameKey = "CUTE_UITEST_ONLINE_SEED_NAME"
+        /// "cancel" or "fail" for the scripted Google sign-in; success otherwise.
+        static let googleResultKey = "CUTE_UITEST_ONLINE_GOOGLE"
+        /// The reply to `POST /v1/sessions`, or its non-200 status.
+        static let sessionReplyKey = "CUTE_UITEST_ONLINE_SESSION_REPLY"
+        static let sessionStatusKey = "CUTE_UITEST_ONLINE_SESSION_STATUS"
+        /// The HTTP status the service answers a join with, instead of the network.
         static let joinStatusKey = "CUTE_UITEST_ONLINE_JOIN_STATUS"
-        /// With `joinStatusKey` 200: the reply to the join, and to reads of the joined game.
+        /// With `joinStatusKey` 200: the join reply, a `SeatGame`.
         static let joinReplyKey = "CUTE_UITEST_ONLINE_JOIN_REPLY"
-        /// With `joinStatusKey`, "1": reads of the joined game fail as if offline.
+        /// With `joinStatusKey` 200, "1": lookups of the joined game fail as if offline.
         static let getFailKey = "CUTE_UITEST_ONLINE_GET_FAIL"
+        /// "1": the service sign-out request fails as if offline; local sign-out still happens.
+        static let signOutFailKey = "CUTE_UITEST_ONLINE_SIGN_OUT_FAIL"
         /// "1": saving a Pending join fails.
         static let joinSaveFailKey = "CUTE_UITEST_ONLINE_JOIN_SAVE_FAIL"
-        /// The server address a new join is sent to, in place of the one saved through the checkpoint.
+        /// The server address a new sign-in and join are sent to.
         static let endpointKey = "CUTE_UITEST_ONLINE_ENDPOINT"
-        /// The Invite the join form starts with.
-        static let inviteKey = "CUTE_UITEST_ONLINE_INVITE"
+        /// The HTTP status the service answers a name save with (409, 422, 503), instead of 200.
+        static let nameStatusKey = "CUTE_UITEST_ONLINE_NAME_STATUS"
+        /// The outcome of a waiting cancellation: "cancelled" or "matched".
+        static let cancelKey = "CUTE_UITEST_ONLINE_CANCEL"
 
-        private static let scriptedEndpoint = URL(string: "https://example.test")!
-        private static let scriptedSeat = OnlineSeat(endpoint: scriptedEndpoint, gameID: "game-example", credential: "test-only")
+        static let scriptedEndpoint = URL(string: "https://example.test")!
 
         let environment: [String: String]
 
-        var invite: String { environment[Self.inviteKey] ?? "" }
+        private var usesScriptedService: Bool {
+            let keys = [Self.replyKey, Self.moveReplyKey, Self.pollReplyKey, Self.gameRemovedKey,
+                        Self.holdActionKey, Self.invalidSignInKey, Self.lookupFailKey, Self.lookupFailOnceKey,
+                        Self.seedSignInKey, Self.seedNameKey, Self.googleResultKey, Self.sessionReplyKey,
+                        Self.sessionStatusKey, Self.joinStatusKey, Self.joinReplyKey, Self.getFailKey,
+                        Self.signOutFailKey, Self.joinSaveFailKey, Self.nameStatusKey,
+                        Self.cancelKey, "CUTE_UITEST_HOLD_JOIN", "CUTE_UITEST_JOIN_RETRY_SUCCEEDS"]
+            return keys.contains { environment[$0] != nil }
+        }
 
-        func makeSeatStore() -> any OnlineSeatStore {
-            if environment[Self.replyKey] != nil {
-                return OnlineUITestSeatStore(seat: Self.scriptedSeat)
+        private var endpoint: URL? {
+            if let raw = environment[Self.endpointKey] {
+                return URL(string: raw)
             }
-            let store = KeychainOnlineSeatStore(account: environment[Self.accountKey] ?? "online-playtest")
+            return usesScriptedService ? Self.scriptedEndpoint : nil
+        }
+
+        private var wantsSavedSignIn: Bool {
+            environment[Self.replyKey] != nil || environment[Self.joinStatusKey] != nil
+                || environment[Self.seedSignInKey] == "1" || environment[Self.invalidSignInKey] == "1"
+                || environment[Self.lookupFailKey] == "1" || environment[Self.lookupFailOnceKey] == "1"
+        }
+
+        func makeStore() -> any OnlinePlayerStore {
+            let store = KeychainOnlinePlayerStore(account: environment[Self.accountKey] ?? "online-playtest")
+            if wantsSavedSignIn, let endpoint, (try? store.signIn()) == nil {
+                try? store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "test-player-token",
+                                                   playerKey: "fixture-player",
+                                                   name: environment[Self.seedNameKey] ?? "Ada"))
+            }
             return environment[Self.joinSaveFailKey] == "1" ? OnlineUIJoinSaveFailingStore(wrapped: store) : store
         }
 
-        func makeRoute() -> any OnlineServiceRoute {
-            HTTPOnlineServiceRoute(transport: makeTransport())
-        }
-
-        func makeAddress(saved: SavedOnlineServerAddress) -> any OnlineServerAddress {
-            if environment[Self.joinStatusKey] != nil {
-                return OnlineUITestAddress(given: Self.scriptedEndpoint, operatorAddress: saved)
-            }
-            if let endpoint = environment[Self.endpointKey] {
-                return OnlineUITestAddress(given: URL(string: endpoint), operatorAddress: saved)
-            }
-            return saved
-        }
-
-        private func makeTransport() -> any OnlineTransport {
-            if let reply = environment[Self.replyKey] {
-                return OnlineUITestTransport(
-                    data: Data(reply.utf8),
-                    move: environment[Self.moveReplyKey].map { Data($0.utf8) },
-                    poll: environment[Self.pollReplyKey].map { Data($0.utf8) },
-                    removed: environment[Self.gameRemovedKey],
-                    holdsAction: environment[Self.holdActionKey] == "1",
-                    cancellation: environment["CUTE_UITEST_ONLINE_CANCEL"])
-            }
-            if let status = environment[Self.joinStatusKey].flatMap(Int.init) {
-                return OnlineUIJoinTransport(
-                    status: status,
-                    reply: environment[Self.joinReplyKey] ?? "{}",
-                    failsReads: environment[Self.getFailKey] == "1",
-                    removalCode: environment[Self.gameRemovedKey],
-                    holdJoin: environment["CUTE_UITEST_HOLD_JOIN"] == "1",
-                    succeedOnRetry: environment["CUTE_UITEST_JOIN_RETRY_SUCCEEDS"] == "1")
+        func makeTransport() -> any OnlineTransport {
+            if usesScriptedService || environment[Self.replyKey] != nil {
+                return OnlineUITestTransport(environment: environment)
             }
             return URLSessionOnlineTransport()
+        }
+
+        func makeAddress() -> any OnlineServerAddress {
+            OnlineUITestAddress(given: endpoint)
+        }
+
+        func makeGoogleSignIn() -> any GoogleSignInProvider {
+            if usesScriptedService {
+                return UITestGoogleSignIn(result: environment[Self.googleResultKey] ?? "success")
+            }
+            return SystemGoogleSignInProvider()
         }
     }
 }
 
 private struct OnlineUITestAddress: OnlineServerAddress {
-    /// What a new join is sent to in place of the saved address.
     let given: URL?
-    let operatorAddress: SavedOnlineServerAddress
-
     func current() -> URL? { given }
-    var saved: String { operatorAddress.saved }
-    func save(_ address: String) { operatorAddress.save(address) }
 }
 
-final class OnlineUIJoinTransport: OnlineTransport {
-    let status: Int
-    let reply: String
-    let failsReads: Bool
-    let removalCode: String?
-    let holdJoin: Bool
-    let succeedOnRetry: Bool
-    private var joins = 0
+private struct UITestGoogleSignIn: GoogleSignInProvider {
+    let result: String
+
+    func signIn(nonce: String) async throws -> String {
+        switch result {
+        case "cancel": throw GoogleSignInError.cancelled
+        case "fail": throw GoogleSignInError.failed
+        default: return Self.token(nonce: nonce)
+        }
+    }
+
+    func signOut() {}
+
+    /// A test-only shape with the Google subject and nonce claims the app reads; the service never sees it here.
+    static func token(nonce: String) -> String {
+        func encode(_ object: [String: String]) -> String {
+            let data = try! JSONSerialization.data(withJSONObject: object)
+            return data.base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+        }
+        return "\(encode(["alg": "RS256"])).\(encode(["sub": "fixture-player", "nonce": nonce])).test-signature"
+    }
+}
+
+final class OnlineUITestTransport: OnlineTransport {
+    private let environment: [String: String]
+    private var current: [String: Any]?
+    private var currentSeat: String
+    private var lookupCount = 0
+    private var joinCount = 0
     private var firstJoinBody: Data?
     private var firstJoinAuthorization: String?
+    private var removal: String?
+    private var lookupFailuresRemaining: Int
 
-    init(status: Int, reply: String, failsReads: Bool, removalCode: String?, holdJoin: Bool, succeedOnRetry: Bool) {
-        self.status = status; self.reply = reply; self.failsReads = failsReads
-        self.removalCode = removalCode; self.holdJoin = holdJoin; self.succeedOnRetry = succeedOnRetry
-    }
-
-    private func sameJSONBody(_ left: Data?, _ right: Data?) -> Bool {
-        guard let left, let right,
-              let first = try? JSONSerialization.jsonObject(with: left) as? [String: String],
-              let second = try? JSONSerialization.jsonObject(with: right) as? [String: String] else { return false }
-        return first == second
-    }
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        if request.httpMethod == "GET", failsReads { throw URLError(.notConnectedToInternet) }
-        if request.httpMethod == "POST" {
-            joins += 1
-            if joins == 1 {
-                firstJoinBody = request.httpBody
-                firstJoinAuthorization = request.value(forHTTPHeaderField: "Authorization")
-            } else if succeedOnRetry && (!sameJSONBody(request.httpBody, firstJoinBody) || request.value(forHTTPHeaderField: "Authorization") != firstJoinAuthorization) {
-                throw URLError(.badServerResponse)
-            }
-            if holdJoin {
-                await Task.detached { try? await Task.sleep(for: .seconds(8)) }.value
-                if joins > 1 { throw URLError(.badServerResponse) }
-            }
-        }
-        let status = succeedOnRetry && (joins > 1 || request.httpMethod == "GET") ? 200 : status
-        let body = status == 200 ? reply : (status == 410 ? (removalCode == "expired" ? #"{"error":"gameExpired"}"# : #"{"error":"gameRemoved"}"#) : #"{"error":"inviteUnavailable"}"#)
-        return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
-    }
-}
-
-private final class OnlineUITestTransport: OnlineTransport {
-    private var current: Data
-    private let move: Data?
-    private let poll: Data?
-    private var removed: String?
-    private let holdsAction: Bool
-    private let cancellation: String?
-    private var reads = 0
-    private var cancelled = false
-
-    init(data: Data, move: Data?, poll: Data?, removed: String?, holdsAction: Bool, cancellation: String?) {
-        current = data
-        self.move = move
-        self.poll = poll
-        self.removed = removed
-        self.holdsAction = holdsAction
-        self.cancellation = cancellation
-    }
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        if let removed {
-            if request.url?.lastPathComponent == "associate" { self.removed = nil }
-            let code = removed == "expired" ? "gameExpired" : "gameRemoved"
-            let body = try JSONSerialization.data(withJSONObject: ["error": code])
-            return (body, HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
-        }
-        if request.url?.lastPathComponent == "associate", cancelled {
-            let body = Data(#"{"error":"gameCancelled"}"#.utf8)
-            return (body, HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
-        }
-        if request.url?.lastPathComponent == "cancel-waiting", let cancellation {
-            cancelled = cancellation == "cancelled"
-            let body = try JSONSerialization.data(withJSONObject: ["outcome": cancellation])
-            return (body, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
-        }
-        let response: Data
-        if request.httpMethod == "POST", let move {
-            if holdsAction {
-                try await Task.sleep(for: .seconds(8))
-            }
-            response = move
-            try updateCurrent(move)
+    init(environment: [String: String]) {
+        self.environment = environment
+        removal = environment[UITestHarness.Online.gameRemovedKey]
+        lookupFailuresRemaining = environment[UITestHarness.Online.lookupFailKey] == "1" ? Int.max
+            : (environment[UITestHarness.Online.lookupFailOnceKey] == "1" ? 1 : 0)
+        if let reply = environment[UITestHarness.Online.replyKey],
+           let object = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],
+           let snapshot = Self.snapshot(from: object) {
+            current = snapshot
+            currentSeat = snapshot["seat"] as? String ?? object["seat"] as? String ?? "white"
         } else {
-            reads += 1
-            if reads > 1, let poll { try updateCurrent(poll) }
-            response = current
+            currentSeat = "white"
         }
-        return (response, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 
-    private func updateCurrent(_ data: Data) throws {
-        var object = try JSONSerialization.jsonObject(with: data) as! [String: Any]
-        object.removeValue(forKey: "acceptedRevision")
-        current = try JSONSerialization.data(withJSONObject: object)
-    }
-}
-
-/// The scripted game's Seat and its unresolved action, held in memory for one launch.
-private final class OnlineUITestSeatStore: OnlineSeatStore {
-    struct NothingToChange: Error {}
-    private var held: OnlineSeat?
-    private var join: OnlinePendingJoin?
-    private var matchmaking: OnlineMatchmakingJoin?
-    private var installation: String?
-    private var pending: OnlineAction?
-    private var cancellationID: String?
-    func cancellation() throws -> String? { cancellationID }
-    func saveCancellation(_ id: String) throws { cancellationID = id }
-    func clearCancellation() throws { cancellationID = nil }
-
-    init(seat: OnlineSeat) { held = seat }
-
-    func installationSecret() throws -> String? { installation }
-    func saveInstallationSecret(_ secret: String) throws {
-        guard held != nil, installation == nil || installation == secret else { throw NothingToChange() }
-        installation = secret
-    }
-    func matchmakingJoin() throws -> OnlineMatchmakingJoin? { matchmaking }
-    func saveMatchmakingJoin(_ join: OnlineMatchmakingJoin) throws {
-        guard held == nil, self.join == nil, matchmaking == nil,
-              installation == nil || installation == join.installation else { throw NothingToChange() }
-        installation = join.installation
-        matchmaking = join
-    }
-    func acceptMatchmakingJoin(_ seat: OnlineSeat) throws {
-        guard held == nil, let join = matchmaking, seat.endpoint == join.endpoint,
-              seat.credential == join.credential else { throw NothingToChange() }
-        held = seat
-        matchmaking = nil
-    }
-    func discardMatchmakingJoin() throws {
-        guard held == nil, matchmaking != nil else { throw NothingToChange() }
-        matchmaking = nil
+    private static func snapshot(from object: [String: Any]) -> [String: Any]? {
+        if let game = object["game"] as? [String: Any] { return game }
+        if object["id"] != nil { return object }
+        return nil
     }
 
-    func seat() throws -> OnlineSeat? { held }
-    func pendingJoin() throws -> OnlinePendingJoin? { join }
-    func load() throws -> OnlineAction? { pending }
-    func save(_ action: OnlineAction) throws { pending = action }
-    func clear() throws { pending = nil }
-
-    func saveJoin(_ join: OnlinePendingJoin) throws {
-        guard held == nil, self.join == nil, matchmaking == nil else { throw NothingToChange() }
-        self.join = join
+    private static func json(_ object: Any) -> Data {
+        try! JSONSerialization.data(withJSONObject: object)
     }
 
-    func acceptJoin(_ seat: OnlineSeat) throws {
-        guard join != nil, held == nil else { throw NothingToChange() }
-        held = seat
-        join = nil
-        pending = nil
+    private func response(_ request: URLRequest, status: Int, body: Data = Data()) -> (Data, HTTPURLResponse) {
+        (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 
-    func discardJoin() throws {
-        guard join != nil, held == nil else { throw NothingToChange() }
-        join = nil
+    private func error(_ request: URLRequest, status: Int, code: String) -> (Data, HTTPURLResponse) {
+        response(request, status: status, body: Self.json(["error": code]))
     }
 
-    func provision(_ seat: OnlineSeat) throws {
-        guard held == nil, join == nil, matchmaking == nil else { throw NothingToChange() }
-        held = seat
+    private func removalCode() -> String {
+        switch removal {
+        case "expired": "gameExpired"
+        case "cancelled": "gameCancelled"
+        default: "gameRemoved"
+        }
     }
 
-    func removeSeat(_ seat: OnlineSeat) throws {
-        guard held == seat, join == nil else { throw NothingToChange() }
-        held = nil
-        pending = nil
-        cancellationID = nil
+    private func failPostJoinLookup() -> Bool {
+        joinCount > 0 && environment[UITestHarness.Online.getFailKey] == "1"
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let path = request.url?.path ?? ""
+        if environment[UITestHarness.Online.invalidSignInKey] == "1", path != "/v1/sessions" {
+            return error(request, status: 401, code: "invalidCredential")
+        }
+        switch (request.httpMethod ?? "GET", path) {
+        case ("POST", "/v1/sessions"):
+            return try session(request)
+        case ("DELETE", "/v1/session"):
+            if environment[UITestHarness.Online.signOutFailKey] == "1" { throw URLError(.notConnectedToInternet) }
+            return response(request, status: 204)
+        case ("GET", "/v1/me/game"):
+            return lookup(request)
+        case ("PUT", "/v1/me/name"):
+            return try name(request)
+        case ("POST", "/v1/me/joins"):
+            return try await join(request)
+        case ("POST", "/v1/me/cancel-waiting"):
+            return try await cancel(request)
+        case ("POST", "/v1/me/game/actions"):
+            return try await action(request)
+        default:
+            return error(request, status: 400, code: "invalidRequest")
+        }
+    }
+
+    private func session(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
+        if let statusText = environment[UITestHarness.Online.sessionStatusKey], let status = Int(statusText), status != 200 {
+            if status == 503 { throw URLError(.cannotConnectToHost) }
+            return error(request, status: status, code: status == 401 ? "invalidCredential" : "tryLater")
+        }
+        let body = environment[UITestHarness.Online.sessionReplyKey]
+            ?? #"{"playerToken":"test-player-token","player":{"name":null},"suggestedName":"Ada","game":null}"#
+        if let object = try JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+           let game = object["game"] as? [String: Any] {
+            current = game
+            currentSeat = game["seat"] as? String ?? "white"
+        }
+        return response(request, status: 200, body: Data(body.utf8))
+    }
+
+    private func lookup(_ request: URLRequest) -> (Data, HTTPURLResponse) {
+        if lookupFailuresRemaining > 0 {
+            if lookupFailuresRemaining != Int.max { lookupFailuresRemaining -= 1 }
+            return response(request, status: 503, body: Data(#"{"error":"tryLater"}"#.utf8))
+        }
+        if failPostJoinLookup() {
+            return response(request, status: 503, body: Data(#"{"error":"tryLater"}"#.utf8))
+        }
+        if removal != nil {
+            return error(request, status: 410, code: removalCode())
+        }
+        lookupCount += 1
+        if lookupCount > 2, let poll = environment[UITestHarness.Online.pollReplyKey],
+           let object = try? JSONSerialization.jsonObject(with: Data(poll.utf8)) as? [String: Any],
+           let snapshot = Self.snapshot(from: object) {
+            current = snapshot
+        }
+        if let current {
+            return response(request, status: 200, body: Self.json(["game": current]))
+        }
+        return response(request, status: 200, body: Data(#"{"game":null}"#.utf8))
+    }
+
+    private func name(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
+        if let statusText = environment[UITestHarness.Online.nameStatusKey], let status = Int(statusText), status != 200 {
+            switch status {
+            case 409: return error(request, status: 409, code: "nameTaken")
+            case 422: return error(request, status: 422, code: "invalidName")
+            case 503: throw URLError(.cannotConnectToHost)
+            default: return error(request, status: status, code: "tryLater")
+            }
+        }
+        let body = try JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data())
+        let name = (body["name"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let reply: [String: Any] = ["player": ["name": name], "game": current ?? NSNull()]
+        return response(request, status: 200, body: Self.json(reply))
+    }
+
+    private func join(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        joinCount += 1
+        if joinCount == 1 {
+            firstJoinBody = request.httpBody
+            firstJoinAuthorization = request.value(forHTTPHeaderField: "Authorization")
+        } else if environment["CUTE_UITEST_JOIN_RETRY_SUCCEEDS"] == "1",
+                  request.httpBody != firstJoinBody
+                    || request.value(forHTTPHeaderField: "Authorization") != firstJoinAuthorization {
+            throw URLError(.badServerResponse)
+        }
+        if environment["CUTE_UITEST_HOLD_JOIN"] == "1", joinCount == 1 {
+            await Task.detached { try? await Task.sleep(for: .seconds(3)) }.value
+        }
+        let succeeds = environment["CUTE_UITEST_JOIN_RETRY_SUCCEEDS"] == "1" && joinCount > 1
+        let status = succeeds ? 200 : Int(environment[UITestHarness.Online.joinStatusKey] ?? "200") ?? 200
+        switch status {
+        case 200:
+            guard let reply = environment[UITestHarness.Online.joinReplyKey],
+                  let object = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],
+                  let snapshot = Self.snapshot(from: object) else {
+                return error(request, status: 422, code: "actionNotAllowed")
+            }
+            current = snapshot
+            currentSeat = object["seat"] as? String ?? snapshot["seat"] as? String ?? "white"
+            removal = nil
+            return response(request, status: 200, body: Data(reply.utf8))
+        case 409: return error(request, status: 409, code: "activeGame")
+        case 410: return error(request, status: 410, code: removalCode())
+        case 422: return error(request, status: 422, code: "actionNotAllowed")
+        default: return error(request, status: status, code: "tryLater")
+        }
+    }
+
+    private func cancel(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if environment[UITestHarness.Online.getFailKey] == "1" {
+            throw URLError(.notConnectedToInternet)
+        }
+        if removal != nil {
+            return error(request, status: 410, code: removalCode())
+        }
+        if environment[UITestHarness.Online.cancelKey] == "matched" {
+            var game = current ?? [:]
+            game["state"] = "playing"
+            game["revision"] = (game["revision"] as? Int ?? 0) + 1
+            let reply: [String: Any] = ["outcome": "matched", "seat": currentSeat, "game": game]
+            current = game
+            return response(request, status: 200, body: Self.json(reply))
+        }
+        return response(request, status: 200, body: Data(#"{"outcome":"cancelled"}"#.utf8))
+    }
+
+    private func action(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if environment[UITestHarness.Online.getFailKey] == "1" {
+            throw URLError(.notConnectedToInternet)
+        }
+        if removal != nil {
+            return error(request, status: 410, code: removalCode())
+        }
+        if environment[UITestHarness.Online.holdActionKey] == "1" {
+            await Task.detached { try? await Task.sleep(for: .seconds(8)) }.value
+        }
+        if let reply = environment[UITestHarness.Online.moveReplyKey],
+           let object = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],
+           let snapshot = Self.snapshot(from: object) {
+            current = snapshot
+            currentSeat = object["seat"] as? String ?? snapshot["seat"] as? String ?? currentSeat
+            return response(request, status: 200, body: Data(reply.utf8))
+        }
+        guard let current else { return error(request, status: 422, code: "actionNotAllowed") }
+        let wrapper: [String: Any] = ["seat": currentSeat, "acceptedRevision": current["revision"] ?? 0, "game": current]
+        return response(request, status: 200, body: Self.json(wrapper))
     }
 }
 
 /// The phone's own record, except that a Pending join cannot be saved.
-private struct OnlineUIJoinSaveFailingStore: OnlineSeatStore {
-    let wrapped: KeychainOnlineSeatStore
+private struct OnlineUIJoinSaveFailingStore: OnlinePlayerStore {
+    let wrapped: KeychainOnlinePlayerStore
+    private struct Failure: Error {}
 
-    func saveJoin(_ join: OnlinePendingJoin) throws {
-        throw KeychainOnlineSeatStore.StoreError(status: errSecNotAvailable)
+    func savePendingJoin(_ join: OnlinePendingJoin) throws { throw Failure() }
+    func signIn() throws -> OnlineSignIn? { try wrapped.signIn() }
+    func saveSignIn(_ signIn: OnlineSignIn) throws { try wrapped.saveSignIn(signIn) }
+    func updateName(_ name: String, for playerKey: String) throws { try wrapped.updateName(name, for: playerKey) }
+    func clearSignIn() throws { try wrapped.clearSignIn() }
+    func pendingJoin(for playerKey: String) throws -> OnlinePendingJoin? { try wrapped.pendingJoin(for: playerKey) }
+    func clearPendingJoin(for playerKey: String, joinID: String) throws { try wrapped.clearPendingJoin(for: playerKey, joinID: joinID) }
+    func pendingAction(for playerKey: String, gameID: String) throws -> OnlineAction? { try wrapped.pendingAction(for: playerKey, gameID: gameID) }
+    func savePendingAction(_ action: OnlineAction, for playerKey: String, gameID: String) throws {
+        try wrapped.savePendingAction(action, for: playerKey, gameID: gameID)
     }
-
-    func installationSecret() throws -> String? { try wrapped.installationSecret() }
-    func saveInstallationSecret(_ secret: String) throws { try wrapped.saveInstallationSecret(secret) }
-    func matchmakingJoin() throws -> OnlineMatchmakingJoin? { try wrapped.matchmakingJoin() }
-    func saveMatchmakingJoin(_ join: OnlineMatchmakingJoin) throws {
-        throw KeychainOnlineSeatStore.StoreError(status: errSecNotAvailable)
+    func clearPendingAction(for playerKey: String, gameID: String) throws { try wrapped.clearPendingAction(for: playerKey, gameID: gameID) }
+    func pendingCancellation(for playerKey: String, gameID: String) throws -> String? { try wrapped.pendingCancellation(for: playerKey, gameID: gameID) }
+    func savePendingCancellation(_ id: String, for playerKey: String, gameID: String) throws {
+        try wrapped.savePendingCancellation(id, for: playerKey, gameID: gameID)
     }
-    func acceptMatchmakingJoin(_ seat: OnlineSeat) throws { try wrapped.acceptMatchmakingJoin(seat) }
-    func discardMatchmakingJoin() throws { try wrapped.discardMatchmakingJoin() }
-    func cancellation() throws -> String? { try wrapped.cancellation() }
-    func saveCancellation(_ id: String) throws { try wrapped.saveCancellation(id) }
-    func clearCancellation() throws { try wrapped.clearCancellation() }
-    func seat() throws -> OnlineSeat? { try wrapped.seat() }
-    func pendingJoin() throws -> OnlinePendingJoin? { try wrapped.pendingJoin() }
-    func acceptJoin(_ seat: OnlineSeat) throws { try wrapped.acceptJoin(seat) }
-    func discardJoin() throws { try wrapped.discardJoin() }
-    func provision(_ seat: OnlineSeat) throws { try wrapped.provision(seat) }
-    func removeSeat(_ seat: OnlineSeat) throws { try wrapped.removeSeat(seat) }
-    func load() throws -> OnlineAction? { try wrapped.load() }
-    func save(_ action: OnlineAction) throws { try wrapped.save(action) }
-    func clear() throws { try wrapped.clear() }
+    func clearPendingCancellation(for playerKey: String, gameID: String) throws {
+        try wrapped.clearPendingCancellation(for: playerKey, gameID: gameID)
+    }
+    func clearPendingGameRequests(for playerKey: String) throws {
+        try wrapped.clearPendingGameRequests(for: playerKey)
+    }
 }
 #endif

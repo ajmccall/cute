@@ -100,8 +100,9 @@ import Testing
     private static func online(_ state: OnlineSnapshot.State, position: Position? = .opening, inCheck: Bool? = false,
                                pendingDouble: OnlineSnapshot.DoubleOffer? = nil,
                                result: GameResult? = nil) -> OnlineSnapshot {
-        OnlineSnapshot(id: "game-example", revision: 3, state: state, position: position, inCheck: inCheck,
+        OnlineSnapshot(id: "game-example", revision: 3, seat: .white, state: state, position: position, inCheck: inCheck,
                        captures: .empty, stake: 1, nextDoubler: nil, pendingDouble: pendingDouble, result: result,
-                       award: nil, legalMoves: [], pendingAutomatic: nil, automaticOutcome: nil)
+                       award: nil, legalMoves: [], pendingAutomatic: nil, automaticOutcome: nil,
+                       names: .init(white: "Ada", black: "Grace"))
     }
 }

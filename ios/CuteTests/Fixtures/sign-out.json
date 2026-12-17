@@ -1,0 +1,10 @@
+{
+  "description": "Sign-out clears the active Player token and is always 204, including a repeat. The game is untouched.",
+  "request": {
+    "method": "DELETE",
+    "path": "/v1/session",
+    "seat": "ada"
+  },
+  "status": 204,
+  "response": null
+}

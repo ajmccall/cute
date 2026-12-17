@@ -2,3 +2,6 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 *.xcresult
+
+# Machine-local signing and Google client configuration.
+Local.xcconfig

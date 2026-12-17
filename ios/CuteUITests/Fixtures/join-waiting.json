@@ -1,0 +1,38 @@
+{
+  "description": "With no eligible waiting game, Join creates a waiting game with a randomly chosen seat, standard opening, stake one and the joining Player’s captured name. The open Seat reveals no prospective opponent.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/joins",
+    "seat": "white",
+    "body": {
+      "joinId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "game": {
+      "id": "game-example",
+      "revision": 0,
+      "seat": "white",
+      "state": "waiting",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "result": null,
+      "legalMoves": [],
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "names": {
+        "white": "Ada",
+        "black": null
+      }
+    }
+  }
+}

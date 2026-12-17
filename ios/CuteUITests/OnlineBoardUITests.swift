@@ -1,17 +1,23 @@
 import XCTest
 
 final class OnlineBoardUITests: XCTestCase {
-    @MainActor func testWaitingPlayerCanCancelAndSeeConfirmation() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        var response = try XCTUnwrap(fixture["response"] as? [String: Any])
-        var game = try XCTUnwrap(response["game"] as? [String: Any])
-        game["state"] = "waiting"
-        response["game"] = game
+    @MainActor func testWaitingPlayerSeesCapturedIdentityAndCanCancel() throws {
+        let waiting = try fixtureReply("lookup-waiting")
+        let joinWaiting = try fixtureReply("join-waiting")
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "cancel-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_CANCEL": "cancelled", "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test"]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "cancel-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(waiting),
+            "CUTE_UITEST_ONLINE_CANCEL": "cancelled",
+            "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test",
+            "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
+            "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinWaiting),
+        ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
-        XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
+        XCTAssertFalse(app.staticTexts["Grace is Black"].exists, "A waiting snapshot exposes no prospective opponent")
         try app.performAccessibilityAudit()
         app.buttons["Cancel waiting"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game was cancelled."].waitForExistence(timeout: 10))
@@ -19,16 +25,26 @@ final class OnlineBoardUITests: XCTestCase {
         try app.performAccessibilityAudit()
         app.buttons["Join game"].tap()
         XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
     }
 
     @MainActor func testRemovedGameAllowsJoiningFreshGame() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let response = try XCTUnwrap(fixture["response"])
+        let reply = try fixtureReply("lookup-playing")
+        let fresh = try playing(seat: "white", id: "game-2")
+        let joinReply: [String: Any] = ["seat": "white", "game": fresh]
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "removed-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_GAME_REMOVED": "1", "CUTE_UITEST_ONLINE_ACCOUNT": "removed-\(UUID().uuidString)", "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test"]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "removed-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(reply),
+            "CUTE_UITEST_ONLINE_GAME_REMOVED": "1",
+            "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test",
+            "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
+            "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply),
+        ]
+        app.launch(); app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.staticTexts["This game is no longer available."].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Resume online game"].exists)
         try app.performAccessibilityAudit()
         app.buttons["Join game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
@@ -37,13 +53,22 @@ final class OnlineBoardUITests: XCTestCase {
     }
 
     @MainActor func testExpiredWaitingGameExplainsExpiryAndAllowsJoiningAgain() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let response = try XCTUnwrap(fixture["response"])
+        let reply = try fixtureReply("lookup-waiting")
+        let fresh = try playing(seat: "white", id: "game-2")
+        let joinReply: [String: Any] = ["seat": "white", "game": fresh]
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "expired-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_GAME_REMOVED": "expired", "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test"]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "expired-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(reply),
+            "CUTE_UITEST_ONLINE_GAME_REMOVED": "expired",
+            "CUTE_UITEST_ONLINE_ENDPOINT": "https://example.test",
+            "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
+            "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply),
+        ]
+        app.launch(); app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Resume online game"].exists)
         try app.performAccessibilityAudit()
         app.buttons["Join game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
@@ -51,21 +76,22 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertFalse(app.textFields["Invite"].exists)
     }
 
-    @MainActor func testFinishedDrawShowsAwardAndNoActions() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        var response = try XCTUnwrap(fixture["response"] as? [String: Any])
-        var game = try XCTUnwrap(response["game"] as? [String: Any])
+    @MainActor func testFinishedDrawShowsNamesAwardAndNoActions() throws {
+        var game = try snapshot("lookup-playing")
         game["state"] = "finished"
         game["fen"] = "4k3/8/8/8/8/8/8/4K3 w - - 0 1"
         game["result"] = ["winner": NSNull(), "reason": "insufficientMaterial", "awardHalfPoints": ["white": 1, "black": 1]]
-        game["legalMoves"] = []
-        response["game"] = game
+        game["legalMoves"] = [[String: String]]()
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "finished-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "finished-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
+        ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["Draw · Insufficient material"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Each player earns half a point."].exists)
+        XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Grace is Black")
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: none")
         XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: none")
         XCTAssertFalse(app.buttons["Resign"].exists)
@@ -74,13 +100,16 @@ final class OnlineBoardUITests: XCTestCase {
     }
 
     @MainActor func testOpeningOffersDoubleAndResignCanBeCancelled() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let response = try XCTUnwrap(fixture["response"])
+        let reply = try fixtureReply("lookup-playing")
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "actions-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "actions-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(reply),
+        ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Grace is Black")
         XCTAssertTrue(app.staticTexts["Either player can offer"].exists)
         app.swipeUp()
         XCTAssertTrue(app.buttons["Offer double"].exists)
@@ -92,16 +121,16 @@ final class OnlineBoardUITests: XCTestCase {
     }
 
     @MainActor func testConfirmedCapturesAndMaterialStayAtSeatEdges() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        var response = try XCTUnwrap(fixture["response"] as? [String: Any])
-        var game = try XCTUnwrap(response["game"] as? [String: Any])
+        var game = try snapshot("lookup-playing")
         game["fen"] = "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
         game["captures"] = ["white": ["pawn", "pawn", "queen"], "black": []]
-        game["legalMoves"] = []
-        response["game"] = game
+        game["legalMoves"] = [[String: String]]()
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "captures-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "captures-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
+        ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: 2 pawns, 1 queen")
@@ -111,27 +140,29 @@ final class OnlineBoardUITests: XCTestCase {
         try app.performAccessibilityAudit()
     }
 
-    @MainActor func testResponderSeesConsequencesAndCanTake() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        var response = try XCTUnwrap(fixture["response"] as? [String: Any])
-        response["seat"] = "black"
-        var game = try XCTUnwrap(response["game"] as? [String: Any])
+    @MainActor func testResponderSeesOpponentNameConsequencesAndCanTake() throws {
+        var game = try snapshot("lookup-playing")
+        game["seat"] = "black"
         game["state"] = "awaitingDouble"
         game["pendingDouble"] = ["offerer": "white", "responder": "black"]
-        game["legalMoves"] = []
-        response["game"] = game
+        game["legalMoves"] = [[String: String]]()
         var acceptedGame = game
         acceptedGame["state"] = "playing"
-        acceptedGame["revision"] = 1
+        acceptedGame["revision"] = 2
         acceptedGame["stake"] = 2
         acceptedGame["nextDoubler"] = "black"
         acceptedGame["pendingDouble"] = NSNull()
-        let accepted: [String: Any] = ["seat": "black", "acceptedRevision": 1, "game": acceptedGame]
+        let accepted: [String: Any] = ["seat": "black", "acceptedRevision": 2, "game": acceptedGame]
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "response-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self), "CUTE_UITEST_ONLINE_MOVE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: accepted), as: UTF8.self)]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "response-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(["seat": "black", "game": game]),
+            "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(accepted),
+        ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["Black, answer the double"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Ada is White")
         XCTAssertTrue(app.staticTexts["Take: play for 2 points."].exists)
         XCTAssertTrue(app.staticTexts["Decline: White wins 1 point."].exists)
         XCTAssertTrue(app.buttons["Take"].exists)
@@ -146,38 +177,37 @@ final class OnlineBoardUITests: XCTestCase {
     }
 
     @MainActor func testCheckStatusComesFromTheConfirmedSnapshot() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        var response = try XCTUnwrap(fixture["response"] as? [String: Any])
-        var game = try XCTUnwrap(response["game"] as? [String: Any])
+        var game = try snapshot("lookup-playing")
         game["fen"] = "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1"
         game["inCheck"] = true
-        game["legalMoves"] = []
-        response["game"] = game
+        game["legalMoves"] = [[String: String]]()
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "check-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "check-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
+        ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["White to move · Check"].waitForExistence(timeout: 10))
         try app.performAccessibilityAudit()
     }
 
     @MainActor func testPromotionCancelThenUnderpromotion() throws {
-        let initialURL = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let initialFixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: initialURL)) as? [String: Any])
-        var initial = try XCTUnwrap(initialFixture["response"] as? [String: Any])
-        var game = try XCTUnwrap(initial["game"] as? [String: Any])
+        var game = try snapshot("lookup-playing")
         game["fen"] = "4k3/P7/8/8/8/8/8/4K3 w - - 0 1"
         game["legalMoves"] = ["queen", "rook", "bishop", "knight"].map { ["from": "a7", "to": "a8", "promotion": $0] }
-        initial["game"] = game
-        let moveURL = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "move-accepted", withExtension: "json"))
-        let moveFixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: moveURL)) as? [String: Any])
-        var accepted = try XCTUnwrap(moveFixture["response"] as? [String: Any])
-        var after = try XCTUnwrap(accepted["game"] as? [String: Any])
-        after["fen"] = "N3k3/8/8/8/8/8/8/4K3 b - - 0 1"
-        after["legalMoves"] = []
-        accepted["game"] = after
+        var acceptedGame = game
+        acceptedGame["revision"] = 2
+        acceptedGame["fen"] = "N3k3/8/8/8/8/8/8/4K3 b - - 0 1"
+        acceptedGame["legalMoves"] = [[String: String]]()
+        let accepted: [String: Any] = ["seat": "white", "acceptedRevision": 2, "game": acceptedGame]
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "promotion-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: initial), as: UTF8.self), "CUTE_UITEST_ONLINE_MOVE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: accepted), as: UTF8.self)]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "promotion-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
+            "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(accepted),
+        ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         app.buttons["square-a7"].tap(); app.buttons["square-a8"].tap()
@@ -192,18 +222,19 @@ final class OnlineBoardUITests: XCTestCase {
     }
 
     @MainActor func testPendingDoubleIsNotShownAsAnOrdinaryMove() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        var response = try XCTUnwrap(fixture["response"] as? [String: Any])
-        var game = try XCTUnwrap(response["game"] as? [String: Any])
+        var game = try snapshot("lookup-playing")
         game["state"] = "awaitingDouble"
         game["pendingDouble"] = ["offerer": "white", "responder": "black"]
-        game["legalMoves"] = []
-        response["game"] = game
+        game["legalMoves"] = [[String: String]]()
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "double-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "double-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
+        ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for Black to answer the double"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Grace is Black")
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: none")
         XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: none")
         app.buttons["square-e2"].tap()
@@ -212,20 +243,16 @@ final class OnlineBoardUITests: XCTestCase {
     }
 
     @MainActor func testVisibleBoardRefreshesFromTheService() throws {
-        func response(_ name: String) throws -> String {
-            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
-            let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-            return String(decoding: try JSONSerialization.data(withJSONObject: XCTUnwrap(fixture["response"])), as: UTF8.self)
-        }
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "poll-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": try response("preassigned-seat"), "CUTE_UITEST_ONLINE_POLL_REPLY": try response("move-accepted")]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "poll-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(fixtureReply("lookup-playing")),
+            "CUTE_UITEST_ONLINE_POLL_REPLY": try json(fixtureReply("move-accepted")),
+        ]
         app.launch()
         app.staticTexts["Online play"].tap()
         app.buttons["Resume online game"].tap()
-        // The first GET serves the opening; subsequent GETs serve e2-e4. Automation may
-        // attach after a poll, so observing the transient White turn is not a requirement.
-        // Entry alone cannot satisfy the latest-state assertions: with routine refresh
-        // disabled they fail on the opening board (verified by the negative-control run).
         XCTAssertTrue(app.staticTexts["online-status"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Black to move"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
@@ -238,15 +265,13 @@ final class OnlineBoardUITests: XCTestCase {
     }
 
     @MainActor func testConfirmedOpeningShowsServerLegalMoves() throws {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "preassigned-seat", withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let response = try XCTUnwrap(fixture["response"])
-        let data = try JSONSerialization.data(withJSONObject: response)
-        let moveURL = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "move-accepted", withExtension: "json"))
-        let moveFixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: moveURL)) as? [String: Any])
-        let moveData = try JSONSerialization.data(withJSONObject: XCTUnwrap(moveFixture["response"]))
         let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "online-\(UUID().uuidString).json", "CUTE_UITEST_ONLINE_REPLY": String(decoding: data, as: UTF8.self), "CUTE_UITEST_ONLINE_MOVE_REPLY": String(decoding: moveData, as: UTF8.self)]
+        app.launchEnvironment = [
+            "CUTE_UITEST_GAME_FILE": "online-\(UUID().uuidString).json",
+            "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+            "CUTE_UITEST_ONLINE_REPLY": try json(fixtureReply("lookup-playing")),
+            "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(fixtureReply("move-accepted")),
+        ]
         app.launch()
         let entry = app.staticTexts["Online play"]
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
@@ -266,5 +291,29 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertGreaterThan(app.buttons["square-a1"].frame.midY, app.buttons["square-a8"].frame.midY)
         app.buttons["square-e7"].tap()
         XCTAssertNotEqual(app.buttons["square-e7"].value as? String, "Selected")
+    }
+
+    private func fixtureReply(_ name: String) throws -> [String: Any] {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        return try XCTUnwrap(fixture["response"] as? [String: Any])
+    }
+
+    private func snapshot(_ name: String) throws -> [String: Any] {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let response = try XCTUnwrap(fixture["response"] as? [String: Any])
+        return try XCTUnwrap(response["game"] as? [String: Any])
+    }
+
+    private func playing(seat: String, id: String) throws -> [String: Any] {
+        var game = try snapshot("lookup-playing")
+        game["id"] = id
+        game["seat"] = seat
+        return game
+    }
+
+    private func json(_ object: [String: Any]) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
     }
 }

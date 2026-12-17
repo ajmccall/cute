@@ -1,15 +1,21 @@
 {
+  "description": "Matching won before cancellation: repeat cancellation with a new id reports the started game rather than cancelling it.",
   "request": {
-    "method": "GET",
-    "path": "/v1/games/game-example",
-    "seat": "white"
+    "method": "POST",
+    "path": "/v1/me/cancel-waiting",
+    "seat": "white",
+    "body": {
+      "cancelId": "00000000-0000-4000-8000-000000000003"
+    }
   },
   "status": 200,
   "response": {
+    "outcome": "matched",
     "seat": "white",
     "game": {
       "id": "game-example",
-      "revision": 0,
+      "revision": 1,
+      "seat": "white",
       "state": "playing",
       "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "inCheck": false,
@@ -102,7 +108,13 @@
           "from": "g1",
           "to": "h3"
         }
-      ]
+      ],
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      }
     }
   }
 }
