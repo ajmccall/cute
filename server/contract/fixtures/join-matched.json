@@ -12,7 +12,7 @@
   "response": {
     "seat": "black",
     "game": {
-      "id": "game-example",
+      "id": "00000000-0000-4000-8000-000000000101",
       "revision": 1,
       "seat": "black",
       "state": "playing",
@@ -32,6 +32,16 @@
       "names": {
         "white": "Ada",
         "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 0
+        },
+        "ready": null,
+        "result": null
       }
     }
   }

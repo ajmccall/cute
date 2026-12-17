@@ -16,7 +16,7 @@ test('double waits for responder, take preserves turn, and decline awards the ol
     const s = { white: game.white.token, black: game.black.token };
     let revision = game.revision;
     const send = (seat: 'white' | 'black', kind: string, fields: object = {}) =>
-      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(s[seat]), payload: { actionId: randomUUID(), expectedRevision: revision, kind, ...fields } });
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(s[seat]), payload: { actionId: randomUUID(), gameId: game.game.id, expectedRevision: revision, kind, ...fields } });
     assert.equal((await send('black', 'offerDouble')).statusCode, 422);
     const offered = await send('white', 'offerDouble'); assert.equal(offered.statusCode, 200, offered.body); revision = offered.json().game.revision; assert.equal(offered.json().game.state, 'awaitingDouble'); assert.deepEqual(offered.json().game.pendingDouble, { offerer: 'white', responder: 'black' }); assert.equal(offered.json().game.stake, 1);
     assert.equal((await send('white', 'take')).statusCode, 422); assert.equal((await send('black', 'resign')).statusCode, 422); assert.equal((await send('white', 'move', { from: 'e2', to: 'e4' })).statusCode, 422);
@@ -26,7 +26,7 @@ test('double waits for responder, take preserves turn, and decline awards the ol
     assert.equal((await send('white', 'offerDouble')).statusCode, 422);
     const moved = await send('white', 'move', { from: 'e2', to: 'e4' }); assert.equal(moved.statusCode, 200, moved.body); revision = moved.json().game.revision;
     const secondOffer = await send('black', 'offerDouble'); assert.equal(secondOffer.statusCode, 200, secondOffer.body); revision = secondOffer.json().game.revision;
-    const declined = await send('white', 'decline'); assert.equal(declined.statusCode, 200, declined.body); revision = declined.json().game.revision; assert.equal(declined.json().game.state, 'finished'); assert.deepEqual(declined.json().game.result, { winner: 'black', reason: 'doubleDeclined', awardHalfPoints: { white: 0, black: 4 } });
+    const declined = await send('white', 'decline'); assert.equal(declined.statusCode, 200, declined.body); revision = declined.json().game.revision; assert.equal(declined.json().game.state, 'betweenGames'); assert.deepEqual(declined.json().game.result, { winner: 'black', reason: 'doubleDeclined', awardHalfPoints: { white: 0, black: 4 } });
     assert.equal((await send('black', 'move', { from: 'e7', to: 'e5' })).statusCode, 422);
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
@@ -36,7 +36,7 @@ test('resignation is accepted only on the turn and survives retry', async () => 
   let app = createServer(db, Date.now, undefined, google.verifier);
   try {
     const game = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
-    const action = { actionId: randomUUID(), expectedRevision: game.revision, kind: 'resign' };
+    const action = { actionId: randomUUID(), gameId: game.game.id, expectedRevision: game.revision, kind: 'resign' };
     const send = (seat: 'white' | 'black') => app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: action });
     assert.equal((await send('black')).statusCode, 422);
     const r = await send('white'); assert.equal(r.statusCode, 200, r.body); assert.deepEqual(r.json().game.result, { winner: 'black', reason: 'resignation', awardHalfPoints: { white: 0, black: 2 } });
@@ -53,7 +53,7 @@ test('cube reaches 64 and then neither seat can offer again', async () => {
     const game = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
     let revision = game.revision;
     const send = async (seat: 'white' | 'black', kind: string, fields: object = {}) =>
-      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: { actionId: randomUUID(), expectedRevision: revision, kind, ...fields } });
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: { actionId: randomUUID(), gameId: game.game.id, expectedRevision: revision, kind, ...fields } });
     const moves = [['white', 'e2', 'e4'], ['black', 'e7', 'e5'], ['white', 'g1', 'f3'], ['black', 'g8', 'f6'], ['white', 'b1', 'c3']] as const;
     for (let i = 0; i < 6; i++) {
       const offerer = i % 2 ? 'black' : 'white', responder = i % 2 ? 'white' : 'black';
@@ -78,9 +78,10 @@ async function deliberateGame(pairs: number) {
   const app = createServer(db, Date.now, undefined, google.verifier);
   const matched = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
   const s = { white: matched.white.token, black: matched.black.token };
+  const game = matched.game;
   let revision = matched.revision, pair = 0, last: any;
   const send = async (seat: 'white' | 'black', kind: string, fields: object = {}) =>
-    app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(s[seat]), payload: { actionId: randomUUID(), expectedRevision: revision, kind, ...fields } });
+    app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(s[seat]), payload: { actionId: randomUUID(), gameId: game.id, expectedRevision: revision, kind, ...fields } });
   const play = async () => {
     for (const step of deliberate(pairs)) {
       if (step.double) {
