@@ -209,7 +209,8 @@ import Security
     private func acceptSession(_ reply: OnlineSessionReply, exchange: PendingExchange, generation g: Int) async {
         let signIn = OnlineSignIn(endpoint: exchange.endpoint, playerToken: reply.playerToken,
                                   playerKey: Self.subject(fromIDToken: exchange.idToken) ?? "",
-                                  name: reply.player.name)
+                                  name: reply.player.name,
+                                  suggestedName: reply.player.name == nil ? reply.suggestedName : nil)
         do {
             try store.saveSignIn(signIn)
         } catch {
@@ -224,7 +225,7 @@ import Security
             await lookup(signIn, previous: previous, generation: g, savedSignInCheck: false)
         } else {
             nameError = nil
-            status = .choosingName(NameChoice(prefilled: reply.suggestedName ?? "", currentName: nil, isInitial: true))
+            status = .choosingName(initialNameChoice(for: signIn))
         }
     }
 
@@ -296,6 +297,7 @@ import Security
             }
             var updated = signIn
             updated.name = name
+            updated.suggestedName = nil
             let previousGame: GameState = choice.isInitial ? .checking : (renameReturn?.game ?? .checking)
             let previous = SignedIn(name: name, game: previousGame, outage: false)
             renameReturn = nil
@@ -358,6 +360,11 @@ import Security
 
     // MARK: - Game lookup
 
+    /// The first-time name screen, prefilled with the suggestion saved at Player creation if there was one.
+    private func initialNameChoice(for signIn: OnlineSignIn) -> NameChoice {
+        NameChoice(prefilled: signIn.suggestedName ?? "", currentName: nil, isInitial: true)
+    }
+
     private func lookup(_ signIn: OnlineSignIn, previous: SignedIn?, generation g: Int, savedSignInCheck: Bool) async {
         let service = OnlineService(baseURL: signIn.endpoint, transport: transport)
         do {
@@ -370,10 +377,11 @@ import Security
             } else if let snapshot, let own = snapshot.names.name(for: snapshot.seat) {
                 name = own
                 confirmedSignIn.name = own
+                confirmedSignIn.suggestedName = nil
                 try? store.updateName(own, for: signIn.playerKey)
             } else {
                 nameError = nil
-                status = .choosingName(NameChoice(prefilled: "", currentName: nil, isInitial: true))
+                status = .choosingName(initialNameChoice(for: signIn))
                 return
             }
             let gameState: GameState
@@ -394,7 +402,7 @@ import Security
         } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 422 && code == "actionNotAllowed" {
             guard g == generation else { return }
             nameError = nil
-            status = .choosingName(NameChoice(prefilled: "", currentName: nil, isInitial: true))
+            status = .choosingName(initialNameChoice(for: signIn))
         } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 410 {
             guard g == generation else { return }
             let removal = Self.removal(code)
@@ -403,7 +411,7 @@ import Security
                 status = .signedIn(SignedIn(name: savedName, game: .gone(removal), outage: false))
             } else {
                 nameError = nil
-                status = .choosingName(NameChoice(prefilled: "", currentName: nil, isInitial: true))
+                status = .choosingName(initialNameChoice(for: signIn))
             }
         } catch {
             guard g == generation else { return }
