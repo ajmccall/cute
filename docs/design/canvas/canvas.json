@@ -293,7 +293,7 @@
    "y": 300,
    "w": 390,
    "h": 844,
-   "title": "1.1 · Launch",
+   "title": "1.1 · Launch: the lockup, centred",
    "page": "screens"
   },
   "S-Home.dc.html": {
@@ -301,7 +301,7 @@
    "y": 300,
    "w": 390,
    "h": 844,
-   "title": "1.2 · Home: the CHESS / UP TO 11 wordmark",
+   "title": "1.2 · Home: the lockup, one arrangement",
    "page": "screens"
   },
   "S-Join.dc.html": {
@@ -900,32 +900,32 @@
    "x": 0,
    "y": 7920,
    "w": 360,
-   "h": 1180,
-   "title": "7.1 · Your move: Offer draw, Resign and More stay as full buttons, right under your strip",
+   "h": 1098,
+   "title": "7.1 · Your move: the game actions stay as buttons, right under your strip",
    "page": "screens"
   },
   "X-Answer.dc.html": {
    "x": 440,
    "y": 7920,
    "w": 360,
-   "h": 1330,
-   "title": "7.2 · White doubles to 8: the actions pause in place; the headline and answers follow below",
+   "h": 1469,
+   "title": "7.2 · White doubles to 8: actions pause in place; headline and answers follow",
    "page": "screens"
   },
   "X-PPAnswer.dc.html": {
    "x": 880,
    "y": 7920,
    "w": 360,
-   "h": 1600,
-   "title": "7.3 · Pass-and-play scene 3: White answers; Decline ends the match",
+   "h": 1857,
+   "title": "7.3 · Pass-and-play: White answers",
    "page": "screens"
   },
   "X-Auto.dc.html": {
    "x": 1320,
    "y": 7920,
    "w": 360,
-   "h": 1660,
-   "title": "7.4 · Automatic double, private choice",
+   "h": 1935,
+   "title": "7.4 · Automatic double",
    "page": "screens"
   },
   "Prototype.dc.html": {
@@ -1014,7 +1014,295 @@
    "y": 7920,
    "w": 360,
    "h": 1000,
-   "title": "7.5 · More at the largest text: a full-screen sheet of settings and help",
+   "title": "7.5 · More: settings and About",
+   "page": "screens"
+  },
+  "X-Home.dc.html": {
+   "x": 2200,
+   "y": 7920,
+   "w": 360,
+   "h": 1553,
+   "title": "7.6 · Home: the lockup keeps its size",
+   "page": "screens"
+  },
+  "O-Join.dc.html": {
+   "x": 0,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.1 · Join a match",
+   "page": "screens"
+  },
+  "O-YourMove.dc.html": {
+   "x": 470,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.2 · Your move: “Match to 15” in the nav bar, each score on its strip",
+   "page": "screens"
+  },
+  "O-GameOver.dc.html": {
+   "x": 940,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.3 · Game over, match goes on: Next game · Leave match",
+   "page": "screens"
+  },
+  "O-NextWaiting.dc.html": {
+   "x": 1410,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.4 · You’re ready: waiting for White",
+   "page": "screens"
+  },
+  "O-Away.dc.html": {
+   "x": 1880,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.5 · White left the app between games: their seat is kept",
+   "page": "screens"
+  },
+  "O-NextStart.dc.html": {
+   "x": 2350,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.6 · Next game: colours swap, you play White",
+   "page": "screens"
+  },
+  "O-MatchOver.dc.html": {
+   "x": 2820,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.7 · Match over: New match · Home",
+   "page": "screens"
+  },
+  "O-LeaveConfirm.dc.html": {
+   "x": 3290,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.8 · Leave match asks first",
+   "page": "screens"
+  },
+  "O-TheyLeft.dc.html": {
+   "x": 3760,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.9 · What the other player sees: White left",
+   "page": "screens"
+  },
+  "H-Small-YourMove.dc.html": {
+   "x": 0,
+   "y": 11820,
+   "w": 375,
+   "h": 740,
+   "title": "9.1 · 375 × 667: the bands don’t fit, so they stack below the board",
+   "page": "screens"
+  },
+  "H-Small-Answer.dc.html": {
+   "x": 440,
+   "y": 11820,
+   "w": 375,
+   "h": 800,
+   "title": "9.2 · 375 × 667: White doubles to 8",
+   "page": "screens"
+  },
+  "H-Small-Auto.dc.html": {
+   "x": 880,
+   "y": 11820,
+   "w": 375,
+   "h": 860,
+   "title": "9.3 · 375 × 667: automatic double",
+   "page": "screens"
+  },
+  "H-Tall-YourMove.dc.html": {
+   "x": 1320,
+   "y": 11820,
+   "w": 430,
+   "h": 932,
+   "title": "9.4 · 430 × 932: the extra height goes above",
+   "page": "screens"
+  },
+  "H-Tall-Answer.dc.html": {
+   "x": 1810,
+   "y": 11820,
+   "w": 430,
+   "h": 932,
+   "title": "9.5 · 430 × 932: White doubles to 8",
+   "page": "screens"
+  },
+  "AN-YourMove.dc.html": {
+   "x": 0,
+   "y": 13360,
+   "w": 360,
+   "h": 1022,
+   "title": "10.1 · Your move: the cube’s touch area is 48 dp (dashed)",
+   "page": "screens"
+  },
+  "AN-Answer.dc.html": {
+   "x": 440,
+   "y": 13360,
+   "w": 360,
+   "h": 1294,
+   "title": "10.2 · White doubles to 8",
+   "page": "screens"
+  },
+  "AN-PPAnswer.dc.html": {
+   "x": 880,
+   "y": 13360,
+   "w": 360,
+   "h": 1476,
+   "title": "10.3 · Pass-and-play: White answers",
+   "page": "screens"
+  },
+  "AN-Auto.dc.html": {
+   "x": 1320,
+   "y": 13360,
+   "w": 360,
+   "h": 1484,
+   "title": "10.4 · Automatic double",
+   "page": "screens"
+  },
+  "AN-Home.dc.html": {
+   "x": 1760,
+   "y": 13360,
+   "w": 360,
+   "h": 778,
+   "title": "10.5 · Home",
+   "page": "screens"
+  },
+  "S-PPReadFailed.dc.html": {
+   "x": 0,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.1 · Pass-and-play: the saved match couldn’t be read",
+   "page": "screens"
+  },
+  "S-PPSaveFailed.dc.html": {
+   "x": 470,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.2 · Pass-and-play: the match couldn’t be saved",
+   "page": "screens"
+  },
+  "S-SeatExpired.dc.html": {
+   "x": 940,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.3 · A waiting game expired",
+   "page": "screens"
+  },
+  "S-SeatUnread.dc.html": {
+   "x": 1410,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.4 · A saved seat couldn’t be read",
+   "page": "screens"
+  },
+  "S-CancelUnconfirmed.dc.html": {
+   "x": 1880,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.5 · A cancel wasn’t confirmed",
+   "page": "screens"
+  },
+  "S-Rejected.dc.html": {
+   "x": 2350,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.6 · An action the game rejected",
+   "page": "screens"
+  },
+  "S-Check.dc.html": {
+   "x": 2820,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.7 · Check",
+   "page": "screens"
+  },
+  "S-ResultMate.dc.html": {
+   "x": 3290,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.8 · Result: checkmate",
+   "page": "screens"
+  },
+  "S-ResultStalemate.dc.html": {
+   "x": 3760,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.9 · Result: stalemate",
+   "page": "screens"
+  },
+  "S-ResultResigned.dc.html": {
+   "x": 4230,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.10 · Result: White resigned",
+   "page": "screens"
+  },
+  "S-PPAgree.dc.html": {
+   "x": 4700,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.11 · Agree draw asks first",
+   "page": "screens"
+  },
+  "S-About.dc.html": {
+   "x": 2820,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.7 · About: name, version, font licences",
+   "page": "screens"
+  },
+  "SPEC-Home.dc.html": {
+   "x": 0,
+   "y": 16920,
+   "w": 1000,
+   "h": 900,
+   "title": "12.1 · Home",
+   "page": "screens"
+  },
+  "SPEC-Outside.dc.html": {
+   "x": 1100,
+   "y": 16920,
+   "w": 1000,
+   "h": 900,
+   "title": "12.2 · Screens outside a game",
+   "page": "screens"
+  },
+  "SPEC-BoardMarks.dc.html": {
+   "x": 2200,
+   "y": 16920,
+   "w": 1240,
+   "h": 420,
+   "title": "12.3 · Board marks",
+   "page": "screens"
+  },
+  "SPEC-Artwork.dc.html": {
+   "x": 3540,
+   "y": 16920,
+   "w": 1100,
+   "h": 1380,
+   "title": "12.4 · Artwork",
    "page": "screens"
   }
  },
@@ -1145,7 +1433,43 @@
   "S-More.dc.html",
   "S-PPAutoDraw.dc.html",
   "S-PPMore.dc.html",
-  "X-More.dc.html"
+  "X-More.dc.html",
+  "X-Home.dc.html",
+  "O-Join.dc.html",
+  "O-YourMove.dc.html",
+  "O-GameOver.dc.html",
+  "O-NextWaiting.dc.html",
+  "O-Away.dc.html",
+  "O-NextStart.dc.html",
+  "O-MatchOver.dc.html",
+  "O-LeaveConfirm.dc.html",
+  "O-TheyLeft.dc.html",
+  "H-Small-YourMove.dc.html",
+  "H-Small-Answer.dc.html",
+  "H-Small-Auto.dc.html",
+  "H-Tall-YourMove.dc.html",
+  "H-Tall-Answer.dc.html",
+  "AN-YourMove.dc.html",
+  "AN-Answer.dc.html",
+  "AN-PPAnswer.dc.html",
+  "AN-Auto.dc.html",
+  "AN-Home.dc.html",
+  "S-PPReadFailed.dc.html",
+  "S-PPSaveFailed.dc.html",
+  "S-SeatExpired.dc.html",
+  "S-SeatUnread.dc.html",
+  "S-CancelUnconfirmed.dc.html",
+  "S-Rejected.dc.html",
+  "S-Check.dc.html",
+  "S-ResultMate.dc.html",
+  "S-ResultStalemate.dc.html",
+  "S-ResultResigned.dc.html",
+  "S-PPAgree.dc.html",
+  "S-About.dc.html",
+  "SPEC-Home.dc.html",
+  "SPEC-Outside.dc.html",
+  "SPEC-BoardMarks.dc.html",
+  "SPEC-Artwork.dc.html"
  ],
  "notes": {
   "intro": {
@@ -1292,7 +1616,7 @@
    "size": "s",
    "fill": "blue",
    "page": "screens",
-   "text": "Scoresheet screens, round 2\n\nOnline first: you play Black, your seat stays at the bottom, it's a single game with no match score, and the connection state shows top right. Row 6 shows only what changes in Pass-and-play.\n\nThe board never moves. Above it: what's happening. Below it, online, two fixed rows: the game actions right under your strip, and the answer row at the bottom. Whatever comes to you (Take and Decline, Accept and Decline, Continue and Stop, Retry, the next steps after a game) appears in the answer row; the game actions keep their place and pause. So a tap aimed at Resign as White's double arrives lands on Resign, paused, and does nothing. No input delay anywhere.\n\nPass-and-play has room for one row, so answers take the actions' place there: a prompt only ever follows your own tap on the cube or the board, never arrives on its own.\n\nTwo more rules, also without delay: a touch already down when a control appears doesn't act on it, and the second tap of a double-tap that started on the screen before is ignored. That second rule covers 6.3 to 6.4, where Black's prompt appears straight after White answers, in the same place."
+   "text": "Scoresheet screens, round 3\n\nOnline first: you play Black, your seat stays at the bottom, and the connection state shows top right. Row 6 shows only what changes in Pass-and-play.\n\nThe board never moves. Above it: what's happening. Below it, online, two fixed rows: the game actions right under your strip, and the answer row at the bottom, where everything that comes to you appears. No input delay anywhere.\n\nNew this round: online matches (8), other phone heights (9), Android at 200% (10), the states the app already has (11), specs and artwork (12), About (5.7). Row 7 is now exactly iOS AX5. Back is the platform's own button, tinted ink. Board summaries for screen readers describe the position, never moves. Wording everywhere is proposed copy."
   },
   "s-open": {
    "x": -600,
@@ -1301,7 +1625,7 @@
    "size": "s",
    "fill": "green",
    "page": "screens",
-   "text": "Decided in review\n\n• Approved: the cube as the doubling control, answering with the cube, the cube's place showing who may double, the fixed board and bands, the largest-text layout, Home in the app's own visuals, one paper theme, online draw offers, the rename and wordmark, Automatic doubles in More.\n• Approved this round: answers in their own row below the actions online; every draw splits the stake; a draw offer lapses when the other player moves or doubles; if one draw takes both players to 15, the higher score wins and level scores play a next game; the launcher label \"Up to 11\".\n• At the largest text sizes the game actions stay as direct buttons, under your strip (not folded into More).\n• Not going ahead: the 500 ms delay, the Pass-and-play handover screen.\n• Parked: cube on the left, coins.\n\nStill open: when a change to the Automatic doubles switch takes effect."
+   "text": "Decided\n\n• Approved: everything in rounds 1 and 2 (see the handoff doc's Behaviour changes and decisions).\n• Round 3: online matches designed for later; platform Back; captures keep overlapping icons; fonts are bundled.\n• Not going ahead: the 500 ms delay, the Pass-and-play handover.\n• Parked: cube on the left, coins.\n\nTo confirm\n\n1. Online matches: colours swap each game; leaving between games ends the match with no winner.\n2. When a change to the Automatic doubles switch takes effect."
   },
   "k-k1": {
    "x": 0,
@@ -1424,9 +1748,9 @@
   "s-r7": {
    "x": 0,
    "y": 7660,
-   "text": "7 · Compact phone (360 × 640), largest text",
+   "text": "7 · Compact phone (360 × 640), iOS largest text (AX5)",
    "kind": "title1",
-   "maxW": 2120,
+   "maxW": 2560,
    "page": "screens"
   },
   "s-compact": {
@@ -1436,7 +1760,7 @@
    "size": "s",
    "fill": "blue",
    "page": "screens",
-   "text": "Largest text on a compact phone\n\nAt accessibility text sizes the two bands can't both fit around the board, so both move below it. Only the nav bar and the opponent's strip sit above the board, so the board never moves.\n\nThe game actions stay as full buttons (Offer draw, Resign, More; Agree draw in Pass-and-play), stacked right under your strip. Nothing above them changes height, so they never move, and an answer can never appear in their place. The headline and the answers follow below them; a prompt's headline starts below the first screen, while the board's dim wash and the cube landing in the centre show on it.\n\n• Text scales as before: headline 50, body 40, buttons 46, labels 30.\n• The cube on a strip grows to 52 px; the board stays 348 px and the screen scrolls.\n• Screen readers read the headline first and announce a new prompt once; the actions are always direct buttons.\n\nThe dashed line marks the bottom of the first screen (640 px)."
+   "text": "Largest text\n\nRow 7 is iOS at AX5, the largest accessibility size; row 10 is Android at 200%. Each type style follows a Dynamic Type text style (the handoff's Text sizes table), so these sizes are computed, not drawn by eye: status 56, reason 49, answer labels 56, game actions 49, consequences 44, labels 43.\n\nBoth bands stack below the board. The game actions stay as full buttons right under your strip, where nothing above can change height. The headline and the answers follow below them. The opponent's strip keeps a second line. The lockup is artwork and keeps its size. Nav bar titles keep their standard size.\n\nThe dashed line marks the bottom of the first screen (640)."
   },
   "pr-t": {
    "x": 0,
@@ -1454,6 +1778,73 @@
    "fill": "orange",
    "page": "play",
    "text": "Round 2: layout superseded\n\nThis page still shows the cube's model correctly (where it sits, how you offer and answer). Its band below the board is the earlier one, where answers replaced the game actions.\n\nBuild the bands from the Scoresheet screens: online, the game actions sit right under your strip and answers arrive at the bottom, so nothing new appears where a game action is. In Pass-and-play the 6.3 handover is gone."
+  },
+  "s-r8": {
+   "x": 0,
+   "y": 10200,
+   "text": "8 · Online matches (built later: feature Online matches)",
+   "kind": "title1",
+   "maxW": 4160,
+   "page": "screens"
+  },
+  "s-r9": {
+   "x": 0,
+   "y": 11560,
+   "text": "9 · Other phone heights, default text",
+   "kind": "title1",
+   "maxW": 2300,
+   "page": "screens"
+  },
+  "s-r10": {
+   "x": 0,
+   "y": 13100,
+   "text": "10 · Android (360 × 640 dp) at 200% text, its maximum",
+   "kind": "title1",
+   "maxW": 2200,
+   "page": "screens"
+  },
+  "s-r11": {
+   "x": 0,
+   "y": 15200,
+   "text": "11 · States the app already has",
+   "kind": "title1",
+   "maxW": 5200,
+   "page": "screens"
+  },
+  "s-r12": {
+   "x": 0,
+   "y": 16660,
+   "text": "12 · Specs: Home, screens outside a game, board marks, artwork",
+   "kind": "title1",
+   "maxW": 4600,
+   "page": "screens"
+  },
+  "s-matches": {
+   "x": -600,
+   "y": 10460,
+   "w": 520,
+   "size": "s",
+   "fill": "blue",
+   "page": "screens",
+   "text": "Online matches (built later)\n\nThe board stays where it is online: the match score doesn't need the ledger's band. The nav bar says “Match to 15”, and each strip carries that player's score after the name, in `number`, behind a rule. Stake stays on the cube; material stays after the captures.\n\n• After a game that doesn't end the match: Next game · Leave match. Next game waits until both are ready; colours swap each game, and the opponent is named by their new colour.\n• Between games, Back keeps your seat, as in a game. Your opponent sees “White has left the app. Their seat is kept.”\n• Leave match asks first and ends the match for both, with no winner. The other player sees who left and the final score. A seat that expires between games ends the match the same way.\n• Match over: New match (with the same player, when both are ready) · Home.\n• Join copy changes to a match to 15."
+  },
+  "s-heights": {
+   "x": -600,
+   "y": 11820,
+   "w": 520,
+   "size": "s",
+   "fill": "blue",
+   "page": "screens",
+   "text": "Other phone heights\n\nThe board always runs full width. The bands are measured against what's left.\n\n• Short screens: when the bands' tallest content doesn't fit around the board, both bands stack below it, as at the largest text sizes. On 375 × 667 there are 124 points for bands that need 252. Order: your strip, the game actions, what's happening, the answers. The screen scrolls, and never by itself: as at the largest text sizes, a question shows on the first screen as the dim wash and the cube in the centre, which can be answered by gesture, with the headline at the fold; screen readers announce it.\n• Tall screens: the band below keeps its 158 (two rows), and all extra height goes to the band above. So the board, strips and actions sit lower, nearer the thumb. On 430 × 932 the band above is 137.\n• Shrinking the board to fit 375 × 667 would leave squares of about 33 points, below the 44 touch minimum, so it isn't done."
+  },
+  "s-android": {
+   "x": -600,
+   "y": 13360,
+   "w": 520,
+   "size": "s",
+   "fill": "blue",
+   "page": "screens",
+   "text": "Android at 200% text\n\nAndroid scales text nonlinearly and stops at 200%: small text doubles, large text grows less. Sizes come from Android's own table: 12 → 24, 15 → 27, 17 → 29, 18 → 30, 13 → 25, 32 → 40, 27 → 37.\n\n• Same stacked layout as iOS at AX5 (row 7), with less growth.\n• Back is the top app bar's arrow; the bar is 56 dp.\n• Touch targets are 48 dp. The cube looks the same; its touch area grows to 48 (dashed in 10.1)."
   }
  },
  "designSystems": [

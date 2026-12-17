@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chess board</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div role="img" aria-label="{{label}}" style="width: {{px}}; height: {{px}}; position: relative; flex: none; box-sizing: border-box; border: {{frame.border}}; border-radius: {{frame.radius}}; box-shadow: {{frame.shadow}}; overflow: hidden; font-family: {{frame.font}}">
+  <div style="width: 100%; height: 100%; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr))">
+    <sc-for list="{{squares}}" as="sq" hint-placeholder-count="64">
+      <div style="position: relative; background: {{sq.bg}}; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0">
+        <sc-if value="{{sq.last}}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; inset: 0; background: {{frame.lastc}}"></div>
+        </sc-if>
+        <sc-if value="{{sq.check}}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; inset: 0; background: repeating-linear-gradient(135deg, {{frame.checkc}} 0 2px, transparent 2px 7px); box-shadow: inset 0 0 0 2px {{frame.ink}}"></div>
+        </sc-if>
+        <sc-if value="{{sq.has}}" hint-placeholder-val="{{ false }}">
+          <img src="{{sq.src}}" alt="" style="position: relative; z-index: 1; width: 90%; height: 90%; display: block">
+        </sc-if>
+        <sc-if value="{{sq.sel}}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; inset: 0; z-index: 2; box-shadow: inset 0 0 0 3px {{frame.ink}}"></div>
+        </sc-if>
+        <sc-if value="{{sq.dot}}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; z-index: 2; width: 28%; height: 28%; border-radius: 50%; background: {{frame.dotc}}"></div>
+        </sc-if>
+        <sc-if value="{{sq.ring}}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; z-index: 2; inset: 5%; border-radius: 50%; box-shadow: inset 0 0 0 3px {{frame.dotc}}"></div>
+        </sc-if>
+        <sc-if value="{{sq.pending}}" hint-placeholder-val="{{ false }}">
+          <div style="position: absolute; z-index: 2; inset: 3px; border: 2px dashed {{frame.ink}}"></div>
+        </sc-if>
+        <sc-if value="{{sq.showRank}}" hint-placeholder-val="{{ false }}">
+          <span style="position: absolute; top: 2px; left: 3px; font-size: {{coordSize}}; font-weight: 600; line-height: 1; color: {{sq.coord}}">{{sq.rank}}</span>
+        </sc-if>
+        <sc-if value="{{sq.showFile}}" hint-placeholder-val="{{ false }}">
+          <span style="position: absolute; bottom: 2px; right: 3px; font-size: {{coordSize}}; font-weight: 600; line-height: 1; color: {{sq.coord}}">{{sq.file}}</span>
+        </sc-if>
+      </div>
+    </sc-for>
+  </div>
+  <sc-if value="{{dim}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; background: {{frame.dim}}"></div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"set":{"editor":"enum","options":["a","b","c"],"default":"a"},"orientation":{"editor":"enum","options":["white","black"],"default":"white"},"size":{"editor":"int","min":200,"max":480,"default":360},"dim":{"editor":"boolean","default":false},"fen":{"editor":"text","default":"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"},"desc":{"editor":"text","default":"White pawn on e4; every other piece on its starting square."},"marks":{"editor":"text","default":""},"$preview":{"width":360,"height":360}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const set = this.props.set ?? 'a';
+    const orient = this.props.orientation ?? 'white';
+    const size = Number(this.props.size ?? 360);
+    const dim = this.props.dim === true || this.props.dim === 'true';
+    const U = {
+      a: { wk: 'e770036dd3f37351fcb7aa49b5fd697e', wq: '32a88851af0fac63e62b3f8ecb683932', wr: 'c3ebf7778d5ec47cb9af9c6cb5616436', wb: '82e703b74f01e7ad36975566915c0b78', wn: 'e5e409b1fce82fb78155a684e9001763', wp: 'ed0ab5b0c0e79a46481f541980d6d529', bk: 'f67b40e3d1def43007e20ee7c1422cfc', bq: '0574ba9216292ee8d37b492ec990d40b', br: '39ab0cd2f122d658ff07dc70ebc4c1d1', bb: '4867254eeac7fbde519e5aa456f8564a', bn: 'ba8b43a771155b81776d8b9d646ba0a0', bp: 'a25c27d835b09b9a6788ff3e20dcbcc7' },
+      b: { wk: '107c135bf68e68089ffc5b71ff2ba5b9', wq: 'e08f920829381ebc6b4209403f121b8b', wr: '4b61c5f0db7451abe23ebf45cd2ad770', wb: '7043100d7ba70b503c791007a047e327', wn: '3a90e7e7738b7bbc121aea68e3472bbe', wp: '4b3910f7b413eaf7b11fceed07e5e3fa', bk: 'ec44a877fa6e0f75a30e7611d154e5c4', bq: '8cc8c61cae72d59076f31bd0240b4cc5', br: 'ff14285ab9adafd99e53ef01060285b1', bb: '5369c515229f6cbfbd67f922a8e114dc', bn: 'e7fba79e000dba7d3dbdb21e9890e1c0', bp: 'b67f0c68e69cccd814aca8dcae6b8a4c' },
+      c: { wk: '53c1268386f289c2c1f2cfc603e36cbb', wq: '6b799978bd60af7668acee12fb391f6c', wr: '0b17b86e6d8a08507be8a48141668cbf', wb: '8ac63cde4c33b4f291bc971496d1b5b8', wn: 'c1c055e4abcda17df840affd574d5514', wp: '0209900ce84cf0ad4861eb17fca509c8', bk: '7fac4ea30b73ba8a91813e7299b96086', bq: 'e5ac05430510ca24b7129c9dbfdc6a5a', br: 'ec129b1f49a0e6add0e246fb2f59ea6f', bb: '2834f8388fc613f0ff2bdf894d241dd7', bn: '5db0f22a2b37b272c6efc4c41a0352cf', bp: '42697141efeca71f6215a108c718e02e' }
+    }[set];
+    const T = {
+      a: { light: '#EBDABA', dark: '#A97C55', onLight: '#7A5634', onDark: '#F6EBD6', border: '0 solid transparent', radius: '3px', shadow: '0 1px 0 rgba(31,26,20,0.3), 0 10px 24px rgba(31,26,20,0.14)', font: 'Inter, system-ui, sans-serif', dimC: 'rgba(244,239,230,0.28)', ink: '#1F1A14', dotc: 'rgba(31,26,20,0.5)', lastc: 'rgba(31,26,20,0.12)' },
+      b: { light: '#8E99A6', dark: '#5E6A78', onLight: '#2F3943', onDark: '#E1E7ED', border: '0 solid transparent', radius: '0px', shadow: 'none', font: "'Barlow Condensed', 'Arial Narrow', sans-serif", dimC: 'rgba(15,19,24,0.32)', ink: '#0E1116', dotc: 'rgba(14,17,22,0.55)', lastc: 'rgba(14,17,22,0.14)' },
+      c: { light: '#F1EEE6', dark: '#CFCABD', onLight: '#111111', onDark: '#111111', border: '2px solid #111111', radius: '0px', shadow: 'none', font: "'IBM Plex Mono', ui-monospace, monospace", dimC: 'rgba(247,246,242,0.3)', ink: '#111111', dotc: 'rgba(17,17,17,0.55)', lastc: 'rgba(17,17,17,0.1)', checkc: 'rgba(17,17,17,0.45)' }
+    }[set];
+    const fen = String(this.props.fen || 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR').split(' ')[0];
+    const desc = this.props.desc ?? 'White pawn on e4; every other piece on its starting square.';
+    const marks = {};
+    String(this.props.marks || '').split(',').forEach((m) => {
+      const [sqr, kind] = m.trim().split(':');
+      if (sqr && kind) { marks[sqr] = marks[sqr] || {}; marks[sqr][kind] = true; }
+    });
+    const grid = fen.split('/').map((row) => {
+      const out = [];
+      for (const ch of row) {
+        if (/\d/.test(ch)) { for (let i = 0; i < Number(ch); i++) out.push(null); }
+        else out.push(ch);
+      }
+      return out;
+    });
+    const files = 'abcdefgh';
+    const squares = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const rankIdx = orient === 'white' ? 7 - r : r;
+        const fileIdx = orient === 'white' ? c : 7 - c;
+        const piece = grid[7 - rankIdx][fileIdx];
+        const isDark = (fileIdx + rankIdx) % 2 === 0;
+        let src = '';
+        if (piece) {
+          const colour = piece === piece.toUpperCase() ? 'w' : 'b';
+          src = '/_blob/' + U[colour + piece.toLowerCase()];
+        }
+        const mk = marks[files[fileIdx] + (rankIdx + 1)] || {};
+        squares.push({
+          sel: !!mk.sel, dot: !!mk.dot, ring: !!mk.ring, pending: !!mk.pending, last: !!mk.last, check: !!mk.check,
+          bg: isDark ? T.dark : T.light,
+          coord: isDark ? T.onDark : T.onLight,
+          has: !!piece,
+          src,
+          showRank: c === 0,
+          rank: String(rankIdx + 1),
+          showFile: r === 7,
+          file: files[fileIdx]
+        });
+      }
+    }
+    return {
+      px: size + 'px',
+      coordSize: Math.max(9, Math.round(size / 34)) + 'px',
+      squares,
+      dim,
+      frame: { border: T.border, radius: T.radius, shadow: T.shadow, font: T.font, dim: T.dimC, ink: T.ink, dotc: T.dotc, lastc: T.lastc, checkc: T.checkc || T.dotc },
+      label: 'Board, ' + (orient === 'white' ? 'White' : 'Black') + ' at the bottom. ' + desc
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -7,4 +7,5 @@ How every game screen is laid out, so the board never moves.
 - No input delay. A touch already down when a control appears doesn't act on it, and the second tap of a double-tap that started on the screen before is ignored (360 ms, 24 points).
 - Confirmations open as a ConfirmDialog over the dimmed board. Promotion opens on the board.
 - At the largest text sizes both bands stack below the board and the opponent's strip keeps a second line for captures and tags. The game actions stay as full-width buttons right under your strip, then the headline, then the answers. Nothing above the board or above the actions ever changes height, so neither moves.
+- Other phone heights: on a tall screen the band below keeps its height and the extra goes above (430 × 932: 137 above, 158 below). On a short screen, when the bands don't fit round the full-width board (375 × 667), they stack below it as at the largest text sizes, and the screen never scrolls by itself: the dim wash and the centre cube show the question on the first screen.
 - Reading order: headline, then the strips and board, then the actions; a new prompt is announced once.

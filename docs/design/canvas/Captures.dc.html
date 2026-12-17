@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Captured pieces and material</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div role="img" aria-label="{{label}}" style="display: inline-flex; align-items: center; gap: {{gap}}; height: {{box}}; font-family: {{font}}; color: {{ink}}">
+  <div style="display: flex; align-items: center">
+    <sc-for list="{{items}}" as="it" hint-placeholder-count="4">
+      <img src="{{it.src}}" alt="" style="width: {{box}}; height: {{box}}; display: block; margin-left: {{it.ml}}">
+    </sc-for>
+  </div>
+  <sc-if value="{{hasLead}}" hint-placeholder-val="{{ false }}">
+    <span style="font-size: {{leadSize}}; font-weight: 600; line-height: 1; letter-spacing: 0.01em">{{leadText}}</span>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"set":{"editor":"enum","options":["a","b","c"],"default":"a"},"captured":{"editor":"enum","options":["w","b"],"default":"b"},"pieces":{"editor":"text","default":"ppnb"},"size":{"editor":"int","min":14,"max":40,"default":22},"lead":{"editor":"int","min":0,"max":39,"default":3},"$preview":{"width":160,"height":28}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const set = this.props.set ?? 'a';
+    const colour = this.props.captured ?? 'b';
+    const str = String(this.props.pieces ?? 'ppnb').toLowerCase();
+    const size = Number(this.props.size ?? 22);
+    const lead = Number(this.props.lead ?? 0);
+    const U = {
+      a: { wk: 'e770036dd3f37351fcb7aa49b5fd697e', wq: '32a88851af0fac63e62b3f8ecb683932', wr: 'c3ebf7778d5ec47cb9af9c6cb5616436', wb: '82e703b74f01e7ad36975566915c0b78', wn: 'e5e409b1fce82fb78155a684e9001763', wp: 'ed0ab5b0c0e79a46481f541980d6d529', bk: 'f67b40e3d1def43007e20ee7c1422cfc', bq: '0574ba9216292ee8d37b492ec990d40b', br: '39ab0cd2f122d658ff07dc70ebc4c1d1', bb: '4867254eeac7fbde519e5aa456f8564a', bn: 'ba8b43a771155b81776d8b9d646ba0a0', bp: 'a25c27d835b09b9a6788ff3e20dcbcc7' },
+      b: { wk: '107c135bf68e68089ffc5b71ff2ba5b9', wq: 'e08f920829381ebc6b4209403f121b8b', wr: '4b61c5f0db7451abe23ebf45cd2ad770', wb: '7043100d7ba70b503c791007a047e327', wn: '3a90e7e7738b7bbc121aea68e3472bbe', wp: '4b3910f7b413eaf7b11fceed07e5e3fa', bk: 'ec44a877fa6e0f75a30e7611d154e5c4', bq: '8cc8c61cae72d59076f31bd0240b4cc5', br: 'ff14285ab9adafd99e53ef01060285b1', bb: '5369c515229f6cbfbd67f922a8e114dc', bn: 'e7fba79e000dba7d3dbdb21e9890e1c0', bp: 'b67f0c68e69cccd814aca8dcae6b8a4c' },
+      c: { wk: '53c1268386f289c2c1f2cfc603e36cbb', wq: '6b799978bd60af7668acee12fb391f6c', wr: '0b17b86e6d8a08507be8a48141668cbf', wb: '8ac63cde4c33b4f291bc971496d1b5b8', wn: 'c1c055e4abcda17df840affd574d5514', wp: '0209900ce84cf0ad4861eb17fca509c8', bk: '7fac4ea30b73ba8a91813e7299b96086', bq: 'e5ac05430510ca24b7129c9dbfdc6a5a', br: 'ec129b1f49a0e6add0e246fb2f59ea6f', bb: '2834f8388fc613f0ff2bdf894d241dd7', bn: '5db0f22a2b37b272c6efc4c41a0352cf', bp: '42697141efeca71f6215a108c718e02e' }
+    }[set];
+    const order = 'pnbrq';
+    const kinds = str.split('').filter((k) => order.includes(k)).sort((x, y) => order.indexOf(x) - order.indexOf(y));
+    const items = kinds.map((k, i) => ({
+      src: '/_blob/' + U[colour + k],
+      ml: i === 0 ? '0px' : (kinds[i - 1] === k ? Math.round(-size * 0.45) + 'px' : Math.round(-size * 0.1) + 'px')
+    }));
+    const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+    const counts = {};
+    kinds.forEach((k) => { counts[k] = (counts[k] || 0) + 1; });
+    const parts = Object.keys(counts).map((k) => counts[k] === 1 ? 'a ' + names[k] : counts[k] + ' ' + names[k] + 's');
+    const captor = colour === 'b' ? 'White' : 'Black';
+    const T = {
+      a: { font: 'Newsreader, Georgia, serif', ink: '#1F1A14' },
+      b: { font: "'Barlow Condensed', 'Arial Narrow', sans-serif", ink: '#ECE7DC' },
+      c: { font: "'IBM Plex Mono', ui-monospace, monospace", ink: '#111111' }
+    }[set];
+    return {
+      items,
+      box: size + 'px',
+      gap: Math.round(size * 0.25) + 'px',
+      leadSize: Math.round(size * (set === 'b' ? 0.95 : 0.8)) + 'px',
+      hasLead: lead > 0,
+      leadText: '+' + lead,
+      font: T.font,
+      ink: T.ink,
+      label: (kinds.length ? captor + ' has captured ' + parts.join(', ') : captor + ' has no captures') + (lead > 0 ? '. ' + captor + ' is ' + lead + ' ahead in material.' : '.')
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -57,6 +57,7 @@
 .decision { font-family: var(--font-display); font-size: 27px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
 .option { font-family: var(--font-display); font-size: 27px; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; }
 .button { font-family: var(--font-display); font-size: 17px; line-height: 1.2; font-weight: 700; }
+.action { font-family: var(--font-display); font-size: 15px; line-height: 1.2; font-weight: 600; }
 .body { font-family: var(--font-display); font-size: 16px; line-height: 1.4; font-weight: 400; }
 .body-sm { font-family: var(--font-display); font-size: 15px; line-height: 1.35; font-weight: 400; }
 .consequence { font-family: var(--font-display); font-size: 13px; line-height: 1.25; font-weight: 400; }

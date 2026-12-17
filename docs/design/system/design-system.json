@@ -11,6 +11,9 @@
   "sections": {},
   "groups": [
     "Brand",
+    "Lockup",
+    "iOS",
+    "Android",
     "Pieces"
   ],
   "assetGroups": {
@@ -33,6 +36,219 @@
           "blob": "46020c491e2bebb9558cb18b90f8ec9f",
           "size": 552,
           "type": "image/svg+xml"
+        }
+      }
+    },
+    "Lockup": {
+      "name": "Lockup",
+      "tile": "l",
+      "order": [
+        "lockup.svg",
+        "lockup.png",
+        "lockup@2x.png",
+        "lockup@3x.png",
+        "wordmark.svg"
+      ],
+      "files": {
+        "lockup.svg": {
+          "name": "lockup.svg",
+          "blob": "5eb0d16729451986f27e60f266fc117a",
+          "size": 8556,
+          "type": "image/svg+xml"
+        },
+        "lockup.png": {
+          "name": "lockup.png",
+          "blob": "5923f1d59a184c7611e87437e53258db",
+          "size": 5594,
+          "type": "image/png"
+        },
+        "lockup@2x.png": {
+          "name": "lockup@2x.png",
+          "blob": "06685d3caf23ff741932e11427f387fa",
+          "size": 11028,
+          "type": "image/png"
+        },
+        "lockup@3x.png": {
+          "name": "lockup@3x.png",
+          "blob": "aac932d33895dfa13dadc5a029a2dd13",
+          "size": 16881,
+          "type": "image/png"
+        },
+        "wordmark.svg": {
+          "name": "wordmark.svg",
+          "blob": "122c7aa06d41b2921cf9dedffe3aa630",
+          "size": 5862,
+          "type": "image/svg+xml"
+        }
+      }
+    },
+    "iOS": {
+      "name": "iOS",
+      "tile": "m",
+      "order": [
+        "LaunchLockup.pdf",
+        "LaunchLockup.svg",
+        "LaunchLockup.png",
+        "LaunchLockup@2x.png",
+        "LaunchLockup@3x.png",
+        "AppIcon-1024.svg",
+        "AppIcon-1024.png",
+        "IconComposer-01-numeral.svg",
+        "IconComposer-02-front.svg",
+        "IconComposer-03-back-rule.svg",
+        "IconComposer-04-back-fill.svg",
+        "IconComposer-background.svg"
+      ],
+      "files": {
+        "LaunchLockup.pdf": {
+          "name": "LaunchLockup.pdf",
+          "blob": "2314013e9b6cddcc08b470c081ee6ec9",
+          "size": 4262,
+          "type": "application/pdf"
+        },
+        "LaunchLockup.svg": {
+          "name": "LaunchLockup.svg",
+          "blob": "0840df73f31d508116abc237cfa79d25",
+          "size": 8582,
+          "type": "image/svg+xml"
+        },
+        "LaunchLockup.png": {
+          "name": "LaunchLockup.png",
+          "blob": "562fea2d2a275f3b98965a684f2e889e",
+          "size": 5329,
+          "type": "image/png"
+        },
+        "LaunchLockup@2x.png": {
+          "name": "LaunchLockup@2x.png",
+          "blob": "2377ba4aeef4caa08399f01c590abef6",
+          "size": 10684,
+          "type": "image/png"
+        },
+        "LaunchLockup@3x.png": {
+          "name": "LaunchLockup@3x.png",
+          "blob": "0bc3bd698fe624e60a43fe35d3353d6d",
+          "size": 16098,
+          "type": "image/png"
+        },
+        "AppIcon-1024.svg": {
+          "name": "AppIcon-1024.svg",
+          "blob": "39d8d7f620e4acd334f1cf09ae1f399a",
+          "size": 3146,
+          "type": "image/svg+xml"
+        },
+        "AppIcon-1024.png": {
+          "name": "AppIcon-1024.png",
+          "blob": "0cf9c243116116ad667b4e296d03c165",
+          "size": 14242,
+          "type": "image/png"
+        },
+        "IconComposer-01-numeral.svg": {
+          "name": "IconComposer-01-numeral.svg",
+          "blob": "3468cc0a1fc8e75086f7195f6a6d25d0",
+          "size": 2715,
+          "type": "image/svg+xml"
+        },
+        "IconComposer-02-front.svg": {
+          "name": "IconComposer-02-front.svg",
+          "blob": "84003223af2de054970b585683acd9d3",
+          "size": 199,
+          "type": "image/svg+xml"
+        },
+        "IconComposer-03-back-rule.svg": {
+          "name": "IconComposer-03-back-rule.svg",
+          "blob": "0977e40712e1dd20d01473fe3beff407",
+          "size": 269,
+          "type": "image/svg+xml"
+        },
+        "IconComposer-04-back-fill.svg": {
+          "name": "IconComposer-04-back-fill.svg",
+          "blob": "5017dbb520d0b91c521a1d81c476f6db",
+          "size": 199,
+          "type": "image/svg+xml"
+        },
+        "IconComposer-background.svg": {
+          "name": "IconComposer-background.svg",
+          "blob": "7e2a467186ff6d0b2f642d95d7b98e64",
+          "size": 152,
+          "type": "image/svg+xml"
+        }
+      }
+    },
+    "Android": {
+      "name": "Android",
+      "tile": "m",
+      "order": [
+        "ic_launcher_foreground.svg",
+        "ic_launcher_background.svg",
+        "ic_launcher_monochrome.svg",
+        "splash_icon.svg",
+        "splash_branding.svg",
+        "splash_branding-mdpi.png",
+        "splash_branding-hdpi.png",
+        "splash_branding-xhdpi.png",
+        "splash_branding-xxhdpi.png",
+        "splash_branding-xxxhdpi.png"
+      ],
+      "files": {
+        "ic_launcher_foreground.svg": {
+          "name": "ic_launcher_foreground.svg",
+          "blob": "6133d0adbae4e5947ec71216868e1142",
+          "size": 2751,
+          "type": "image/svg+xml"
+        },
+        "ic_launcher_background.svg": {
+          "name": "ic_launcher_background.svg",
+          "blob": "e7eb616d93bbcd2eb187dbbbfb73a4e8",
+          "size": 146,
+          "type": "image/svg+xml"
+        },
+        "ic_launcher_monochrome.svg": {
+          "name": "ic_launcher_monochrome.svg",
+          "blob": "82e690ebce64aecef8b42c93e570c988",
+          "size": 2641,
+          "type": "image/svg+xml"
+        },
+        "splash_icon.svg": {
+          "name": "splash_icon.svg",
+          "blob": "9b1ff1483b670a8069836c1b58cb6a99",
+          "size": 3079,
+          "type": "image/svg+xml"
+        },
+        "splash_branding.svg": {
+          "name": "splash_branding.svg",
+          "blob": "16e2a3734b51fe91705a9b648a82601a",
+          "size": 5867,
+          "type": "image/svg+xml"
+        },
+        "splash_branding-mdpi.png": {
+          "name": "splash_branding-mdpi.png",
+          "blob": "d5bc5807e1d02714fe3c744c049bbc4b",
+          "size": 3256,
+          "type": "image/png"
+        },
+        "splash_branding-hdpi.png": {
+          "name": "splash_branding-hdpi.png",
+          "blob": "6e1ed3d2cddbf52731913a2277ffc9c9",
+          "size": 5027,
+          "type": "image/png"
+        },
+        "splash_branding-xhdpi.png": {
+          "name": "splash_branding-xhdpi.png",
+          "blob": "3f53857c5334389b47c10b49b883fd04",
+          "size": 6638,
+          "type": "image/png"
+        },
+        "splash_branding-xxhdpi.png": {
+          "name": "splash_branding-xxhdpi.png",
+          "blob": "409fb53a4f752dfb61256aec0e6e83f7",
+          "size": 10035,
+          "type": "image/png"
+        },
+        "splash_branding-xxxhdpi.png": {
+          "name": "splash_branding-xxxhdpi.png",
+          "blob": "9c70a7620dd3b10d96f83c298b353bfa",
+          "size": 13462,
+          "type": "image/png"
         }
       }
     },
@@ -136,8 +352,8 @@
   },
   "lastChange": {
     "by": "Claude",
-    "at": "2026-12-17T16:45:00Z",
+    "at": "2026-12-17T21:20:00Z",
     "via": "claude.ai",
-    "note": "Round 2: answers arrive in their own row below the game actions (no input delay), draw offers, drawn games split the stake, MoreSheet with the Automatic doubles switch; at the largest text the game actions stay as buttons under your strip"
+    "note": "Round 3: one fixed lockup (250.99 × 162.84) and platform artwork, with the Android resources and geometry.json as files; text sizes mapped to platform text styles with an action style; board marks with check; platform Back; one haptics list; About; online matches (built later); other phone heights"
   }
 }

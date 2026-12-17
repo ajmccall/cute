@@ -1,7 +1,7 @@
-The Chess Up to 11 wordmark: CHESS small above a much larger UP TO 11, with the mark above or beside it.
+The Chess Up to 11 lockup: the mark above CHESS above UP TO 11, left edges aligned. One arrangement, used as artwork.
 
-- Use on Home and the launch screen only, centred or left-aligned to the screen margin (`space-4`).
-- CHESS: `wordmark-chess`, uppercase, `ink`. UP TO 11: `wordmark`, uppercase, `ink`. Gap between them: `space-2`.
-- The consumer provides nothing but the size: scale both lines together (UP TO 11 is 4.5 × the height of CHESS).
-- Screen readers read one heading, "Chess Up to 11": write the words in sentence case and set uppercase in CSS.
-- Don't stack UP TO and 11, change the order, or set it in another face.
+- Use `assets/Lockup/lockup.svg` (250.99 × 162.84 points; PNGs at 1×, 2×, 3×). Never re-set it as text, stack it differently or put the mark beside it.
+- Home: left-aligned at `space-5`, centred vertically between the status bar and the mode list. Launch screen and Android splash: centred (`assets/iOS`, `assets/Android`). About: 160 wide.
+- It keeps its size at every text size: it's a picture of the name.
+- Screen readers read one heading, "Chess Up to 11": give the image that label and the heading role.
+- Built from `wordmark-chess` and `wordmark`; the gaps are fixed in the artwork (mark to CHESS 38, CHESS to UP TO 11 20.7).
