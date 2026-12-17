@@ -2,15 +2,14 @@
   "description": "The other seat reads the live decision: its own answer is still open and the opponent's Continue is absent.",
   "request": {
     "method": "GET",
-    "path": "/v1/games/game-example",
+    "path": "/v1/me/game",
     "seat": "black"
   },
   "status": 200,
   "response": {
-    "seat": "black",
     "game": {
       "id": "game-example",
-      "revision": 12,
+      "revision": 13,
       "state": "awaitingAutomatic",
       "fen": "r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6",
       "inCheck": false,
@@ -29,7 +28,12 @@
         "proposedStake": 2,
         "yourAnswer": null
       },
-      "automaticOutcome": null
+      "automaticOutcome": null,
+      "seat": "black",
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      }
     }
   }
 }

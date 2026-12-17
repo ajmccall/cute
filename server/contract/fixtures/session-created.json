@@ -1,0 +1,24 @@
+{
+  "description": "First sign-in creates a Player with a creation-only suggested name, no chosen name and no game. The nonce doubles as the idempotency key; an exact retry returns this same reply and playerToken.",
+  "google": {
+    "sub": "fixture-new-player",
+    "given_name": "Ada"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions",
+    "body": {
+      "idToken": "google-id-token-example",
+      "nonce": "nonce-example"
+    }
+  },
+  "status": 200,
+  "response": {
+    "playerToken": "player-token-example",
+    "player": {
+      "name": null
+    },
+    "suggestedName": "Ada",
+    "game": null
+  }
+}

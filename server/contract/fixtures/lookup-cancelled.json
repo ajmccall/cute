@@ -1,0 +1,12 @@
+{
+  "description": "The creator’s lookup after cancellation reports a removed game, not confirmed absence or a network error.",
+  "request": {
+    "method": "GET",
+    "path": "/v1/me/game",
+    "seat": "white"
+  },
+  "status": 410,
+  "response": {
+    "error": "gameCancelled"
+  }
+}

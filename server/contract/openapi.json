@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cute online game API",
-    "version": "1.3.0",
-    "description": "HTTPS only. All responses are no-store. Installation and seat credentials are separate 32-byte random secrets."
+    "version": "2.0.0",
+    "description": "HTTPS only. All responses are no-store. One credential type: the Player token, a 32-byte random bearer secret. The active Player row stores only digest(token, 32); an accepted-exchange receipt retains the original reply for exact idempotent retry only and cannot authenticate."
   },
   "servers": [
     {
@@ -20,27 +20,28 @@
   ],
   "security": [
     {
-      "seatCredential": []
+      "playerToken": []
     }
   ],
   "paths": {
-    "/v1/game-joins": {
+    "/v1/sessions": {
       "post": {
-        "summary": "Retry a previously accepted Black claim",
-        "description": "New invite claims are no longer accepted. Bearer is the credential of an already accepted claim; retries survive restart and return gameRemoved after reset. Other claims are rejected and rate limited.",
+        "summary": "Sign in with a Google ID token",
+        "description": "Verifies the Google ID token signature against cached Google signing keys, issuer, audience, expiry and nonce claim. The Google subject is the Player key, never email. The nonce is the idempotency key: an exact retry with the same ID token replays the original reply and playerToken without rotating the session; a different ID token using an already-used nonce is 401 invalidCredential. The newest successful sign-in owns the only active Player token; older tokens receive 401 invalidCredential. The Player credential row stores only digest(token, 32); the accepted-exchange receipt is a separate nonce-keyed record that retains the exact original reply solely for idempotent replay and cannot authenticate. Receipts are retained after supersession or sign-out, so an exact retry can still return the original reply while its old playerToken remains invalid. A removed retained game is reported as game null here; apps refresh via GET /v1/me/game for authoritative absence or removal.",
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Join"
+                "$ref": "#/components/schemas/SessionExchange"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Claim confirmed",
+            "description": "Signed in or exact retry replayed",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -52,13 +53,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SeatGame"
+                  "$ref": "#/components/schemas/Session"
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid request",
+            "description": "invalidRequest",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -76,61 +77,7 @@
             }
           },
           "401": {
-            "description": "Invalid credential",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Invite unavailable",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Game removed",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Try later",
+            "description": "invalidCredential",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -150,22 +97,33 @@
         }
       }
     },
-    "/v1/games/{id}": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
+    "/v1/session": {
+      "delete": {
+        "summary": "Sign out",
+        "description": "Clears the active Player token when the bearer is live. Always 204, including missing, invalid or already dead tokens; a retry after a lost reply is clean. It does not change any game, Seat, pending join or waiting game. The newest token of another phone is never cleared by an older token.",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Signed out or already signed out",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
           }
         }
-      ],
+      }
+    },
+    "/v1/me/game": {
       "get": {
-        "summary": "Read the current seat-specific snapshot",
+        "summary": "Look up the signed-in Player’s current game",
+        "description": "Authenticates the Player token first and gates game access on a confirmed name. Returns 200 {game:null} only for confirmed absence, or 410 gameRemoved, gameExpired or gameCancelled for a removed game; never 404. Waiting, playing, awaiting-double, awaiting-automatic and finished games return the latest confirmed seat-specific snapshot, including captured Seat names.",
         "responses": {
           "200": {
-            "description": "Current snapshot",
+            "description": "Confirmed current game or confirmed absence",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -177,13 +135,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SeatGame"
+                  "$ref": "#/components/schemas/GameLookup"
                 }
               }
             }
           },
           "400": {
-            "description": "Malformed or unsupported request",
+            "description": "invalidRequest",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -201,7 +159,7 @@
             }
           },
           "401": {
-            "description": "Invalid credential or unknown game",
+            "description": "invalidCredential",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -219,7 +177,25 @@
             }
           },
           "410": {
-            "description": "Game removed after reset",
+            "description": "gameRemoved, gameExpired or gameCancelled",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "actionNotAllowed when no name is confirmed",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -239,20 +215,10 @@
         }
       }
     },
-    "/v1/games/{id}/actions": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
+    "/v1/me/game/actions": {
       "post": {
-        "summary": "Submit or retry an action",
-        "description": "Receipt lookup precedes revision checking. Same payload returns original acceptedRevision and latest snapshot; different payload with the same actionId fails. answerAutomatic binds to its decisionId instead of expectedRevision, so the other seat answering first cannot invalidate an otherwise eligible answer; an already committed answer cannot be replaced, and another decision's id is rejected with staleRevision.",
+        "summary": "Submit or retry an action in the Player’s current game",
+        "description": "Authenticates the Player before game lookup. Receipt lookup precedes revision checking and is keyed by Player; an exact retry returns its original acceptedRevision with the original game’s latest snapshot. Same actionId with different content is actionIdReused. Stale actions cannot be reapplied to a newer position. answerAutomatic binds to its decisionId instead of expectedRevision, so the other seat answering first cannot invalidate an otherwise eligible answer; a committed answer cannot be replaced and another decision id is rejected with staleRevision.",
         "requestBody": {
           "required": true,
           "content": {
@@ -283,7 +249,7 @@
             }
           },
           "400": {
-            "description": "Malformed or unsupported request",
+            "description": "invalidRequest",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -301,7 +267,7 @@
             }
           },
           "401": {
-            "description": "Invalid credential or unknown game",
+            "description": "invalidCredential",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -337,7 +303,7 @@
             }
           },
           "410": {
-            "description": "Game removed after reset",
+            "description": "gameRemoved, gameExpired or gameCancelled",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -355,7 +321,7 @@
             }
           },
           "422": {
-            "description": "Action not allowed",
+            "description": "actionNotAllowed",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -375,28 +341,23 @@
         }
       }
     },
-    "/v1/matchmaking/joins": {
+    "/v1/me/joins": {
       "post": {
         "summary": "Join oldest waiting game or create one",
-        "description": "Bearer is the persistent installation secret. Save it and the exact joinId and newly generated seat credential securely before sending. Retry the identical request after timeout or restart; it returns the same seat and latest snapshot. No secret is returned. Once a game ends, use a new joinId and a new seat credential. Resolve a legacy seat association before joining: 200 confirms its binding; authenticated 410 confirms removal and permits a fresh join. Uncertain outcomes do not.",
-        "security": [
-          {
-            "installationSecret": []
-          }
-        ],
+        "description": "Authenticates the Player and requires a confirmed name. Persist joinId before sending and retry the same request after an uncertain reply; receipts are keyed by Player and survive restart. A registered Player whose latest game is waiting, playing, awaitingDouble or awaitingAutomatic gets 409 activeGame; a finished or removed game does not block a fresh join and leaves the opponent’s final board intact. Matching serializes joins, expires unmatched games at their persisted 24-hour deadline and assigns the oldest eligible waiter, breaking equal creation times by creation order. Otherwise it creates a waiting game with a randomly selected creator colour, standard opening, stake one and revision zero. Matching increments revision once. A join reply carries the requesting Player’s seat and snapshot with captured Seat names; it never reveals a prospective opponent.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MatchJoin"
+                "$ref": "#/components/schemas/PlayerJoin"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Committed or retry confirmed",
+            "description": "Committed join or retry confirmed",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -450,7 +411,7 @@
             }
           },
           "409": {
-            "description": "activeGame, credentialReused, or actionIdReused",
+            "description": "activeGame",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -468,7 +429,25 @@
             }
           },
           "410": {
-            "description": "gameExpired, gameCancelled, or gameRemoved",
+            "description": "gameRemoved, gameExpired or gameCancelled",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "actionNotAllowed when no name is confirmed",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -488,138 +467,10 @@
         }
       }
     },
-    "/v1/games/{id}/associate": {
-      "post": {
-        "summary": "Associate an existing seat with an installation",
-        "description": "Authenticate with the existing seat credential and provide the persistent installation secret. Resolve this before matchmaking when upgrading a legacy saved seat. A 200 confirms association; an authenticated 410 gameRemoved, gameExpired, or gameCancelled confirms removal and permits a fresh join with a new join ID and credential. Retry uncertain outcomes; other errors do not confirm removal. An active associated game prevents another join.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Associate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Committed or retry confirmed",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SeatGame"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "invalidRequest",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "invalidCredential",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "activeGame or seatAssociated",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "gameExpired, gameCancelled, or gameRemoved",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/games/{id}/cancel-waiting": {
+    "/v1/me/cancel-waiting": {
       "post": {
         "summary": "Cancel a waiting game or learn matching won",
-        "description": "Only the waiting game creator may cancel. Persist cancelId before sending; retry the identical request after an uncertain reply. If matching wins, matched includes the current game; if cancellation wins, no opponent can join. A cancelled receipt remains retryable across restart.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "description": "Authenticates the Player before game lookup. Only the waiting game creator may cancel. Persist cancelId before sending; retry the identical request after an uncertain reply. Cancellation and matching resolve atomically in one transaction: cancellation returns {outcome:\"cancelled\"} and no opponent can join, or matching won and {outcome:\"matched\", seat, game} returns the current snapshot. A cancellation receipt is keyed by Player and survives restart. Other Players cannot cancel another Player’s waiting game.",
         "requestBody": {
           "required": true,
           "content": {
@@ -632,7 +483,7 @@
         },
         "responses": {
           "200": {
-            "description": "Committed or retry confirmed",
+            "description": "Committed cancellation or matching outcome",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -686,7 +537,7 @@
             }
           },
           "410": {
-            "description": "gameExpired, gameCancelled, or gameRemoved",
+            "description": "gameRemoved, gameExpired or gameCancelled",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -723,21 +574,132 @@
           }
         }
       }
+    },
+    "/v1/me/name": {
+      "put": {
+        "summary": "Choose or change the Player’s name",
+        "description": "Authenticates the Player token first. Normalises with Unicode NFKC, trims and collapses whitespace, and accepts 1–20 grapheme clusters containing at least one letter or digit; only letters, combining marks, digits, space, hyphen-minus, straight or typographic apostrophe and full stop are allowed, and control, format, separator and other characters are rejected with 422 invalidName. Uniqueness is enforced after normalisation, Unicode case folding and whitespace collapse; another Player’s name returns 409 nameTaken. The name is never put in a URL, log or error. A rename never changes captured Seat names. A removed retained game is reported as game null here; apps refresh via GET /v1/me/game.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Name saved or changed",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NameResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalidRequest",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalidCredential",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "nameTaken",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalidName",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "securitySchemes": {
-      "seatCredential": {
-        "type": "http",
-        "scheme": "bearer"
-      },
-      "installationSecret": {
+      "playerToken": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Persistent client-generated installation secret, separate from every seat credential."
+        "description": "32 random bytes, unpadded base64url Player token from POST /v1/sessions. Newest sign-in owns the only active token."
       }
     },
     "schemas": {
+      "Color": {
+        "type": "string",
+        "enum": [
+          "white",
+          "black"
+        ]
+      },
       "Move": {
         "type": "object",
         "additionalProperties": false,
@@ -768,6 +730,7 @@
       "Game": {
         "type": "object",
         "additionalProperties": false,
+        "description": "Seat-specific game snapshot. seat is the requesting Player’s seat. names are the names captured when each occupied Seat was taken; an open Seat is null and a waiting snapshot never reveals a prospective opponent.",
         "properties": {
           "id": {
             "type": "string"
@@ -775,6 +738,9 @@
           "revision": {
             "type": "integer",
             "minimum": 0
+          },
+          "seat": {
+            "$ref": "#/components/schemas/Color"
           },
           "state": {
             "type": "string",
@@ -864,18 +830,10 @@
                 "additionalProperties": false,
                 "properties": {
                   "offerer": {
-                    "type": "string",
-                    "enum": [
-                      "white",
-                      "black"
-                    ]
+                    "$ref": "#/components/schemas/Color"
                   },
                   "responder": {
-                    "type": "string",
-                    "enum": [
-                      "white",
-                      "black"
-                    ]
+                    "$ref": "#/components/schemas/Color"
                   }
                 },
                 "required": [
@@ -954,7 +912,7 @@
             }
           },
           "pendingAutomatic": {
-            "description": "The live automatic decision while state is awaitingAutomatic, otherwise null. yourAnswer is the requesting seat's committed answer, never the opponent's.",
+            "description": "The live automatic decision while state is awaitingAutomatic, otherwise null. yourAnswer is the requesting seat’s committed answer, never the opponent’s.",
             "oneOf": [
               {
                 "type": "object",
@@ -1089,11 +1047,35 @@
                 "type": "null"
               }
             ]
+          },
+          "names": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Names captured on each occupied Seat when it was taken. An open Seat is null; waiting exposes only the requesting Player’s already occupied Seat.",
+            "properties": {
+              "white": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "black": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "white",
+              "black"
+            ]
           }
         },
         "required": [
           "id",
           "revision",
+          "seat",
           "state",
           "fen",
           "inCheck",
@@ -1104,7 +1086,8 @@
           "result",
           "legalMoves",
           "pendingAutomatic",
-          "automaticOutcome"
+          "automaticOutcome",
+          "names"
         ]
       },
       "Action": {
@@ -1275,17 +1258,135 @@
           }
         ]
       },
-      "Join": {
+      "SessionExchange": {
         "type": "object",
         "additionalProperties": false,
+        "description": "Google ID token and a nonce that doubles as the exchange idempotency key. Both are sent in the body over HTTPS, never in a URL or log.",
         "properties": {
-          "invite": {
+          "idToken": {
             "type": "string",
-            "description": "16 random bytes, unpadded base64url; surrounding whitespace ignored"
+            "minLength": 1
+          },
+          "nonce": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
-          "invite"
+          "idToken",
+          "nonce"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "playerToken": {
+            "type": "string",
+            "description": "32 random bytes, unpadded base64url. Only its digest is stored as the active Player credential."
+          },
+          "player": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "suggestedName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Non-null exactly when player.name is null; resolved once at Player creation from Google given_name then name and never truncated."
+          },
+          "game": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Game"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "playerToken",
+          "player",
+          "suggestedName",
+          "game"
+        ]
+      },
+      "GameLookup": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "game": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Game"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "game"
+        ],
+        "description": "game is null only for confirmed absence: a Player with no retained game. A removed game is an authenticated 410 error, not null."
+      },
+      "NameRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "NameResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "player": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "game": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Game"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "player",
+          "game"
         ]
       },
       "SeatGame": {
@@ -1293,11 +1394,7 @@
         "additionalProperties": false,
         "properties": {
           "seat": {
-            "type": "string",
-            "enum": [
-              "white",
-              "black"
-            ]
+            "$ref": "#/components/schemas/Color"
           },
           "game": {
             "$ref": "#/components/schemas/Game"
@@ -1313,11 +1410,7 @@
         "additionalProperties": false,
         "properties": {
           "seat": {
-            "type": "string",
-            "enum": [
-              "white",
-              "black"
-            ]
+            "$ref": "#/components/schemas/Color"
           },
           "acceptedRevision": {
             "type": "integer",
@@ -1333,36 +1426,10 @@
           "game"
         ]
       },
-      "Error": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "error": {
-            "type": "string",
-            "enum": [
-              "invalidRequest",
-              "invalidCredential",
-              "inviteUnavailable",
-              "staleRevision",
-              "actionIdReused",
-              "gameRemoved",
-              "actionNotAllowed",
-              "tryLater",
-              "gameExpired",
-              "gameCancelled",
-              "activeGame",
-              "credentialReused",
-              "seatAssociated"
-            ]
-          }
-        },
-        "required": [
-          "error"
-        ]
-      },
       "Cancellation": {
         "type": "object",
         "additionalProperties": false,
+        "description": "cancelled means the game is no longer matchable; matched means matching won and the included seat and current game must be shown.",
         "properties": {
           "outcome": {
             "type": "string",
@@ -1380,59 +1447,59 @@
         },
         "required": [
           "outcome"
-        ],
-        "description": "cancelled means the game is no longer matchable; matched means matching won and the included seat and current game must be shown."
-      },
-      "Color": {
-        "type": "string",
-        "enum": [
-          "white",
-          "black"
         ]
       },
-      "MatchJoin": {
+      "PlayerJoin": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "joinId",
-          "credential"
-        ],
         "properties": {
           "joinId": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-          },
-          "credential": {
-            "type": "string",
-            "description": "32 cryptographically random bytes, canonical unpadded base64url; generate independently and persist securely."
           }
-        }
-      },
-      "Associate": {
-        "type": "object",
-        "additionalProperties": false,
+        },
         "required": [
-          "installation"
-        ],
-        "properties": {
-          "installation": {
-            "type": "string",
-            "description": "32 cryptographically random bytes, canonical unpadded base64url; generate independently and persist securely."
-          }
-        }
+          "joinId"
+        ]
       },
       "CancelWaiting": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "cancelId"
-        ],
         "properties": {
           "cancelId": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
           }
-        }
+        },
+        "required": [
+          "cancelId"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "invalidRequest",
+              "invalidCredential",
+              "staleRevision",
+              "actionIdReused",
+              "gameRemoved",
+              "actionNotAllowed",
+              "tryLater",
+              "gameExpired",
+              "gameCancelled",
+              "activeGame",
+              "nameTaken",
+              "invalidName"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
       }
     }
   }
