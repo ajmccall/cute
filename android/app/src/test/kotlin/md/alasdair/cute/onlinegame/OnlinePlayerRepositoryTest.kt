@@ -208,7 +208,7 @@ class OnlinePlayerRepositoryTest {
         val phone = phone()
         phone.signIns.saved = SIGN_IN
         phone.requests.saved = joinRequest("old-join")
-        phone.actions.saved = SavedPendingAction(PLAYER_KEY, "game-1", ACTION)
+        phone.actions.saved = SavedPendingAction(PLAYER_KEY, ACTION)
         phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(401, "invalidCredential") }
         val online = phone.launch()
 
@@ -217,7 +217,7 @@ class OnlinePlayerRepositoryTest {
         assertEquals(OnlineStatus.SignedOut(SignedOutReason.Invalidated), online.status.value)
         assertNull(phone.signIns.saved)
         assertEquals(joinRequest("old-join"), phone.requests.saved)
-        assertEquals(SavedPendingAction(PLAYER_KEY, "game-1", ACTION), phone.actions.saved)
+        assertEquals(SavedPendingAction(PLAYER_KEY, ACTION), phone.actions.saved)
     }
 
     @Test
@@ -597,7 +597,7 @@ class OnlinePlayerRepositoryTest {
     @Test
     fun `finished game keeps its final board and allows joining another`() = runTest {
         val phone = phone()
-        val finished = gameReply(state = Snapshot.State.Finished)
+        val finished = gameReply(state = Snapshot.State.MatchOver)
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> finished }
         phone.service.matchAnswer =
@@ -723,7 +723,7 @@ class OnlinePlayerRepositoryTest {
         game.savePendingAction(ACTION)
 
         assertEquals(
-            SavedPendingAction(PLAYER_KEY, "game-1", ACTION),
+            SavedPendingAction(PLAYER_KEY, ACTION),
             phone.actions.saved
         )
         val relaunched = phone.launch()
@@ -737,14 +737,14 @@ class OnlinePlayerRepositoryTest {
     fun `a pending action from another Player is never shown or reused`() = runTest {
         val phone = phone()
         phone.signIns.saved = SIGN_IN
-        phone.actions.saved = SavedPendingAction(OTHER_PLAYER_KEY, "game-1", ACTION)
+        phone.actions.saved = SavedPendingAction(OTHER_PLAYER_KEY, ACTION)
         phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
         val online = phone.launch()
         online.load()
 
         assertNull(online.openGame("game-1").pendingAction)
         assertEquals(
-            SavedPendingAction(OTHER_PLAYER_KEY, "game-1", ACTION),
+            SavedPendingAction(OTHER_PLAYER_KEY, ACTION),
             phone.actions.saved
         )
     }
@@ -825,7 +825,7 @@ class OnlinePlayerRepositoryTest {
             assertEquals(OnlineStatus.SignedOut(SignedOutReason.Invalidated), online.status.value)
             assertNull(phone.signIns.saved)
             assertEquals(
-                SavedPendingAction(PLAYER_KEY, "game-1", ACTION),
+                SavedPendingAction(PLAYER_KEY, ACTION),
                 phone.actions.saved
             )
             assertTrue(!game.isCurrent())
@@ -888,7 +888,7 @@ class OnlinePlayerRepositoryTest {
     fun `same Player's newer sign-in keeps pending action for the current token`() = runTest {
         val phone = phone()
         phone.signIns.saved = SIGN_IN
-        phone.actions.saved = SavedPendingAction(PLAYER_KEY, "game-1", ACTION)
+        phone.actions.saved = SavedPendingAction(PLAYER_KEY, ACTION)
         phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
         val online = phone.launch()
         online.load()
@@ -915,7 +915,7 @@ class OnlinePlayerRepositoryTest {
             val phone = phone()
             phone.signIns.saved = SIGN_IN
             phone.requests.saved = joinRequest("old-join")
-            phone.actions.saved = SavedPendingAction(PLAYER_KEY, "game-1", ACTION)
+            phone.actions.saved = SavedPendingAction(PLAYER_KEY, ACTION)
             phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(401, "invalidCredential") }
             val online = phone.launch()
             online.load()
@@ -925,7 +925,7 @@ class OnlinePlayerRepositoryTest {
             )
             assertNull(phone.signIns.saved)
             assertEquals(joinRequest("old-join"), phone.requests.saved)
-            assertEquals(SavedPendingAction(PLAYER_KEY, "game-1", ACTION), phone.actions.saved)
+            assertEquals(SavedPendingAction(PLAYER_KEY, ACTION), phone.actions.saved)
 
             phone.google.result = GoogleSignInResult.SignedIn(googleIdToken(OTHER_PLAYER_KEY))
             phone.service.exchangeAnswer = {
@@ -949,7 +949,7 @@ class OnlinePlayerRepositoryTest {
         val phone = phone()
         phone.signIns.saved = SIGN_IN
         phone.requests.saved = joinRequest("old-join")
-        phone.actions.saved = SavedPendingAction(PLAYER_KEY, "game-1", ACTION)
+        phone.actions.saved = SavedPendingAction(PLAYER_KEY, ACTION)
         phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
         val online = phone.launch()
         online.load()

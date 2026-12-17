@@ -24,7 +24,8 @@ class OnlineReplyTest {
             "waiting" to Snapshot.State.Waiting,
             "playing" to Snapshot.State.Playing,
             "awaitingDouble" to Snapshot.State.AwaitingDouble,
-            "finished" to Snapshot.State.Finished
+            "betweenGames" to Snapshot.State.BetweenGames,
+            "matchOver" to Snapshot.State.MatchOver
         )
         for ((name, state) in cases) {
             assertEquals(name, state, translate(PLAYING.copy(state = name)).game.state)
@@ -55,7 +56,7 @@ class OnlineReplyTest {
         )
         for ((winner, reason, result) in cases) {
             val ended = PLAYING.copy(
-                state = "finished",
+                state = "betweenGames",
                 result = WireResult(winner, reason, 2, 2)
             )
             assertEquals(reason, result, translate(ended).game.result)
@@ -183,7 +184,7 @@ class OnlineReplyTest {
         /** A playing Game at the opening, White to move, as the service writes it. */
         val PLAYING = WireGame(
             "game-1", 3, "playing", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            false, 1, null, emptyList(), emptyList(), emptyList()
+            false, 1, null, emptyList(), emptyList(), emptyList(), match = openingMatch("match-1")
         )
     }
 }

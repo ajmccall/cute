@@ -99,7 +99,7 @@ class OnlineAutomaticAnswersTest {
         val saved = answerAction()
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> awaited().answered(AutomaticAnswer.Continue) }
-        phone.actions.saved = SavedPendingAction(PLAYER_KEY, "game-1", saved)
+        phone.actions.saved = SavedPendingAction(PLAYER_KEY, saved)
         phone.service.actAnswer = { awaited().answered(AutomaticAnswer.Continue) }
         val online = phone.launch().also { it.load() }
 
@@ -146,7 +146,7 @@ class OnlineAutomaticAnswersTest {
     private fun awaited() = ServiceReply.Game(
         Side.Black,
         Snapshot(
-            "game-1", REVISION, Snapshot.State.AwaitingAutomatic,
+            "game-1", openingMatch("game-1"), REVISION, Snapshot.State.AwaitingAutomatic,
             positionFromFen("r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6"),
             false, 1, null, Captures.None, emptyList(),
             pendingAutomatic = PendingAutomatic(DECISION, 1, 2, null),
@@ -164,7 +164,8 @@ class OnlineAutomaticAnswersTest {
         REVISION,
         kind = "answerAutomatic",
         decisionId = DECISION,
-        answer = "stop"
+        answer = "stop",
+        gameId = "game-1"
     )
 
     private companion object {

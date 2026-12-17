@@ -64,9 +64,11 @@ class PlayerStorageBoundaryTest {
             error("must not send an action")
         }
         runBlocking { repository.load() }
-        val game = repository.openGame("game-example")
+        val game = repository.openGame(FIXTURE_MATCH_ID)
         val failure = runCatching {
-            runBlocking { game.savePendingAction(MoveAction("a", 1, "e2", "e4")) }
+            runBlocking {
+                game.savePendingAction(MoveAction("a", 1, "e2", "e4", gameId = FIXTURE_GAME_ID))
+            }
         }.exceptionOrNull()
         assertTrue(failure is IllegalStateException)
         assertNull(stores.actions.load())
@@ -76,7 +78,7 @@ class PlayerStorageBoundaryTest {
             ((repository.status.value as OnlineStatus.SignedIn).game as SignedInGame.Active)
                 .snapshot.revision
         )
-        assertTrue(game.gameId == "game-example")
+        assertTrue(game.matchId == FIXTURE_MATCH_ID)
     }
 
     @Test
@@ -112,7 +114,7 @@ class PlayerStorageBoundaryTest {
     @Test
     fun unreadablePendingActionIsNotOverwrittenOrSent() = withStores { stores ->
         stores.actions.save(
-            SavedPendingAction(PLAYER_KEY, "game-example", MoveAction("a", 1, "e2", "e4"))
+            SavedPendingAction(PLAYER_KEY, MoveAction("a", 1, "e2", "e4", gameId = FIXTURE_GAME_ID))
         )
         val damaged = damage(stores.actionFile)
         var sent = 0

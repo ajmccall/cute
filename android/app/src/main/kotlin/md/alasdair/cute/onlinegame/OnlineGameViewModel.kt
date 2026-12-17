@@ -24,15 +24,15 @@ import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
  */
 @HiltViewModel(assistedFactory = OnlineGameViewModel.Factory::class)
 class OnlineGameViewModel @AssistedInject constructor(
-    @Assisted gameId: String,
+    @Assisted matchId: String,
     repository: OnlinePlayerRepository
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(gameId: String): OnlineGameViewModel
+        fun create(matchId: String): OnlineGameViewModel
     }
 
-    private val online = repository.openGame(gameId)
+    private val online = repository.openGame(matchId)
 
     private val state = MutableStateFlow(
         online.initialGame?.let { OnlineGameState(game = it.game, seat = it.seat) }
@@ -40,6 +40,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     )
     val uiState = state.asStateFlow()
     private var generation = 0L
+    private var refreshSequence = 0L
     private var pending: MoveAction? = online.pendingAction
 
     init {
@@ -54,7 +55,9 @@ class OnlineGameViewModel @AssistedInject constructor(
      */
     suspend fun refreshWhileVisible() {
         onForeground()
-        while (true) {
+        while (state.value.game?.state != Snapshot.State.MatchOver ||
+            state.value.connection != Connection.Current
+        ) {
             delay(2.seconds)
             refresh()
         }
@@ -92,10 +95,17 @@ class OnlineGameViewModel @AssistedInject constructor(
             return
         }
         val started = generation
+        val refresh = ++refreshSequence
         val reply = online.fetch()
-        if (started != generation || pending != null || !online.isCurrent()) return
+        if (started != generation ||
+            refresh != refreshSequence ||
+            pending != null ||
+            !online.isCurrent()
+        ) {
+            return
+        }
         when (reply) {
-            is ServiceReply.Game -> accept(reply)
+            is ServiceReply.Game -> accept(reply, fromLookup = true)
             ServiceReply.NoGame -> state.update { it.copy(connection = Connection.Disconnected) }
             is ServiceReply.Error -> when {
                 reply.status == 401 && reply.code == "invalidCredential" ->
@@ -135,6 +145,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         if (pending != null ||
             current.connection != Connection.Current ||
             game.state != Snapshot.State.Playing ||
+            game.position?.sideToMove != current.seat ||
             move !in game.legalMoves
         ) {
             return
@@ -145,7 +156,8 @@ class OnlineGameViewModel @AssistedInject constructor(
                 game.revision,
                 move.from.name,
                 move.to.name,
-                move.promotion?.name?.lowercase()
+                move.promotion?.name?.lowercase(),
+                gameId = game.id
             )
         state.update { it.copy(actionRejected = false) }
         generation++
@@ -166,7 +178,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         ) {
             return
         }
-        submitAction("offerDouble", game.revision)
+        submitAction("offerDouble", game)
     }
 
     fun resign() {
@@ -180,7 +192,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         ) {
             return
         }
-        submitAction("resign", game.revision)
+        submitAction("resign", game)
     }
 
     /**
@@ -203,7 +215,8 @@ class OnlineGameViewModel @AssistedInject constructor(
             expectedRevision = game.revision,
             kind = "answerAutomatic",
             decisionId = decision.decisionId,
-            answer = if (continuePlay) "continue" else "stop"
+            answer = if (continuePlay) "continue" else "stop",
+            gameId = game.id
         )
         state.update { it.copy(actionRejected = false) }
         generation++
@@ -220,11 +233,38 @@ class OnlineGameViewModel @AssistedInject constructor(
         ) {
             return
         }
-        submitAction(if (take) "take" else "decline", game.revision)
+        submitAction(if (take) "take" else "decline", game)
     }
 
-    private fun submitAction(kind: String, revision: Long) {
-        pending = MoveAction(UUID.randomUUID().toString(), revision, kind = kind)
+    fun nextGame() {
+        val current = state.value
+        val game = current.game ?: return
+        val seat = current.seat ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            game.state != Snapshot.State.BetweenGames ||
+            game.match.ready?.of(seat) != false
+        ) {
+            return
+        }
+        submitAction("nextGame", game)
+    }
+
+    fun leaveMatch() {
+        val current = state.value
+        val game = current.game ?: return
+        if (pending != null ||
+            current.connection != Connection.Current ||
+            !game.canLeaveMatch
+        ) {
+            return
+        }
+        submitAction("leaveMatch", game)
+    }
+
+    private fun submitAction(kind: String, game: Snapshot) {
+        pending =
+            MoveAction(UUID.randomUUID().toString(), game.revision, kind = kind, gameId = game.id)
         state.update { it.copy(actionRejected = false) }
         generation++
         sendPending()
@@ -253,12 +293,14 @@ class OnlineGameViewModel @AssistedInject constructor(
                 if (!online.isCurrent()) return@launch
                 when (reply) {
                     is ServiceReply.Game -> {
-                        if (reply.game.id != online.gameId) {
-                            state.update { it.copy(connection = Connection.Disconnected) }
+                        online.savePendingAction(null)
+                        pending = null
+                        if (reply.game.match.id == online.matchId) {
+                            accept(reply, fromLookup = false)
                         } else {
-                            online.savePendingAction(null)
-                            pending = null
-                            accept(reply)
+                            // The saved request can belong to a match this Player has since left.
+                            state.update { it.copy(connection = Connection.Checking) }
+                            refresh()
                         }
                     }
                     ServiceReply.NoGame -> state.update {
@@ -274,7 +316,13 @@ class OnlineGameViewModel @AssistedInject constructor(
                                     "gameExpired",
                                     "gameCancelled"
                                 ) ->
-                                gone(reply.code, generation)
+                                if (state.value.game?.id == action.gameId) {
+                                    gone(reply.code, generation)
+                                } else {
+                                    online.savePendingAction(null)
+                                    pending = null
+                                    refresh()
+                                }
                             reply.code == "staleRevision" ||
                                 reply.code == "actionNotAllowed" ||
                                 reply.code == "actionIdReused" -> {
@@ -305,17 +353,16 @@ class OnlineGameViewModel @AssistedInject constructor(
         }
     }
 
-    private fun accept(reply: ServiceReply.Game) {
-        if (!online.isCurrent()) return
-        if (reply.game.id != online.gameId) {
-            state.update { it.copy(connection = Connection.Disconnected) }
+    private suspend fun accept(reply: ServiceReply.Game, fromLookup: Boolean) {
+        if (!online.publish(reply, fromLookup)) {
+            if (state.value.connection != Connection.Current) {
+                state.update { it.copy(connection = Connection.Disconnected) }
+            }
             return
         }
-        state.update { old ->
-            if (old.game != null && reply.game.revision < old.game.revision) {
-                old.copy(connection = Connection.Disconnected)
-            } else {
-                old.copy(game = reply.game, seat = reply.seat, connection = Connection.Current)
+        if (reply.game.match.id == online.matchId) {
+            state.update {
+                it.copy(game = reply.game, seat = reply.seat, connection = Connection.Current)
             }
         }
     }

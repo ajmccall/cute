@@ -50,12 +50,13 @@ class OnlineAutomaticBoardTest {
         rule.onNodeWithText("Continue").assertIsEnabled()
         rule.onNodeWithText("Stop").performScrollTo().assertIsEnabled()
         rule.onNodeWithText("Offer double").assertDoesNotExist()
-        rule.onNodeWithText("Resign").assertDoesNotExist()
+        rule.onNodeWithText("Resign game").assertDoesNotExist()
+        rule.onNodeWithText("Leave match").assertExists()
         // Neither seat may offer, so the board advertises no right to offer beside the decision.
         rule.onNodeWithText("Either player can offer").assertDoesNotExist()
         // No move is legal while the decision waits, so TalkBack is told no turn or check.
         rule.onNodeWithText("Black to move").assertDoesNotExist()
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
     }
 
@@ -121,7 +122,7 @@ class OnlineAutomaticBoardTest {
         rule.onNodeWithText("Stake: 1 point").assertExists()
         rule.onNodeWithText("White wins · Opponent stopped at automatic double")
             .assertDoesNotExist()
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
     }
 
     @Test
@@ -157,7 +158,7 @@ class OnlineAutomaticBoardTest {
     @Test
     fun stoppingFinishesAtTheOldStakeWithBothChoicesAndTheAward() {
         val stopped = automatic().also { it.getJSONObject("game").put("seat", "black") }
-        stopped.getJSONObject("game").put("state", "finished").put("revision", 13)
+        stopped.getJSONObject("game").put("revision", 13)
             .put("pendingAutomatic", JSONObject.NULL)
             .put(
                 "result",
@@ -172,7 +173,7 @@ class OnlineAutomaticBoardTest {
                     .put("outcome", "whiteContinued")
             )
 
-        show(stopped.toString())
+        show(stopped.withFirstGameAward().toString())
 
         board.awaitText("White chose Continue. Black chose Stop.")
         rule.onNodeWithText("White wins · Opponent stopped at automatic double").assertExists()
@@ -181,13 +182,13 @@ class OnlineAutomaticBoardTest {
         // The resolved Game is finished, so its board advertises no right to offer.
         rule.onNodeWithText("Either player can offer").assertDoesNotExist()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
-        rule.onNodeWithText("Join game").performScrollTo().assertExists()
+        rule.onNodeWithText("Join another match").assertDoesNotExist()
     }
 
     @Test
     fun bothStoppingDrawsAtTheOldStakeWithBothChoices() {
         val stopped = automatic().also { it.getJSONObject("game").put("seat", "black") }
-        stopped.getJSONObject("game").put("state", "finished").put("revision", 13)
+        stopped.getJSONObject("game").put("revision", 13)
             .put("pendingAutomatic", JSONObject.NULL)
             .put(
                 "result",
@@ -202,7 +203,7 @@ class OnlineAutomaticBoardTest {
                     .put("outcome", "bothStopped")
             )
 
-        show(stopped.toString())
+        show(stopped.withFirstGameAward().toString())
 
         board.awaitText("White chose Stop. Black chose Stop.")
         rule.onNodeWithText("Draw · Both stopped at automatic double").assertExists()

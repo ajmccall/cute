@@ -29,9 +29,10 @@ class PendingActionStoreTest {
                 "queen",
                 "move",
                 null,
-                null
+                null,
+                "game-1"
             )
-            val first = SavedPendingAction("player-key-a", "game-1", action)
+            val first = SavedPendingAction("player-key-a", action)
             store.save(first)
             val bytes = file.readBytes()
             assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("player-key-a"))
@@ -42,7 +43,6 @@ class PendingActionStoreTest {
             }
             val otherPlayer = SavedPendingAction(
                 "player-key-b",
-                "game-1",
                 action.copy(actionId = "other-action")
             )
             store.save(otherPlayer)

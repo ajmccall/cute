@@ -2,6 +2,7 @@ package md.alasdair.cute.onlinegame
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,12 +19,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.localgame.pointsTotal
 import md.alasdair.cute.localgame.rightToOffer
 
 /** The online board is refreshed only while this destination is foreground-visible. */
@@ -38,7 +46,14 @@ fun OnlineGameScreen(
     LaunchedEffect(viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.refreshWhileVisible() }
     }
-    var confirmingResignation by remember { mutableStateOf(false) }
+    val game = state.game
+    val seat = state.seat
+    val current = state.connection == Connection.Current
+    val canResign = game?.state == Snapshot.State.Playing && game.position?.sideToMove == seat
+    val canLeave = game?.canLeaveMatch == true
+    var confirmation by remember(game?.id, current, canResign, canLeave) {
+        mutableStateOf<OnlineConfirmation?>(null)
+    }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
         if (state.actionRejected) Text(stringResource(R.string.online_action_rejected))
         when (state.connection) {
@@ -74,11 +89,6 @@ fun OnlineGameScreen(
             Connection.SignedOut -> Text(stringResource(R.string.online_signed_out))
             Connection.Current -> Unit
         }
-        val game = state.game
-        val seat = state.seat
-        if (game?.state == Snapshot.State.Finished && state.connection == Connection.Current) {
-            Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
-        }
         if (game?.state == Snapshot.State.Waiting) {
             if (seat != null) {
                 game.names.of(seat)?.let { ownName ->
@@ -98,6 +108,9 @@ fun OnlineGameScreen(
         }
         val position = game?.position
         if (game != null && position != null && seat != null) {
+            Text(stringResource(R.string.online_your_colour, sideName(seat)))
+            OnlineMatchScore(game.match, seat)
+            game.match.result?.let { OnlineMatchResult(it, seat) }
             game.names.of(seat.opponent)?.let { opponentName ->
                 Text(
                     stringResource(
@@ -108,7 +121,6 @@ fun OnlineGameScreen(
                 )
             }
             OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
-            val current = state.connection == Connection.Current
             val sideToMove = position.sideToMove
             // A pending automatic decision shows the current stake in its own panel, and neither
             // seat may offer, so the board advertises neither a stake nor a right to offer.
@@ -121,7 +133,7 @@ fun OnlineGameScreen(
                         pluralStringResource(R.plurals.points, game.stake, game.stake)
                     )
                 )
-                if (game.state != Snapshot.State.Finished) {
+                if (game.state in setOf(Snapshot.State.Playing, Snapshot.State.AwaitingDouble)) {
                     Text(rightToOffer(game.stake, game.nextDoubler))
                 }
             }
@@ -162,10 +174,12 @@ fun OnlineGameScreen(
                     }, enabled = current) { Text(stringResource(R.string.decline)) }
                 }
             }
-            if (game.state == Snapshot.State.Playing && sideToMove == seat) {
-                Button(onClick = { confirmingResignation = true }, enabled = current) {
-                    Text(stringResource(R.string.resign))
-                }
+            if (canResign) {
+                Button(
+                    onClick = { confirmation = OnlineConfirmation.ResignGame },
+                    enabled = current,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.online_resign_game)) }
             }
             if (game.state == Snapshot.State.Playing &&
                 sideToMove == seat &&
@@ -176,28 +190,116 @@ fun OnlineGameScreen(
                     Text(stringResource(R.string.offer_double))
                 }
             }
+            if (game.state == Snapshot.State.BetweenGames) {
+                game.match.ready?.let {
+                    OnlineMatchReadiness(it, seat, current, viewModel::nextGame)
+                }
+            }
+            if (canLeave) {
+                Button(
+                    onClick = { confirmation = OnlineConfirmation.LeaveMatch },
+                    enabled = current,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.online_leave_match)) }
+            }
+            if (game.state == Snapshot.State.MatchOver) {
+                Button(
+                    onClick = onJoinNew,
+                    enabled = current,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.online_join_another_match)) }
+            }
         }
     }
-    val resigning = state.seat
-    if (confirmingResignation && resigning != null) {
+    if (confirmation != null && game != null) {
+        val resigning = confirmation == OnlineConfirmation.ResignGame
+        val title = if (resigning) {
+            stringResource(
+                R.string.online_confirm_resign_game,
+                pluralStringResource(R.plurals.points, game.stake, game.stake)
+            )
+        } else {
+            stringResource(R.string.online_confirm_leave_match)
+        }
         AlertDialog(
-            onDismissRequest = { confirmingResignation = false },
-            title = { Text(stringResource(R.string.confirm_resign, sideName(resigning))) },
+            onDismissRequest = { confirmation = null },
+            title = { Text(title) },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmingResignation = false
-                    viewModel.resign()
-                }) { Text(stringResource(R.string.confirm)) }
+                TextButton(
+                    onClick = {
+                        confirmation = null
+                        if (resigning) viewModel.resign() else viewModel.leaveMatch()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    confirmingResignation = false
-                }) { Text(stringResource(R.string.cancel)) }
+                    confirmation = null
+                }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         )
     }
 }
 
+private enum class OnlineConfirmation { ResignGame, LeaveMatch }
+
+@Composable
+private fun OnlineMatchReadiness(
+    ready: MatchReadiness,
+    seat: Side,
+    current: Boolean,
+    onNextGame: () -> Unit
+) {
+    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        for (side in listOf(seat, seat.opponent)) {
+            if (ready.of(side)) Text(stringResource(R.string.online_ready, sideName(side)))
+        }
+        if (ready.of(seat)) Text(stringResource(R.string.online_waiting_ready))
+    }
+    if (!ready.of(seat)) {
+        Button(onNextGame, Modifier.heightIn(min = 48.dp), enabled = current) {
+            Text(stringResource(R.string.online_next_game))
+        }
+    }
+}
+
+@Composable
+private fun OnlineMatchResult(result: MatchResult, seat: Side) {
+    val message = when {
+        result.reason == MatchResult.Reason.Concession -> if (result.winner == seat) {
+            R.string.online_won_by_concession
+        } else {
+            R.string.online_lost_by_concession
+        }
+        result.winner == null -> R.string.online_match_draw
+        result.winner == seat -> R.string.online_match_win
+        else -> R.string.online_match_loss
+    }
+    Text(
+        stringResource(message),
+        modifier = Modifier.semantics {
+            heading()
+            liveRegion = LiveRegionMode.Polite
+        }
+    )
+}
+
 @Composable
 private fun sideName(side: Side) =
     stringResource(if (side == Side.White) R.string.side_white else R.string.side_black)
+
+@Composable
+private fun OnlineMatchScore(match: OnlineMatch, seat: Side) {
+    val youAreWhite = seat == Side.White
+    val yours = pointsTotal(if (youAreWhite) match.score.whiteHalves else match.score.blackHalves)
+    val theirs = pointsTotal(if (youAreWhite) match.score.blackHalves else match.score.whiteHalves)
+    val spoken =
+        stringResource(R.string.online_match_score, yours.spoken, theirs.spoken, match.target)
+    Text(
+        stringResource(R.string.online_match_score, yours.shown, theirs.shown, match.target),
+        modifier = Modifier.semantics { contentDescription = spoken }
+    )
+}

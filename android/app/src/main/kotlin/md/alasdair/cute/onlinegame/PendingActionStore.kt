@@ -3,8 +3,8 @@ package md.alasdair.cute.onlinegame
 import java.io.File
 import org.json.JSONObject
 
-/** The last submitted, unresolved action, usable only under [playerKey] in [gameId]. */
-data class SavedPendingAction(val playerKey: String, val gameId: String, val action: MoveAction)
+/** The last submitted, unresolved action, usable only under [playerKey]. */
+data class SavedPendingAction(val playerKey: String, val action: MoveAction)
 
 interface PendingActionStore {
     /** Throws for an unreadable record; only a confirmed absence returns null. */
@@ -48,7 +48,6 @@ class SecurePendingActionStore(file: File, alias: String) :
         )
         return SavedPendingAction(
             json.getString("playerKey"),
-            json.getString("gameId"),
             MoveAction(
                 json.getString("actionId"),
                 json.getLong("expectedRevision"),
@@ -57,7 +56,8 @@ class SecurePendingActionStore(file: File, alias: String) :
                 if (json.isNull("promotion")) null else json.getString("promotion"),
                 json.getString("kind"),
                 if (json.isNull("decisionId")) null else json.getString("decisionId"),
-                if (json.isNull("answer")) null else json.getString("answer")
+                if (json.isNull("answer")) null else json.getString("answer"),
+                json.getString("gameId")
             )
         )
     }
@@ -66,7 +66,7 @@ class SecurePendingActionStore(file: File, alias: String) :
         val action = value.action
         return JSONObject()
             .put("playerKey", value.playerKey)
-            .put("gameId", value.gameId)
+            .put("gameId", action.gameId)
             .put("actionId", action.actionId)
             .put("expectedRevision", action.expectedRevision)
             .put("kind", action.kind)
@@ -78,7 +78,7 @@ class SecurePendingActionStore(file: File, alias: String) :
     }
 
     override fun validate(value: SavedPendingAction) {
-        require(value.playerKey.isNotBlank() && value.gameId.isNotBlank())
+        require(value.playerKey.isNotBlank() && value.action.gameId.isNotBlank())
         val action = value.action
         require(action.actionId.isNotBlank() && action.expectedRevision >= 0)
         require(
@@ -88,7 +88,9 @@ class SecurePendingActionStore(file: File, alias: String) :
                 "take",
                 "decline",
                 "resign",
-                "answerAutomatic"
+                "answerAutomatic",
+                "nextGame",
+                "leaveMatch"
             )
         )
         if (action.kind == "move") {

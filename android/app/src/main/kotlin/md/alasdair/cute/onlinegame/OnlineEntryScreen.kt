@@ -51,7 +51,7 @@ fun OnlineEntryRoute(
     LaunchedEffect(state) {
         when (val shown = state) {
             is OnlineEntryState.Joined -> {
-                viewModel.gameOpened(shown.gameId)
+                viewModel.gameOpened(shown.matchId)
                 onResume()
             }
             is OnlineEntryState.ChoosingName -> if (shown.open) {
@@ -99,11 +99,11 @@ fun OnlineGameRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val gameId = (state as? OnlineEntryState.Ready)?.gameId
-    if (gameId != null) {
+    val matchId = (state as? OnlineEntryState.Ready)?.matchId
+    if (matchId != null) {
         val game = hiltViewModel<OnlineGameViewModel, OnlineGameViewModel.Factory>(
-            key = gameId,
-            creationCallback = { factory -> factory.create(gameId) }
+            key = matchId,
+            creationCallback = { factory -> factory.create(matchId) }
         )
         OnlineGameScreen(
             game,
@@ -265,8 +265,10 @@ private fun SignedInEntry(
                     game.snapshot.status(game.seat)?.let { GameStatus(it, game.snapshot.award) }
                 }
                 Button(onClick = onResume) { Text(stringResource(R.string.online_resume)) }
-                if (game.snapshot.state == Snapshot.State.Finished) {
-                    Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
+                if (game.snapshot.state == Snapshot.State.MatchOver) {
+                    Button(onClick = onJoin) {
+                        Text(stringResource(R.string.online_join_another_match))
+                    }
                 }
             }
         }

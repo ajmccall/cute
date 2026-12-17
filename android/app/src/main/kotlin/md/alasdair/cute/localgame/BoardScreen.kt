@@ -319,14 +319,14 @@ private fun MatchScoreLine(matchScore: MatchScore) {
 }
 
 /** Text as shown, and as a screen reader speaks it. */
-private class Spoken(val shown: String, val spoken: String)
+internal class Spoken(val shown: String, val spoken: String)
 
 /**
  * A total of [halves] half points with its unit, as in the match score: 3 points, ½ point,
  * 4½ points.
  */
 @Composable
-private fun pointsTotal(halves: Int): Spoken = total(halves, HalfStrings.WithUnit) { points(it) }
+internal fun pointsTotal(halves: Int): Spoken = total(halves, HalfStrings.WithUnit) { points(it) }
 
 /** A total of [halves] half points without a unit, as in a match result: 16, ½, 14½. */
 @Composable

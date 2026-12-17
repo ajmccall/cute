@@ -36,7 +36,7 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
                         it.pending == null
                     }?.game as? SignedInGame.Active
                     if (active != null) {
-                        state.value = OnlineEntryState.Joined(active.snapshot.id)
+                        state.value = OnlineEntryState.Joined(active.snapshot.match.id)
                         return@collect
                     }
                 }
@@ -84,7 +84,7 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
             SignedInGame.Removed,
             SignedInGame.Expired,
             SignedInGame.Cancelled -> true
-            is SignedInGame.Active -> game.snapshot.state == Snapshot.State.Finished
+            is SignedInGame.Active -> game.snapshot.state == Snapshot.State.MatchOver
             else -> false
         }
     }
@@ -99,8 +99,8 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
     }
 
     /** The route reports that it has opened the Online game, from Resume or a confirmed join. */
-    fun gameOpened(gameId: String) {
-        state.value = OnlineEntryState.Ready(gameId)
+    fun gameOpened(matchId: String) {
+        state.value = OnlineEntryState.Ready(matchId)
         openWhenActive = false
         away = true
     }

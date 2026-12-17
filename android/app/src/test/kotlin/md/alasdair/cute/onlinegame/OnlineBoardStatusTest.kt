@@ -28,7 +28,7 @@ class OnlineBoardStatusTest {
     @Test
     fun `a finished Game gives its result to both Seats`() {
         val declined = GameResult(Side.Black, EndReason.DoubleDeclined)
-        val finished = snapshot(Snapshot.State.Finished, result = declined)
+        val finished = snapshot(Snapshot.State.MatchOver, result = declined)
 
         assertEquals(BoardStatus.Finished(declined), finished.status(Side.White))
         assertEquals(BoardStatus.Finished(declined), finished.status(Side.Black))
@@ -70,6 +70,7 @@ class OnlineBoardStatusTest {
         result: GameResult? = null
     ) = Snapshot(
         id = "game-example",
+        match = openingMatch("match-1"),
         revision = 3,
         state = state,
         position = position,
