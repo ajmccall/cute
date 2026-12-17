@@ -25,6 +25,21 @@ import Testing
         #expect(try reopened.pendingJoin(for: "google-sub") == join, "Signing out does not discard the Player's pending join")
     }
 
+    @Test func aFirstTimeNameSuggestionSurvivesReopeningAndClearsOnceTheNameIsSaved() throws {
+        let account = uniqueAccount()
+        let store = KeychainOnlinePlayerStore(account: account)
+        defer { try? store.removeForTesting() }
+        let unnamed = OnlineSignIn(endpoint: endpoint, playerToken: "player-token", playerKey: "google-sub",
+                                   name: nil, suggestedName: "Ada")
+        try store.saveSignIn(unnamed)
+        #expect(try KeychainOnlinePlayerStore(account: account).signIn() == unnamed)
+        #expect(try store.signIn()?.suggestedName == "Ada")
+        try store.updateName("Ada", for: "google-sub")
+        let confirmed = try #require(try store.signIn())
+        #expect(confirmed.name == "Ada")
+        #expect(confirmed.suggestedName == nil, "A confirmed name clears the first-time suggestion")
+    }
+
     @Test func aDifferentPlayersSignInClearsTheOldPlayersPendingRequests() throws {
         let store = KeychainOnlinePlayerStore(account: uniqueAccount())
         defer { try? store.removeForTesting() }

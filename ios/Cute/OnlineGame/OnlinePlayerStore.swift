@@ -8,6 +8,8 @@ struct OnlineSignIn: Codable, Equatable {
     let playerToken: String
     let playerKey: String
     var name: String?
+    /// The first-time name suggestion from Player creation, kept only until the Player confirms a name.
+    var suggestedName: String? = nil
 }
 
 /// A Player's saved join request, written before it is sent and retried unchanged.
@@ -45,6 +47,7 @@ protocol OnlinePlayerStore {
     func signIn() throws -> OnlineSignIn?
     /// Saves the sign-in, replacing the old token, and clears any pending request that belonged to another Player.
     func saveSignIn(_ signIn: OnlineSignIn) throws
+    /// Confirms the Player's name and clears any first-time name suggestion.
     func updateName(_ name: String, for playerKey: String) throws
     /// Clears the saved sign-in. Pending requests stay scoped to their Player.
     func clearSignIn() throws
@@ -119,6 +122,7 @@ struct KeychainOnlinePlayerStore: OnlinePlayerStore {
             throw StoreError(status: errSecItemNotFound)
         }
         record.signIn?.name = name
+        record.signIn?.suggestedName = nil
         try write(record)
     }
 
@@ -135,23 +139,22 @@ struct KeychainOnlinePlayerStore: OnlinePlayerStore {
     }
 
     func savePendingJoin(_ join: OnlinePendingJoin) throws {
-        guard var record = try read(), record.signIn?.playerKey == join.playerKey else {
-            throw StoreError(status: errSecNotAvailable)
+        try updateSignedIn(as: join.playerKey) { record in
+            if let existing = record.pendingJoin, existing.playerKey == join.playerKey, existing.joinID != join.joinID {
+                throw StoreError(status: errSecDuplicateItem)
+            }
+            record.pendingJoin = join
         }
-        if let existing = record.pendingJoin, existing.playerKey == join.playerKey, existing.joinID != join.joinID {
-            throw StoreError(status: errSecDuplicateItem)
-        }
-        record.pendingJoin = join
-        try write(record)
     }
 
     func clearPendingJoin(for playerKey: String, joinID: String) throws {
-        guard var record = try read(), let pending = record.pendingJoin,
-              pending.playerKey == playerKey, pending.joinID == joinID else {
-            throw StoreError(status: errSecItemNotFound)
+        try updateExisting { record in
+            guard let pending = record.pendingJoin,
+                  pending.playerKey == playerKey, pending.joinID == joinID else {
+                throw StoreError(status: errSecItemNotFound)
+            }
+            record.pendingJoin = nil
         }
-        record.pendingJoin = nil
-        try write(record)
     }
 
     func pendingAction(for playerKey: String, gameID: String) throws -> OnlineAction? {
@@ -162,28 +165,27 @@ struct KeychainOnlinePlayerStore: OnlinePlayerStore {
     }
 
     func savePendingAction(_ action: OnlineAction, for playerKey: String, gameID: String) throws {
-        guard var record = try read(), record.signIn?.playerKey == playerKey else {
-            throw StoreError(status: errSecNotAvailable)
+        try updateSignedIn(as: playerKey) { record in
+            if let pending = record.pendingCancellation, pending.playerKey == playerKey {
+                guard pending.gameID != gameID else { throw StoreError(status: errSecDuplicateItem) }
+                record.pendingCancellation = nil
+            }
+            if let existing = record.pendingAction, existing.playerKey == playerKey,
+               existing.gameID == gameID, existing.action.actionId != action.actionId {
+                throw StoreError(status: errSecDuplicateItem)
+            }
+            record.pendingAction = OnlinePendingAction(playerKey: playerKey, gameID: gameID, action: action)
         }
-        if let pending = record.pendingCancellation, pending.playerKey == playerKey {
-            guard pending.gameID != gameID else { throw StoreError(status: errSecDuplicateItem) }
-            record.pendingCancellation = nil
-        }
-        if let existing = record.pendingAction, existing.playerKey == playerKey,
-           existing.gameID == gameID, existing.action.actionId != action.actionId {
-            throw StoreError(status: errSecDuplicateItem)
-        }
-        record.pendingAction = OnlinePendingAction(playerKey: playerKey, gameID: gameID, action: action)
-        try write(record)
     }
 
     func clearPendingAction(for playerKey: String, gameID: String) throws {
-        guard var record = try read(), let pending = record.pendingAction,
-              pending.playerKey == playerKey, pending.gameID == gameID else {
-            throw StoreError(status: errSecItemNotFound)
+        try updateExisting { record in
+            guard let pending = record.pendingAction,
+                  pending.playerKey == playerKey, pending.gameID == gameID else {
+                throw StoreError(status: errSecItemNotFound)
+            }
+            record.pendingAction = nil
         }
-        record.pendingAction = nil
-        try write(record)
     }
 
     func pendingCancellation(for playerKey: String, gameID: String) throws -> String? {
@@ -193,34 +195,47 @@ struct KeychainOnlinePlayerStore: OnlinePlayerStore {
     }
 
     func savePendingCancellation(_ id: String, for playerKey: String, gameID: String) throws {
-        guard var record = try read(), record.signIn?.playerKey == playerKey else {
-            throw StoreError(status: errSecNotAvailable)
+        try updateSignedIn(as: playerKey) { record in
+            if let pending = record.pendingAction, pending.playerKey == playerKey {
+                guard pending.gameID != gameID else { throw StoreError(status: errSecDuplicateItem) }
+                record.pendingAction = nil
+            }
+            if let existing = record.pendingCancellation, existing.playerKey == playerKey,
+               existing.gameID == gameID, existing.cancelID != id {
+                throw StoreError(status: errSecDuplicateItem)
+            }
+            record.pendingCancellation = OnlinePendingCancellation(playerKey: playerKey, gameID: gameID, cancelID: id)
         }
-        if let pending = record.pendingAction, pending.playerKey == playerKey {
-            guard pending.gameID != gameID else { throw StoreError(status: errSecDuplicateItem) }
-            record.pendingAction = nil
-        }
-        if let existing = record.pendingCancellation, existing.playerKey == playerKey,
-           existing.gameID == gameID, existing.cancelID != id {
-            throw StoreError(status: errSecDuplicateItem)
-        }
-        record.pendingCancellation = OnlinePendingCancellation(playerKey: playerKey, gameID: gameID, cancelID: id)
-        try write(record)
     }
 
     func clearPendingCancellation(for playerKey: String, gameID: String) throws {
-        guard var record = try read(), let pending = record.pendingCancellation,
-              pending.playerKey == playerKey, pending.gameID == gameID else {
-            throw StoreError(status: errSecItemNotFound)
+        try updateExisting { record in
+            guard let pending = record.pendingCancellation,
+                  pending.playerKey == playerKey, pending.gameID == gameID else {
+                throw StoreError(status: errSecItemNotFound)
+            }
+            record.pendingCancellation = nil
         }
-        record.pendingCancellation = nil
-        try write(record)
     }
 
     func clearPendingGameRequests(for playerKey: String) throws {
         guard var record = try read() else { return }
         if record.pendingAction?.playerKey == playerKey { record.pendingAction = nil }
         if record.pendingCancellation?.playerKey == playerKey { record.pendingCancellation = nil }
+        try write(record)
+    }
+
+    private func updateExisting(_ body: (inout Record) throws -> Void) throws {
+        guard var record = try read() else { throw StoreError(status: errSecItemNotFound) }
+        try body(&record)
+        try write(record)
+    }
+
+    private func updateSignedIn(as playerKey: String, _ body: (inout Record) throws -> Void) throws {
+        guard var record = try read(), record.signIn?.playerKey == playerKey else {
+            throw StoreError(status: errSecNotAvailable)
+        }
+        try body(&record)
         try write(record)
     }
 

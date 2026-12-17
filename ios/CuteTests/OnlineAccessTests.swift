@@ -53,6 +53,49 @@ import Testing
         #expect(access.signedInGame == nil)
     }
 
+    @Test func aSavedUnnamedSignInPrefillsItsSavedSuggestionOnReopening() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn(name: nil, suggestedName: "Ada"))
+        let backend = FakeBackend()
+        backend.lookupUnnamed = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        guard case .choosingName(let choice) = access.status else {
+            Issue.record("Reopening during first-time name choice still shows the name screen")
+            return
+        }
+        #expect(choice.prefilled == "Ada")
+        #expect(choice.currentName == nil)
+        #expect(choice.isInitial)
+        #expect(try store.signIn()?.suggestedName == "Ada", "The suggestion stays saved until a name is confirmed")
+    }
+
+    @Test func aSavedUnnamedSignInPrefillsItsSuggestionWhenItsGameWasRemoved() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn(name: nil, suggestedName: "Ada"))
+        let backend = FakeBackend()
+        backend.lookupRemoval = "gameRemoved"
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        guard case .choosingName(let choice) = access.status else {
+            Issue.record("An unnamed Player still chooses a name after removal")
+            return
+        }
+        #expect(choice.prefilled == "Ada")
+        #expect(choice.isInitial)
+    }
+
+    @Test func aSavedUnnamedSignInPrefillsItsSuggestionWhenNoGameExists() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn(name: nil, suggestedName: "Ada"))
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        guard case .choosingName(let choice) = access.status else {
+            Issue.record("An unnamed Player chooses a name before Join")
+            return
+        }
+        #expect(choice.prefilled == "Ada")
+        #expect(choice.isInitial)
+    }
+
     @Test func anUnreadableSignInOffersRetryWithoutDiscardingTheRecord() async {
         let store = InMemoryPlayerStore(signIn: signIn())
         store.unreadable = true
@@ -139,6 +182,7 @@ import Testing
         #expect(choice.prefilled == "Ada")
         #expect(choice.isInitial)
         #expect(try store.signIn()?.name == nil, "The suggestion is never saved silently")
+        #expect(try store.signIn()?.suggestedName == "Ada", "The suggestion is saved for reopening during name choice")
         let session = try #require(backend.requests.first { $0.path == "/v1/sessions" })
         #expect(session.authorization == nil)
         #expect(session.body?["nonce"] as? String == google.nonces.first)
@@ -231,6 +275,7 @@ import Testing
         #expect(put?.body?["name"] as? String == "  Ada  ", "The entered text is sent for the service to normalise")
         #expect(put?.authorization == "Bearer player-token")
         #expect((try? store.signIn())?.name == "Ada")
+        #expect((try? store.signIn())?.suggestedName == nil, "Saving the name clears the suggestion")
         #expect(access.signedInName == "Ada")
         if case .signedIn(let signed) = access.status, case .none = signed.game {} else {
             Issue.record("A confirmed name with no game offers Join")
@@ -677,8 +722,9 @@ import Testing
 
 private let serviceAddress = URL(string: "https://service.test")!
 
-private func signIn(name: String? = "Ada", token: String = "player-token", key: String = "ada-sub") -> OnlineSignIn {
-    OnlineSignIn(endpoint: serviceAddress, playerToken: token, playerKey: key, name: name)
+private func signIn(name: String? = "Ada", token: String = "player-token", key: String = "ada-sub",
+                    suggestedName: String? = nil) -> OnlineSignIn {
+    OnlineSignIn(endpoint: serviceAddress, playerToken: token, playerKey: key, name: name, suggestedName: suggestedName)
 }
 
 private func makeSessionReply(token: String = "player-token", name: String?, suggested: String?) -> [String: Any] {
@@ -872,6 +918,7 @@ private extension OnlineAccess.GameState {
         try read()
         guard savedSignIn?.playerKey == playerKey else { throw Failure() }
         savedSignIn?.name = name
+        savedSignIn?.suggestedName = nil
     }
     func clearSignIn() throws {
         try read()

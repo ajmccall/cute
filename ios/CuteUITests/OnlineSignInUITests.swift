@@ -85,6 +85,31 @@ final class OnlineSignInUITests: XCTestCase {
         try app.performAccessibilityAudit()
     }
 
+    @MainActor func testRelaunchDuringFirstTimeNameChoiceKeepsTheSuggestionEditable() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "name-relaunch-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+                                 "CUTE_UITEST_ONLINE_GOOGLE": "success"]
+        app.launch(); app.staticTexts["Online play"].tap()
+        app.buttons["Sign in with Google"].tap()
+        XCTAssertTrue(app.navigationBars["Choose your name"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["Name"].value as? String, "Ada")
+        app.terminate()
+        app.launch(); app.staticTexts["Online play"].tap()
+        XCTAssertTrue(app.navigationBars["Choose your name"].waitForExistence(timeout: 10), app.debugDescription)
+        let field = app.textFields["Name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertEqual(field.value as? String, "Ada", "Reopening keeps the saved suggestion")
+        XCTAssertFalse(app.buttons["Join game"].exists)
+        XCTAssertFalse(app.buttons["Resume online game"].exists)
+        try app.performAccessibilityAudit()
+        field.tap(); field.typeText("2")
+        XCTAssertEqual(field.value as? String, "Ada2", "The saved suggestion stays editable")
+        app.buttons["Save name"].tap()
+        XCTAssertTrue(app.buttons["Join game"].waitForExistence(timeout: 10), app.debugDescription)
+        try app.performAccessibilityAudit()
+    }
+
     @MainActor func testBackFromFirstTimeNameChoiceReturnsToSignedOutEntry() throws {
         let app = XCUIApplication()
         let environment = ["CUTE_UITEST_GAME_FILE": "name-back-\(UUID().uuidString).json",
