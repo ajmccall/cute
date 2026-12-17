@@ -1,55 +1,76 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../src/server.js';
+import { createTestGoogle } from '../test-support/google.js';
+import { namedPlayer, signIn } from '../test-support/players.js';
 
-const secret=()=>randomBytes(32).toString('base64url');
-const hash=(s:string)=>createHash('sha256').update(Buffer.from(s,'base64url')).digest('hex');
-test('v1 and v2 legacy waiters are removed on upgrade, while current joins survive restart',async()=>{
- for(const version of [1,2]) {
-  const dir=mkdtempSync(join(tmpdir(),'upgrade-')),db=join(dir,'db'),id=randomUUID(),white=secret(),invite=randomBytes(16).toString('base64url');
-  const sql=new DatabaseSync(db);sql.exec(`CREATE TABLE games (id TEXT PRIMARY KEY, white TEXT NOT NULL, black TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0, invite TEXT, expires INTEGER, claimInvite TEXT); CREATE TABLE receipts (game TEXT NOT NULL, seat TEXT NOT NULL, actionId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(game,seat,actionId));`);
-  if(version===2) sql.exec(`CREATE TABLE matchmaking (game TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, reason TEXT); CREATE TABLE installations (installation TEXT PRIMARY KEY, game TEXT NOT NULL, seat TEXT NOT NULL, UNIQUE(game,seat)); CREATE TABLE joins (installation TEXT NOT NULL, joinId TEXT NOT NULL, credential TEXT NOT NULL, game TEXT NOT NULL, seat TEXT NOT NULL, PRIMARY KEY(installation,joinId)); CREATE TABLE cancellations (game TEXT NOT NULL, seat TEXT NOT NULL, cancelId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(game,seat,cancelId));`);
-  sql.exec(`PRAGMA user_version=${version}`);const game={id,revision:0,state:'waiting',fen:null,captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null};sql.prepare('INSERT INTO games(id,white,data,invite,expires) VALUES (?,?,?,?,?)').run(id,hash(white),JSON.stringify(game),hash(invite),Date.now()+86400000);sql.close();
-  let app=createServer(db);const installation=secret(),credential=secret(),body={joinId:randomUUID(),credential};
-  const post=(url:string,token:string,payload:object)=>app.inject({method:'POST',url,headers:{authorization:`Bearer ${token}`},payload});
+test('a fresh store starts at version 4 and older database versions are refused without migration', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'store-v4-')), db = join(dir, 'db');
   try {
-   assert.equal((await app.inject({method:'GET',url:`/v1/games/${id}`,headers:{authorization:`Bearer ${white}`}})).json().error,'gameRemoved');
-   assert.equal((await post(`/v1/games/${id}/associate`,white,{installation})).json().error,'gameRemoved');
-   assert.equal((await post('/v1/game-joins',secret(),{invite})).statusCode,403);
-   const first=await post('/v1/matchmaking/joins',installation,body);assert.equal(first.statusCode,200);assert.notEqual(first.json().game.id,id);
-   await app.close();app=createServer(db);
-   const retry=await post('/v1/matchmaking/joins',installation,body);assert.equal(retry.json().game.id,first.json().game.id);
-   assert.equal((await post(`/v1/games/${id}/associate`,white,{installation})).json().error,'gameRemoved');
-  } finally {await app.close();rmSync(dir,{recursive:true,force:true});}
- }
+    const app = createServer(db);
+    app.close();
+    const sqlite = new DatabaseSync(db);
+    assert.equal((sqlite.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 4);
+    const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row: any) => row.name).sort();
+    assert.deepEqual(tables, ['cancellations', 'exchanges', 'games', 'joins', 'matchmaking', 'players', 'receipts']);
+    sqlite.exec('PRAGMA user_version=3'); sqlite.close();
+    assert.throws(() => createServer(db), /Unsupported database version/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('operator cannot create or invite an unmatched legacy game',async()=>{
- const {spawnSync}=await import('node:child_process');const dir=mkdtempSync(join(tmpdir(),'legacy-cli-')),db=join(dir,'db');
- const cli=(...args:string[])=>spawnSync(process.execPath,['--import','tsx','src/cli.ts',...args,'--db',db],{encoding:'utf8'});
- try {assert.notEqual(cli('provision').status,0);assert.notEqual(cli('invite','--game',randomUUID()).status,0);assert.equal(cli('provision','--preassigned').status,0);}
- finally {rmSync(dir,{recursive:true,force:true});}
+test('superseded credential routes and provisioning are gone', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'legacy-routes-')), db = join(dir, 'db');
+  const app = createServer(db);
+  const id = randomUUID();
+  try {
+    for (const [method, url, payload] of [
+      ['POST', '/v1/game-joins', { invite: 'x' }],
+      ['GET', `/v1/games/${id}`, undefined],
+      ['POST', `/v1/games/${id}/actions`, { actionId: randomUUID(), expectedRevision: 0, kind: 'resign' }],
+      ['POST', '/v1/matchmaking/joins', { joinId: randomUUID(), credential: 'x' }],
+      ['POST', `/v1/games/${id}/associate`, { installation: 'x' }],
+      ['POST', `/v1/games/${id}/cancel-waiting`, { cancelId: randomUUID() }],
+    ] as const) {
+      const reply = await app.inject({ method, url, ...(payload ? { payload } : {}) } as any);
+      assert.equal(reply.statusCode, 404, `${method} ${url}`);
+    }
+    assert.notEqual(spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'provision', '--db', db, '--preassigned'], { encoding: 'utf8' }).status, 0);
+    assert.notEqual(spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'invite', '--db', db, '--game', id], { encoding: 'utf8' }).status, 0);
+  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('invite endpoint never claims a new seat',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'disabled-claim-')),db=join(dir,'db'),id=randomUUID(),white=secret(),invite=randomBytes(16).toString('base64url');const app=createServer(db);
- const sql=new DatabaseSync(db);const game={id,revision:0,state:'waiting',fen:null,captures:{white:[],black:[]},stake:1,nextDoubler:null,pendingDouble:null,result:null};sql.prepare('INSERT INTO games(id,white,data,invite,expires) VALUES (?,?,?,?,?)').run(id,hash(white),JSON.stringify(game),hash(invite),Date.now()+86400000);sql.close();
- try {const claim=await app.inject({method:'POST',url:'/v1/game-joins',headers:{authorization:`Bearer ${secret()}`},payload:{invite}});assert.equal(claim.statusCode,403);}
- finally {await app.close();rmSync(dir,{recursive:true,force:true});}
-});
-
-test('v2 matchmaking waiting and accepted join receipts survive migration and restart',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'upgrade-current-')),db=join(dir,'db');let app=createServer(db);const installation=secret(),credential=secret(),body={joinId:randomUUID(),credential};
- const send=()=>app.inject({method:'POST',url:'/v1/matchmaking/joins',headers:{authorization:`Bearer ${installation}`},payload:body});
- try {
-  const first=await send();assert.equal(first.statusCode,200);await app.close();const sql=new DatabaseSync(db);sql.exec('PRAGMA user_version=2');sql.close();
-  app=createServer(db);const retry=await send();assert.deepEqual(retry.json(),first.json());
-  const second=await app.inject({method:'POST',url:'/v1/matchmaking/joins',headers:{authorization:`Bearer ${secret()}`},payload:{joinId:randomUUID(),credential:secret()}});assert.equal(second.json().game.id,first.json().game.id);assert.equal(second.json().game.state,'playing');
-  await app.close();app=createServer(db);const final=await send();assert.equal(final.json().game.id,first.json().game.id);assert.equal(final.json().game.state,'playing');
- } finally {await app.close();rmSync(dir,{recursive:true,force:true});}
+test('the active Player credential is stored only as a digest while an accepted-exchange receipt retains the exact reply for idempotent retry', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'digest-')), db = join(dir, 'db'), google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const nonce = randomUUID();
+    const idToken = google.sign(nonce, { sub: 'digest-subject', given_name: 'Ada' });
+    const reply = await app.inject({ method: 'POST', url: '/v1/sessions', payload: { idToken, nonce } });
+    assert.equal(reply.statusCode, 200);
+    const token = reply.json().playerToken;
+    const sqlite = new DatabaseSync(db);
+    const player = sqlite.prepare('SELECT tokenHash FROM players WHERE subject=?').get('digest-subject') as { tokenHash: string };
+    const expected = createHash('sha256').update(Buffer.from(token, 'base64url')).digest('hex');
+    assert.equal(player.tokenHash, expected);
+    assert.notEqual(player.tokenHash, token);
+    const receipt = sqlite.prepare('SELECT nonce, subject, idTokenHash, response FROM exchanges WHERE nonce=?').get(nonce) as { nonce: string; subject: string; idTokenHash: string; response: string };
+    assert.equal(receipt.subject, 'digest-subject');
+    assert.equal(receipt.idTokenHash, createHash('sha256').update(idToken).digest('hex'));
+    assert.equal(JSON.parse(receipt.response).playerToken, token);
+    sqlite.close();
+    // Receipts are retained after supersession; exact retry still returns the original reply and the old token stays invalid.
+    const newer = await signIn(app, google, { sub: 'digest-subject' });
+    assert.notEqual(newer.token, token);
+    const replay = await app.inject({ method: 'POST', url: '/v1/sessions', payload: { idToken, nonce } });
+    assert.equal(replay.statusCode, 200);
+    assert.equal(replay.json().playerToken, token);
+    const denied = await app.inject({ method: 'GET', url: '/v1/me/game', headers: { authorization: `Bearer ${token}` } });
+    assert.equal(denied.statusCode, 401);
+  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });

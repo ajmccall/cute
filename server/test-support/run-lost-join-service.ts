@@ -2,13 +2,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createServer } from '../src/server.js';
+import { createGoogleVerifier } from '../src/google.js';
 import { createLostJoinProxy, EvidenceError } from './lost-join-proxy.js';
 
 const dir = process.argv[2];
 const key = readFileSync(join(dir, 'server.key'));
 const cert = readFileSync(join(dir, 'server.pem'));
 const ca = readFileSync(join(dir, 'ca.pem'));
-const app = createServer(join(dir, 'game.sqlite'), Date.now, { key, cert });
+const app = createServer(join(dir, 'game.sqlite'), Date.now, { key, cert },
+  createGoogleVerifier({ audience: process.env.CUTE_GOOGLE_CLIENT_ID ?? '' }));
 try {
  const upstream = await app.listen({ host: '127.0.0.1', port: 0 });
  const proxy = createLostJoinProxy({ key, cert, ca, upstream, report: console.log });

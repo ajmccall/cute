@@ -1,0 +1,15 @@
+{
+  "description": "A name that breaks the character or grapheme-cluster rules is rejected without echoing it.",
+  "request": {
+    "method": "PUT",
+    "path": "/v1/me/name",
+    "seat": "ada",
+    "body": {
+      "name": "Ada 😀"
+    }
+  },
+  "status": 422,
+  "response": {
+    "error": "invalidName"
+  }
+}
