@@ -1,6 +1,6 @@
 # Cute
 
-Cute (Chess Up To Eleven) is a native iOS and Android chess app with a backgammon-style doubling cube. It is two apps built from one **schema**: `docs/schema/` says what a player sees, hears, does and has saved, in numbered acceptance criteria, and both apps match it. `docs/brief.md` says why.
+Cute is the codename of Chess Up to 11, a native iOS and Android chess app with a backgammon-style doubling cube. It is two apps built from one **schema**: `docs/schema/` says what a player sees, hears, does and has saved, in numbered acceptance criteria, and both apps match it. `docs/brief.md` says why. Players see the name Chess Up to 11, and "Up to 11" under the app icon. The repository, projects, targets, app identifier and code keep Cute.
 
 Alasdair McCall (`@ajmccall`) is the product owner: he decides product and UX questions, approves each schema change, accepts each build and merges into `main`.
 
@@ -38,13 +38,17 @@ For example, the `to-spec` definition is at `$SKILLS_ROOT/engineering/to-spec/SK
 - **iOS:** minimum iOS 26; Xcode 27.0, iOS SDK 27.0.
 - **Android:** minSdk 36, compileSdk 37 at minor release 2, targetSdk 36; Java 21.
 - **Android JDK** (Android rule 7.1): set `JAVA_HOME` to Android Studio's bundled JBR, `/Applications/Android Studio.app/Contents/jbr/Contents/Home`. On the product owner's machine `~/.gradle/gradle.properties` points Gradle at JDK 17, so pass `-Dorg.gradle.java.home="$JAVA_HOME"` to every Gradle command.
-- **Android colour** (Android rule 3.5): dynamic colour where supported.
+- **Android colour** (Android rule 3.5): the design's one fixed paper theme, never dynamic colour (see Deviations).
 - **Service** (`docs/process.md`, A feature with a service): `server/`, with its contract in `server/contract/` and its technical spec in `docs/online-game-service.md`. Test it with `npm ci && npm test` in `server/`. `server/README.md` says how to start a local instance over HTTPS and how each app is pointed at it. It isn't deployed: for a playtest it runs on the operator's Mac.
 - **Online compatibility:** new features may require a fresh online game or database and coordinated server/app updates. Existing online games need not be preserved; add backwards compatibility or migration only when explicitly requested by the product owner. Running playtest data remains the operator's to reset.
-- **Design:** each platform's standard components.
+- **Design:** the shared design in `docs/design/`, indexed by `docs/design/MANIFEST.md`. It owns how the app looks, lays out, moves and feels. The schema still owns behaviour, copy and accessibility labels, and copy in `docs/design/` is a proposal until the schema adopts it.
+- **Android design system** (Android rule 3.6): extend `MaterialTheme` with the design's tokens. Material's dialogs, sheets, switches and buttons are restyled from the tokens. The cube, board and strips are custom and read their tokens through a `CompositionLocal`.
 
 ## Deviations
 
 Each place where the whole app departs from a required rule of a convention reference, with what the app does instead and the product owner's decision behind it. A departure only one feature makes goes in that feature's schema file, under **Deliberate platform differences**.
 
-- None.
+- **One fixed theme.** Everything here follows from the design's one fixed paper theme, approved by Alasdair in [Which of three visual directions should Cute pursue?](https://github.com/ajmccall/cute/issues/140#issuecomment-7814699686) and [Can both native teams build from the approved design handoff?](https://github.com/ajmccall/cute/issues/150#issuecomment-7819457695):
+  - Android uses no dynamic colour (Android rule 3.5).
+  - iOS colour sets have one appearance, with no dark or increased-contrast variants (iOS rule 3.3).
+  - The More sheet and confirmation dialogs are the design's own, not standard sheets and alerts, so they don't take Liquid Glass (iOS rule 3.2).

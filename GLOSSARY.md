@@ -1,6 +1,6 @@
 # CUTE
 
-CUTE (Chess Up To Eleven) pairs chess with a doubling cube.
+Chess Up to 11 pairs chess with a doubling cube. Cute is its codename: players see Chess Up to 11, and "Up to 11" under the app icon.
 
 ## Language
 

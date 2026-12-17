@@ -16,9 +16,22 @@ These files are copies of three Claude artifacts. Each is private to Alasdair, s
 
 ## Errata
 
-These corrections override the handoff where they differ. Alasdair approved them in [issue 150](https://github.com/ajmccall/cute/issues/150#issuecomment-7819457695).
+These corrections override the handoff where they differ. Alasdair approved them in [Can both native teams build from the approved design handoff?](https://github.com/ajmccall/cute/issues/150#issuecomment-7819457695) and [Pull and approve the round-three design handoff](https://github.com/ajmccall/cute/issues/158).
 
-None at rev 36. The section is empty because rev 36 fixed all three corrections raised against rev 23:
+**At rev 36:**
+
+1. **The five rows marked Proposed are approved.** The rows are:
+   - the one haptic list;
+   - short and tall screens;
+   - the online match score on each strip with "Match to 15";
+   - colours swapping each game;
+   - leaving an online match.
+
+   The leaving row is approved with the change in item 2.
+2. **Leaving an online match between games forfeits it.** The other player wins the match, and a seat that expires between games counts the same as leaving. This replaces "ends it for both, with no winner", wherever the handoff says it: the behaviour-changes table, Online matches, 8.8 and 8.9. It is the design's working rule, and the Online matches feature confirms it in the schema.
+3. **Layout specification, More sheet:** "Its lowest rows only open help" should read "Its lowest row opens About (5.7)". Help holds only About.
+
+Rev 36 fixed the three corrections raised against rev 23:
 
 - The behaviour-changes row for a draw taking both players to 15 now says "Match over (6.6), and online matches when they exist".
 - The cube's Gestures table, double-tap and drag the cube: the "When" column now ends "and no draw offer of yours stands".
