@@ -1,0 +1,40 @@
+# Manual Android playtest
+
+When the product owner asks to try an Android build, use this workflow on the machine where they can interact with the emulator. “Run the tests” still means an isolated, read-only device as described in [the process](process.md) and [Android rule 8.8](conventions/android.md#8-command-line-emulator-screenshots). Use that device for automated and session-owned checks, never the persistent playtest device.
+
+## Hand over the requested build
+
+1. Use the feature checkout the operator wants to try. Run its `scripts/run-android-playtest`. If the feature branch predates this script, use the script from an up-to-date checkout with the feature checkout as the first argument. The script builds the debug APK, updates it in place on the private emulator, restores the local service connection, and opens Cute. If installation fails, report it; leave the existing app and its data intact.
+2. For online play, start or verify the matching service below. Don’t present a build as ready for online play until that service responds over HTTPS. State the checkout and commit installed, whether the service is ready, and any one-time setup still needed.
+3. Leave the emulator and service available for the operator. The emulator can be closed normally; its state persists. Tear down disposable test resources as usual, not the operator’s device, keys, or data.
+
+## One device per host
+
+The first run creates `cute-private-playtest` with hardware keyboard input if it doesn't exist. It needs a graphical macOS or Linux host with emulator acceleration, the project’s Android SDK and Java, and the **Android 36 Google APIs** system image for that host’s architecture. Install SDK Command-line Tools (latest), Android Emulator, and Platform-Tools if missing. On Linux, set `JAVA_HOME` to the project’s Java 21 JDK. If the session has no usable display or emulator, ask the operator to run the handoff on a suitable host; don't substitute a test emulator.
+
+The AVD and its data live outside the repository: `~/Library/Application Support/Cute/Android Playtest` on macOS, `${XDG_DATA_HOME:-$HOME/.local/share}/cute/android-playtest` on Linux. Set `CUTE_ANDROID_PLAYTEST_HOME` to use a different local directory. This is a **local** path, not a shared or synced folder. Each machine has its own device, Google account setup, and trust store; never copy an AVD or its credentials between machines. If a handoff was interrupted and left `handoff.lock`, check no handoff is running before removing that empty directory.
+
+The script uses a private ADB server on port `15038` and emulator ports `16584`/`16585`, outside the normal server’s scan range. Preserve that separation: if a port is occupied by something else, report it rather than connecting the playtest device to shared ADB or stopping someone else’s process.
+
+## Online service
+
+Use the service from the same checkout as the APK. Verify a running instance belongs to that checkout and revision before reusing it; if the port is in use and you cannot verify ownership and revision, stop the handoff and ask. At the operator’s request, stop only the instance you started. Keep the operator’s DB and TLS files outside the checkout, with private permissions, even when the feature worktree is removed.
+
+On a new host, follow [the service README](../server/README.md) to set up the web OAuth client ID and generate a dedicated CA and leaf certificate, using **`127.0.0.1`** as the leaf certificate’s IP SAN. Use a `service` directory under the local playtest directory above, or choose and record a different private directory. Alasdair’s original Mac playtest already has these files in `~/Library/Caches/cute/152-playtest`; use that directory to keep the existing data. Set `CUTE_PLAYTEST_CA` to its `ca.pem` before running the handoff so the certificate is available in Downloads.
+
+From the feature checkout, after setting `PRIVATE` to the service directory and `GOOGLE_CLIENT_ID` to the web OAuth client ID used by the Android debug build:
+
+```bash
+cd server
+npm ci
+umask 077
+nohup node --import tsx src/cli.ts serve --db "$PRIVATE/game.sqlite" \
+  --host 127.0.0.1 --port 18443 --key "$PRIVATE/server.key" \
+  --cert "$PRIVATE/server.pem" --google-client-id "$GOOGLE_CLIENT_ID" \
+  > "$PRIVATE/service.log" 2>&1 < /dev/null &
+service_pid=$!
+```
+
+Record the PID and checkout revision privately. Check that this process owns the listener, then run `curl --cacert "$PRIVATE/ca.pem" -sS -o /dev/null -w '%{http_code}\n' https://127.0.0.1:18443/v1/me/game`; an unauthenticated request should get **401**. Use the branch’s [contract and service notes](online-game-service.md) for compatibility. If the existing database may be incompatible, ask the operator before proceeding and offer a separate fresh database. Never delete or reset the existing one as part of a handoff.
+
+On first use, the operator adds their Google account and installs the public CA certificate from Downloads as described in the [Android online checkpoint](android-online-checkpoint.md). Renew an expired leaf with the same CA if it is still valid. Use normal TLS verification throughout. The HTTP check confirms the service listener, not live Google sign-in or matchmaking.
