@@ -17,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/** Opt-in lost-join check against the isolated HTTPS service and its reply-dropping proxy. */
 @RunWith(AndroidJUnit4::class)
 class LostJoinReplyTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
@@ -27,20 +28,23 @@ class LostJoinReplyTest {
         assumeNotNull(baseUrl)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val endpoint = context.filesDir.resolve("online-endpoint.json")
-        val preferences = OnlineStoreModule.PREFERENCES_NAME
         check(
             !endpoint.exists() &&
-                !context.filesDir.resolve("online-seat.json").exists() &&
-                !context.dataDir.resolve("shared_prefs/$preferences.xml").exists() &&
-                !context.noBackupFilesDir.resolve("matchmaking").exists() &&
-                !context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_JOIN_FILE).exists()
+                !context.noBackupFilesDir
+                    .resolve(OnlineStoreModule.SIGN_IN_FILE).exists() &&
+                !context.noBackupFilesDir
+                    .resolve(OnlineStoreModule.PENDING_REQUEST_FILE).exists() &&
+                !context.noBackupFilesDir
+                    .resolve(OnlineStoreModule.PENDING_ACTION_FILE).exists()
         ) { "Lost join check requires fresh app data" }
         endpoint.writeText(JSONObject().put("baseUrl", baseUrl).toString())
 
         rule.enableAccessibilityChecks(boardAccessibilityValidator())
         rule.onNodeWithText("Online play").performClick()
-        rule.onNodeWithText("Join game").performClick()
-        rule.onNodeWithText("Couldn’t confirm the latest game state.").waitUntilVisible()
+        rule.onNodeWithText("Sign in with Google").waitUntilVisible().performClick()
+        rule.onNodeWithText("Save name").waitUntilVisible().performClick()
+        rule.onNodeWithText("Join game").waitUntilVisible().performClick()
+        rule.onNodeWithText("Couldn’t reach the online game service.").waitUntilVisible()
         rule.onNodeWithText("Waiting for an opponent").assertDoesNotExist()
         rule.onNodeWithText("Join game").assertDoesNotExist()
         rule.onNodeWithText("Retry").performClick()
@@ -54,7 +58,8 @@ class LostJoinReplyTest {
         rule.onNodeWithText("Cancel waiting").waitUntilVisible()
     }
 
-    private fun SemanticsNodeInteraction.waitUntilVisible() {
+    private fun SemanticsNodeInteraction.waitUntilVisible(): SemanticsNodeInteraction {
         rule.waitUntil(20_000) { isDisplayed() }
+        return this
     }
 }

@@ -9,29 +9,30 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import md.alasdair.cute.onlinegame.HttpsServiceTransport
-import md.alasdair.cute.onlinegame.MatchmakingStore
-import md.alasdair.cute.onlinegame.OnlineSeatStore
-import md.alasdair.cute.onlinegame.PendingJoinStore
-import md.alasdair.cute.onlinegame.PreferencesOnlineSeatStore
-import md.alasdair.cute.onlinegame.SecureMatchmakingStore
-import md.alasdair.cute.onlinegame.SecurePendingJoinStore
+import md.alasdair.cute.onlinegame.PendingActionStore
+import md.alasdair.cute.onlinegame.PendingRequestStore
+import md.alasdair.cute.onlinegame.PlayerSignInStore
+import md.alasdair.cute.onlinegame.SecurePendingActionStore
+import md.alasdair.cute.onlinegame.SecurePendingRequestStore
+import md.alasdair.cute.onlinegame.SecurePlayerSignInStore
 import md.alasdair.cute.onlinegame.ServiceTransport
 
 /**
- * What [OnlineSeatRepository] is given in the app. The server address and the preassigned Seat
- * are operator tools, bound by each build type's `OnlineOperatorModule`.
+ * What [OnlinePlayerRepository] is given in the app. The server address is an operator tool,
+ * bound by each build type's `OnlineOperatorModule`; Google sign-in uses Credential Manager with
+ * the locally configured web client ID.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class OnlineStoreModule {
     @Binds
-    abstract fun bindSeatStore(store: PreferencesOnlineSeatStore): OnlineSeatStore
+    abstract fun bindSignInStore(store: SecurePlayerSignInStore): PlayerSignInStore
 
     @Binds
-    abstract fun bindPendingJoinStore(store: SecurePendingJoinStore): PendingJoinStore
+    abstract fun bindPendingRequestStore(store: SecurePendingRequestStore): PendingRequestStore
 
     @Binds
-    abstract fun bindMatchmakingStore(store: SecureMatchmakingStore): MatchmakingStore
+    abstract fun bindPendingActionStore(store: SecurePendingActionStore): PendingActionStore
 
     @Binds
     abstract fun bindService(service: ClientOnlineGameService): OnlineGameService
@@ -39,33 +40,41 @@ abstract class OnlineStoreModule {
     @Binds
     abstract fun bindTransport(transport: HttpsServiceTransport): ServiceTransport
 
+    @Binds
+    abstract fun bindGoogleSignIn(signIn: CredentialManagerGoogleSignIn): GoogleSignIn
+
     companion object {
-        const val PREFERENCES_NAME = "online-play"
-        const val PENDING_JOIN_FILE = "pending-join"
-        const val PENDING_JOIN_KEY = "cute-pending-join"
+        const val SIGN_IN_FILE = "player-sign-in"
+        const val SIGN_IN_KEY = "cute-player-sign-in"
+        const val PENDING_REQUEST_FILE = "player-request"
+        const val PENDING_REQUEST_KEY = "cute-player-request"
+        const val PENDING_ACTION_FILE = "player-action"
+        const val PENDING_ACTION_KEY = "cute-player-action"
 
         @Provides
         @Singleton
-        fun provideMatchmakingStore(@ApplicationContext context: Context): SecureMatchmakingStore =
-            SecureMatchmakingStore(
-                context.noBackupFilesDir.resolve("matchmaking"),
-                "cute-matchmaking"
+        fun provideSignInStore(@ApplicationContext context: Context): SecurePlayerSignInStore =
+            SecurePlayerSignInStore(
+                context.noBackupFilesDir.resolve(SIGN_IN_FILE),
+                SIGN_IN_KEY
             )
 
         @Provides
         @Singleton
-        fun provideSeatStore(@ApplicationContext context: Context): PreferencesOnlineSeatStore =
-            PreferencesOnlineSeatStore(
-                context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
-                context.dataDir.resolve("shared_prefs/$PREFERENCES_NAME.xml")
-            )
+        fun providePendingRequestStore(
+            @ApplicationContext context: Context
+        ): SecurePendingRequestStore = SecurePendingRequestStore(
+            context.noBackupFilesDir.resolve(PENDING_REQUEST_FILE),
+            PENDING_REQUEST_KEY
+        )
 
         @Provides
         @Singleton
-        fun providePendingJoinStore(@ApplicationContext context: Context): SecurePendingJoinStore =
-            SecurePendingJoinStore(
-                context.noBackupFilesDir.resolve(PENDING_JOIN_FILE),
-                PENDING_JOIN_KEY
-            )
+        fun providePendingActionStore(
+            @ApplicationContext context: Context
+        ): SecurePendingActionStore = SecurePendingActionStore(
+            context.noBackupFilesDir.resolve(PENDING_ACTION_FILE),
+            PENDING_ACTION_KEY
+        )
     }
 }

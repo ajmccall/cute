@@ -1,8 +1,10 @@
 package md.alasdair.cute.onlinegame
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,24 +20,38 @@ class OnlineNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun onlineEntryAndBackReturnToHome() {
+    fun onlineEntryGameAndNameKeepOneLevelBackTowardsHome() {
         rule.setContent {
             CuteTheme {
                 CuteNavigation(
                     local = { Text("Local board") },
-                    online = { resume, _ ->
-                        Button(onClick = resume) { Text("Resume online game") }
+                    online = { resume, chooseName, _ ->
+                        Column {
+                            Button(onClick = resume) { Text("Resume online game") }
+                            Button(onClick = chooseName) { Text("Change name") }
+                        }
                     },
-                    game = { Text("Online board") }
+                    name = { done -> Button(onClick = done) { Text("Name destination") } },
+                    game = { _ -> Text("Online board") }
                 )
             }
         }
         rule.onNodeWithText("Online play").performClick()
         rule.onNodeWithText("Resume online game").performClick()
-        rule.onNodeWithText("Online board").assertExists()
+        await("Online board")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithText("Resume online game").assertExists()
+        await("Resume online game")
+        rule.onNodeWithText("Change name").performClick()
+        await("Name destination")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithText("Online play").assertExists()
+        await("Resume online game")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        await("Online play")
+    }
+
+    private fun await(text: String) {
+        rule.waitUntil(5000) {
+            rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 }

@@ -4,15 +4,20 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.MainDispatcherRule
-import md.alasdair.cute.onlinegame.data.JoinResult
-import md.alasdair.cute.onlinegame.data.ServerAddressSource
+import md.alasdair.cute.onlinegame.data.GoogleSignInResult
+import md.alasdair.cute.onlinegame.data.OnlineStatus
+import md.alasdair.cute.onlinegame.data.PendingStep
+import md.alasdair.cute.onlinegame.data.PendingUi
+import md.alasdair.cute.onlinegame.data.SignedInGame
+import md.alasdair.cute.onlinegame.data.SignedOutReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** What the Online play screen shows for each thing this phone can hold, as it showed before. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineEntryViewModelTest {
     @get:Rule val main = MainDispatcherRule()
@@ -20,262 +25,328 @@ class OnlineEntryViewModelTest {
     private val phone = OnlinePhone(StandardTestDispatcher(main.dispatcher.scheduler))
 
     @Test
-    fun `opening Online play checks first, then offers Join game when nothing is saved`() =
+    fun `opening Online play checks first, then offers Sign in with Google when signed out`() =
         runTest {
             val entry = OnlineEntryViewModel(phone.launch())
             assertEquals(OnlineEntryState.Checking, entry.uiState.value)
 
             advanceUntilIdle()
 
-            assertEquals(OnlineEntryState.NoSeat, entry.uiState.value)
+            assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
         }
 
     @Test
-    fun `a saved Seat offers Resume`() = runTest {
-        phone.seats.saved = SEAT
-
+    fun `a saved sign-in with no game offers Join game`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
         val entry = OnlineEntryViewModel(phone.launch())
         advanceUntilIdle()
 
-        assertEquals(OnlineEntryState.Ready(SEAT), entry.uiState.value)
+        assertEquals(
+            OnlineEntryState.SignedIn("Ada", SignedInGame.None),
+            entry.uiState.value
+        )
     }
+
+    @Test
+    fun `a saved active game offers Resume and does not start another join`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        assertEquals(
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.Active(GAME_REPLY.game, Side.White)
+            ),
+            entry.uiState.value
+        )
+
+        entry.matchmake()
+        advanceUntilIdle()
+
+        assertTrue(phone.service.matches.isEmpty())
+    }
+
+    @Test
+    fun `a finished game offers both Resume and another Join game`() = runTest {
+        val finished = gameReply(state = Snapshot.State.Finished)
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> finished }
+        phone.service.matchAnswer =
+            { gameReply(gameId = "game-2", state = Snapshot.State.Waiting, revision = 0) }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+
+        entry.matchmake()
+        advanceUntilIdle()
+
+        assertEquals(1, phone.service.matches.size)
+        assertEquals(OnlineEntryState.Joined("game-2"), entry.uiState.value)
+    }
+
+    @Test
+    fun `Join game opens the confirmed game and reports it handled`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        phone.service.matchAnswer = { gameReply(state = Snapshot.State.Waiting, revision = 0) }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+
+        entry.matchmake()
+        assertEquals(OnlineEntryState.SignedIn("Ada", SignedInGame.None), entry.uiState.value)
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
+        entry.gameOpened("game-1")
+        assertEquals(OnlineEntryState.Ready("game-1"), entry.uiState.value)
+    }
+
+    @Test
+    fun `a pending join waits for Resume, which sends it and opens the game`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.requests.saved = PendingRequest(
+            "player-token",
+            OnlinePhone.ADDRESS,
+            PendingRequestKind.Join,
+            "00000000-0000-4000-8000-000000000001"
+        )
+        phone.service.matchAnswer = { gameReply(state = Snapshot.State.Waiting, revision = 0) }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        assertEquals(
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.None,
+                PendingUi.Join(PendingStep.Waiting)
+            ),
+            entry.uiState.value
+        )
+        assertTrue(phone.service.matches.isEmpty())
+
+        entry.resume()
+        assertEquals(OnlineEntryState.Checking, entry.uiState.value)
+        advanceUntilIdle()
+
+        assertEquals(1, phone.service.matches.size)
+        assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
+        entry.gameOpened("game-1")
+        assertEquals(OnlineEntryState.Ready("game-1"), entry.uiState.value)
+    }
+
+    @Test
+    fun `a pending cancellation Retry resolves the same request and opens a matched game`() =
+        runTest {
+            phone.signIns.saved = SIGN_IN
+            phone.requests.saved = PendingRequest(
+                "player-token",
+                OnlinePhone.ADDRESS,
+                PendingRequestKind.Cancel,
+                "00000000-0000-4000-8000-000000000002"
+            )
+            phone.service.cancelAnswer = { CancelReply.Other(gameReply()) }
+            val entry = OnlineEntryViewModel(phone.launch())
+            advanceUntilIdle()
+            assertEquals(
+                OnlineEntryState.SignedIn(
+                    "Ada",
+                    SignedInGame.None,
+                    PendingUi.Cancel(PendingStep.Waiting)
+                ),
+                entry.uiState.value
+            )
+
+            entry.retry()
+            advanceUntilIdle()
+
+            assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
+            assertEquals(1, phone.service.cancels.size)
+        }
+
+    @Test
+    fun `a lookup outage offers Retry, which reads again without treating it as sign-out`() =
+        runTest {
+            phone.signIns.saved = SIGN_IN
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.Uncertain }
+            val entry = OnlineEntryViewModel(phone.launch())
+            advanceUntilIdle()
+            assertEquals(
+                OnlineEntryState.SignedIn("Ada", SignedInGame.Unreachable),
+                entry.uiState.value
+            )
+
+            phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+            entry.retry()
+            advanceUntilIdle()
+
+            assertEquals(
+                OnlineEntryState.SignedIn(
+                    "Ada",
+                    SignedInGame.Active(GAME_REPLY.game, Side.White)
+                ),
+                entry.uiState.value
+            )
+            assertEquals(SIGN_IN, phone.signIns.saved)
+        }
+
+    @Test
+    fun `a confirmed invalid saved sign-in shows the signed-out message`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(401, "invalidCredential") }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+
+        assertEquals(
+            OnlineEntryState.SignedOut(SignedOutReason.Invalidated),
+            entry.uiState.value
+        )
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `Sign in with Google cancelled or failed returns to the signed-out entry`() = runTest {
+        phone.google.result = GoogleSignInResult.Cancelled
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+
+        entry.signIn()
+        advanceUntilIdle()
+        assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
+        assertEquals(1, phone.google.nonces.size)
+
+        phone.google.result = GoogleSignInResult.Failed
+        entry.signIn()
+        advanceUntilIdle()
+        assertEquals(
+            OnlineEntryState.SignedOut(SignedOutReason.SignInFailed),
+            entry.uiState.value
+        )
+    }
+
+    @Test
+    fun `a first sign-in without a name opens the name screen once and returns after saving`() =
+        runTest {
+            phone.google.result = GoogleSignInResult.SignedIn("google-id-token")
+            phone.service.exchangeAnswer = { SessionReply.SignedIn("player-token", null, "Ada") }
+            val repository = phone.launch()
+            val entry = OnlineEntryViewModel(repository)
+            advanceUntilIdle()
+
+            entry.signIn()
+            advanceUntilIdle()
+            assertEquals(OnlineEntryState.ChoosingName("Ada", open = true), entry.uiState.value)
+
+            entry.nameOpened()
+            assertEquals(OnlineEntryState.ChoosingName("Ada", open = false), entry.uiState.value)
+            val name = OnlineNameViewModel(repository)
+            assertEquals("Ada", name.uiState.value.name)
+            phone.service.nameAnswer = { NameReply.Saved(it.name) }
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+            name.save()
+            advanceUntilIdle()
+            assertEquals(true, name.uiState.value.done)
+
+            entry.refreshOnReturn()
+            advanceUntilIdle()
+            assertEquals(
+                OnlineEntryState.SignedIn("Ada", SignedInGame.None),
+                entry.uiState.value
+            )
+        }
+
+    @Test
+    fun `backing out of first-time name choice returns signed out before the name clears`() =
+        runTest {
+            phone.google.result = GoogleSignInResult.SignedIn("google-id-token")
+            phone.service.exchangeAnswer = { SessionReply.SignedIn("player-token", null, "Ada") }
+            val repository = phone.launch()
+            val entry = OnlineEntryViewModel(repository)
+            advanceUntilIdle()
+            entry.signIn()
+            advanceUntilIdle()
+            entry.nameOpened()
+
+            entry.refreshOnReturn()
+            advanceUntilIdle()
+
+            assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
+            assertNull(phone.signIns.saved)
+        }
 
     @Test
     fun `a record that cannot be read offers Retry, which reads again`() = runTest {
-        phone.seats.saved = SEAT
-        phone.seats.unreadable = true
+        phone.signIns.saved = SIGN_IN
+        phone.signIns.unreadable = true
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
         val entry = OnlineEntryViewModel(phone.launch())
         advanceUntilIdle()
-        assertEquals(OnlineEntryState.Unreadable, entry.uiState.value)
+        assertEquals(OnlineEntryState.UnreadableSignIn, entry.uiState.value)
 
-        phone.seats.unreadable = false
+        phone.signIns.unreadable = false
         entry.retry()
         advanceUntilIdle()
 
-        assertEquals(OnlineEntryState.Ready(SEAT), entry.uiState.value)
+        assertTrue(entry.uiState.value is OnlineEntryState.SignedIn)
     }
 
     @Test
-    fun `a Pending join found on opening waits for Resume, which sends it and opens the game`() =
-        runTest {
-            phone.pendingJoins.saved = PENDING
-            phone.service.answer = ::joined
-            val entry = OnlineEntryViewModel(phone.launch())
-            advanceUntilIdle()
-            assertEquals(OnlineEntryState.PendingJoin, entry.uiState.value)
-            assertEquals(emptyList<PendingJoin>(), phone.service.joins)
+    fun `Sign out from Online play clears the saved sign-in and hides the game`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
 
-            entry.retry()
-            assertEquals(OnlineEntryState.Checking, entry.uiState.value)
-            advanceUntilIdle()
+        entry.signOut()
+        advanceUntilIdle()
 
-            assertEquals(listOf(PENDING), phone.service.joins)
-            assertEquals(OnlineEntryState.Joined(SEAT), entry.uiState.value)
+        assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
+        assertNull(phone.signIns.saved)
+    }
 
-            entry.gameOpened()
-
-            assertEquals(OnlineEntryState.Ready(SEAT), entry.uiState.value)
+    @Test
+    fun `returning to the entry after a game reads the latest confirmed state`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        entry.gameOpened("game-1")
+        phone.service.lookupAnswer = { _, _ ->
+            gameReply(state = Snapshot.State.Finished, revision = 4)
         }
-
-    @Test
-    fun `a join shows checking, then opens the game once the service confirms it`() = runTest {
-        phone.service.answer = ::joined
-        val entry = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-
-        entry.join("invite-1")
-        assertEquals(OnlineEntryState.JoinChecking, entry.uiState.value)
-        advanceUntilIdle()
-
-        val seat = seatFor(phone.service.joins.single())
-        assertEquals(OnlineEntryState.Joined(seat), entry.uiState.value)
-    }
-
-    @Test
-    fun `a join whose Pending join cannot be saved shows the cannot-read screen`() = runTest {
-        phone.pendingJoins.failsSaves = true
-        val entry = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-
-        entry.join("invite-1")
-        advanceUntilIdle()
-
-        assertEquals(OnlineEntryState.Unreadable, entry.uiState.value)
-        assertEquals(emptyList<PendingJoin>(), phone.service.joins)
-    }
-
-    @Test
-    fun `a join in a build without a server address shows the cannot-read screen`() = runTest {
-        phone.address = ServerAddressSource { error("This build has no server address") }
-        val entry = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-
-        entry.join("invite-1")
-        advanceUntilIdle()
-
-        assertEquals(OnlineEntryState.Unreadable, entry.uiState.value)
-        assertEquals(emptyList<PendingJoin>(), phone.service.joins)
-        assertNull(phone.pendingJoins.saved)
-    }
-
-    @Test
-    fun `a refused Invite is explained, and another can be tried`() = runTest {
-        phone.service.answer = { JoinResult.Refused }
-        val entry = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-        entry.join("old-invite")
-        advanceUntilIdle()
-        assertEquals(OnlineEntryState.InvalidInvite, entry.uiState.value)
-
-        phone.service.answer = ::joined
-        entry.join("invite-1")
-        advanceUntilIdle()
-
-        assertEquals(listOf("old-invite", "invite-1"), phone.service.joins.map { it.invite })
-        val seat = seatFor(phone.service.joins.last())
-        assertEquals(OnlineEntryState.Joined(seat), entry.uiState.value)
-    }
-
-    @Test
-    fun `a join without an answer offers Retry, which sends the same join`() = runTest {
-        val entry = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-        entry.join("invite-1")
-        advanceUntilIdle()
-        assertEquals(OnlineEntryState.JoinDisconnected, entry.uiState.value)
-
-        entry.retry()
-        advanceUntilIdle()
-
-        assertEquals(OnlineEntryState.JoinDisconnected, entry.uiState.value)
-        val (first, second) = phone.service.joins
-        assertEquals(first, second)
-    }
-
-    @Test
-    fun `a removed Game is explained, and Join game then clears it`() = runTest {
-        phone.pendingJoins.saved = PENDING
-        phone.seats.saved = SEAT
-        phone.service.answer = { JoinResult.Removed }
-        val entry = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-        entry.retry()
-        advanceUntilIdle()
-        assertEquals(OnlineEntryState.GameRemoved, entry.uiState.value)
-        assertEquals(PENDING, phone.pendingJoins.saved)
-        assertEquals(SEAT, phone.seats.saved)
-
-        entry.retry()
-        advanceUntilIdle()
-
-        assertEquals(OnlineEntryState.NoSeat, entry.uiState.value)
-        assertNull(phone.pendingJoins.saved)
-        assertNull(phone.seats.saved)
-        assertEquals(1, phone.service.joins.size)
-    }
-
-    @Test
-    fun `a join is only started from Join game, with an Invite`() = runTest {
-        phone.seats.saved = SEAT
-        val seated = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-        seated.join("invite-1")
-        advanceUntilIdle()
-        assertEquals(OnlineEntryState.Ready(SEAT), seated.uiState.value)
-
-        phone.seats.saved = null
-        val unseated = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-        unseated.join("   ")
-        advanceUntilIdle()
-
-        assertEquals(OnlineEntryState.NoSeat, unseated.uiState.value)
-        assertEquals(emptyList<PendingJoin>(), phone.service.joins)
-        assertNull(phone.pendingJoins.saved)
-    }
-
-    @Test
-    fun `a second Retry while the first is running sends the join once`() = runTest {
-        phone.pendingJoins.saved = PENDING
-        val entry = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-
-        entry.retry()
-        entry.retry()
-        advanceUntilIdle()
-
-        assertEquals(listOf(PENDING), phone.service.joins)
-    }
-
-    @Test
-    fun `returning to a screen that shows a Seat reads again`() = runTest {
-        phone.seats.saved = SEAT
-        val entry = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-        phone.seats.saved = null
 
         entry.refreshOnReturn()
         assertEquals(OnlineEntryState.Checking, entry.uiState.value)
         advanceUntilIdle()
 
-        assertEquals(OnlineEntryState.NoSeat, entry.uiState.value)
+        assertEquals(
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.Active(
+                    gameReply(state = Snapshot.State.Finished, revision = 4).game,
+                    Side.White
+                )
+            ),
+            entry.uiState.value
+        )
     }
 
     @Test
-    fun `returning to a screen that shows no Seat reads nothing`() = runTest {
-        val entry = OnlineEntryViewModel(phone.launch())
-        advanceUntilIdle()
-        entry.join("invite-1")
-        advanceUntilIdle()
-        phone.pendingJoins.saved = null
-
-        entry.refreshOnReturn()
-        advanceUntilIdle()
-
-        assertEquals(OnlineEntryState.JoinDisconnected, entry.uiState.value)
-    }
-
-    @Test
-    fun `the screen under an open Online game keeps its Seat until it returns, then reads again`() =
+    fun `opening Online play after an invalid sign-out keeps its message until sign-in starts`() =
         runTest {
-            phone.seats.saved = SEAT
+            phone.signIns.saved = SIGN_IN
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(401, "invalidCredential") }
             val online = phone.launch()
+            online.load()
+            assertEquals(
+                OnlineStatus.SignedOut(SignedOutReason.Invalidated),
+                online.status.value
+            )
+
             val entry = OnlineEntryViewModel(online)
             advanceUntilIdle()
-            entry.gameOpened()
-            val game = OnlineGameSeatViewModel(online)
-
-            game.removeConfirmedSeat(SEAT)
-            advanceUntilIdle()
-            game.join("invite-1")
-            advanceUntilIdle()
-
-            assertEquals(OnlineEntryState.JoinDisconnected, game.uiState.value)
-            assertEquals(OnlineEntryState.Ready(SEAT), entry.uiState.value)
-
-            entry.refreshOnReturn()
-            assertEquals(OnlineEntryState.Checking, entry.uiState.value)
-            advanceUntilIdle()
-
-            assertEquals(OnlineEntryState.PendingJoin, entry.uiState.value)
-            assertEquals(1, phone.service.joins.size)
-        }
-
-    @Test
-    fun `returning from an Online game opened while the screen was reading reads again`() =
-        runTest {
-            phone.seats.saved = SEAT
-            val entry = OnlineEntryViewModel(phone.launch())
-            advanceUntilIdle()
-
-            entry.refreshOnReturn()
-            entry.gameOpened()
-            advanceUntilIdle()
-            phone.seats.saved = SEAT.copy(pending = ACTION)
-            entry.refreshOnReturn()
-            assertEquals(OnlineEntryState.Checking, entry.uiState.value)
-            advanceUntilIdle()
-
-            assertEquals(OnlineEntryState.Ready(SEAT.copy(pending = ACTION)), entry.uiState.value)
+            assertEquals(
+                OnlineEntryState.SignedOut(SignedOutReason.Invalidated),
+                entry.uiState.value
+            )
         }
 }

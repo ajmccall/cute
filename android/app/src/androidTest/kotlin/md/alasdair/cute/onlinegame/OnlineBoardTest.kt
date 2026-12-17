@@ -1,6 +1,5 @@
 package md.alasdair.cute.onlinegame
 
-import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,10 +52,13 @@ class OnlineBoardTest {
 
     @After fun cleanup() = board.cleanUp()
 
-    private fun modelFor(transport: ServiceTransport): OnlineGameViewModel = onlineGameViewModel(
-        MemorySeatStore(OnlineSeat("https://example.test", "game-example", "seat")),
-        transport
-    )
+    private fun modelFor(transport: ServiceTransport): OnlineGameViewModel =
+        onlineGameViewModel(transport = transport)
+
+    private fun fixtureResponse(name: String): JSONObject = JSONObject(
+        InstrumentationRegistry.getInstrumentation().context.assets.open(name)
+            .bufferedReader().use { it.readText() }
+    ).getJSONObject("response")
 
     /** A Game the service confirmed, at [fen], played for one point and White to move. */
     private fun snapshot(
@@ -78,7 +80,7 @@ class OnlineBoardTest {
     fun waitingGameOffersExplicitCancellation() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val response = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         response.getJSONObject("game").put("state", "waiting")
         var cancelled = false
@@ -110,19 +112,27 @@ class OnlineBoardTest {
 
     @Test
     fun confirmedJoinBoardRemainsVisibleWhenFirstRefreshFails() {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val response = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
-        ).getJSONObject("response").put("seat", "black").toString()
-        val repository = onlineSeatRepository(
-            MemorySeatStore(),
-            transport = ServiceTransport { _, url, _, _ ->
-                if (!url.endsWith("/v1/game-joins")) throw java.io.IOException("offline")
-                HttpResponse(200, response)
-            },
-            address = { "https://example.test" }
+        val joined = fixtureResponse("join-matched.json")
+        var timeouts = 0
+        val repository = onlinePlayerRepository(
+            transport = ServiceTransport { method, url, _, _ ->
+                when {
+                    method == "GET" && url.endsWith("/v1/me/game") ->
+                        if (timeouts++ == 0) {
+                            HttpResponse(200, "{\"game\":null}")
+                        } else {
+                            throw java.io.IOException("offline")
+                        }
+                    method == "POST" && url.endsWith("/v1/me/joins") ->
+                        HttpResponse(200, joined.toString())
+                    else -> HttpResponse(500, "{}")
+                }
+            }
         )
-        runBlocking { repository.join("invite") }
+        runBlocking {
+            repository.load()
+            repository.matchmake()
+        }
         val model = OnlineGameViewModel("game-example", repository)
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) { model.uiState.value.connection == Connection.Disconnected }
@@ -135,18 +145,20 @@ class OnlineBoardTest {
     fun confirmedRemovalCannotBeUndoneByAnOlderSuccessfulRead() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val response = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response").toString()
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val requests = AtomicInteger()
         val transport = ServiceTransport { _, _, _, _ ->
-            if (requests.incrementAndGet() == 1) {
-                started.countDown()
-                release.await(10, TimeUnit.SECONDS)
-                HttpResponse(200, response)
-            } else {
-                HttpResponse(410, "{\"error\":\"gameRemoved\"}")
+            when (requests.incrementAndGet()) {
+                1 -> HttpResponse(200, response)
+                2 -> {
+                    started.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    HttpResponse(200, response)
+                }
+                else -> HttpResponse(410, "{\"error\":\"gameRemoved\"}")
             }
         }
         try {
@@ -156,7 +168,7 @@ class OnlineBoardTest {
             rule.runOnUiThread { model.retry() }
             rule.waitUntil(5000) { model.uiState.value.connection == Connection.Removed }
             release.countDown()
-            rule.waitUntil(5000) { requests.get() >= 2 }
+            rule.waitUntil(5000) { requests.get() >= 3 }
             Thread.sleep(500)
             assertEquals(Connection.Removed, model.uiState.value.connection)
             rule.onNodeWithText("This game is no longer available.").assertExists()
@@ -170,7 +182,7 @@ class OnlineBoardTest {
     fun eligibleWhiteCanOfferDoubleWithoutChangingTheBoardBeforeConfirmation() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
         val transport = ServiceTransport { method, _, _, body ->
@@ -200,7 +212,7 @@ class OnlineBoardTest {
     fun unresolvedActionLabelsCachedBoardAndDisablesActions() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val response = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response").toString()
         val submitted = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -234,7 +246,7 @@ class OnlineBoardTest {
     fun eligibleSeatCanOfferWhileInCheck() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         fixture.getJSONObject("game")
             .put("fen", "4r1k1/8/8/8/8/8/8/4K3 w - - 0 1")
@@ -262,7 +274,7 @@ class OnlineBoardTest {
     fun maximumStakeNeverOffersAnotherDouble() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         fixture.getJSONObject("game").put("stake", 64)
         val transport = ServiceTransport { _, _, _, _ ->
@@ -281,7 +293,7 @@ class OnlineBoardTest {
     fun insufficientMaterialShowsFrozenDrawAndHalfPoint() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         fixture.getJSONObject("game")
             .put("state", "finished")
@@ -313,9 +325,9 @@ class OnlineBoardTest {
     fun responderCanTakePendingDoubleWithoutMovingThePosition() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
-        fixture.put("seat", "black")
+        fixture.getJSONObject("game").put("seat", "black")
         fixture.getJSONObject("game").put("state", "awaitingDouble")
             .put("pendingDouble", JSONObject().put("offerer", "white").put("responder", "black"))
         val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
@@ -344,7 +356,7 @@ class OnlineBoardTest {
     fun responderCanDeclineButOffererCannotAnswer() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         fixture.getJSONObject("game").put("state", "awaitingDouble")
             .put("pendingDouble", JSONObject().put("offerer", "white").put("responder", "black"))
@@ -370,7 +382,7 @@ class OnlineBoardTest {
         rule.onNodeWithText("Resign").assertDoesNotExist()
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         rule.runOnIdle {
-            fixture.put("seat", "black")
+            fixture.getJSONObject("game").put("seat", "black")
             model = modelFor(transport)
         }
         rule.waitUntil(5000) {
@@ -386,7 +398,7 @@ class OnlineBoardTest {
     fun finishedDrawShowsReasonAndHalfPointAndFreezesBoard() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         fixture.getJSONObject("game").put("state", "finished").put(
             "result",
@@ -416,7 +428,7 @@ class OnlineBoardTest {
     fun finishedBoardShowsResultAndAwardWithoutAnOfferRight() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         fixture.getJSONObject("game")
             .put("state", "finished")
@@ -450,7 +462,7 @@ class OnlineBoardTest {
     fun resignationRequiresConfirmationAndCancelDoesNotSubmit() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         val submitted = java.util.concurrent.atomic.AtomicReference<String?>()
         val transport =
@@ -494,40 +506,56 @@ class OnlineBoardTest {
     }
 
     @Test
-    fun blackSeesAssignedColourWhileWaitingForAnOpponent() {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
-        ).getJSONObject("response")
-        fixture.put("seat", "black")
-        fixture.getJSONObject("game").put("state", "waiting").put("fen", JSONObject.NULL)
-            .put("inCheck", JSONObject.NULL).put("legalMoves", org.json.JSONArray())
+    fun blackSeesItsCapturedNameAndColourWhileWaitingForAnOpponent() {
+        val fixture = fixtureResponse("lookup-waiting.json")
+        fixture.getJSONObject("game").put("seat", "black")
+            .put("names", JSONObject().put("white", JSONObject.NULL).put("black", "Grace"))
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText("You are Black"))
-                .fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodes(hasText("You are Black · Grace")).fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Waiting for an opponent").assertExists()
         rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
+        rule.onNodeWithText("Ada is White").assertDoesNotExist()
     }
 
     @Test
-    fun whiteSeesAssignedColourWhileWaitingForAnOpponent() {
-        val context = InstrumentationRegistry.getInstrumentation().context
-        val fixture = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
-        ).getJSONObject("response")
-        fixture.getJSONObject("game").put("state", "waiting").put("fen", JSONObject.NULL)
-            .put("inCheck", JSONObject.NULL).put("legalMoves", org.json.JSONArray())
+    fun whiteSeesItsCapturedNameAndColourWhileWaitingForAnOpponent() {
+        val fixture = fixtureResponse("lookup-waiting.json")
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
-            rule.onAllNodes(androidx.compose.ui.test.hasText("Waiting for an opponent"))
+            rule.onAllNodes(hasText("Waiting for an opponent"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("You are White").assertExists()
+        rule.onNodeWithText("You are White · Ada").assertExists()
         rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
+        rule.onNodeWithText("Grace is Black").assertDoesNotExist()
+    }
+
+    @Test
+    fun boardShowsTheOpponentsCapturedNameAndColourInPlayAndAfterTheFinish() {
+        val fixture = fixtureResponse("lookup-playing.json")
+        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(hasText("Grace is Black")).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("White to move").assertExists()
+
+        fixture.getJSONObject("game").put("state", "finished").put(
+            "result",
+            JSONObject().put("winner", "white").put("reason", "resignation")
+                .put("awardHalfPoints", JSONObject().put("white", 2).put("black", 0))
+        )
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitUntil(5000) {
+            rule.onAllNodes(hasText("White wins · Resignation"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Grace is Black").assertExists()
     }
 
     @Test
@@ -535,7 +563,7 @@ class OnlineBoardTest {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture =
             JSONObject(
-                context.assets.open("preassigned-seat.json").bufferedReader().use {
+                context.assets.open("lookup-playing.json").bufferedReader().use {
                     it.readText()
                 }
             )
@@ -543,7 +571,7 @@ class OnlineBoardTest {
         val refreshStarted = CountDownLatch(1)
         val release = CountDownLatch(1)
         val transport = ServiceTransport { _, _, _, _ ->
-            if (reads.incrementAndGet() == 2) {
+            if (reads.incrementAndGet() == 3) {
                 refreshStarted.countDown()
                 release.await(10, TimeUnit.SECONDS)
             }
@@ -552,11 +580,8 @@ class OnlineBoardTest {
         try {
             val model = modelFor(transport)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
-            rule.waitUntil(5000) {
-                rule.onAllNodes(
-                    androidx.compose.ui.test.hasText("White to move")
-                ).fetchSemanticsNodes().isNotEmpty()
-            }
+            rule.waitUntil(5000) { reads.get() >= 2 }
+            rule.onNodeWithText("White to move").assertExists()
             rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
             rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
             rule.waitUntil(5000) { refreshStarted.count == 0L }
@@ -584,7 +609,7 @@ class OnlineBoardTest {
         val transport =
             ServiceTransport { method, _, _, _ ->
                 if (method == "GET") {
-                    HttpResponse(200, response("preassigned-seat.json"))
+                    HttpResponse(200, response("lookup-playing.json"))
                 } else {
                     if (writes.incrementAndGet() == 1) throw java.io.IOException("reply lost")
                     HttpResponse(200, response("lost-reply-retry.json"))
@@ -624,27 +649,32 @@ class OnlineBoardTest {
         val transport =
             ServiceTransport { method, _, _, body ->
                 if (method == "GET") {
-                    HttpResponse(200, response("preassigned-seat.json"))
+                    HttpResponse(200, response("lookup-playing.json"))
                 } else {
                     submitted.add(body)
                     HttpResponse(200, response("move-accepted.json"))
                 }
             }
-        val seat = OnlineSeat("https://example.test", "game-example", "seat")
-        val store = object : OnlineSeatStore {
-            override fun clearRemoved(baseUrl: String, credential: String) = Unit
-            var saved = seat
-            var failClear = true
+        val actions = object : PendingActionStore {
+            private var saved: SavedPendingAction? = null
+            private var failClear = true
             override fun load() = saved
-            override fun save(seat: OnlineSeat) {
-                if (seat.pending == null && failClear) {
+            override fun save(pending: SavedPendingAction) {
+                saved = pending
+            }
+            override fun clear(pending: SavedPendingAction) {
+                if (saved == pending && failClear) {
                     failClear = false
                     throw java.io.IOException("disk unavailable")
                 }
-                saved = seat
+                if (saved == pending) saved = null
             }
         }
-        val model = onlineGameViewModel(store, transport)
+        val model = onlineGameViewModel(
+            signIns = MemorySignInStore(signedInPlayer()),
+            transport = transport,
+            actions = actions
+        )
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
@@ -668,64 +698,60 @@ class OnlineBoardTest {
             ).fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(submitted[0], submitted[1])
-        assertEquals(null, store.load().pending)
+        assertEquals(null, actions.load())
     }
 
     @Test
     fun reopeningRetriesTheSamePersistedActionBeforeFetching() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val context = InstrumentationRegistry.getInstrumentation().context
         fun response(name: String) =
-            JSONObject(assets.open(name).bufferedReader().use { it.readText() })
+            JSONObject(context.assets.open(name).bufferedReader().use { it.readText() })
                 .getJSONObject("response").toString()
         val submitted = java.util.Collections.synchronizedList(mutableListOf<String?>())
         val transport =
             ServiceTransport { method, _, _, body ->
                 if (method == "GET") {
-                    HttpResponse(200, response("preassigned-seat.json"))
+                    HttpResponse(200, response("lookup-playing.json"))
                 } else {
                     submitted.add(body)
                     if (submitted.size == 1) throw java.io.IOException("reply lost")
                     HttpResponse(200, response("lost-reply-retry.json"))
                 }
             }
-        val name = "online-board-test-${java.util.UUID.randomUUID()}"
-        try {
-            val store =
-                PreferencesOnlineSeatStore(
-                    context.getSharedPreferences(name, Context.MODE_PRIVATE),
-                    context.dataDir.resolve("shared_prefs/$name.xml")
-                )
-            val seat = OnlineSeat("https://example.test", "game-example", "seat")
-            store.save(seat)
-            var model by mutableStateOf(onlineGameViewModel(store, transport))
-            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
-            rule.waitUntil(5000) {
-                rule.onAllNodes(
-                    androidx.compose.ui.test.hasText("White to move")
-                ).fetchSemanticsNodes().isNotEmpty()
-            }
-            rule.onNodeWithTag("square-e2").performClick()
-            rule.onNodeWithTag("square-e4").performClick()
-            rule.waitUntil(5000) {
-                rule.onAllNodes(
-                    androidx.compose.ui.test.hasText("Retry")
-                ).fetchSemanticsNodes().isNotEmpty()
-            }
-            rule.runOnIdle {
-                model =
-                    onlineGameViewModel(store, transport)
-            }
-            rule.waitUntil(5000) {
-                rule.onAllNodes(
-                    androidx.compose.ui.test.hasText("Black to move")
-                ).fetchSemanticsNodes().isNotEmpty()
-            }
-            assertEquals(submitted[0], submitted[1])
-            assertEquals(null, store.load()?.pending)
-        } finally {
-            context.deleteSharedPreferences(name)
+        val signIns = MemorySignInStore(signedInPlayer())
+        val actions = MemoryPendingActionStore()
+        var model by mutableStateOf(
+            onlineGameViewModel(signIns, transport, actions = actions)
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(
+                androidx.compose.ui.test.hasText("White to move")
+            ).fetchSemanticsNodes().isNotEmpty()
         }
+        rule.onNodeWithTag("square-e2").performClick()
+        rule.onNodeWithTag("square-e4").performClick()
+        rule.waitUntil(5000) {
+            rule.onAllNodes(
+                androidx.compose.ui.test.hasText("Retry")
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        val reopened = onlinePlayerRepository(
+            signIns,
+            MemoryRequestStore(),
+            actions,
+            transport
+        )
+        rule.runOnIdle {
+            model = onlineGameViewModel(reopened)
+        }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(
+                androidx.compose.ui.test.hasText("Black to move")
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(submitted[0], submitted[1])
+        assertEquals(null, actions.load())
     }
 
     @Test
@@ -733,7 +759,7 @@ class OnlineBoardTest {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture =
             JSONObject(
-                context.assets.open("preassigned-seat.json").bufferedReader().use {
+                context.assets.open("lookup-playing.json").bufferedReader().use {
                     it.readText()
                 }
             )
@@ -743,13 +769,17 @@ class OnlineBoardTest {
                 if (method == "POST") writes.incrementAndGet()
                 HttpResponse(200, fixture.getJSONObject("response").toString())
             }
-        val store = object : OnlineSeatStore {
-            override fun clearRemoved(baseUrl: String, credential: String) = Unit
-            override fun load() = OnlineSeat("https://example.test", "game-example", "seat")
-            override fun save(seat: OnlineSeat): Unit =
+        val actions = object : PendingActionStore {
+            override fun load(): SavedPendingAction? = null
+            override fun save(pending: SavedPendingAction): Unit =
                 throw java.io.IOException("disk unavailable")
+            override fun clear(pending: SavedPendingAction) = Unit
         }
-        val model = onlineGameViewModel(store, transport)
+        val model = onlineGameViewModel(
+            signIns = MemorySignInStore(signedInPlayer()),
+            transport = transport,
+            actions = actions
+        )
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
@@ -848,11 +878,17 @@ class OnlineBoardTest {
     fun malformedServerPositionDoesNotCrashOrShowAPlayableBoard() {
         val context = InstrumentationRegistry.getInstrumentation().context
         val response = JSONObject(
-            context.assets.open("preassigned-seat.json").bufferedReader().use { it.readText() }
+            context.assets.open("lookup-playing.json").bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         response.getJSONObject("game").put("fen", "not a position")
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        val repository = onlinePlayerRepository(
+            signIns = MemorySignInStore(signedInPlayer()),
+            transport = transport
+        )
+        runBlocking { repository.load() }
+        val model = OnlineGameViewModel("game-example", repository)
+        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Retry"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -867,7 +903,6 @@ class OnlineBoardTest {
         fun response(name: String) =
             JSONObject(context.assets.open(name).bufferedReader().use { it.readText() })
                 .getJSONObject("response").toString()
-        val reads = AtomicInteger()
         val writes = AtomicInteger()
         val transport =
             ServiceTransport { method, _, _, _ ->
@@ -875,10 +910,10 @@ class OnlineBoardTest {
                     HttpResponse(
                         200,
                         response(
-                            if (reads.incrementAndGet() ==
-                                1
+                            if (writes.get() ==
+                                0
                             ) {
-                                "preassigned-seat.json"
+                                "lookup-playing.json"
                             } else {
                                 "move-accepted.json"
                             }
@@ -917,7 +952,7 @@ class OnlineBoardTest {
         fun response(name: String) =
             JSONObject(context.assets.open(name).bufferedReader().use { it.readText() })
                 .getJSONObject("response").toString()
-        val initial = response("preassigned-seat.json")
+        val initial = response("lookup-playing.json")
         val moved = response("move-accepted.json")
         val submitted = java.util.Collections.synchronizedList(mutableListOf<String?>())
         val transport =
@@ -961,7 +996,7 @@ class OnlineBoardTest {
         val context = InstrumentationRegistry.getInstrumentation().context
         val fixture =
             JSONObject(
-                context.assets.open("preassigned-seat.json").bufferedReader().use {
+                context.assets.open("lookup-playing.json").bufferedReader().use {
                     it.readText()
                 }
             )
@@ -987,7 +1022,7 @@ class OnlineBoardTest {
         fun response(name: String) =
             JSONObject(context.assets.open(name).bufferedReader().use { it.readText() })
                 .getJSONObject("response").toString()
-        val initial = response("preassigned-seat.json")
+        val initial = response("lookup-playing.json")
         val moved = response("move-accepted.json")
         val refreshStarted = CountDownLatch(1)
         val releaseOldRefresh = CountDownLatch(1)
@@ -997,7 +1032,7 @@ class OnlineBoardTest {
                 if (method == "POST") {
                     HttpResponse(200, moved)
                 } else {
-                    if (reads.incrementAndGet() > 1) {
+                    if (reads.incrementAndGet() == 3) {
                         refreshStarted.countDown()
                         releaseOldRefresh.await(10, TimeUnit.SECONDS)
                     }
@@ -1007,7 +1042,8 @@ class OnlineBoardTest {
         try {
             val model = modelFor(transport)
             rule.setContent { CuteTheme { OnlineGameScreen(model) } }
-            rule.waitUntil(5000) { reads.get() >= 1 }
+            rule.waitUntil(5000) { reads.get() >= 2 }
+            rule.onNodeWithText("White to move").assertExists()
             rule.waitUntil(5000) { refreshStarted.count == 0L }
             rule.onNodeWithTag("square-e2").performClick()
             rule.onNodeWithTag("square-e4").performClick()
@@ -1017,7 +1053,7 @@ class OnlineBoardTest {
                 ).fetchSemanticsNodes().isNotEmpty()
             }
             releaseOldRefresh.countDown()
-            rule.waitUntil(5000) { reads.get() >= 3 }
+            rule.waitUntil(5000) { reads.get() >= 4 }
             rule.onNodeWithText("Black to move").assertExists()
             rule.onNodeWithTag("square-e4").assertContentDescriptionEquals("e4, White pawn")
         } finally {
@@ -1137,7 +1173,7 @@ class OnlineBoardTest {
     fun selectingAndMovingUsesOnlyServerLegalDestinations() {
         val fixture = JSONObject(
             InstrumentationRegistry.getInstrumentation().context.assets.open(
-                "preassigned-seat.json"
+                "lookup-playing.json"
             )
                 .bufferedReader().use { it.readText() }
         )
@@ -1147,7 +1183,7 @@ class OnlineBoardTest {
                 HttpResponse(200, fixture.getJSONObject("response").toString())
             }
         )
-        val game = (client.getGame("game-example", "seat") as ServiceReply.Game).game
+        val game = (client.lookup("player-token") as ServiceReply.Game).game
         var submitted: Move? = null
         rule.setContent {
             CuteTheme { OnlineBoard(game, Side.White, true, { submitted = it }) }

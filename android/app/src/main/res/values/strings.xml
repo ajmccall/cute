@@ -3,13 +3,28 @@
     <string name="app_name">Cute</string>
 
     <string name="online_play">Online play</string>
+    <string name="online_sign_in">Sign in with Google</string>
+    <string name="online_signing_in">Signing in…</string>
+    <string name="online_sign_out">Sign out</string>
+    <string name="online_signed_out">You’ve been signed out. Sign in again to continue.</string>
+    <string name="online_sign_in_failed">Couldn’t sign in with Google. Try again.</string>
+    <string name="online_choose_name">Choose your name</string>
+    <string name="online_change_name">Change name</string>
+    <string name="online_name">Name</string>
+    <string name="online_save_name">Save name</string>
+    <string name="online_name_rules">Use 1–20 characters, including at least one letter or number. Spaces, hyphens, apostrophes and full stops are allowed.</string>
+    <string name="online_name_taken">That name is taken.</string>
+    <string name="online_invalid_name">Enter a name that follows the rules.</string>
+    <string name="online_service_unreachable">Couldn’t reach the online game service.</string>
+    <string name="online_sign_in_unreadable">Couldn’t open your saved sign-in.</string>
+    <string name="online_waiting_identity">You are %1$s · %2$s</string>
+    <string name="online_opponent_identity">%1$s is %2$s</string>
     <string name="home_title">Cute</string>
     <string name="home_subtitle">Chess Up To Eleven</string>
     <string name="home_local">Pass-and-play</string>
     <string name="home_local_description">Two players on one phone. Play a match to 15 points.</string>
     <string name="home_online_description">Two players on separate phones using the same Wi-Fi.</string>
     <string name="online_resume">Resume online game</string>
-    <string name="online_seat_unreadable">Couldn’t open your saved seat.</string>
     <string name="online_checking">Checking game…</string>
     <string name="online_action_checking">Checking your action…</string>
     <string name="online_action_rejected">Action not applied.</string>
@@ -135,12 +150,8 @@
     <string name="write_failure">Change not saved.</string>
     <string name="retry">Retry</string>
     <string name="online_join_game">Join game</string>
-    <string name="online_invite">Invite</string>
-    <string name="online_join">Join</string>
     <string name="online_join_checking">Checking join…</string>
-    <string name="online_invalid_invite">This invite can’t be used. Ask for a new one.</string>
     <string name="online_game_removed">This game is no longer available.</string>
-    <string name="online_assigned_colour">You are %1$s</string>
     <string name="online_waiting">Waiting for an opponent</string>
     <string name="online_wait_double">Waiting for %1$s to answer the double</string>
 

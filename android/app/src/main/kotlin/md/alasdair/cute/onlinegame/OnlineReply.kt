@@ -35,7 +35,9 @@ data class Snapshot(
     /** The live automatic decision, as this Seat sees it. */
     val pendingAutomatic: PendingAutomatic? = null,
     /** The most recent resolved decision, kept until the next one replaces it. */
-    val automaticOutcome: AutomaticOutcome? = null
+    val automaticOutcome: AutomaticOutcome? = null,
+    /** The names captured on each occupied Seat when it was taken. */
+    val names: SeatNames = SeatNames.None
 ) {
     enum class State { Waiting, Playing, AwaitingDouble, AwaitingAutomatic, Finished }
 
@@ -48,6 +50,15 @@ data class Snapshot(
 }
 
 data class PendingDouble(val offerer: Side, val responder: Side)
+
+/** The names captured on White's and Black's Seats when each was taken; null on an open Seat. */
+data class SeatNames(val white: String?, val black: String?) {
+    fun of(side: Side): String? = if (side == Side.White) white else black
+
+    companion object {
+        val None = SeatNames(null, null)
+    }
+}
 
 /**
  * The one choice an automatic decision gives each Seat, as this Seat's own answer and as a
@@ -112,8 +123,11 @@ internal data class WireGame(
     val pendingDouble: WireDouble? = null,
     val result: WireResult? = null,
     val pendingAutomatic: WireAutomatic? = null,
-    val automaticOutcome: WireOutcome? = null
+    val automaticOutcome: WireOutcome? = null,
+    val names: WireNames = WireNames(null, null)
 )
+
+internal data class WireNames(val white: String?, val black: String?)
 
 internal data class WireMove(val from: String, val to: String, val promotion: String?)
 
@@ -202,7 +216,8 @@ internal object OnlineReply {
                     answer(it.choices.black),
                     outcome(it.outcome)
                 )
-            }
+            },
+            names = SeatNames(wire.names.white, wire.names.black)
         )
     }
 
