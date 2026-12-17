@@ -10,6 +10,7 @@ The references it describes:
 
 - Design canvas. Build from two pages: Scoresheet screens and Prototype (scripted states; press Play). Scoresheet screens holds rows 1–6 on the reference phone, the name sheet 1.9 and About 5.7; row 7, iOS at the largest text size; 8, online matches (built later); 9, other phone heights; 10, Android at 200% text; 11, states the app already has; 12, the specs for Home, the screens outside a game, the board marks and the artwork. Cube in play still shows the cube’s model, but its band below the board is superseded. The other pages record earlier explorations.
 - Design system: tokens (each type style with its platform text style), 16 components, the guide, the lockup, the iOS and Android launch and icon artwork, the brand marks and the 12 pieces.
+- Reference images: the design system’s Screens group holds a PNG of every Scoresheet screens frame at 2×, named by screen number (2.1-your-move.png), for comparing builds against.
 
 Two principles carry the design:
 
@@ -35,7 +36,7 @@ The annotated references and the prototype illustrate this spec; they add no req
 
 ## Behaviour changes and decisions
 
-These changes alter behaviour, game rules or platform conventions. Feature names the piece of work each row waits on: Redesign (this design), Online draw offers, Match rule at 15, and Online matches (designed now, built later). Alasdair approved sixteen on 17 December and rejected the 500 ms delay; the round-3 changes he asked for are approved, and the new rules this round adds are proposed. Game rules among them: draw scoring, how long a draw offer stands, a draw that takes both players to 15, and, in online matches, colours and leaving between games.
+These changes alter behaviour, game rules or platform conventions. Feature names the piece of work each row waits on: Redesign (this design), Online draw offers, Match rule at 15, and Online matches (designed now, built later). Alasdair approved sixteen on 17 December and rejected the 500 ms delay; round three’s changes and proposals were approved the same day, with leaving an online match made a forfeit. Game rules among them: draw scoring, how long a draw offer stands, a draw that takes both players to 15, and, in online matches, colours and leaving between games.
 
 | Change | Why | What it affects | Feature | Status |
 | --- | --- | --- | --- | --- |
@@ -60,11 +61,11 @@ These changes alter behaviour, game rules or platform conventions. Feature names
 | Offline, nothing is queued: “Moves and offers wait until you reconnect” is removed. | A move or an offer needs the connection. | Offline (5.4). | Redesign | Approved |
 | Help under More holds only About (5.7): the name, the version and the font licences. How the cube works is removed. | About is required for the licences; the cube is learned by using it. | More (5.6, 6.9); About (5.7). | Redesign | Approved |
 | Android touch targets are 48 dp; the cube’s touch area grows to 48, its drawing doesn’t. | Android’s minimum touch target. | Android: game actions, the cube, the app bar. | Redesign | Approved |
-| One haptic: a light impact when a cube gesture acts (a double, a take, a decline by drag). None for buttons, none for a drag let go elsewhere. | Three sources gave different lists; the feedback belongs to the cube. | Cube gestures on both platforms. | Redesign | Proposed |
-| Short screens: when the bands don’t fit round the full-width board (375 × 667 at default text), both stack below it as at the largest text sizes, and the screen never scrolls by itself. Tall screens: the band below keeps 158 and the extra height goes above. | Shrinking the board would take squares below the touch minimum; on tall phones the board and actions sit nearer the thumb. | Layout on other phone heights (row 9). | Redesign | Proposed |
-| Online matches show each player’s score on their own strip, and “Match to 15” as the title. | The ledger’s 140-high band would move the board on 390 × 844. | Online match screens (row 8). | Online matches | Proposed |
-| In an online match, colours swap each game. | Neither player keeps the first move. | Next game (8.6). | Online matches | Proposed |
-| Leaving an online match between games ends it for both, with no winner; the other player is told. Going Home only keeps your seat. | A match can’t wait indefinitely for a player who has gone. | Leave match (8.8, 8.9); Away (8.5). | Online matches | Proposed |
+| One haptic: a light impact when a cube gesture acts (a double, a take, a decline by drag). None for buttons, none for a drag let go elsewhere. | Three sources gave different lists; the feedback belongs to the cube. | Cube gestures on both platforms. | Redesign | Approved |
+| Short screens: when the bands don’t fit round the full-width board (375 × 667 at default text), both stack below it as at the largest text sizes, and the screen never scrolls by itself. Tall screens: the band below keeps 158 and the extra height goes above. | Shrinking the board would take squares below the touch minimum; on tall phones the board and actions sit nearer the thumb. | Layout on other phone heights (row 9). | Redesign | Approved |
+| Online matches show each player’s score on their own strip, and “Match to 15” as the title. | The ledger’s 140-high band would move the board on 390 × 844. | Online match screens (row 8). | Online matches | Approved |
+| In an online match, colours swap each game. | Neither player keeps the first move. | Next game (8.6). | Online matches | Approved |
+| Leaving an online match between games forfeits it: the other player wins the match and is told who left. A seat that expires between games counts the same as leaving. Going Home only keeps your seat. | A match can’t wait indefinitely for a player who has gone. | Leave match (8.8, 8.9); Away (8.5). | Online matches | Approved |
 | Answer buttons ignore taps for their first 500 ms on screen. | Not going ahead: the app adds no input delay. | — | — | Rejected |
 
 Source for the draw-offer rule: [FIDE Online Chess Regulations, Article 5.3](https://handbook.fide.com/chapter/OnlineChessRegulations).
@@ -108,7 +109,7 @@ Values on the 390 × 844 reference phone, in points from the top:
 - Strips are 48 high, 4 from the frame. Their last 40 always belong to the cube, empty or not.
 - Cube on a strip: 40 square at x 338, 4 below the strip’s top. Cube offered: 36 square centred on the board’s centre (top-left x 177; y 421 online, 467 in Pass-and-play).
 - Confirmation dialog: inset 24 from the screen edges, laid over the dimmed board, its top 104 below the frame’s top.
-- More sheet: from the bottom edge, white, 2 ink top rule, over the screen washed in paper at 72%. Its lowest rows only open help.
+- More sheet: from the bottom edge, white, 2 ink top rule, over the screen washed in paper at 72%. Its lowest row opens About (5.7).
 - Promotion picker: one square wide plus 4, four squares tall from the promotion square, over that file.
 - Other widths: the board stays full width less the frame, squares = (screen width − 16) ÷ 8; margins and band rules unchanged. Other heights (row 9): the band below keeps its height and any extra goes to the band above, so on 430 × 932 the bands are 137 above and 158 below and the board, strips and actions sit lower. When the bands don’t fit round the board (375 × 667 at default text leaves 124 for the 252 they need), both stack below it exactly as at the largest text sizes, and the screen scrolls, never by itself: a question shows on the first screen as the dim wash and the offered cube, which can be answered by gesture. The board is never shrunk to fit; its squares would fall below the touch minimum.
 
@@ -310,9 +311,9 @@ Online play today is a single game. Row 8 designs matches to 15 for when the ser
 
 - The board stays where it is. Online already uses the 94 and 158 bands, and the Pass-and-play ledger’s 140 would push the board down on 390 × 844. Instead the nav bar title says “Match to 15”, and each player’s score sits on their own strip after the name, in number (17/600), behind a 1.5 rule. The stake stays on the cube; material stays after the captures.
 - After a game that doesn’t end the match: the result above the board (“You win 4 points” · “Checkmate. You reach 13 of 15.”) and Next game · Leave match in the answer row.
-- Next game waits until both players are ready: “Waiting for White” · NEXT GAME: YOU PLAY WHITE. Colours swap each game (proposed), and the opponent is then named by their new colour.
+- Next game waits until both players are ready: “Waiting for White” · NEXT GAME: YOU PLAY WHITE. Colours swap each game, and the opponent is then named by their new colour.
 - Back between games keeps your seat, as in a game. The other player sees “White has left the app. Their seat is kept.” and AWAY on that strip.
-- Leave match asks first (8.8) and ends the match for both, with no winner (proposed). The other player sees “White left the match” and the final score, with Join another match · Home (8.9). A seat that expires between games ends the match the same way.
+- Leave match asks first (8.8) and forfeits the match: the other player wins it. They see “You win the match” and that White left, with Join another match · Home (8.9). A seat that expires between games counts the same as leaving.
 - Match over: “You win the match” and how it ended, then New match (with the same player, once both are ready) · Home.
 - Join says it’s a match: “You play a match to 15 points. Each game is worth the stake on its cube.” (8.1)
 
@@ -325,8 +326,8 @@ Online play today is a single game. Row 8 designs matches to 15 for when the ser
 | 8.5 | Away | The other player left the app between games | Their seat is kept · Leave match → 8.8 |
 | 8.6 | Next game | Both ready | Colours swap; as 2.1 or 2.3 |
 | 8.7 | Match over | A player reaches 15 | New match · Home |
-| 8.8 | Confirm leaving | Leave match tapped | Leave match → the match ends, Home · Stay → back |
-| 8.9 | They left | The other player left the match | Join another match · Home |
+| 8.8 | Confirm leaving | Leave match tapped | Leave match → you forfeit and the other player wins the match; Home · Stay → back |
+| 8.9 | They left: you win | The other player left the match between games, or their seat expired | “You win the match” · Join another match · Home |
 
 ## Motion and feedback
 
@@ -431,10 +432,9 @@ Everything ships from the design system as vector source; the only third-party a
 
 ## Open items
 
-Six items remain before build, two of them parked; none blocks the final walkthrough.
+Five items remain before build, two of them parked; none blocks the final walkthrough.
 
 - [ ] When a change to the Automatic doubles switch takes effect: the switch keeps today’s behaviour; only its place moves.
-- [ ] Approval of this round’s proposed rows in Behaviour changes and decisions: one haptic, other phone heights, and the three online-match rules.
 - [ ] The point where the stacked layout takes over, at large text sizes and on short phones: the rule is when a band’s tallest content no longer fits; each team confirms it on device against the Dynamic Type and font-scale steps and on the smallest supported phone.
 - [ ] Screen-reader behaviour: verified on device by each team; the prototype can’t establish it.
 - [ ] A setting to put the cube at the left end of the strips: parked.

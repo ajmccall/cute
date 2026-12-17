@@ -916,7 +916,7 @@
    "x": 880,
    "y": 7920,
    "w": 360,
-   "h": 1857,
+   "h": 1873,
    "title": "7.3 · Pass-and-play: White answers",
    "page": "screens"
   },
@@ -924,7 +924,7 @@
    "x": 1320,
    "y": 7920,
    "w": 360,
-   "h": 1935,
+   "h": 1952,
    "title": "7.4 · Automatic double",
    "page": "screens"
   },
@@ -941,7 +941,7 @@
    "x": 3760,
    "y": 300,
    "w": 860,
-   "h": 880,
+   "h": 940,
    "title": "1.9 · Where the name appears: Home, launch, icon, launcher label, store",
    "page": "screens"
   },
@@ -1006,7 +1006,7 @@
    "y": 6400,
    "w": 390,
    "h": 844,
-   "title": "6.9 · More: the Automatic doubles switch, New match, help",
+   "title": "6.9 · More: the Automatic doubles switch, New match, About",
    "page": "screens"
   },
   "X-More.dc.html": {
@@ -1086,7 +1086,7 @@
    "y": 10460,
    "w": 390,
    "h": 844,
-   "title": "8.8 · Leave match asks first",
+   "title": "8.8 · Leave match asks first: leaving forfeits the match",
    "page": "screens"
   },
   "O-TheyLeft.dc.html": {
@@ -1094,7 +1094,7 @@
    "y": 10460,
    "w": 390,
    "h": 844,
-   "title": "8.9 · What the other player sees: White left",
+   "title": "8.9 · What the other player sees: White left, so you win the match",
    "page": "screens"
   },
   "H-Small-YourMove.dc.html": {
@@ -1625,7 +1625,7 @@
    "size": "s",
    "fill": "green",
    "page": "screens",
-   "text": "Decided\n\n• Approved: everything in rounds 1 and 2 (see the handoff doc's Behaviour changes and decisions).\n• Round 3: online matches designed for later; platform Back; captures keep overlapping icons; fonts are bundled.\n• Not going ahead: the 500 ms delay, the Pass-and-play handover.\n• Parked: cube on the left, coins.\n\nTo confirm\n\n1. Online matches: colours swap each game; leaving between games ends the match with no winner.\n2. When a change to the Automatic doubles switch takes effect."
+   "text": "Decided\n\n• Approved: everything in rounds 1 and 2 (see the handoff doc's Behaviour changes and decisions).\n• Round 3: approved, including the five proposals: one haptic list, other phone heights, the match score on the strips online, colours swapping each game, and leaving an online match between games as a forfeit (an expired seat counts the same).\n• Not going ahead: the 500 ms delay, the Pass-and-play handover.\n• Parked: cube on the left, coins.\n\nTo confirm\n\n1. When a change to the Automatic doubles switch takes effect."
   },
   "k-k1": {
    "x": 0,
@@ -1826,7 +1826,7 @@
    "size": "s",
    "fill": "blue",
    "page": "screens",
-   "text": "Online matches (built later)\n\nThe board stays where it is online: the match score doesn't need the ledger's band. The nav bar says “Match to 15”, and each strip carries that player's score after the name, in `number`, behind a rule. Stake stays on the cube; material stays after the captures.\n\n• After a game that doesn't end the match: Next game · Leave match. Next game waits until both are ready; colours swap each game, and the opponent is named by their new colour.\n• Between games, Back keeps your seat, as in a game. Your opponent sees “White has left the app. Their seat is kept.”\n• Leave match asks first and ends the match for both, with no winner. The other player sees who left and the final score. A seat that expires between games ends the match the same way.\n• Match over: New match (with the same player, when both are ready) · Home.\n• Join copy changes to a match to 15."
+   "text": "Online matches (built later)\n\nThe board stays where it is online: the match score doesn't need the ledger's band. The nav bar says “Match to 15”, and each strip carries that player's score after the name, in `number`, behind a rule. Stake stays on the cube; material stays after the captures.\n\n• After a game that doesn't end the match: Next game · Leave match. Next game waits until both are ready; colours swap each game, and the opponent is named by their new colour.\n• Between games, Back keeps your seat, as in a game. Your opponent sees “White has left the app. Their seat is kept.”\n• Leave match asks first and forfeits the match: the other player wins it and is told that White left. A seat that expires between games counts the same as leaving.\n• Match over: New match (with the same player, when both are ready) · Home.\n• Join copy changes to a match to 15."
   },
   "s-heights": {
    "x": -600,

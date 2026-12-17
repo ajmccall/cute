@@ -126,8 +126,8 @@ All ink, never colour: heat only ever means the stake. Values at the reference b
 ## Online matches (built later)
 
 - A match to 15 online, as in Pass-and-play, with the board where it is now. The nav bar title says "Match to 15"; each player's score sits on their own strip after the name, in `number`, behind a `rule`.
-- After a game that doesn't end the match: Next game · Leave match. The next game starts when both are ready; colours swap each game (proposed), and the opponent is named by their new colour.
-- Leave match asks first and ends the match for both, with no winner; the other player is told who left and the final score (proposed). Going Home only keeps your seat, as in a game; your opponent sees that you've left the app.
+- After a game that doesn't end the match: Next game · Leave match. The next game starts when both are ready; colours swap each game, and the opponent is named by their new colour.
+- Leave match asks first and forfeits the match: the other player wins it, and is told who left. A seat that expires between games counts the same as leaving. Going Home only keeps your seat, as in a game; your opponent sees that you've left the app.
 - Match over: New match · Home.
 
 ## Iconography

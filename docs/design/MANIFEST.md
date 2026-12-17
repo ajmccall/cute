@@ -10,26 +10,19 @@ These files are copies of three Claude artifacts. Each is private to Alasdair, s
 
 | Artifact | Link | Id | Version |
 | --- | --- | --- | --- |
-| Handoff doc (Claude Doc) | https://claude.ai/artifact/NWAZ8myCkKnQaJLWtJVxhb | doc `ae225e7b-96f2-4d3a-8420-cf56abd650fe`, tab `cfc41d5b-63f8`, body node `6a552a02-7f04` | rev 36 |
-| Design canvas | https://claude.ai/artifact/Jv1nMscPd2yH1Ve6HjLQxM | slug `9112424d-88af-4f1c-9097-e5bc29ce1a1e` | `1797542091-966a` |
-| Design system | https://claude.ai/artifact/Q9j6yTtmTrj9YdGS5rAiTA | slug `bb7a1613-2f06-4f73-a71b-e3823f968669` | `1797542089-b123` |
+| Handoff doc (Claude Doc) | https://claude.ai/artifact/NWAZ8myCkKnQaJLWtJVxhb | doc `ae225e7b-96f2-4d3a-8420-cf56abd650fe`, tab `cfc41d5b-63f8`, body node `6a552a02-7f04` | rev 40 |
+| Design canvas | https://claude.ai/artifact/Jv1nMscPd2yH1Ve6HjLQxM | slug `9112424d-88af-4f1c-9097-e5bc29ce1a1e` | `1797544860-0fd5` |
+| Design system | https://claude.ai/artifact/Q9j6yTtmTrj9YdGS5rAiTA | slug `bb7a1613-2f06-4f73-a71b-e3823f968669` | `1797545256-205a` |
 
 ## Errata
 
 These corrections override the handoff where they differ. Alasdair approved them in [Can both native teams build from the approved design handoff?](https://github.com/ajmccall/cute/issues/150#issuecomment-7819457695) and [Pull and approve the round-three design handoff](https://github.com/ajmccall/cute/issues/158).
 
-**At rev 36:**
+**None stand at rev 40.** Rev 40 fixed the three corrections raised against rev 36:
 
-1. **The five rows marked Proposed are approved.** The rows are:
-   - the one haptic list;
-   - short and tall screens;
-   - the online match score on each strip with "Match to 15";
-   - colours swapping each game;
-   - leaving an online match.
-
-   The leaving row is approved with the change in item 2.
-2. **Leaving an online match between games forfeits it.** The other player wins the match, and a seat that expires between games counts the same as leaving. This replaces "ends it for both, with no winner", wherever the handoff says it: the behaviour-changes table, Online matches, 8.8 and 8.9. It is the design's working rule, and the Online matches feature confirms it in the schema.
-3. **Layout specification, More sheet:** "Its lowest rows only open help" should read "Its lowest row opens About (5.7)". Help holds only About.
+1. **The five rows marked Proposed are approved.** All five rows in Behaviour changes and decisions now read Approved: the one haptic list, short and tall screens, the online match score on each strip with "Match to 15", colours swapping each game, and leaving an online match. The table's introduction says round three's changes and proposals were approved, and the open item asking for their approval is gone. No row or line is marked Proposed.
+2. **Leaving an online match between games forfeits it.** The handoff now says so everywhere it said "ends it for both, with no winner": the behaviour-changes row, Online matches, 8.8 ("you forfeit and the other player wins the match") and 8.9 ("They left: you win"). A seat that expires between games counts the same as leaving. The Online matches feature still confirms the rule in the schema.
+3. **Layout specification, More sheet:** it now reads "Its lowest row opens About (5.7)".
 
 Rev 36 fixed the three corrections raised against rev 23:
 
@@ -39,23 +32,24 @@ Rev 36 fixed the three corrections raised against rev 23:
 
 ## How this pull was made
 
-- **Handoff:** read from the doc body at rev 36 and converted to Markdown, the same way as the round-two copy. Docs export returns the file only as inline base64, which can't be written to disk faithfully. One embedded diagram, "cube places · 5 places, 7 moves", is left as a placeholder line. The doc's open-items checklist is kept as `- [ ]` items. On the next pull, read with `sinceRev: 36`.
-- **Canvas:** `canvas.json`, `Prototype.dc.html`, and every frame on the two pages the handoff says to build from: Scoresheet screens (86 frames: `S-*`, `X-*`, and the new `AN-*`, `H-*`, `O-*` and `SPEC-*`) and Prototype. The `AN-*` frames are row 10, Android at 200% text, which sits on Scoresheet screens, so they are included.
-- **Components are now included.** The round-two pull missed the components the frames import. This pull adds `Board.dc.html`, `Cube.dc.html` and `Captures.dc.html`, the only `<dc-import>` targets in the pulled files. They import nothing further. It also adds `ds/chess-up-to-11/tokens.json`, the canvas's copy of the design-system tokens that `canvas.json` names. That copy is older than `system/tokens.json`.
+- **Handoff:** read from the doc body at rev 40 and converted to Markdown, the same way as the earlier copies. Docs export returns the file only as inline base64, which can't be written to disk faithfully. One embedded diagram, "cube places · 5 places, 7 moves", is left as a placeholder line. The doc's open-items checklist is kept as `- [ ]` items. On the next pull, read with `sinceRev: 40`.
+- **Canvas:** `canvas.json`, `Prototype.dc.html`, and every frame on the two pages the handoff says to build from: Scoresheet screens (86 frames: `S-*`, `X-*`, `AN-*`, `H-*`, `O-*` and `SPEC-*`) and Prototype. The `AN-*` frames are row 10, Android at 200% text, which sits on Scoresheet screens, so they are included. The set of frames on those pages is unchanged since round three.
+- **Components:** `Board.dc.html`, `Cube.dc.html` and `Captures.dc.html`, the only `<dc-import>` targets in the pulled files. They import nothing further. Also `ds/chess-up-to-11/tokens.json`, the canvas's copy of the design-system tokens that `canvas.json` names. That copy is older than `system/tokens.json`.
 - **Canvas images:** every `/_blob/` id the pulled files reference is saved as `assets/<id>.svg`, 36 in all. `Board.dc.html` and `Captures.dc.html` hold the ids for all three piece sets (a, b and c). The build frames draw only set c, whose 12 files are byte-identical to the design-system pieces. The canvas's other 12 assets aren't referenced by any pulled file, so they are skipped.
 - **Skipped:** frames that belong only to the earlier-exploration pages: Directions (`A-*`, `B-*`, `C-*`, `Main`), Cube on the board (`K-*`), Cube bar options (`V-*`) and Cube in play (`P-*`). No build-page frame references them.
 - **Runtime:** every frame loads `./support.js`, and the canvas page comes from the design tool's own runtime (`artifact-type/*`, `index.html`). These are the artifact type's files, not the designers', so they aren't copied. **The frames need the design tool's runtime to render**; open them in the canvas artifact. They also load Space Grotesk, IBM Plex Mono and other faces from Google Fonts.
-- **Design system:** everything under `project/` is saved under `docs/design/system/`, including the Android resource XML under `assets/Android/res/` and `assets/Lockup/geometry.json`. All 41 uploaded assets are saved under the group and file name that `design-system.json` gives them: Brand 2, Lockup 5, iOS 10, Android 10, Pieces 12. No round-two file was removed from the design system.
-- **Checking:** every file's sha256 is the one listed by `list_files` or `list_assets`, except `handoff.md`, which is generated. SVG assets come back from `read_asset` as text, so each was written and then checked against its listed sha256. The PNGs and the PDF were saved as binary and checked the same way. Round-two copies whose sha256 hadn't changed were kept.
+- **Design system:** everything under `project/` is saved under `docs/design/system/`, including the Android resource XML under `assets/Android/res/` and `assets/Lockup/geometry.json`. All 127 uploaded assets are saved under the group and file name that `design-system.json` gives them: Brand 2, Lockup 5, iOS 12, Android 10, Pieces 12, Screens 86. (The round-three manifest gave iOS as 10; it was 12 then too.)
+- **Screens, the benchmark images:** the design system's new Screens group holds a PNG of every frame on Scoresheet screens, named by screen number and name as in the handoff's state table (`1.1-launch.png` … `12.4-spec-artwork.png`), saved under `system/assets/Screens/` with the group's README. Compare builds against them. Each is at 2× the frame's size in points: 780 × 1688 for the 390 × 844 reference phone; rows 7 and 10 are 360 wide and as tall as their content, with a dashed line at the bottom of the first screen (640); row 9 is that phone's own width; the spec sheets are their own size. Per the README, the iOS back button's label (Home, Back) is drawn in a stand-in for the system font, so compare its size and place, not its letterforms, and no status bar is drawn: the top 54 points are left for it. They were exported from canvas version `1797544860-0fd5`, the one pulled here. The 86 PNGs add 14 MB.
+- **Checking:** every file's sha256 is the one listed by `list_files` or `list_assets`, except `handoff.md`, which is generated. SVG assets come back from `read_asset` as text, so each was written and then checked against its listed sha256. The PNGs and the PDF were saved as binary and checked the same way. Every canvas and design-system `project/` file was fetched again and compared byte for byte with the round-three copy; the unchanged ones were kept.
 - **Couldn't fetch:** nothing. No sha256 mismatches.
 
-**Changes since round two:** canvas 72 files added, 52 changed, 4 unchanged, none removed. Design system 36 added, 18 changed, 33 unchanged, none removed. The handoff moved from rev 23 to rev 36.
+**Changes since round three:** canvas 14 files changed (`canvas.json`, `Prototype.dc.html` and frames 1.9, 6.2–6.6, 6.8, 7.3–7.5, 8.8 and 8.9), 78 unchanged, none added or removed; its 36 images are unchanged. Design system: 87 files added (the Screens README and its 86 PNGs), 5 changed (`README.md`, `design-system.json`, the ConfirmDialog README and the MoreSheet README and preview), 82 unchanged, none removed. The handoff moved from rev 36 to rev 40.
 
 ## Files
 
 | Saved as | Source | sha256 |
 | --- | --- | --- |
-| `docs/design/handoff.md` | doc rev 36 (converted) | `0619362be568a53c59a76787b1a68e12243fac37a4791790eb8ac3bfd0d5825b` (generated; compare the rev, not this) |
+| `docs/design/handoff.md` | doc rev 40 (converted) | `604636ccf4001d189838178cdcdcc561becea1a19e3dcf44c6f76aa9c551a9a3` (generated; compare the rev, not this) |
 | `docs/design/canvas/AN-Answer.dc.html` | canvas `project/AN-Answer.dc.html` | `61ae0749132eb5c28128dda9c86e4cfb0e705945d10a5147f1ae58e69895a55f` |
 | `docs/design/canvas/AN-Auto.dc.html` | canvas `project/AN-Auto.dc.html` | `66a0901ec30dd9a173d23d911af8fb1947c26e69d7a4928d652c810b2703bc0b` |
 | `docs/design/canvas/AN-Home.dc.html` | canvas `project/AN-Home.dc.html` | `14cec7ee1f1c0b3136afb9f656c98ae84e8eb9b4cc95774df2b05e16101d5691` |
@@ -98,7 +92,7 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/canvas/assets/f67b40e3d1def43007e20ee7c1422cfc.svg` | canvas asset `f67b40e3d1def43007e20ee7c1422cfc` (set a black king) | `ecd95e60a7b9ce8d4d58b469e31430659cc11db4dfa4f9dd870f9cfc83a05a48` |
 | `docs/design/canvas/assets/ff14285ab9adafd99e53ef01060285b1.svg` | canvas asset `ff14285ab9adafd99e53ef01060285b1` (set b black rook) | `f8fc5f572372747a195266d7bcfc2d04101ae482eda03cf324c11f6cbc13b28f` |
 | `docs/design/canvas/Board.dc.html` | canvas `project/Board.dc.html` | `f7e442d460386313fcddbc4913709cb0e8d5823579da221526f5e8b71711f750` |
-| `docs/design/canvas/canvas.json` | canvas `project/canvas.json` | `9f1ec138242eb98ed3ddd23b3b66ad73fa31cc6b1255c4eeee4d77058887c21b` |
+| `docs/design/canvas/canvas.json` | canvas `project/canvas.json` | `90c6b856f600dba8fc6b64b67d6f0b379f69d7d80f9a3ab297d773323939f18c` |
 | `docs/design/canvas/Captures.dc.html` | canvas `project/Captures.dc.html` | `061ebb07c7a28fee5c78995a7ff780b95cf97cde9153700208d8c92449d92d7e` |
 | `docs/design/canvas/Cube.dc.html` | canvas `project/Cube.dc.html` | `6f9e8bd7163b97db64df9d4a41ad51406414f946c4610192cb8ef3639a17f794` |
 | `docs/design/canvas/ds/chess-up-to-11/tokens.json` | canvas `project/ds/chess-up-to-11/tokens.json` | `b4aeda71ae328e6606cf4ccebb4a05cc817984782cdb139cda2d0b565c2b1bc1` |
@@ -110,13 +104,13 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/canvas/O-Away.dc.html` | canvas `project/O-Away.dc.html` | `74c2a6bb10d529d56c04353cddc33d0850ef4c742003ee5e52e581f0d1a2a366` |
 | `docs/design/canvas/O-GameOver.dc.html` | canvas `project/O-GameOver.dc.html` | `0b47d769679f28e4acfff6cc9450332c2bab9909883c7b0a0e6a56cc0968b44f` |
 | `docs/design/canvas/O-Join.dc.html` | canvas `project/O-Join.dc.html` | `7857388b59fc842e0dbc9566fa111c4593ec9944b040c526c7ecf35a906748b0` |
-| `docs/design/canvas/O-LeaveConfirm.dc.html` | canvas `project/O-LeaveConfirm.dc.html` | `55425364887381c742f04c7ab1f61ca764d060a39c9e1a59d27f2516c6d5e7a8` |
+| `docs/design/canvas/O-LeaveConfirm.dc.html` | canvas `project/O-LeaveConfirm.dc.html` | `f9f0e2f94d1f31beefb286b360affe35927e5bc530d236ede600433ae3db161b` |
 | `docs/design/canvas/O-MatchOver.dc.html` | canvas `project/O-MatchOver.dc.html` | `c08fa90022097ad4fe851f70431c6fd49206e1853a9e6d1444004b7165a1398f` |
 | `docs/design/canvas/O-NextStart.dc.html` | canvas `project/O-NextStart.dc.html` | `c25fddc26c08bc1a545f3136d551988cb7523bd9a7abf761c4751cb993a82e62` |
 | `docs/design/canvas/O-NextWaiting.dc.html` | canvas `project/O-NextWaiting.dc.html` | `59e9e95293a97ae4bbeaba8f8a3bdbe4f27a136e87428a5990574b0db17e4b0b` |
-| `docs/design/canvas/O-TheyLeft.dc.html` | canvas `project/O-TheyLeft.dc.html` | `12aaeadb7c94936abe8ad98c17e10ea5648bed931e3fbb154bd4ec48c696565a` |
+| `docs/design/canvas/O-TheyLeft.dc.html` | canvas `project/O-TheyLeft.dc.html` | `72e86c2e8a885ae81c07eb207f62163f57175093e2e7df0cb3a9cd28fe7cca19` |
 | `docs/design/canvas/O-YourMove.dc.html` | canvas `project/O-YourMove.dc.html` | `ac5cbcb0c06f53a229ed031467b88409aa203a7d537eef1741ef03bb5753f541` |
-| `docs/design/canvas/Prototype.dc.html` | canvas `project/Prototype.dc.html` | `a69fe19f6652bdde40e39516347e45b3fa438a4bd52d8df0fe69ad9805952ad6` |
+| `docs/design/canvas/Prototype.dc.html` | canvas `project/Prototype.dc.html` | `bc6166c4018c2db7edad0e182dbd3f7997dccf65ba4f01cea50ab943c1944632` |
 | `docs/design/canvas/S-About.dc.html` | canvas `project/S-About.dc.html` | `83825e1eb1b67bc4ba12f52ba9a50236f2da931d0e2192698de1487b71fc5997` |
 | `docs/design/canvas/S-Answer.dc.html` | canvas `project/S-Answer.dc.html` | `a896208a1a5921a1df42a51e27ae139eb117bbd84bde7bf4f3801c1e787244c9` |
 | `docs/design/canvas/S-AutoAnswered.dc.html` | canvas `project/S-AutoAnswered.dc.html` | `845fdf3c6bd82b144181b2712c1a8d0840b6dc0e225330f5ce74c19005a08750` |
@@ -141,20 +135,20 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/canvas/S-Launch.dc.html` | canvas `project/S-Launch.dc.html` | `38a1d8f738cd8f7056e0cecc3f2ca39bee1a8cc3c843487fbefd2d98a2259684` |
 | `docs/design/canvas/S-Loading.dc.html` | canvas `project/S-Loading.dc.html` | `c627dd9eb9239b1702d8db57e592cfb2aaeac0a48953a643618d5f13a922667c` |
 | `docs/design/canvas/S-More.dc.html` | canvas `project/S-More.dc.html` | `f0069da2cc8697751fd0884909bb9f4aacf4cb02af85302d981327b079f71343` |
-| `docs/design/canvas/S-Name.dc.html` | canvas `project/S-Name.dc.html` | `f9c34e7a4903529ea2f2ceeac3ef3218c31ccf1031957df693b1110fddfc5d8a` |
+| `docs/design/canvas/S-Name.dc.html` | canvas `project/S-Name.dc.html` | `0a7628c0edcf047e5e0a62319110e22621f8d5d5c22707fa7a04a76d7958ee1c` |
 | `docs/design/canvas/S-NotSent.dc.html` | canvas `project/S-NotSent.dc.html` | `74ecd39d9d827c8e31d18cfe02e24c5168f17189e3fb29711ea7784dd41b7ef6` |
 | `docs/design/canvas/S-Offered.dc.html` | canvas `project/S-Offered.dc.html` | `bfa4801106799fe31e0c0e05e3999c07b2a3cecf56be8050aa804944d9022555` |
 | `docs/design/canvas/S-Offline.dc.html` | canvas `project/S-Offline.dc.html` | `be93fc0a05d91caa3d51c7d5424e67d7e3e4403df62c32a3543472c2432813c5` |
 | `docs/design/canvas/S-PPAgree.dc.html` | canvas `project/S-PPAgree.dc.html` | `67401b7acf4015be2aefac528fa8da71aafde5f5a58619ea6d7dcc04af34f570` |
-| `docs/design/canvas/S-PPAutoBlack.dc.html` | canvas `project/S-PPAutoBlack.dc.html` | `f7ed53a84aff727e24a71997a559c20abb93e85e8449a4544d22e5a4955074c7` |
-| `docs/design/canvas/S-PPAutoDraw.dc.html` | canvas `project/S-PPAutoDraw.dc.html` | `81ee319c07070a41a765f367514c7b61f69396a2e2e132440ea0e2e88bc2a1af` |
-| `docs/design/canvas/S-PPAutoWhite.dc.html` | canvas `project/S-PPAutoWhite.dc.html` | `bafb003907811fa04a36eb3838e0897f8fbf515a37276e05b4bf62bd12f95acb` |
-| `docs/design/canvas/S-PPGameOver.dc.html` | canvas `project/S-PPGameOver.dc.html` | `630d03f9e3e6dcd2dbbdfcff1572ebe48f20ee4086a3aafe5244041299474c42` |
-| `docs/design/canvas/S-PPMatchOver.dc.html` | canvas `project/S-PPMatchOver.dc.html` | `4d5909c1c23fc229f3aba6946eaaaed029c863eec91e2358b5367da2a0ee3c1f` |
+| `docs/design/canvas/S-PPAutoBlack.dc.html` | canvas `project/S-PPAutoBlack.dc.html` | `bcad8b2e140f04f62b59abd31d5d27b1f95b535a729010f00a46c4707b09c297` |
+| `docs/design/canvas/S-PPAutoDraw.dc.html` | canvas `project/S-PPAutoDraw.dc.html` | `c4eb6aee661cd037fba3476db1fc3eec9af21b809b4c4a105c5c313a900e2bca` |
+| `docs/design/canvas/S-PPAutoWhite.dc.html` | canvas `project/S-PPAutoWhite.dc.html` | `fd03ef8e3497db3ff505eeec33edc067cb24629de83416cf481a94c0b46ca021` |
+| `docs/design/canvas/S-PPGameOver.dc.html` | canvas `project/S-PPGameOver.dc.html` | `ed98537ee77f013927dae06d4a3e64649ccc00e8ba225ab19e5e191907c2555a` |
+| `docs/design/canvas/S-PPMatchOver.dc.html` | canvas `project/S-PPMatchOver.dc.html` | `b2e6aff05503c20e8df1cf81aeca55da9dececd9e41a178c40e5bd7c3b0ce532` |
 | `docs/design/canvas/S-PPMore.dc.html` | canvas `project/S-PPMore.dc.html` | `70e344262ffb4cb3e8eb162fe0acf78213d8fa0763f1ca81a66a407910b65e01` |
 | `docs/design/canvas/S-PPMove.dc.html` | canvas `project/S-PPMove.dc.html` | `24103ef9674a50d83bee5db8b5fc9b086ae1f9bd14bf48f7271a2e332df24e80` |
 | `docs/design/canvas/S-PPNewMatch.dc.html` | canvas `project/S-PPNewMatch.dc.html` | `3484dd127b0c11a9c1aa9f108c9ff7c0a65bcc5c5ba33bf7ccba968d8d12a40b` |
-| `docs/design/canvas/S-PPPending.dc.html` | canvas `project/S-PPPending.dc.html` | `58a2d9730b38e02197b7821a7bed098e28f04e177193e0491e501162f8c9de00` |
+| `docs/design/canvas/S-PPPending.dc.html` | canvas `project/S-PPPending.dc.html` | `0cc00012c3131a8c84ac665f4638b5097e97ba6139e73ded5f0a20fb7fedd43b` |
 | `docs/design/canvas/S-PPReadFailed.dc.html` | canvas `project/S-PPReadFailed.dc.html` | `b57f5b3b3f014bafefd7d032b8e560bbfdcbed07193540c294a611a83c360abf` |
 | `docs/design/canvas/S-PPSaveFailed.dc.html` | canvas `project/S-PPSaveFailed.dc.html` | `a35bce7a89317009b7cc636c8b5eb61d83604b4724c6106585b1265f0cbe38f1` |
 | `docs/design/canvas/S-Promote.dc.html` | canvas `project/S-Promote.dc.html` | `15435f7750f0b2144a73554b528c3202c208994b1c5aee43b1d97eef656ad7b6` |
@@ -179,10 +173,10 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/canvas/SPEC-Home.dc.html` | canvas `project/SPEC-Home.dc.html` | `88ace1ffba3b907d979c9a89f52242047bb37b45a369384c3abf0c89c6499f79` |
 | `docs/design/canvas/SPEC-Outside.dc.html` | canvas `project/SPEC-Outside.dc.html` | `b9b888042d063799fc3ffe76158c0eb7ba29122241dd80b62ce9886c8e82847d` |
 | `docs/design/canvas/X-Answer.dc.html` | canvas `project/X-Answer.dc.html` | `23e9517cefe527c438bfdb3b80258425fe422e054350df6975d32cbe7b36216e` |
-| `docs/design/canvas/X-Auto.dc.html` | canvas `project/X-Auto.dc.html` | `6851599e0b1eb6665fb5efd8c60e6fa75f281eb1adb8d00449ac74219db28924` |
+| `docs/design/canvas/X-Auto.dc.html` | canvas `project/X-Auto.dc.html` | `d62ad3c5fcd7b8bca2ce65710afca72176d7e4d9a060b9b73edf3d11333fb347` |
 | `docs/design/canvas/X-Home.dc.html` | canvas `project/X-Home.dc.html` | `f4886c1e13a2f75a33edd63a657f1f46edbbc39c500472299408943d8f3904b0` |
-| `docs/design/canvas/X-More.dc.html` | canvas `project/X-More.dc.html` | `9d04aa38de690c7262c2b23a70a5f8f9e2e2ac5decaf76071c94df3db7a047e1` |
-| `docs/design/canvas/X-PPAnswer.dc.html` | canvas `project/X-PPAnswer.dc.html` | `1ce6e57ef6304c48c9c65c3efb14e16b3bced4324ab7b6693bb462b971551872` |
+| `docs/design/canvas/X-More.dc.html` | canvas `project/X-More.dc.html` | `cc794c23ac98d0b933070594317577c035a180e7e6220354ce1a616bfbfaaeea` |
+| `docs/design/canvas/X-PPAnswer.dc.html` | canvas `project/X-PPAnswer.dc.html` | `3553c3ceeb0f357fee612dbb05cbbff0c82c3e8c994ee6a878be81eef0a8cef7` |
 | `docs/design/canvas/X-YourMove.dc.html` | canvas `project/X-YourMove.dc.html` | `efb0ee6d8327575585d2fdf8706232dd0bc587ee6c519dd1b4ac7c814fa54fe0` |
 | `docs/design/system/assets/Android/ic_launcher_background.svg` | design-system asset `e7eb616d93bbcd2eb187dbbbfb73a4e8` | `1c15460b377ba832fe30bebd9913f481375f0c1c1148cde3965101d36f72ca73` |
 | `docs/design/system/assets/Android/ic_launcher_foreground.svg` | design-system asset `6133d0adbae4e5947ec71216868e1142` | `d46bdadfd2b7b6935c91f5ec07c94d685d1176157b0f49d8eeb4f203f24cf8cc` |
@@ -236,6 +230,93 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/system/assets/Pieces/white-pawn.svg` | design-system asset `bd15514ee04679babd124f902fdcaefb` | `e1f8cfe443295da889cb0d5046f2215488d1a1e3032b3460528f83aea698c3bf` |
 | `docs/design/system/assets/Pieces/white-queen.svg` | design-system asset `cef94efd83e3ed387c3b28d6c6487452` | `741f13f9b66e1f61e4f2c8f72407eb4b090664a379880a8dc4dcdb96a29117a5` |
 | `docs/design/system/assets/Pieces/white-rook.svg` | design-system asset `4d8efee837e2ba2f62e71031025824f8` | `d1505850611a9e8060a8dc330a0800579fcbce1001f653976e68ad592a5db7c1` |
+| `docs/design/system/assets/Screens/1.1-launch.png` | design-system asset `83c5a61f73442e4022613df4300d8702` | `e5d1d86c25bcc6c844f20f575687e8b25270ab56eb132a17754150e2bcf624e2` |
+| `docs/design/system/assets/Screens/1.2-home.png` | design-system asset `ff86ddebf16bb456e532360c46d48c44` | `7cf06df5a83c9adca1baed78f9f17f1bf290b14e6d458be515a1379d3822784c` |
+| `docs/design/system/assets/Screens/1.3-join.png` | design-system asset `572e7029ecfbb20fad59e591344a70f9` | `c8b012adb8f75d5b64b6a738d3d0ab2a237652ee48db3353730703e663db0234` |
+| `docs/design/system/assets/Screens/1.4-resume.png` | design-system asset `9f2c42b6f9abc159641f74d8295cdb77` | `334d58b06c7f1a6b550389a6b964df93ec43491d997e293e1a20c92aafa12764` |
+| `docs/design/system/assets/Screens/1.5-joining.png` | design-system asset `ee6423cca98e846d34208fc965ad2c01` | `cda317486197e4f8020c3663ec636f9cafec365c64a79546165174191eab3f8e` |
+| `docs/design/system/assets/Screens/1.6-waiting-for-an-opponent.png` | design-system asset `402b04d4ddfb816acd0842c959b24f2b` | `43b53ac6a25d359e605bf9b667cdde81f668e4b76156bceda86c2fec471d84a0` |
+| `docs/design/system/assets/Screens/1.7-join-not-confirmed.png` | design-system asset `7f599cfce118e129e3a13f8b25ca128a` | `e85237d704cc3c5c2905c6ca829006c749de81ec2691b1c3ea91fa7a1f20c088` |
+| `docs/design/system/assets/Screens/1.8-couldnt-join.png` | design-system asset `abf7e86a7f02f200ca82e883db927188` | `502895346d29057bf05f2da9954b224a824cfe1a29f66884ebbf4770b56e1fe6` |
+| `docs/design/system/assets/Screens/1.9-where-the-name-appears.png` | design-system asset `bd9fefafe3986cf021d9e1251908a61a` | `92a9264df88a5d637a2290ccfa6cb566fe55ad90b4edc8bea9d96ca48d61b923` |
+| `docs/design/system/assets/Screens/2.1-your-move.png` | design-system asset `866f06a86a8d316cb146898f5919ccf7` | `e434c86bc61c77ae50ee37603ac8578b95a4a9d4ef16524b85082bdb8dedddaa` |
+| `docs/design/system/assets/Screens/2.2-piece-selected.png` | design-system asset `534d3830420a8f1c663a63f51c4704a1` | `348f96678eda749c1773b00eb4e080ccafa7c1c7c9fbb94785ab8da4376a2deb` |
+| `docs/design/system/assets/Screens/2.3-opponents-move.png` | design-system asset `f5c70a14d8b4e63c2eb27a0bf32f647d` | `bd8bd5b3db56c8acb06fb46b30c3ad8a1053d0686af33168ba2b30d3e07f9f44` |
+| `docs/design/system/assets/Screens/2.4-sending-your-move.png` | design-system asset `b3ecb8305c28f346ae44bd86b94a01ba` | `fb713c0fa18306222be85f7d0a8e68c54360f19f09d0dd3cd17e3d7029da6ffd` |
+| `docs/design/system/assets/Screens/2.5-move-not-sent.png` | design-system asset `ccd1e9073df5712e2e36b9da7ed49036` | `a95fa99d37a81b460e40bee5708c07498b30bc91a220f8cc0c2c3ae546bd03dd` |
+| `docs/design/system/assets/Screens/2.6-promotion.png` | design-system asset `471d82b81ffcd9bc571f1e29b4b9d5de` | `e0ac941525c2c9080ae9ea8d9b20733f59341412710a8a1fc4f262ad2f547d56` |
+| `docs/design/system/assets/Screens/3.1-you-doubled-waiting.png` | design-system asset `dc4316a3a561680db6cee58f8a82b37d` | `0b1fdb745c8f178fbcc08c4a3b44ea93ee2032855d4b0fe3cb2c343992bf90ef` |
+| `docs/design/system/assets/Screens/3.2-answer-a-double.png` | design-system asset `0a02ddfe5f0fd78d16387101b739a5ff` | `fea6e6f67bc5d679d37a9be66831a754e369699420b89594b58997dc9fad7ac8` |
+| `docs/design/system/assets/Screens/3.3-you-took.png` | design-system asset `158ccb429e955a9d99ae53217c802fb5` | `1a8afb427571c1c534aa31d1fdcdd9968e733c97b779eb902b993d932b7bfd4b` |
+| `docs/design/system/assets/Screens/3.4-they-took.png` | design-system asset `1e5fb89c469669daa1518ba50d98c7a6` | `d7bca355eaeb3bc711956ec195cc4c14fc9c02a8665eb3d1474d3c22d3204e19` |
+| `docs/design/system/assets/Screens/3.5-you-offered-a-draw.png` | design-system asset `4b01ccf2eaefc2929e0a6c9d4e07352b` | `ede4bbcdb1248a4f12ed18a3f1a42e3fe251fe07ecc1f3e075f7f015c1ae0004` |
+| `docs/design/system/assets/Screens/3.6-your-offer-stands.png` | design-system asset `4740503df066ad98dc6094a649dc6e62` | `7c1ea26b117e3d5397c3a2609331097cfd5fdf2b8bfe16fbc42c810325ceaea1` |
+| `docs/design/system/assets/Screens/3.7-answer-a-draw-offer.png` | design-system asset `3d1a5419084d9264019adae34632d2a5` | `3c1723760050fcc0cda07bb2c00d73839fbdcc5648c2b4cdef702d63bb6d7cf1` |
+| `docs/design/system/assets/Screens/3.8-draw-declined.png` | design-system asset `a2bf7d2a04b7efeb6f3202479a024717` | `ba724ff623bae0c886605ad3ce8ead110b41acc467ad49e9f2eaec6189f969f0` |
+| `docs/design/system/assets/Screens/3.9-offer-lapsed.png` | design-system asset `16fa073aaa7d88eeeaf74e2dd222e651` | `8bef1d073536e3d3f20ed924582c04f47e7d8082524a97bfd3181a0c34bcbfc4` |
+| `docs/design/system/assets/Screens/3.10-draw-agreed.png` | design-system asset `507f4cdeaf79fda5bc3cd3c377da4de2` | `03075ae255eb2896d7452637c7f7fe323a7024e6689a1f7f60ce56dffaa22750` |
+| `docs/design/system/assets/Screens/4.1-automatic-double.png` | design-system asset `8e841939f37eac230667c821c9f71fd0` | `8f3563ccdd51277b7a3601ba14a75c41764ca7b9a65990955d8f802ab1fdd9ba` |
+| `docs/design/system/assets/Screens/4.2-after-you-answer.png` | design-system asset `616482a77faf2b9747e229058bea387c` | `7e3dfbbe37ce828950115d46def08fb3005b6955630651f47327baf5996c8f1a` |
+| `docs/design/system/assets/Screens/4.3-both-continued.png` | design-system asset `398f6d497b7a266d9a07bfdc467ff565` | `f3d189e0e669e1ce4243f2bdff8ce8e536599a7171b3ce0d37d6f59c8ee67a85` |
+| `docs/design/system/assets/Screens/4.4-one-stopped.png` | design-system asset `5075d3439a7231521de0cfeec5fc99aa` | `1e979750d9cdf03aef3965ea7981fbd2773f6cc31431f84d341d8d67b92fcf1d` |
+| `docs/design/system/assets/Screens/4.5-both-stopped.png` | design-system asset `bbd180c67d5399316a7ffbb3700f2246` | `5784c02b70fb71c7c42ceb26dff3197206455ba3c3b763529df68c0ac9203df8` |
+| `docs/design/system/assets/Screens/5.1-confirm-resign.png` | design-system asset `7f89e0fb0ad2497a23ed0ae7d8140107` | `a1f60eb93f0818df82c0bd00038e5906573a2aafcf23b043c1d7558c405426e2` |
+| `docs/design/system/assets/Screens/5.2-result-double-declined.png` | design-system asset `16ab4e1733c6cbe7115fcfb8c2717b99` | `0840e1e95a83da1a85e5ddd49649c99cc6cc92d6410f327448e85cde57f2c287` |
+| `docs/design/system/assets/Screens/5.3-loading.png` | design-system asset `8e996eeb0282ad2062d6a869b5ed0155` | `313c2c9a0eee2ca0b773c6b618501b2be8848ecb6734e3203315b8105260b967` |
+| `docs/design/system/assets/Screens/5.4-offline.png` | design-system asset `0a582bbb515b429d66d69c6e02d3c315` | `d77d13df882aed8d07293409319f07b6a4b4a7c84a2d2eb8effb69408d1f0b2e` |
+| `docs/design/system/assets/Screens/5.5-game-unavailable.png` | design-system asset `c1eb702e423f168ee41f337c67d0a8b2` | `35076b2963b813905a685867d12b00d9c24082570f38f61a4eddae06ad53efe3` |
+| `docs/design/system/assets/Screens/5.6-more.png` | design-system asset `9b019bb9bc81f74e0c64204bcea79b20` | `4c5d8caefcca1d91d2e975c8dbc0d1b886f0614313f1b8ea210cf9ce4c622e8c` |
+| `docs/design/system/assets/Screens/5.7-about.png` | design-system asset `a2610964c755f668d6bb80fc007e1550` | `063eb89723baeb6306bdb56d7bb6726c5a665e1dd0023079a27d0b1bc32614b1` |
+| `docs/design/system/assets/Screens/6.1-pass-and-play-to-move.png` | design-system asset `7106a36b861dd464b21ac0d2992ad29b` | `3e481939fa458b275dc64de686e0bca394b8009c8575ea4c3a3c10080f07e237` |
+| `docs/design/system/assets/Screens/6.2-pass-and-play-answer.png` | design-system asset `0fc41d747de5e4980fbb0076f5b8cef9` | `163d976417788300fd6fe60432f863244aa0f4ffb385ca2356ac6a538c204d70` |
+| `docs/design/system/assets/Screens/6.3-automatic-double-white-privately.png` | design-system asset `63a38b6405b60b31351a31a6a1a72f21` | `2ebd64c2db3015645e43bdc670e43c62aec8136fbd034c31f2058c9192f1677d` |
+| `docs/design/system/assets/Screens/6.4-automatic-double-black-privately.png` | design-system asset `fc0138a414d1ee04b992295487f780ff` | `2b9255a0954f62145ef7f7ea7a06007ce7dfaafbb8e2823f39bfe9aaa2920a14` |
+| `docs/design/system/assets/Screens/6.5-game-over-match-goes-on.png` | design-system asset `1d7088a755fe178d67871c565d2395bf` | `f291f958adaddc4c78d3ad9024b50cb2e37ac4c7fc2157da6844b3bc21290612` |
+| `docs/design/system/assets/Screens/6.6-match-over.png` | design-system asset `a358a9eed0f0d47a64082ca19ce71a97` | `f8215e7b43452e5fab0fffe85908c1cacb44d206242c5d8f961f23ad9ed6fdc4` |
+| `docs/design/system/assets/Screens/6.7-confirm-new-match.png` | design-system asset `a37ec972649836dfd445015107b3f794` | `64d6b3aa875ec2c2aa9ef5f4fc6e3ca0c280e81dea7c530ebf5a6d416955ace8` |
+| `docs/design/system/assets/Screens/6.8-both-stopped.png` | design-system asset `f907ab313950e9c2c0a7b7f348081db1` | `93a3104ab1f32752c82504ba22b567bad8fec6de74f501baf36c506e9b147f1c` |
+| `docs/design/system/assets/Screens/6.9-more.png` | design-system asset `1c5c296649472b77e2eb3c929d162195` | `19fb906cd92ede0bcface77f1b63f900442da98311cbe4855902138eba63cc2a` |
+| `docs/design/system/assets/Screens/7.1-your-move.png` | design-system asset `f978efc6c6809da6e9df1c9eb737f933` | `40ce014975c2a564d59d8efaa634beb09968a59ced3eb5d6c6ffdf076249f571` |
+| `docs/design/system/assets/Screens/7.2-answer-a-double.png` | design-system asset `fc4763da4b7d0e237b3ced5103c61c92` | `3b11827cd1e177e17f149bfa02472b8db6a1707494ea950622be28ce172817ce` |
+| `docs/design/system/assets/Screens/7.3-pass-and-play-answer.png` | design-system asset `9cef70e6d044a71ed770e59214dfb792` | `79b4c562c848a0476fc68c8d100c17cda7e40174721f90b698be07488660000f` |
+| `docs/design/system/assets/Screens/7.4-automatic-double.png` | design-system asset `58294e2f8f867b0ffd66469f8d7046e7` | `83395537f907a6eba8dc86d7079aabef9db5971c5498e28d1740ed1a7cfb0831` |
+| `docs/design/system/assets/Screens/7.5-more.png` | design-system asset `59906c1ae2db903644c34c2616169c65` | `1157a484cd16959ba44973a63693544dedbe5726bfcb5f7f728f398e8c67ed84` |
+| `docs/design/system/assets/Screens/7.6-home.png` | design-system asset `b643b0acbec7aa473cb218c6204ca8d7` | `dcf6fe9863938d518a55e92c8ef6dc91f550830350c24bd6c8bb3d0c28617429` |
+| `docs/design/system/assets/Screens/8.1-join-a-match.png` | design-system asset `51215b01526b6f0dee6794a9ebd1a072` | `534f1dd44fdbec6316979e080e8cbadc6b6839c591ba704ca86362691c3577c4` |
+| `docs/design/system/assets/Screens/8.2-your-move.png` | design-system asset `33050379d3514e491515938b6824a275` | `f6ea7986bff4fd170ca64bcfaf1c43deff6fe29e9464572466804d6c4999299e` |
+| `docs/design/system/assets/Screens/8.3-game-over-match-goes-on.png` | design-system asset `b60131204f02ced0e64a4582db9ebaab` | `0fd0950799c8d45022065e02ad6d61211c0eff4b0374273871b2a7b2bd4e3e3e` |
+| `docs/design/system/assets/Screens/8.4-waiting-for-the-next-game.png` | design-system asset `ea0a12959502fa079e517cdd937c5502` | `73fb81993c13a9fde1c36b8cb08893e0a15bec3ddbb6d123f0f58493f60f14ee` |
+| `docs/design/system/assets/Screens/8.5-away.png` | design-system asset `7ae6cfdcfeacae4cc8e1f85c70e63120` | `e40c0f4baae032a2b2e5af90313b3a439ca07fe9abb7de219b6fbba41b966ce8` |
+| `docs/design/system/assets/Screens/8.6-next-game.png` | design-system asset `90d6b4d41868ff3866e88c3ab8540f25` | `556a97bd1a9590e80915044110abed2798ab4d0e5ec6953519baa1d1297f70ef` |
+| `docs/design/system/assets/Screens/8.7-match-over.png` | design-system asset `5f665d3bef74fb8555af527c855b4605` | `c3cddecafa03aa072ecdb901d36c2ec12b02a5ba20ac337e6406b4b971988258` |
+| `docs/design/system/assets/Screens/8.8-confirm-leaving.png` | design-system asset `6691b96ef1908da0f608a09ccea0848a` | `edb0c579a64944b32c56a77eaf479be2d9e5e29439527133df94d6cb19dbfddc` |
+| `docs/design/system/assets/Screens/8.9-they-left.png` | design-system asset `e44b50750415341c223831e21fbc6504` | `abc5bd84b9da935c6afcf7713282eea8b92a5f9fe43171980cc4ef8db211ba36` |
+| `docs/design/system/assets/Screens/9.1-small-phone-your-move.png` | design-system asset `c36d50ce868d6a102d6af2fbc802d161` | `30a9d9f87650f3ef9ce578ab7ae9e39f23469754356895f6b7455fe7eb678e70` |
+| `docs/design/system/assets/Screens/9.2-small-phone-answer-a-double.png` | design-system asset `910d653aa9b25d148cdc78eb48c2f058` | `bc2a423c05cad37eef50c540f38b28fe67ec55ce147faa33eb066ebd69824241` |
+| `docs/design/system/assets/Screens/9.3-small-phone-automatic-double.png` | design-system asset `e711957273f1694caf3cb3f24f08529e` | `dafd809fdb1ec49d2d4051df8d45e1a76ce72c4c466cb7d63d6e582281b696b4` |
+| `docs/design/system/assets/Screens/9.4-tall-phone-your-move.png` | design-system asset `46f9ad254e5e105164805aa00d1b4414` | `5ce54ce6c1d5cdfd22c9346969e02fc76bc6b0c6135fb2a248101df5b304901a` |
+| `docs/design/system/assets/Screens/9.5-tall-phone-answer-a-double.png` | design-system asset `4c57a063ac66bafb4d869085b12d320f` | `d7b5ab6048f57fd514eeea342a53c35c01ea26cbbae748367a10b9e3f6805468` |
+| `docs/design/system/assets/Screens/10.1-your-move.png` | design-system asset `5f79d876c4845e492723bffaf3dbcb84` | `e38e4cab19d92c5d2e0bc4cdb84865bdbea0a29c6cd6707241a68a6191839371` |
+| `docs/design/system/assets/Screens/10.2-answer-a-double.png` | design-system asset `da7433bbbd9d16e030f4120c3c1cfacf` | `e6e2a80b3666aae93bb9780a14d9c2c61d22501b208d670f8f81c0ed05134e07` |
+| `docs/design/system/assets/Screens/10.3-pass-and-play-answer.png` | design-system asset `61f52117de7a16393eea48f80e71b8da` | `7ec5321009714b4f6c0e1224cbbc4cdbdd7f0be70762cdc4c394a7c2e617d2fc` |
+| `docs/design/system/assets/Screens/10.4-automatic-double.png` | design-system asset `8393526f45fe7b3e25af51ad2ef9720e` | `0394cc5f0c0885ba0ef8f161ae42ff5299f16bf86d59c3f50f0a0b0ee88af1a5` |
+| `docs/design/system/assets/Screens/10.5-home.png` | design-system asset `0feee707b1ea03f7f21a59f476aeb5d9` | `5731296a088b464b2b74a8de726c82ff618ff6e9a91d41b18b003edcd584763f` |
+| `docs/design/system/assets/Screens/11.1-couldnt-open-your-match.png` | design-system asset `b67a018722a4e2c83476e855d24de987` | `7d806922317f1c1f19aa37e499423344ba33c7757f07731fbf878f6b3273db21` |
+| `docs/design/system/assets/Screens/11.2-match-not-saved.png` | design-system asset `e36c35bcac850ca8d6bbc02c1ef84247` | `2163fac562f188e8c0393a4b20ba7294f5425712f9fb0dea91d98f3db62a5916` |
+| `docs/design/system/assets/Screens/11.3-your-seat-expired.png` | design-system asset `b57df5ff4d2ffdc448a6dab280a59c5d` | `413d1aac4cba37e183e917232f1b85d562cfac6eea24fc18f3d863972bfe8457` |
+| `docs/design/system/assets/Screens/11.4-couldnt-open-your-seat.png` | design-system asset `453b2cd031256bb12669c6b8639952e7` | `f1cc6d6aedf786588db3c62fad13a13b49f4daeaa24d3363567c8437b92db349` |
+| `docs/design/system/assets/Screens/11.5-cancel-not-confirmed.png` | design-system asset `10ff689c8bd33c9c33f8ccc5a445e510` | `f7a88e7a8f65cd6054776f7687008587c21f613a72bc113cdc09ebff356105db` |
+| `docs/design/system/assets/Screens/11.6-action-refused.png` | design-system asset `5bfe88e465041f22bed31e33d2a31070` | `bed99928fcd0f8536ed6e75ccf91b2de3cedafa36ae7e1d521a40034e89865d6` |
+| `docs/design/system/assets/Screens/11.7-check.png` | design-system asset `ca95dbcd6258d8d12d6b7f487a3f2e24` | `f978a6091178f48e28bdd55872f0a16faa44e83812b0adb98c49e204f2203699` |
+| `docs/design/system/assets/Screens/11.8-result-checkmate.png` | design-system asset `8cf1a657ee9b3b913299031db8246985` | `6a75e49aea4f2e68ba2766e33f2e09875323c2b51c10dd9a6bf6e4bfe0cb660b` |
+| `docs/design/system/assets/Screens/11.9-result-stalemate.png` | design-system asset `3c12ef2b55631f94f9bd4511a3be0c5c` | `bd6b956805cd2fb4c69f314bfbceb20e1444f59fac5ca62206e561999e874616` |
+| `docs/design/system/assets/Screens/11.10-result-they-resigned.png` | design-system asset `c11ee7257fd9c666f23f1fd3df2c2380` | `21a59041e1718308d7b935c33c6f89d98daa5a03e0d4a5fdd15e395e612c3fcf` |
+| `docs/design/system/assets/Screens/11.11-confirm-agreed-draw.png` | design-system asset `c30c15c42ec489a2f3ad86b13f9ecb81` | `b57fdad63191b9e97cc748eb304c1408bd1aac72a2412a22a49db153dd113288` |
+| `docs/design/system/assets/Screens/12.1-spec-home.png` | design-system asset `e017d8d9de10e60179f10edb6c4babd2` | `7e8f6d236cfe7da923e4f494a7ea29f31a1bad34feb437118acd4559e9f8f2da` |
+| `docs/design/system/assets/Screens/12.2-spec-screens-outside-a-game.png` | design-system asset `2aff8edab508cdf375a01cd3ae1f7963` | `2225c43079f79eeb2a466068719d5e0676b59a83ac98cd98e4571893f4b4edcc` |
+| `docs/design/system/assets/Screens/12.3-spec-board-marks.png` | design-system asset `68f9a3ae4d189e778d6cd361aedf5d3b` | `5431cbc860e736085359fdfb57b2b22d0fef605762c64f1fddda11fc93f35582` |
+| `docs/design/system/assets/Screens/12.4-spec-artwork.png` | design-system asset `7cd68681068ed43547fa3bc0e4660c1a` | `5d08974940a2464cb7a67686de3bf2536e5c41326a24c95e34660ab4c08765e3` |
+| `docs/design/system/assets/Screens/README.md` | design system `project/assets/Screens/README.md` | `92ff315852e6218365a2e1a978c41f7b0658e0b65ad54fbd6441c710203b81ac` |
 | `docs/design/system/components/AnswerButtons/preview.html` | design system `project/components/AnswerButtons/preview.html` | `a9b4202ee5ff078ae3bcbc52fff7d2632b3fd0ebf39915f791faf97959e70e48` |
 | `docs/design/system/components/AnswerButtons/README.md` | design system `project/components/AnswerButtons/README.md` | `63820b8a4e16283d5c7120152273457c1ca3becd25a90508f560d4e7eff6144d` |
 | `docs/design/system/components/Banner/preview.html` | design system `project/components/Banner/preview.html` | `e678a085bd54c23b1290922baa8783abac1a3645213ca94568f9b8f2e3e8edf2` |
@@ -247,7 +328,7 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/system/components/Captures/preview.html` | design system `project/components/Captures/preview.html` | `3d62a733f3c3ef9b823f1adacf3a070d65e9c38cbef2edd05d08ebc3d4fd4cea` |
 | `docs/design/system/components/Captures/README.md` | design system `project/components/Captures/README.md` | `6a8b0b0220f221b355b5b2d6a91be4f5e380db9f489e7d6109a4fe8aa4ecf6f3` |
 | `docs/design/system/components/ConfirmDialog/preview.html` | design system `project/components/ConfirmDialog/preview.html` | `84110b0f361c1534f736416849afb90f03ead3c8f871db76da2505d4e5c0aea9` |
-| `docs/design/system/components/ConfirmDialog/README.md` | design system `project/components/ConfirmDialog/README.md` | `9e7d567a1a9f4a88d71499bbae0dfea233925a1fd5de8526d3a901dc729dcb80` |
+| `docs/design/system/components/ConfirmDialog/README.md` | design system `project/components/ConfirmDialog/README.md` | `5383c6804a94efb4e92e145b52bfad19543a5e60947e938da2c1600b5fdacb34` |
 | `docs/design/system/components/ConnectionChip/preview.html` | design system `project/components/ConnectionChip/preview.html` | `5490627a2cad0bf17d4e75ee2493806e61ba9d9ae607ec3627cdf52da0ac277d` |
 | `docs/design/system/components/ConnectionChip/README.md` | design system `project/components/ConnectionChip/README.md` | `5d4a087c28b779724637da460e8b46b024363ba07ff0c0d285f47f2ea37b02e0` |
 | `docs/design/system/components/Cover/preview.html` | design system `project/components/Cover/preview.html` | `d1aa56a06472d4c669d29600edb6ca586f16db091eba9c14fa85def7b5420eea` |
@@ -259,16 +340,16 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/system/components/Ledger/README.md` | design system `project/components/Ledger/README.md` | `fb46ac75b61bbca23a330d71ee6ff5b7e7bf8cdaaf49d0d5b35ad0c0eaeef362` |
 | `docs/design/system/components/ModeOption/preview.html` | design system `project/components/ModeOption/preview.html` | `a1d04cd4cb2548a47e7a73e126367bb6a92722b33e2a8d0ce290574104bb0dd6` |
 | `docs/design/system/components/ModeOption/README.md` | design system `project/components/ModeOption/README.md` | `213f632dd33d7c04c516cfed2b4696d6a373585adc563040b499d1f0ff5b74b4` |
-| `docs/design/system/components/MoreSheet/preview.html` | design system `project/components/MoreSheet/preview.html` | `bf8f713214287306e0b5e409c8a21b817eedb908ca17fd6faacb60e65832226b` |
-| `docs/design/system/components/MoreSheet/README.md` | design system `project/components/MoreSheet/README.md` | `56fa988e42a267fab733a1cd908da38f9e42cf40f38669455bfb7638116519d9` |
+| `docs/design/system/components/MoreSheet/preview.html` | design system `project/components/MoreSheet/preview.html` | `3208a8a4924ee6583b8c54b663ab7c6cffcf7d727336abc77d1dba56edd3d9f4` |
+| `docs/design/system/components/MoreSheet/README.md` | design system `project/components/MoreSheet/README.md` | `2f3eb94de048ec80304ea9f52948fd72074863c169912a6e08e251bbff54c18c` |
 | `docs/design/system/components/NavBar/preview.html` | design system `project/components/NavBar/preview.html` | `4648c3c593bcd57ae5c80dd21ec891f6e8ebfe069e9569c235acd9b6ddc2cefb` |
 | `docs/design/system/components/NavBar/README.md` | design system `project/components/NavBar/README.md` | `43a8ecf31b616782db8de64d281bd3b5b8b5c82b8af045088652bdd4695d894b` |
 | `docs/design/system/components/PlayerStrip/preview.html` | design system `project/components/PlayerStrip/preview.html` | `d6e2b73e8a717c2db90a30f7cdc4d17233a35cdaa535d9e3aefdbdd790379e6e` |
 | `docs/design/system/components/PlayerStrip/README.md` | design system `project/components/PlayerStrip/README.md` | `944e4084a887bb2de9b73c1e7c112a09b33247ea05887003fd4dbd6d23d3218b` |
 | `docs/design/system/components/Wordmark/preview.html` | design system `project/components/Wordmark/preview.html` | `3865fff0da9d54ab887f1187ed998a14876b0e9125867db8798fb6dc6a789bcf` |
 | `docs/design/system/components/Wordmark/README.md` | design system `project/components/Wordmark/README.md` | `8a11be610a6886c8c03c74fb4e7b320a3296cb04709dd111fc33b4a07ad846f7` |
-| `docs/design/system/design-system.json` | design system `project/design-system.json` | `5efd3a0029a472fa288f9d21b08a9dbf1f9200c88f67fe84905fde11e95c238f` |
-| `docs/design/system/README.md` | design system `project/README.md` | `357fdbe4e5b5b8306f8b35d1334a05adce06c22f092dd18ab576319270c1a60b` |
+| `docs/design/system/design-system.json` | design system `project/design-system.json` | `94c5c0a55e23d285975b1106d732bce3f4a6f23905817a8e61ce9c87f38aeba8` |
+| `docs/design/system/README.md` | design system `project/README.md` | `5c9f896704b0e421e52c67e156ce0e43b5257fab09321a9e0a93c6de2e13b66f` |
 | `docs/design/system/tokens.css` | design system `project/tokens.css` | `fbe300e7d613735f01b47fef002bbab8fc05fbb4694a241ab75937f4b55866bd` |
 | `docs/design/system/tokens.json` | design system `project/tokens.json` | `b2c5a7c3bd1c64abe58cfee023c19b45b4d5358ce469db8ab998d96948934b81` |
 
