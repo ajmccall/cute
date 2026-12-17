@@ -1,0 +1,1468 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-14T23:58:00Z"
+ },
+ "title": "Chess Up to 11 — three directions",
+ "launch": {
+  "view": "canvas",
+  "page": "prototype"
+ },
+ "pages": [
+  {
+   "id": "directions",
+   "name": "Directions"
+  },
+  {
+   "id": "screens",
+   "name": "Scoresheet screens"
+  },
+  {
+   "id": "cube",
+   "name": "Cube on the board"
+  },
+  {
+   "id": "bar",
+   "name": "Cube bar options"
+  },
+  {
+   "id": "play",
+   "name": "Cube in play"
+  },
+  {
+   "id": "prototype",
+   "name": "Prototype"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 300,
+   "w": 1000,
+   "h": 844,
+   "title": "A0 · Club Room · Brand, pieces, cube"
+  },
+  "Cube.dc.html": {
+   "x": 3410,
+   "y": 780,
+   "w": 96,
+   "h": 96,
+   "title": "Component · Cube"
+  },
+  "Board.dc.html": {
+   "x": 3410,
+   "y": 300,
+   "w": 360,
+   "h": 360,
+   "title": "Component · Board"
+  },
+  "A-Home.dc.html": {
+   "x": 1080,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A1 · Club Room · Home"
+  },
+  "A-Active.dc.html": {
+   "x": 1550,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A2 · Club Room · Active Pass-and-play"
+  },
+  "A-Pending.dc.html": {
+   "x": 2020,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A3 · Club Room · Pending double"
+  },
+  "A-Compact.dc.html": {
+   "x": 2490,
+   "y": 300,
+   "w": 360,
+   "h": 1960,
+   "title": "A4 · Club Room · Pending double, 360 wide, largest text"
+  },
+  "B-Brand.dc.html": {
+   "x": 0,
+   "y": 2900,
+   "w": 1000,
+   "h": 844,
+   "title": "B0 · Floodlit · Brand, pieces, cube"
+  },
+  "B-Home.dc.html": {
+   "x": 1080,
+   "y": 2900,
+   "w": 390,
+   "h": 844,
+   "title": "B1 · Floodlit · Home"
+  },
+  "B-Active.dc.html": {
+   "x": 1550,
+   "y": 2900,
+   "w": 390,
+   "h": 844,
+   "title": "B2 · Floodlit · Active Pass-and-play"
+  },
+  "B-Pending.dc.html": {
+   "x": 2020,
+   "y": 2900,
+   "w": 390,
+   "h": 844,
+   "title": "B3 · Floodlit · Pending double"
+  },
+  "B-Compact.dc.html": {
+   "x": 2490,
+   "y": 2900,
+   "w": 360,
+   "h": 2080,
+   "title": "B4 · Floodlit · Pending double, 360 wide, largest text"
+  },
+  "C-Brand.dc.html": {
+   "x": 0,
+   "y": 5500,
+   "w": 1000,
+   "h": 844,
+   "title": "C0 · Scoresheet · Brand, pieces, cube"
+  },
+  "C-Home.dc.html": {
+   "x": 1080,
+   "y": 5500,
+   "w": 390,
+   "h": 844,
+   "title": "C1 · Scoresheet · Home"
+  },
+  "C-Active.dc.html": {
+   "x": 1550,
+   "y": 5500,
+   "w": 390,
+   "h": 844,
+   "title": "C2 · Scoresheet · Active Pass-and-play"
+  },
+  "C-Pending.dc.html": {
+   "x": 2020,
+   "y": 5500,
+   "w": 390,
+   "h": 844,
+   "title": "C3 · Scoresheet · Pending double"
+  },
+  "C-Compact.dc.html": {
+   "x": 2490,
+   "y": 5500,
+   "w": 360,
+   "h": 2240,
+   "title": "C4 · Scoresheet · Pending double, 360 wide, largest text"
+  },
+  "A-Later.dc.html": {
+   "x": 2930,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A5 · Club Room · Later in the game: captures and material"
+  },
+  "B-Later.dc.html": {
+   "x": 2930,
+   "y": 2900,
+   "w": 390,
+   "h": 844,
+   "title": "B5 · Floodlit · Later in the game: captures and material"
+  },
+  "C-Later.dc.html": {
+   "x": 2930,
+   "y": 5500,
+   "w": 390,
+   "h": 844,
+   "title": "C5 · Scoresheet · Later in the game: captures and material"
+  },
+  "Captures.dc.html": {
+   "x": 3410,
+   "y": 980,
+   "w": 160,
+   "h": 28,
+   "title": "Component · Captures and material"
+  },
+  "A-On1.dc.html": {
+   "x": 0,
+   "y": 1420,
+   "w": 390,
+   "h": 844,
+   "title": "A6 · Club Room · Online: your move"
+  },
+  "A-On2.dc.html": {
+   "x": 470,
+   "y": 1420,
+   "w": 390,
+   "h": 844,
+   "title": "A7 · Club Room · Online: you offered, waiting for White"
+  },
+  "A-On3.dc.html": {
+   "x": 940,
+   "y": 1420,
+   "w": 390,
+   "h": 844,
+   "title": "A8 · Club Room · Online: automatic double, your choice"
+  },
+  "A-On4.dc.html": {
+   "x": 1410,
+   "y": 1420,
+   "w": 390,
+   "h": 844,
+   "title": "A9 · Club Room · Online: automatic double, after you answer"
+  },
+  "A-On5.dc.html": {
+   "x": 1880,
+   "y": 1420,
+   "w": 390,
+   "h": 844,
+   "title": "A10 · Club Room · Online: offline, last confirmed position"
+  },
+  "B-On1.dc.html": {
+   "x": 0,
+   "y": 4020,
+   "w": 390,
+   "h": 844,
+   "title": "B6 · Floodlit · Online: your move"
+  },
+  "B-On2.dc.html": {
+   "x": 470,
+   "y": 4020,
+   "w": 390,
+   "h": 844,
+   "title": "B7 · Floodlit · Online: you offered, waiting for White"
+  },
+  "B-On3.dc.html": {
+   "x": 940,
+   "y": 4020,
+   "w": 390,
+   "h": 844,
+   "title": "B8 · Floodlit · Online: automatic double, your choice"
+  },
+  "B-On4.dc.html": {
+   "x": 1410,
+   "y": 4020,
+   "w": 390,
+   "h": 844,
+   "title": "B9 · Floodlit · Online: automatic double, after you answer"
+  },
+  "B-On5.dc.html": {
+   "x": 1880,
+   "y": 4020,
+   "w": 390,
+   "h": 844,
+   "title": "B10 · Floodlit · Online: offline, last confirmed position"
+  },
+  "C-On1.dc.html": {
+   "x": 0,
+   "y": 6610,
+   "w": 390,
+   "h": 844,
+   "title": "C6 · Scoresheet · Online: your move"
+  },
+  "C-On2.dc.html": {
+   "x": 470,
+   "y": 6610,
+   "w": 390,
+   "h": 844,
+   "title": "C7 · Scoresheet · Online: you offered, waiting for White"
+  },
+  "C-On3.dc.html": {
+   "x": 940,
+   "y": 6610,
+   "w": 390,
+   "h": 844,
+   "title": "C8 · Scoresheet · Online: automatic double, your choice"
+  },
+  "C-On4.dc.html": {
+   "x": 1410,
+   "y": 6610,
+   "w": 390,
+   "h": 844,
+   "title": "C9 · Scoresheet · Online: automatic double, after you answer"
+  },
+  "C-On5.dc.html": {
+   "x": 1880,
+   "y": 6610,
+   "w": 390,
+   "h": 844,
+   "title": "C10 · Scoresheet · Online: offline, last confirmed position"
+  },
+  "S-Launch.dc.html": {
+   "x": 0,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "1.1 · Launch",
+   "page": "screens"
+  },
+  "S-Home.dc.html": {
+   "x": 470,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "1.2 · Home: the CHESS / UP TO 11 wordmark",
+   "page": "screens"
+  },
+  "S-Join.dc.html": {
+   "x": 940,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "1.3 · Online: join",
+   "page": "screens"
+  },
+  "S-Resume.dc.html": {
+   "x": 1410,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "1.4 · Online: resume a saved game",
+   "page": "screens"
+  },
+  "S-Joining.dc.html": {
+   "x": 1880,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "1.5 · Online: checking a join",
+   "page": "screens"
+  },
+  "S-Waiting.dc.html": {
+   "x": 2350,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "1.6 · Online: waiting for an opponent",
+   "page": "screens"
+  },
+  "S-JoinUnreached.dc.html": {
+   "x": 2820,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "1.7 · Online: join not confirmed (retry)",
+   "page": "screens"
+  },
+  "S-JoinRefused.dc.html": {
+   "x": 3290,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "1.8 · Online: couldn't join (shows the service's reason)",
+   "page": "screens"
+  },
+  "S-YourMove.dc.html": {
+   "x": 0,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.1 · Your move: game actions right under your strip",
+   "page": "screens"
+  },
+  "S-Select.dc.html": {
+   "x": 470,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.2 · Piece selected, legal moves",
+   "page": "screens"
+  },
+  "S-TheirMove.dc.html": {
+   "x": 940,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.3 · Opponent's move",
+   "page": "screens"
+  },
+  "S-Sending.dc.html": {
+   "x": 1410,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.4 · Move sending, unconfirmed",
+   "page": "screens"
+  },
+  "S-NotSent.dc.html": {
+   "x": 1880,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.5 · Move not sent: Retry arrives at the bottom; the actions stay put, paused",
+   "page": "screens"
+  },
+  "S-Promote.dc.html": {
+   "x": 2350,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.6 · Promotion: the picker opens on the board, over the b-file",
+   "page": "screens"
+  },
+  "S-Offered.dc.html": {
+   "x": 0,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.1 · You offered: waiting for White",
+   "page": "screens"
+  },
+  "S-Answer.dc.html": {
+   "x": 470,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.2 · White doubles: Take and Decline arrive at the bottom; the actions stay put, paused",
+   "page": "screens"
+  },
+  "S-Taken.dc.html": {
+   "x": 940,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.3 · Resolved: you took",
+   "page": "screens"
+  },
+  "S-TheyTook.dc.html": {
+   "x": 1410,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.4 · Resolved: White took your double",
+   "page": "screens"
+  },
+  "S-AutoChoose.dc.html": {
+   "x": 0,
+   "y": 3960,
+   "w": 390,
+   "h": 844,
+   "title": "4.1 · Private choice",
+   "page": "screens"
+  },
+  "S-AutoAnswered.dc.html": {
+   "x": 470,
+   "y": 3960,
+   "w": 390,
+   "h": 844,
+   "title": "4.2 · After you answer",
+   "page": "screens"
+  },
+  "S-AutoBoth.dc.html": {
+   "x": 940,
+   "y": 3960,
+   "w": 390,
+   "h": 844,
+   "title": "4.3 · Revealed: both continued",
+   "page": "screens"
+  },
+  "S-AutoResult.dc.html": {
+   "x": 1410,
+   "y": 3960,
+   "w": 390,
+   "h": 844,
+   "title": "4.4 · Revealed: one stopped, game over",
+   "page": "screens"
+  },
+  "S-ResignConfirm.dc.html": {
+   "x": 0,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.1 · Confirm resign: over the board, away from the Resign button",
+   "page": "screens"
+  },
+  "S-ResultWin.dc.html": {
+   "x": 470,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.2 · Result: double declined",
+   "page": "screens"
+  },
+  "S-Loading.dc.html": {
+   "x": 940,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.3 · Loading a saved game",
+   "page": "screens"
+  },
+  "S-Offline.dc.html": {
+   "x": 1410,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.4 · Offline: last confirmed position",
+   "page": "screens"
+  },
+  "S-Gone.dc.html": {
+   "x": 1880,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.5 · Game confirmed unavailable",
+   "page": "screens"
+  },
+  "S-PPMove.dc.html": {
+   "x": 0,
+   "y": 6400,
+   "w": 390,
+   "h": 844,
+   "title": "6.1 · Black to move (scene 2)",
+   "page": "screens"
+  },
+  "S-PPPending.dc.html": {
+   "x": 470,
+   "y": 6400,
+   "w": 390,
+   "h": 844,
+   "title": "6.2 · White answers the double (scene 3)",
+   "page": "screens"
+  },
+  "S-PPAutoWhite.dc.html": {
+   "x": 940,
+   "y": 6400,
+   "w": 390,
+   "h": 844,
+   "title": "6.3 · Automatic double: White's private prompt",
+   "page": "screens"
+  },
+  "S-PPAutoBlack.dc.html": {
+   "x": 1410,
+   "y": 6400,
+   "w": 390,
+   "h": 844,
+   "title": "6.4 · Black's prompt, straight after White answers: no handover, no hint",
+   "page": "screens"
+  },
+  "S-PPGameOver.dc.html": {
+   "x": 1880,
+   "y": 6400,
+   "w": 390,
+   "h": 844,
+   "title": "6.5 · Game over, match goes on",
+   "page": "screens"
+  },
+  "S-PPMatchOver.dc.html": {
+   "x": 2350,
+   "y": 6400,
+   "w": 390,
+   "h": 844,
+   "title": "6.6 · Match over",
+   "page": "screens"
+  },
+  "S-PPNewMatch.dc.html": {
+   "x": 2820,
+   "y": 6400,
+   "w": 390,
+   "h": 844,
+   "title": "6.7 · Confirm new match",
+   "page": "screens"
+  },
+  "K-Start.dc.html": {
+   "x": 0,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A1 · Start: in the middle at 1, double-tap to double",
+   "page": "cube"
+  },
+  "K-Offer.dc.html": {
+   "x": 470,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A2 · You doubled: cube turns to 2 and crosses the hinge, dashed",
+   "page": "cube"
+  },
+  "K-Answer.dc.html": {
+   "x": 940,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A3 · White's phone: the answer takes the place of the game actions",
+   "page": "cube"
+  },
+  "K-Taken.dc.html": {
+   "x": 1410,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A4 · White took: cube at White's end",
+   "page": "cube"
+  },
+  "K-Redouble.dc.html": {
+   "x": 1880,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A5 · White redoubled to 4, you took: cube at your end",
+   "page": "cube"
+  },
+  "K-Auto.dc.html": {
+   "x": 2350,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A6 · Automatic double: cube ringed while you both choose",
+   "page": "cube"
+  },
+  "K-AutoDone.dc.html": {
+   "x": 2820,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A7 · Both continued: doubled in place to 8",
+   "page": "cube"
+  },
+  "K-LeftStart.dc.html": {
+   "x": 0,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "B1 · Cube on the left: start",
+   "page": "cube"
+  },
+  "K-LeftOwned.dc.html": {
+   "x": 470,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "B2 · Cube on the left: at your end",
+   "page": "cube"
+  },
+  "K-PPMove.dc.html": {
+   "x": 0,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "C1 · Black to move, cube on Black's side",
+   "page": "cube"
+  },
+  "K-PPAnswer.dc.html": {
+   "x": 470,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "C2 · White answers; board turns to White",
+   "page": "cube"
+  },
+  "V-A1.dc.html": {
+   "x": 0,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A1 · Start: middle at 1, your move",
+   "page": "bar"
+  },
+  "V-A2.dc.html": {
+   "x": 470,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A2 · White took: cube at White's end",
+   "page": "bar"
+  },
+  "V-A3.dc.html": {
+   "x": 940,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A3 · Later: your end at 16, your move",
+   "page": "bar"
+  },
+  "V-B1.dc.html": {
+   "x": 0,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "B1 · Start: middle at 1, your move",
+   "page": "bar"
+  },
+  "V-B2.dc.html": {
+   "x": 470,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "B2 · White took: cube at White's end",
+   "page": "bar"
+  },
+  "V-B3.dc.html": {
+   "x": 940,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "B3 · Later: your end at 16, your move",
+   "page": "bar"
+  },
+  "V-C1.dc.html": {
+   "x": 0,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "C1 · Start: middle at 1, your move",
+   "page": "bar"
+  },
+  "V-C2.dc.html": {
+   "x": 470,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "C2 · White took: cube at White's end",
+   "page": "bar"
+  },
+  "V-C3.dc.html": {
+   "x": 940,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "C3 · Later: your end at 16, your move",
+   "page": "bar"
+  },
+  "K-Draw.dc.html": {
+   "x": 3290,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A8 · Online draw: White offers, you answer in the same place",
+   "page": "cube"
+  },
+  "P-W1.dc.html": {
+   "x": 0,
+   "y": 360,
+   "w": 390,
+   "h": 844,
+   "title": "1 · White's phone · Start: each of you sees the cube at 1 on your own side",
+   "page": "play"
+  },
+  "P-B1.dc.html": {
+   "x": 0,
+   "y": 1330,
+   "w": 390,
+   "h": 844,
+   "title": "1 · Black's phone",
+   "page": "play"
+  },
+  "P-W2.dc.html": {
+   "x": 470,
+   "y": 360,
+   "w": 390,
+   "h": 844,
+   "title": "2 · White's phone · White doubles before moving: the cube lands in the centre of the board",
+   "page": "play"
+  },
+  "P-B2.dc.html": {
+   "x": 470,
+   "y": 1330,
+   "w": 390,
+   "h": 844,
+   "title": "2 · Black's phone",
+   "page": "play"
+  },
+  "P-W3.dc.html": {
+   "x": 940,
+   "y": 360,
+   "w": 390,
+   "h": 844,
+   "title": "3 · White's phone · Black took: the cube goes to Black's side; White still moves next",
+   "page": "play"
+  },
+  "P-B3.dc.html": {
+   "x": 940,
+   "y": 1330,
+   "w": 390,
+   "h": 844,
+   "title": "3 · Black's phone",
+   "page": "play"
+  },
+  "P-W4.dc.html": {
+   "x": 1410,
+   "y": 360,
+   "w": 390,
+   "h": 844,
+   "title": "4 · White's phone · Later, Black's turn: Black drags the cube onto the board",
+   "page": "play"
+  },
+  "P-B4.dc.html": {
+   "x": 1410,
+   "y": 1330,
+   "w": 390,
+   "h": 844,
+   "title": "4 · Black's phone",
+   "page": "play"
+  },
+  "P-W5.dc.html": {
+   "x": 1880,
+   "y": 360,
+   "w": 390,
+   "h": 844,
+   "title": "5 · White's phone · Black's double to 4 waits in the centre; White can take by button or by double-tapping the cube",
+   "page": "play"
+  },
+  "P-B5.dc.html": {
+   "x": 1880,
+   "y": 1330,
+   "w": 390,
+   "h": 844,
+   "title": "5 · Black's phone",
+   "page": "play"
+  },
+  "P-W6.dc.html": {
+   "x": 2350,
+   "y": 360,
+   "w": 390,
+   "h": 844,
+   "title": "6 · White's phone · Automatic double: the cube is ringed where it is, on White's side",
+   "page": "play"
+  },
+  "P-B6.dc.html": {
+   "x": 2350,
+   "y": 1330,
+   "w": 390,
+   "h": 844,
+   "title": "6 · Black's phone",
+   "page": "play"
+  },
+  "P-W7.dc.html": {
+   "x": 2820,
+   "y": 360,
+   "w": 390,
+   "h": 844,
+   "title": "7 · White's phone · Both continued: doubled in place to 8",
+   "page": "play"
+  },
+  "P-B7.dc.html": {
+   "x": 2820,
+   "y": 1330,
+   "w": 390,
+   "h": 844,
+   "title": "7 · Black's phone",
+   "page": "play"
+  },
+  "P-PP1.dc.html": {
+   "x": 0,
+   "y": 2560,
+   "w": 390,
+   "h": 844,
+   "title": "PP1 · New game: a free cube sits in front of whoever is to move",
+   "page": "play"
+  },
+  "P-PP2.dc.html": {
+   "x": 470,
+   "y": 2560,
+   "w": 390,
+   "h": 844,
+   "title": "PP2 · Scene 2: Black to move, cube on Black's side at 4",
+   "page": "play"
+  },
+  "P-PP3.dc.html": {
+   "x": 940,
+   "y": 2560,
+   "w": 390,
+   "h": 844,
+   "title": "PP3 · Scene 3: Black doubled; the board turns to White, cube in the centre",
+   "page": "play"
+  },
+  "P-PP4.dc.html": {
+   "x": 1410,
+   "y": 2560,
+   "w": 390,
+   "h": 844,
+   "title": "PP4 · White took: the board turns back to Black, cube on White's side",
+   "page": "play"
+  },
+  "P-B2D.dc.html": {
+   "x": 3290,
+   "y": 1330,
+   "w": 390,
+   "h": 844,
+   "title": "2b · Black's phone: or decline by dragging the cube back to White's strip",
+   "page": "play"
+  },
+  "S-DrawSent.dc.html": {
+   "x": 1880,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.5 · You offer a draw on your move: the offer goes at once",
+   "page": "screens"
+  },
+  "S-DrawAnswer.dc.html": {
+   "x": 2820,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.7 · White offers a draw: accept, decline, or just play on",
+   "page": "screens"
+  },
+  "X-YourMove.dc.html": {
+   "x": 0,
+   "y": 7920,
+   "w": 360,
+   "h": 1180,
+   "title": "7.1 · Your move: Offer draw, Resign and More stay as full buttons, right under your strip",
+   "page": "screens"
+  },
+  "X-Answer.dc.html": {
+   "x": 440,
+   "y": 7920,
+   "w": 360,
+   "h": 1330,
+   "title": "7.2 · White doubles to 8: the actions pause in place; the headline and answers follow below",
+   "page": "screens"
+  },
+  "X-PPAnswer.dc.html": {
+   "x": 880,
+   "y": 7920,
+   "w": 360,
+   "h": 1600,
+   "title": "7.3 · Pass-and-play scene 3: White answers; Decline ends the match",
+   "page": "screens"
+  },
+  "X-Auto.dc.html": {
+   "x": 1320,
+   "y": 7920,
+   "w": 360,
+   "h": 1660,
+   "title": "7.4 · Automatic double, private choice",
+   "page": "screens"
+  },
+  "Prototype.dc.html": {
+   "x": 0,
+   "y": 300,
+   "w": 1080,
+   "h": 1240,
+   "title": "Prototype · press Play, then follow the scripts on the right",
+   "page": "prototype",
+   "is_interactive": true
+  },
+  "S-Name.dc.html": {
+   "x": 3760,
+   "y": 300,
+   "w": 860,
+   "h": 880,
+   "title": "1.9 · Where the name appears: Home, launch, icon, launcher label, store",
+   "page": "screens"
+  },
+  "S-DrawWaiting.dc.html": {
+   "x": 2350,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.6 · Your offer stands while White is to move",
+   "page": "screens"
+  },
+  "S-DrawDeclined.dc.html": {
+   "x": 3290,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.8 · White declined: you can offer again after your next move",
+   "page": "screens"
+  },
+  "S-DrawLapsed.dc.html": {
+   "x": 3760,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.9 · White moved instead: your offer lapsed",
+   "page": "screens"
+  },
+  "S-DrawResult.dc.html": {
+   "x": 4230,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.10 · Draw agreed: half the stake each",
+   "page": "screens"
+  },
+  "S-AutoDraw.dc.html": {
+   "x": 1880,
+   "y": 3960,
+   "w": 390,
+   "h": 844,
+   "title": "4.5 · Revealed: both stopped, a draw at half the stake (4 each)",
+   "page": "screens"
+  },
+  "S-More.dc.html": {
+   "x": 2350,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.6 · More, online: Automatic doubles are always on",
+   "page": "screens"
+  },
+  "S-PPAutoDraw.dc.html": {
+   "x": 3290,
+   "y": 6400,
+   "w": 390,
+   "h": 844,
+   "title": "6.8 · Both stopped: a draw, ½ point each",
+   "page": "screens"
+  },
+  "S-PPMore.dc.html": {
+   "x": 3760,
+   "y": 6400,
+   "w": 390,
+   "h": 844,
+   "title": "6.9 · More: the Automatic doubles switch, New match, help",
+   "page": "screens"
+  },
+  "X-More.dc.html": {
+   "x": 1760,
+   "y": 7920,
+   "w": 360,
+   "h": 1000,
+   "title": "7.5 · More at the largest text: a full-screen sheet of settings and help",
+   "page": "screens"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Cube.dc.html",
+  "Board.dc.html",
+  "Captures.dc.html",
+  "A-Home.dc.html",
+  "A-Active.dc.html",
+  "A-Pending.dc.html",
+  "A-Compact.dc.html",
+  "A-Later.dc.html",
+  "A-On1.dc.html",
+  "A-On2.dc.html",
+  "A-On3.dc.html",
+  "A-On4.dc.html",
+  "A-On5.dc.html",
+  "B-Brand.dc.html",
+  "B-Home.dc.html",
+  "B-Active.dc.html",
+  "B-Pending.dc.html",
+  "B-Compact.dc.html",
+  "B-Later.dc.html",
+  "B-On1.dc.html",
+  "B-On2.dc.html",
+  "B-On3.dc.html",
+  "B-On4.dc.html",
+  "B-On5.dc.html",
+  "C-Brand.dc.html",
+  "C-Home.dc.html",
+  "C-Active.dc.html",
+  "C-Pending.dc.html",
+  "C-Compact.dc.html",
+  "C-Later.dc.html",
+  "C-On1.dc.html",
+  "C-On2.dc.html",
+  "C-On3.dc.html",
+  "C-On4.dc.html",
+  "C-On5.dc.html",
+  "S-Launch.dc.html",
+  "S-Home.dc.html",
+  "S-Join.dc.html",
+  "S-Resume.dc.html",
+  "S-Joining.dc.html",
+  "S-Waiting.dc.html",
+  "S-JoinUnreached.dc.html",
+  "S-JoinRefused.dc.html",
+  "S-YourMove.dc.html",
+  "S-Select.dc.html",
+  "S-TheirMove.dc.html",
+  "S-Sending.dc.html",
+  "S-NotSent.dc.html",
+  "S-Promote.dc.html",
+  "S-Offered.dc.html",
+  "S-Answer.dc.html",
+  "S-Taken.dc.html",
+  "S-TheyTook.dc.html",
+  "S-DrawSent.dc.html",
+  "S-DrawAnswer.dc.html",
+  "S-AutoChoose.dc.html",
+  "S-AutoAnswered.dc.html",
+  "S-AutoBoth.dc.html",
+  "S-AutoResult.dc.html",
+  "S-ResignConfirm.dc.html",
+  "S-ResultWin.dc.html",
+  "S-Loading.dc.html",
+  "S-Offline.dc.html",
+  "S-Gone.dc.html",
+  "S-PPMove.dc.html",
+  "S-PPPending.dc.html",
+  "S-PPAutoWhite.dc.html",
+  "S-PPAutoBlack.dc.html",
+  "S-PPGameOver.dc.html",
+  "S-PPMatchOver.dc.html",
+  "S-PPNewMatch.dc.html",
+  "K-Start.dc.html",
+  "K-Offer.dc.html",
+  "K-Answer.dc.html",
+  "K-Taken.dc.html",
+  "K-Redouble.dc.html",
+  "K-Auto.dc.html",
+  "K-AutoDone.dc.html",
+  "K-Draw.dc.html",
+  "K-LeftStart.dc.html",
+  "K-LeftOwned.dc.html",
+  "K-PPMove.dc.html",
+  "K-PPAnswer.dc.html",
+  "V-A1.dc.html",
+  "V-A2.dc.html",
+  "V-A3.dc.html",
+  "V-B1.dc.html",
+  "V-B2.dc.html",
+  "V-B3.dc.html",
+  "V-C1.dc.html",
+  "V-C2.dc.html",
+  "V-C3.dc.html",
+  "P-W1.dc.html",
+  "P-B1.dc.html",
+  "P-W2.dc.html",
+  "P-B2.dc.html",
+  "P-B2D.dc.html",
+  "P-W3.dc.html",
+  "P-B3.dc.html",
+  "P-W4.dc.html",
+  "P-B4.dc.html",
+  "P-W5.dc.html",
+  "P-B5.dc.html",
+  "P-W6.dc.html",
+  "P-B6.dc.html",
+  "P-W7.dc.html",
+  "P-B7.dc.html",
+  "P-PP1.dc.html",
+  "P-PP2.dc.html",
+  "P-PP3.dc.html",
+  "P-PP4.dc.html",
+  "X-YourMove.dc.html",
+  "X-Answer.dc.html",
+  "X-PPAnswer.dc.html",
+  "X-Auto.dc.html",
+  "Prototype.dc.html",
+  "S-Name.dc.html",
+  "S-DrawWaiting.dc.html",
+  "S-DrawDeclined.dc.html",
+  "S-DrawLapsed.dc.html",
+  "S-DrawResult.dc.html",
+  "S-AutoDraw.dc.html",
+  "S-More.dc.html",
+  "S-PPAutoDraw.dc.html",
+  "S-PPMore.dc.html",
+  "X-More.dc.html"
+ ],
+ "notes": {
+  "intro": {
+   "x": 0,
+   "y": -760,
+   "w": 1000,
+   "size": "m",
+   "fill": "gray",
+   "text": "Chess Up to 11: three directions for first review\n\nEach row shows the same scenes: Home · Active Pass-and-play (Black to move, stake 4, only Black can offer, White 9 / Black 11, first to 15) · White answering Black's double · the same decision on a 360 × 640 phone at the largest text size (about 3×, dashed line = screen fold) · later in the game, with captures and material. Under each row, an Online line: your move · waiting for White to answer your double · the private automatic double before and after you answer · offline, showing the last confirmed position. Online, you play Black with your seat always at the bottom, it's a single game with no match score, the player who offered only waits, and no screen hints at the other player's private answer.\n\nThree numbers, three treatments. MATERIAL is the chess advantage: captured pieces sit in the capturing player's bar, at that player's edge of the board, with +3 beside whoever is ahead. It's never called points. STAKE is what this game is worth, shown on the cube. MATCH SCORE is the running total to 15. The later-game frames show all three at once (+3, 8, 9–11) so testers can tell them apart.\n\nWordmark: CHESS small above a much larger UP TO 11, read in that order. The scene sheet frames (2 and 3) have no captures, as specified.\n\nShared by all three: board-first, with player bars above and below. Offer double sits at the bottom and Take / Decline appear higher up, so a repeated tap can't land on the answer. The cube heats with the stake: colour, glow AND six marks (one per double), so it never relies on colour, and it's static under Reduce Motion."
+  },
+  "t-a": {
+   "x": 0,
+   "y": 40,
+   "text": "A · Club Room",
+   "kind": "title1",
+   "maxW": 3320
+  },
+  "t-shared": {
+   "x": 3410,
+   "y": 40,
+   "text": "Shared components",
+   "kind": "title1",
+   "maxW": 700
+  },
+  "t-b": {
+   "x": 0,
+   "y": 2640,
+   "text": "B · Floodlit",
+   "kind": "title1",
+   "maxW": 3320
+  },
+  "t-c": {
+   "x": 0,
+   "y": 5240,
+   "text": "C · Scoresheet",
+   "kind": "title1",
+   "maxW": 3320
+  },
+  "why-a": {
+   "x": -560,
+   "y": 300,
+   "w": 480,
+   "size": "s",
+   "fill": "orange",
+   "text": "Club Room: the quiet club table\n\nWarm paper, a maple and walnut board, Staunton-style pieces, Newsreader for headlines and numbers, Inter for controls.\n\nThe cube is a real object. It sits on a rail beside the board, at the end of whoever holds it, like the cube on a backgammon board's bar. It warms from ivory to ember as the stake climbs.\n\nTrade-offs: the rail takes 50 px of width, so squares are 42.5 px instead of 48. The look is the most traditional of the three and the least distinctive.\n\nPending double: focus lands on the headline. Reading order: headline → current stake → Take → Decline → board."
+  },
+  "why-b": {
+   "x": -560,
+   "y": 2900,
+   "w": 480,
+   "size": "s",
+   "fill": "orange",
+   "text": "Floodlit: a match under the lights\n\nA dark slate room, full-width board, ivory and graphite pieces, Barlow Condensed numbers, like a scoreboard.\n\nThe cube is a lit token in its holder's player bar. Heat is light: it glows brighter and hotter, from white to amber to red, and the marks under the number fill. This is the most dramatic take on your Marvel Snap idea, and the glow reads best on dark.\n\nTrade-offs: a dark-only fixed theme splits players (some find it tiring in daylight). The glow must stay ambient, not flashy, or it drifts towards casino."
+  },
+  "why-c": {
+   "x": -560,
+   "y": 5500,
+   "w": 480,
+   "size": "s",
+   "fill": "orange",
+   "text": "Scoresheet: the game as a ledger\n\nPaper white, ink black, one signal colour (vermilion) used only for heat. Space Grotesk with IBM Plex Mono numbers. Pieces: Club Room's Staunton-style shapes in ink and white (chosen over the first geometric set).\n\nThe cube is typographic: a tile showing the stake beside a ladder 1·2·4·8·16·32·64, so every player can see how far the stake can still go. Ownership is an arrow pointing at the holder.\n\nChosen direction. Trade-off: the cleanest and closest to chess.com's clarity, but the least physical of the three."
+  },
+  "open": {
+   "x": 1080,
+   "y": -760,
+   "w": 760,
+   "size": "m",
+   "fill": "blue",
+   "text": "Open items and proposals (none approved)\n\n1. Coins instead of points: proposed rule change. Stakes and results would be paid in coins from a bank balance, not match points. Affects match scoring, results, Online play, and needs a legal and app-store check if coins can be bought or cashed out.\n2. Home: the wordmark is now CHESS / UP TO 11, replacing the scene sheet's two lines (Cute · Chess Up To Eleven).\n3. The Automatic doubles test switch moves into More in all three directions. No rule change.\n4. Pieces are original sketch-quality drawings. Final artwork comes after a direction is chosen.\n5. Online draws: in Pass-and-play both players agree at one phone. Online it presumably needs an offer and a reply, like the double. The frames keep today's \"Agree draw\" label until that's confirmed.\n6. Online, the player is called \"You\" and the opponent by colour (White). That's a labelling choice; the colour stays visible either way."
+  },
+  "to-a": {
+   "x": 0,
+   "y": 1180,
+   "text": "A · Online",
+   "kind": "title1",
+   "maxW": 2270
+  },
+  "to-b": {
+   "x": 0,
+   "y": 3790,
+   "text": "B · Online",
+   "kind": "title1",
+   "maxW": 2270
+  },
+  "to-c": {
+   "x": 0,
+   "y": 6380,
+   "text": "C · Online",
+   "kind": "title1",
+   "maxW": 2270
+  },
+  "s-r1": {
+   "x": 0,
+   "y": 40,
+   "text": "1 · Start (Online first)",
+   "kind": "title1",
+   "maxW": 4620,
+   "page": "screens"
+  },
+  "s-r2": {
+   "x": 0,
+   "y": 1260,
+   "text": "2 · Online play",
+   "kind": "title1",
+   "maxW": 3700,
+   "page": "screens"
+  },
+  "s-r3": {
+   "x": 0,
+   "y": 2480,
+   "text": "3 · Doubles and draw offers online",
+   "kind": "title1",
+   "maxW": 4620,
+   "page": "screens"
+  },
+  "s-r4": {
+   "x": 0,
+   "y": 3700,
+   "text": "4 · Automatic doubles online",
+   "kind": "title1",
+   "maxW": 3700,
+   "page": "screens"
+  },
+  "s-r5": {
+   "x": 0,
+   "y": 4920,
+   "text": "5 · Endings and recovery online",
+   "kind": "title1",
+   "maxW": 3700,
+   "page": "screens"
+  },
+  "s-r6": {
+   "x": 0,
+   "y": 6140,
+   "text": "6 · Pass-and-play changes",
+   "kind": "title1",
+   "maxW": 4160,
+   "page": "screens"
+  },
+  "s-about": {
+   "x": -600,
+   "y": 300,
+   "w": 520,
+   "size": "s",
+   "fill": "blue",
+   "page": "screens",
+   "text": "Scoresheet screens, round 2\n\nOnline first: you play Black, your seat stays at the bottom, it's a single game with no match score, and the connection state shows top right. Row 6 shows only what changes in Pass-and-play.\n\nThe board never moves. Above it: what's happening. Below it, online, two fixed rows: the game actions right under your strip, and the answer row at the bottom. Whatever comes to you (Take and Decline, Accept and Decline, Continue and Stop, Retry, the next steps after a game) appears in the answer row; the game actions keep their place and pause. So a tap aimed at Resign as White's double arrives lands on Resign, paused, and does nothing. No input delay anywhere.\n\nPass-and-play has room for one row, so answers take the actions' place there: a prompt only ever follows your own tap on the cube or the board, never arrives on its own.\n\nTwo more rules, also without delay: a touch already down when a control appears doesn't act on it, and the second tap of a double-tap that started on the screen before is ignored. That second rule covers 6.3 to 6.4, where Black's prompt appears straight after White answers, in the same place."
+  },
+  "s-open": {
+   "x": -600,
+   "y": 1520,
+   "w": 520,
+   "size": "s",
+   "fill": "green",
+   "page": "screens",
+   "text": "Decided in review\n\n• Approved: the cube as the doubling control, answering with the cube, the cube's place showing who may double, the fixed board and bands, the largest-text layout, Home in the app's own visuals, one paper theme, online draw offers, the rename and wordmark, Automatic doubles in More.\n• Approved this round: answers in their own row below the actions online; every draw splits the stake; a draw offer lapses when the other player moves or doubles; if one draw takes both players to 15, the higher score wins and level scores play a next game; the launcher label \"Up to 11\".\n• At the largest text sizes the game actions stay as direct buttons, under your strip (not folded into More).\n• Not going ahead: the 500 ms delay, the Pass-and-play handover screen.\n• Parked: cube on the left, coins.\n\nStill open: when a change to the Automatic doubles switch takes effect."
+  },
+  "k-k1": {
+   "x": 0,
+   "y": 40,
+   "text": "A · The frame (bar A), cube on the right: one cube through an online game",
+   "kind": "title1",
+   "maxW": 3740,
+   "page": "cube"
+  },
+  "k-k2": {
+   "x": 0,
+   "y": 1260,
+   "text": "B · Settings option: the same frame with the cube on the left (right is the default)",
+   "kind": "title1",
+   "maxW": 3270,
+   "page": "cube"
+  },
+  "k-k3": {
+   "x": 0,
+   "y": 2480,
+   "text": "C · Pass-and-play in the frame (scenes 2 and 3)",
+   "kind": "title1",
+   "maxW": 3270,
+   "page": "cube"
+  },
+  "k-about": {
+   "x": -600,
+   "y": 300,
+   "w": 520,
+   "size": "s",
+   "fill": "blue",
+   "page": "cube",
+   "text": "How the cube works here\n\nThe board never moves. The screen has three fixed parts:\n• Above the board: what's happening (Your move, Black doubles to 2, Automatic double).\n• The board in its frame, with the player rows.\n• Below the board: what you can do. Normally the game actions; greyed and dashed while you wait; and the two answer buttons, filled black, when it's your call.\nThe two bands get their height from the screen and text size, set by the tallest state they ever hold, never by what they hold right now. On a compact phone or with large text the whole screen scrolls; it never squeezes the board.\n\nThe cube rides the frame's wide edge. Its place says who can double: in the middle, either player; at your end, only you; at the opponent's end, only them. A cube you can double has a raised edge: double-tap it, with a haptic tick on the second tap. It turns to the next number and crosses the hinge, dashed, until the answer. Take: it goes to the taker's end. Decline: the game ends. An automatic double rings the cube while you both choose, then turns it in place.\n\nAnswer buttons ignore taps for the first half second after they appear, so a tap aimed at the game actions can't land on Take or Decline. That's a timing rule, not an extra confirmation."
+  },
+  "k-open": {
+   "x": -600,
+   "y": 1520,
+   "w": 520,
+   "size": "s",
+   "fill": "green",
+   "page": "cube",
+   "text": "Settled\n\n• Frame (bar A), cube on the right by default, with a setting for the left.\n• Double-tap with a haptic tick; the raised edge stays. Dragging across the hinge is stage two.\n• The board stays put; prompts use the bands above and below it.\n• Online draws are an offer and an answer (A8). Pass-and-play keeps Agree draw.\n\nStill to track\n\n• Board size: 336 px (42 px squares) in the frame, against 352 px in the full screens.\n• Removing the Offer double button changes the current iOS double-response placement, which the brief says must be tracked as a change."
+  },
+  "v-tA": {
+   "x": 0,
+   "y": 40,
+   "text": "A · Frame: the board sits in a dark frame, like a folding board; the cube rides the wide right edge",
+   "kind": "title1",
+   "maxW": 1330,
+   "page": "bar"
+  },
+  "v-tB": {
+   "x": 0,
+   "y": 1260,
+   "text": "B · No bar: the cube sits in the margin; a notch on the board edge marks the middle",
+   "kind": "title1",
+   "maxW": 1330,
+   "page": "bar"
+  },
+  "v-tC": {
+   "x": 0,
+   "y": 2480,
+   "text": "C · Tray: a strip joined to the board, in the dark-square colour",
+   "kind": "title1",
+   "maxW": 1330,
+   "page": "bar"
+  },
+  "v-about": {
+   "x": -600,
+   "y": 300,
+   "w": 520,
+   "size": "s",
+   "fill": "blue",
+   "page": "bar",
+   "text": "Same three moments on each bar\n\n1. Start: the cube in the middle at 1.\n2. White took: the cube at White's end. You can't double, so it lies flat.\n3. Later in the game: at your end at 16, warm, with captures and Material back on the player rows.\n\nA cube you can double has a raised bottom edge. Double-tap it to double; the phone gives a haptic tick on the second tap. Screen readers get an \"Offer double\" action instead. Dragging the cube over the middle line is stage two.\n\nLayout: the board is as big as the width allows next to the cube (336 px in A, 326 px in B and C). The space left over is shared evenly above and below the board instead of piling up over the buttons. On a compact phone with large text, that space is the first thing to go, so nothing else has to shrink."
+  },
+  "v-open": {
+   "x": -600,
+   "y": 1520,
+   "w": 520,
+   "size": "s",
+   "fill": "green",
+   "page": "bar",
+   "text": "Decided: A, the frame. The cube storyboard on the \"Cube on the board\" page now uses it.\n\nStill open: keep the raised edge on a cube you can double, or let its place speak for itself."
+  },
+  "p-t1": {
+   "x": 0,
+   "y": 120,
+   "text": "Online: the same moments on White's phone (top row) and Black's phone (bottom row)",
+   "kind": "title1",
+   "maxW": 3680,
+   "page": "play"
+  },
+  "p-t2": {
+   "x": 0,
+   "y": 2320,
+   "text": "Pass-and-play: the board faces whoever acts, so a free cube is always in front of them",
+   "kind": "title1",
+   "maxW": 3210,
+   "page": "play"
+  },
+  "p-about": {
+   "x": -600,
+   "y": 360,
+   "w": 520,
+   "size": "s",
+   "fill": "blue",
+   "page": "play",
+   "text": "How the cube works here\n\nThe frame's wide edge is gone, so the board takes the full width: 378 px, with 47 px squares (up from 42).\n\nThe cube sits on its owner's strip, at the right end, in front of them. At the start either player may double, so each phone shows the cube at 1 on its own player's strip. Once someone takes, it sits only on the taker's strip: at the bottom on their phone, at the top on the other.\n\nOn your move, before you move a piece, double-tap the cube or drag it onto the board. It lands in the centre of the board at the next number, dashed, over the corners of d4, e4, d5 and e5, and the board locks for both of you.\n\nThe other player answers with the Take or Decline buttons, or with the cube itself: double-tap it or drag it to your own strip to take, or drag it back to the offerer's strip to decline. Taking sends it to the taker's strip.\n\nAn automatic double rings the cube wherever it is, then turns it in place.\n\nMotion: the cube travels from strip to centre and from centre to the taker's strip. With Reduce Motion it fades out and appears in the new place. A haptic tick confirms a double-tap; another confirms a take."
+  },
+  "p-open": {
+   "x": -600,
+   "y": 1330,
+   "w": 520,
+   "size": "s",
+   "fill": "green",
+   "page": "play",
+   "text": "Settled\n\n• Centre cube: 36 px.\n• Decline: the Decline button, or drag the cube back to the offerer's strip (2b).\n• At the start of an online game each phone shows the cube only on its own player's strip.\n• Strips: name, captures and Material, turn tag, cube. No role words.\n\nNext: rebuild the full screens and the design system on this model."
+  },
+  "s-r7": {
+   "x": 0,
+   "y": 7660,
+   "text": "7 · Compact phone (360 × 640), largest text",
+   "kind": "title1",
+   "maxW": 2120,
+   "page": "screens"
+  },
+  "s-compact": {
+   "x": -600,
+   "y": 7920,
+   "w": 520,
+   "size": "s",
+   "fill": "blue",
+   "page": "screens",
+   "text": "Largest text on a compact phone\n\nAt accessibility text sizes the two bands can't both fit around the board, so both move below it. Only the nav bar and the opponent's strip sit above the board, so the board never moves.\n\nThe game actions stay as full buttons (Offer draw, Resign, More; Agree draw in Pass-and-play), stacked right under your strip. Nothing above them changes height, so they never move, and an answer can never appear in their place. The headline and the answers follow below them; a prompt's headline starts below the first screen, while the board's dim wash and the cube landing in the centre show on it.\n\n• Text scales as before: headline 50, body 40, buttons 46, labels 30.\n• The cube on a strip grows to 52 px; the board stays 348 px and the screen scrolls.\n• Screen readers read the headline first and announce a new prompt once; the actions are always direct buttons.\n\nThe dashed line marks the bottom of the first screen (640 px)."
+  },
+  "pr-t": {
+   "x": 0,
+   "y": 40,
+   "text": "Clickable prototype, round 2: answers at the bottom, draw offers, no handover, the More sheet",
+   "kind": "title1",
+   "maxW": 1080,
+   "page": "prototype"
+  },
+  "p-r2": {
+   "x": -600,
+   "y": 2560,
+   "w": 520,
+   "size": "s",
+   "fill": "orange",
+   "page": "play",
+   "text": "Round 2: layout superseded\n\nThis page still shows the cube's model correctly (where it sits, how you offer and answer). Its band below the board is the earlier one, where answers replaced the game actions.\n\nBuild the bands from the Scoresheet screens: online, the game actions sit right under your strip and answers arrive at the bottom, so nothing new appears where a game action is. In Pass-and-play the 6.3 handover is gone."
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Chess Up to 11",
+   "namespace": "chess-up-to-11",
+   "artifact": "https://claude.ai/artifact/Q9j6yTtmTrj9YdGS5rAiTA",
+   "version": "1797525058-94e1",
+   "copiedAt": "2026-12-17T16:24:10Z"
+  }
+ ]
+}

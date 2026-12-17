@@ -1,0 +1,67 @@
+/* Chess Up to 11 — generated from tokens.json */
+:root, [data-theme="paper"] {
+  --paper: #f7f6f2;
+  --white: #ffffff;
+  --ink: #111111;
+  --ink-soft: #3a3a37;
+  --ink-muted: #5e5e5a;
+  --on-ink: var(--paper);
+  --rule-faint: #1111112e;
+  --disabled-ink: #6e6e69;
+  --disabled-rule: #8a8a84;
+  --board-light: #f1eee6;
+  --board-dark: #cfcabd;
+  --board-dim: #f7f6f24d;
+  --frame-hinge: #f7f6f280;
+  --heat-0: #ffffff;
+  --heat-1: #fcede6;
+  --heat-2: #f9d5c6;
+  --heat-3: #f2ae95;
+  --heat-4: #e9805f;
+  --heat-5: #dd5539;
+  --heat-6: #c2321c;
+  --on-heat-6: var(--white);
+  --signal: var(--heat-5);
+  --signal-text: #b33a21;
+  --focus: var(--ink);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --safe-bottom: 34px;
+  --radius-none: 0px;
+  --radius-sm: 2px;
+  --hairline: 1px;
+  --rule: 1.5px;
+  --rule-strong: 2px;
+  --tap-min: 44px;
+  --button-h: 52px;
+  --answer-h: 64px;
+  --frame-edge: 6px;
+  --board: 378px;
+  --strip-h: 48px;
+  --cube-strip: 40px;
+  --cube-centre: 36px;
+  --cube-raise: 3px;
+  --capture-piece: 22px;
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+.wordmark { font-family: var(--font-display); font-size: 72px; line-height: 0.95; font-weight: 700; letter-spacing: -0.04em; }
+.status { font-family: var(--font-display); font-size: 32px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.decision { font-family: var(--font-display); font-size: 27px; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.option { font-family: var(--font-display); font-size: 27px; line-height: 1.1; font-weight: 700; letter-spacing: -0.01em; }
+.button { font-family: var(--font-display); font-size: 17px; line-height: 1.2; font-weight: 700; }
+.body { font-family: var(--font-display); font-size: 16px; line-height: 1.4; font-weight: 400; }
+.body-sm { font-family: var(--font-display); font-size: 15px; line-height: 1.35; font-weight: 400; }
+.consequence { font-family: var(--font-display); font-size: 13px; line-height: 1.25; font-weight: 400; }
+.wordmark-chess { font-family: var(--font-mono); font-size: 16px; line-height: 1; font-weight: 600; letter-spacing: 0.24em; }
+.number { font-family: var(--font-mono); font-size: 17px; line-height: 1.1; font-weight: 600; }
+.label { font-family: var(--font-mono); font-size: 12px; line-height: 1.2; font-weight: 600; letter-spacing: 0.06em; }
+.label-sm { font-family: var(--font-mono); font-size: 11px; line-height: 1.2; font-weight: 600; letter-spacing: 0.06em; }
+.cube { font-family: var(--font-mono); font-size: 16px; line-height: 0.9; font-weight: 600; letter-spacing: -0.02em; }

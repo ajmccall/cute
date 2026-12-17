@@ -1,0 +1,143 @@
+{
+  "v": 3,
+  "layout": "files",
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-15T00:45:00Z"
+  },
+  "title": "Chess Up to 11",
+  "namespace": "UpTo11",
+  "libraries": [],
+  "sections": {},
+  "groups": [
+    "Brand",
+    "Pieces"
+  ],
+  "assetGroups": {
+    "Brand": {
+      "name": "Brand",
+      "tile": "l",
+      "order": [
+        "mark.svg",
+        "app-icon.svg"
+      ],
+      "files": {
+        "mark.svg": {
+          "name": "mark.svg",
+          "blob": "7373c1128f2c9e6d3f6831887682d105",
+          "size": 449,
+          "type": "image/svg+xml"
+        },
+        "app-icon.svg": {
+          "name": "app-icon.svg",
+          "blob": "46020c491e2bebb9558cb18b90f8ec9f",
+          "size": 552,
+          "type": "image/svg+xml"
+        }
+      }
+    },
+    "Pieces": {
+      "name": "Pieces",
+      "tile": "s",
+      "order": [
+        "white-king.svg",
+        "white-queen.svg",
+        "white-rook.svg",
+        "white-bishop.svg",
+        "white-knight.svg",
+        "white-pawn.svg",
+        "black-king.svg",
+        "black-queen.svg",
+        "black-rook.svg",
+        "black-bishop.svg",
+        "black-knight.svg",
+        "black-pawn.svg"
+      ],
+      "files": {
+        "white-king.svg": {
+          "name": "white-king.svg",
+          "blob": "17767a6286b8ab1bc5d08604d28ef19e",
+          "size": 702,
+          "type": "image/svg+xml"
+        },
+        "white-queen.svg": {
+          "name": "white-queen.svg",
+          "blob": "cef94efd83e3ed387c3b28d6c6487452",
+          "size": 799,
+          "type": "image/svg+xml"
+        },
+        "white-rook.svg": {
+          "name": "white-rook.svg",
+          "blob": "4d8efee837e2ba2f62e71031025824f8",
+          "size": 569,
+          "type": "image/svg+xml"
+        },
+        "white-bishop.svg": {
+          "name": "white-bishop.svg",
+          "blob": "7d6bd44b254b874092fdde48d48227ca",
+          "size": 649,
+          "type": "image/svg+xml"
+        },
+        "white-knight.svg": {
+          "name": "white-knight.svg",
+          "blob": "b6882f29303487fc2e975e761dfefa81",
+          "size": 586,
+          "type": "image/svg+xml"
+        },
+        "white-pawn.svg": {
+          "name": "white-pawn.svg",
+          "blob": "bd15514ee04679babd124f902fdcaefb",
+          "size": 517,
+          "type": "image/svg+xml"
+        },
+        "black-king.svg": {
+          "name": "black-king.svg",
+          "blob": "7da662fda8a3523bfaca2db5e9805a18",
+          "size": 702,
+          "type": "image/svg+xml"
+        },
+        "black-queen.svg": {
+          "name": "black-queen.svg",
+          "blob": "becb3edd5008a51c0c336d082f2bc376",
+          "size": 799,
+          "type": "image/svg+xml"
+        },
+        "black-rook.svg": {
+          "name": "black-rook.svg",
+          "blob": "7e17ae4d6285d787907901049afca2b1",
+          "size": 569,
+          "type": "image/svg+xml"
+        },
+        "black-bishop.svg": {
+          "name": "black-bishop.svg",
+          "blob": "f9a03707c34a71576c387dc022d593a6",
+          "size": 649,
+          "type": "image/svg+xml"
+        },
+        "black-knight.svg": {
+          "name": "black-knight.svg",
+          "blob": "5cab68022fa3b393cd1b88565faa18e7",
+          "size": 586,
+          "type": "image/svg+xml"
+        },
+        "black-pawn.svg": {
+          "name": "black-pawn.svg",
+          "blob": "1902b163963b150738177aebdd6461b5",
+          "size": 517,
+          "type": "image/svg+xml"
+        }
+      }
+    }
+  },
+  "blobs": {},
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "lastChange": {
+    "by": "Claude",
+    "at": "2026-12-17T16:45:00Z",
+    "via": "claude.ai",
+    "note": "Round 2: answers arrive in their own row below the game actions (no input delay), draw offers, drawn games split the stake, MoreSheet with the Automatic doubles switch; at the largest text the game actions stay as buttons under your strip"
+  }
+}

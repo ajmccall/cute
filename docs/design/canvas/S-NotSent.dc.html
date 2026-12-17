@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Online: move not sent</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#111111}a:hover{color:#5E5E5A}
+button{font:inherit;color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; padding-top: 54px; background: #F7F6F2; color: #111111; font-family: 'Space Grotesk', system-ui, sans-serif; display: flex; flex-direction: column">
+<div style="display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 0 16px; height: 44px"><button type="button" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: transparent; border: 2px solid #111111; border-radius: 2px; cursor: pointer"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#111111" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M17 10 h-13 M9 5 l-5 5 l5 5"/></svg></button><span style="font-size: 17px; font-weight: 700">Online play</span><span style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1.5px solid #111111; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; white-space: nowrap"><span aria-hidden="true" style="width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid #111111"></span>RECONNECTING…</span></div><div aria-label="What is happening" style="height: 94px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 12px 8px"><div style="display: flex; flex-direction: column; gap: 6px"><div><h1 style="margin: 0; font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em">Move not sent</h1><p style="margin: 4px 0 0; font-size: 15px; line-height: 1.35; color: #3A3A37">e7 to e5 hasn’t reached the game, so it isn’t played yet.</p></div></div></div><div style="flex: none; display: flex; flex-direction: column; gap: 4px"><div style="margin: 0 12px; height: 48px; display: flex; align-items: center; gap: 8px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.06em"><span aria-hidden="true" style="width: 10px; height: 10px; flex: none; background: #FFFFFF; border: 2px solid #111111"></span><span>WHITE</span><span style="flex: 1"></span><span style="width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center"></span></div><div aria-label="Board" style="position: relative; width: 390px; height: 390px; box-sizing: border-box; padding: 6px; background: #111111; flex: none"><div style="margin-top: 0px; display: flex; justify-content: center"><dc-import name="Board" set="c" orientation="black" size="378" fen="rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR" desc="Your move e7 to e5, unconfirmed (dashed square)." marks="e7:last,e5:pending" hint-size="378px,378px"></dc-import></div><div aria-hidden="true" style="position: absolute; left: 0; width: 6px; top: 194px; height: 2px; background: rgba(247,246,242,0.5)"></div><div aria-hidden="true" style="position: absolute; right: 0; width: 6px; top: 194px; height: 2px; background: rgba(247,246,242,0.5)"></div></div><div style="margin: 0 12px; height: 48px; display: flex; align-items: center; gap: 8px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.06em"><span aria-hidden="true" style="width: 10px; height: 10px; flex: none; background: #111111; border: 2px solid #111111"></span><span>YOU</span><span style="flex: 1"></span><span style="padding: 3px 7px; background: #111111; color: #F7F6F2; white-space: nowrap">NOT CONFIRMED</span><span style="width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center"><span role="img" aria-label="Doubling cube at 4, on your side." style="display: flex; border-radius: 2px; "><dc-import name="Cube" set="c" value="{{ 4 }}" size="40" state="held" hint-size="40px,40px"></dc-import></span></span></div></div><div aria-label="What you can do" style="height: 158px; flex: none; box-sizing: border-box; display: flex; flex-direction: column; padding: 8px 12px 34px"><div style="height: 44px; flex: none"><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><button type="button" disabled style="height: 44px; background: transparent; border: 1.5px dashed #8A8A84; color: #6E6E69; border-radius: 2px; font-size: 15px; font-weight: 600">Offer draw</button><button type="button" disabled style="height: 44px; background: transparent; border: 1.5px dashed #8A8A84; color: #6E6E69; border-radius: 2px; font-size: 15px; font-weight: 600">Resign</button><button type="button" style="height: 44px; width: 100%; background: transparent; border: 1.5px solid #111111; border-radius: 2px; font-size: 15px; font-weight: 600; cursor: pointer">More</button></div></div><div style="flex: 1; min-height: 0"></div><div style="flex: none"><button type="button" style="height: 52px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: #111111; color: #F7F6F2; border: none; border-radius: 2px; font-size: 17px; font-weight: 700; cursor: pointer">Retry<span style="font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 15px; font-weight: 500">SAME MOVE</span></button></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
