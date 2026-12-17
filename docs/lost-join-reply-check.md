@@ -10,6 +10,16 @@ scripts/check-lost-join android
 
 Use `CUTE_NODE=/absolute/path/to/node` if Node 24 is not first on `PATH`. iOS defaults to an iPhone 17 and the newest compatible installed iOS runtime; use `CUTE_IOS_DEVICE` and `CUTE_IOS_RUNTIME` to select other `simctl` identifiers. Android uses `ANDROID_HOME` or `~/Library/Android/sdk`. Append `--full-suite` to also run the platform's normal tests (plus Android ktlint and lint); private-fixture tests other than this scenario remain opt-in. Run the service suite separately with `npm test` in `server/`.
 
+## Google client configuration
+
+Both apps sign in with Google against the check's local service, which verifies the ID token audience. Set the same Google **web** OAuth client ID in all three places before running:
+
+- `CUTE_GOOGLE_CLIENT_ID` in the environment of `scripts/check-lost-join`; the runner preflight and `server/test-support/run-lost-join-service.ts` fail fast when it is missing.
+- `GID_SERVER_CLIENT_ID` in `ios/Config/Local.xcconfig` (copy `Local.xcconfig.example`), the web client ID the iOS app requests its Google ID token for.
+- `cuteGoogleWebClientId` in a local `android/gradle.properties`, or `CUTE_GOOGLE_WEB_CLIENT_ID` in the environment, the web client ID the Android build uses for its Google ID token audience.
+
+If any of these is missing or they do not match, app sign-in fails with `401 invalidCredential` before matchmaking starts.
+
 ## What it checks
 
 Both apps navigate from Home, sign in with Google, choose a name and start real matchmaking over verified HTTPS. The proxy forwards sign-in and the Player join to this worktree's real service over HTTPS, reads the full successful join reply after commit, then closes the app connection without delivering that reply. The device check must show the unconfirmed state, offer Retry and not show a waiting game. iOS taps Retry, then terminates and relaunches the app to resume the game; Android taps Retry, then recreates the activity. Both must show the confirmed waiting game with **Cancel waiting** visible.

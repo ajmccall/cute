@@ -6,11 +6,16 @@ import { createGoogleVerifier } from '../src/google.js';
 import { createLostJoinProxy, EvidenceError } from './lost-join-proxy.js';
 
 const dir = process.argv[2];
+const audience = process.env.CUTE_GOOGLE_CLIENT_ID?.trim();
+if (!audience) {
+ console.error('CUTE_GOOGLE_CLIENT_ID is required: set it to the Google web OAuth client ID both apps use for sign-in');
+ process.exit(1);
+}
 const key = readFileSync(join(dir, 'server.key'));
 const cert = readFileSync(join(dir, 'server.pem'));
 const ca = readFileSync(join(dir, 'ca.pem'));
 const app = createServer(join(dir, 'game.sqlite'), Date.now, { key, cert },
-  createGoogleVerifier({ audience: process.env.CUTE_GOOGLE_CLIENT_ID ?? '' }));
+  createGoogleVerifier({ audience }));
 try {
  const upstream = await app.listen({ host: '127.0.0.1', port: 0 });
  const proxy = createLostJoinProxy({ key, cert, ca, upstream, report: console.log });

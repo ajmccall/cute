@@ -43,6 +43,7 @@ function object(value: unknown): Record<string, unknown> {
 }
 
 export function createGoogleVerifier(options: { audience: string; fetchKeys?: FetchKeys }): GoogleVerifier {
+  if (typeof options.audience !== 'string' || options.audience.trim() === '') throw new Error('A Google web OAuth client ID audience is required');
   const audience = options.audience;
   const fetchKeys = options.fetchKeys ?? fetchGoogleKeys;
   let cache: { keys: Map<string, KeyObject>; expiresAt: number } | null = null;

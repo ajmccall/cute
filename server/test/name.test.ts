@@ -62,6 +62,9 @@ test('names are unique after Unicode case folding and whitespace collapse; taken
     assert.equal(taken.statusCode, 409);
     assert.deepEqual(taken.json(), { error: 'nameTaken' });
     assert.ok(!taken.body.includes('STRASSE'));
+    const takenCapitalSharpS = await putName(app, second.token, 'STRAẞE');
+    assert.equal(takenCapitalSharpS.statusCode, 409);
+    assert.deepEqual(takenCapitalSharpS.json(), { error: 'nameTaken' });
     const takenAlasdair = await (async () => { await putName(app, first.token, 'Alasdair'); return putName(app, second.token, 'ALASDAIR'); })();
     assert.equal(takenAlasdair.statusCode, 409);
     const invalid = await putName(app, second.token, 'Ada 😀');
@@ -75,6 +78,50 @@ test('names are unique after Unicode case folding and whitespace collapse; taken
     const own = await putName(app, first.token, 'strasse');
     assert.equal(own.statusCode, 200);
     assert.equal(own.json().player.name, 'strasse');
+  } finally { await app.close(); cleanup(); }
+});
+
+test('Unicode case folding keeps dotless ı distinct from i while folding ß/ẞ, final sigma and İ', async () => {
+  const { dir, db, cleanup } = isolated();
+  const google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const dotless = await namedPlayer(app, google, 'ı', { sub: 'fold-dotless' });
+    assert.equal(dotless.name, 'ı');
+    const upperI = await signIn(app, google, { sub: 'fold-upper-i' });
+    const upperIReply = await putName(app, upperI.token, 'I');
+    assert.equal(upperIReply.statusCode, 200, upperIReply.body);
+    const lowerI = await signIn(app, google, { sub: 'fold-lower-i' });
+    const lowerIReply = await putName(app, lowerI.token, 'i');
+    assert.equal(lowerIReply.statusCode, 409);
+    assert.deepEqual(lowerIReply.json(), { error: 'nameTaken' });
+
+    const sharp = await signIn(app, google, { sub: 'fold-capital-sharp-s' });
+    assert.equal((await putName(app, sharp.token, 'STRAẞE')).statusCode, 200);
+    const sharpTaken = await signIn(app, google, { sub: 'fold-lower-sharp-s' });
+    const sharpTakenReply = await putName(app, sharpTaken.token, 'straße');
+    assert.equal(sharpTakenReply.statusCode, 409);
+    assert.deepEqual(sharpTakenReply.json(), { error: 'nameTaken' });
+
+    const sigma = await signIn(app, google, { sub: 'fold-sigma' });
+    assert.equal((await putName(app, sigma.token, 'Σ')).statusCode, 200);
+    const finalSigma = await signIn(app, google, { sub: 'fold-final-sigma' });
+    const finalSigmaReply = await putName(app, finalSigma.token, 'ς');
+    assert.equal(finalSigmaReply.statusCode, 409);
+    assert.deepEqual(finalSigmaReply.json(), { error: 'nameTaken' });
+    const smallSigma = await signIn(app, google, { sub: 'fold-small-sigma' });
+    const smallSigmaReply = await putName(app, smallSigma.token, 'σ');
+    assert.equal(smallSigmaReply.statusCode, 409);
+    assert.deepEqual(smallSigmaReply.json(), { error: 'nameTaken' });
+
+    const dotted = await signIn(app, google, { sub: 'fold-dotted-i' });
+    assert.equal((await putName(app, dotted.token, 'İa')).statusCode, 200);
+    const plain = await signIn(app, google, { sub: 'fold-plain-i' });
+    assert.equal((await putName(app, plain.token, 'ia')).statusCode, 200);
+    const combining = await signIn(app, google, { sub: 'fold-combining-dot' });
+    const combiningReply = await putName(app, combining.token, 'i\u0307a');
+    assert.equal(combiningReply.statusCode, 409);
+    assert.deepEqual(combiningReply.json(), { error: 'nameTaken' });
   } finally { await app.close(); cleanup(); }
 });
 
