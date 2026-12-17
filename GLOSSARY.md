@@ -29,6 +29,15 @@ Two people taking turns on the same device in the same game.
 **Online game**:
 A **Game** in which White and Black play from separate devices.
 
+**Draw offer**:
+One player's proposal, made on their turn, to end an **Online game** in an **Agreed draw**.
+
+**Agreed draw**:
+A **Game** result both players agree to, in which each earns half the current stake.
+
+**Queued move**:
+A move the player who made a **Draw offer** has committed to privately while waiting for an answer. It is played only if the opponent declines the offer.
+
 **Player**:
 A person known to the online game service by signing in with Google, shown to an opponent by a chosen name. A Player has at most one current **Seat**.
 _Avoid_: Account, user, installation
