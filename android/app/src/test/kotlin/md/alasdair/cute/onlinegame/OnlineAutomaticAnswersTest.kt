@@ -99,7 +99,7 @@ class OnlineAutomaticAnswersTest {
         val saved = answerAction()
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> awaited().answered(AutomaticAnswer.Continue) }
-        phone.actions.saved = SavedPendingAction("player-token", "game-1", saved)
+        phone.actions.saved = SavedPendingAction(PLAYER_KEY, "game-1", saved)
         phone.service.actAnswer = { awaited().answered(AutomaticAnswer.Continue) }
         val online = phone.launch().also { it.load() }
 

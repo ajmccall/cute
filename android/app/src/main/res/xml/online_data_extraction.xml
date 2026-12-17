@@ -1,17 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="file" path="online-checkpoint.json" />
-        <exclude domain="file" path="online-seat.json" />
-        <exclude domain="file" path="online-real-service-test.json" />
-        <exclude domain="sharedpref" path="online-play.xml" />
-        <exclude domain="sharedpref" path="online-play.xml.bak" />
+        <exclude domain="file" path="online-endpoint.json" />
+        <exclude domain="file" path="rotation-test.json" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="file" path="online-checkpoint.json" />
-        <exclude domain="file" path="online-seat.json" />
-        <exclude domain="file" path="online-real-service-test.json" />
-        <exclude domain="sharedpref" path="online-play.xml" />
-        <exclude domain="sharedpref" path="online-play.xml.bak" />
+        <exclude domain="file" path="online-endpoint.json" />
+        <exclude domain="file" path="rotation-test.json" />
     </device-transfer>
 </data-extraction-rules>

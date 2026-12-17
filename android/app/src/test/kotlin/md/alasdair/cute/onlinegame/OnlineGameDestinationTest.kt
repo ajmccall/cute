@@ -16,6 +16,7 @@ import md.alasdair.cute.onlinegame.data.PendingUi
 import md.alasdair.cute.onlinegame.data.SignedInGame
 import md.alasdair.cute.onlinegame.data.SignedOutReason
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -63,7 +64,7 @@ class OnlineGameDestinationTest {
     fun `a destination opened after a pending join offers Resume without sending it`() = runTest {
         phone.signIns.saved = SIGN_IN
         phone.requests.saved = PendingRequest(
-            "player-token",
+            PLAYER_KEY,
             OnlinePhone.ADDRESS,
             PendingRequestKind.Join,
             "00000000-0000-4000-8000-000000000003"
@@ -206,6 +207,49 @@ class OnlineGameDestinationTest {
 
         assertTrue(phone.service.acts.isEmpty())
         assertEquals(Connection.Disconnected, game.uiState.value.connection)
+    }
+
+    @Test
+    fun `confirmed absence during board refresh is disconnected and never reported as removal`() =
+        runTest {
+            val online = open()
+            val game = OnlineGameViewModel("game-1", online)
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+
+            game.refresh()
+            advanceUntilIdle()
+
+            assertEquals(Connection.Disconnected, game.uiState.value.connection)
+            assertNotEquals(Connection.Removed, game.uiState.value.connection)
+            assertEquals(GAME_REPLY.game, game.uiState.value.game)
+            assertEquals(
+                OnlineStatus.SignedIn(
+                    "Ada",
+                    SignedInGame.Active(GAME_REPLY.game, Side.White)
+                ),
+                online.status.value
+            )
+        }
+
+    @Test
+    fun `confirmed absence answering an action stays pending and is not removal`() = runTest {
+        val online = open()
+        online.openGame("game-1").savePendingAction(ACTION)
+        phone.service.actAnswer = { ServiceReply.NoGame }
+
+        val game = OnlineGameViewModel("game-1", online)
+        advanceUntilIdle()
+
+        assertEquals(Connection.Disconnected, game.uiState.value.connection)
+        assertNotEquals(Connection.Removed, game.uiState.value.connection)
+        assertEquals(ACTION, phone.actions.saved?.action)
+        assertEquals(
+            OnlineStatus.SignedIn(
+                "Ada",
+                SignedInGame.Active(GAME_REPLY.game, Side.White)
+            ),
+            online.status.value
+        )
     }
 
     @Test

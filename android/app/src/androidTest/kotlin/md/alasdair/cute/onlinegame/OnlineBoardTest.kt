@@ -659,8 +659,8 @@ class OnlineBoardTest {
             private var saved: SavedPendingAction? = null
             private var failClear = true
             override fun load() = saved
-            override fun save(pending: SavedPendingAction) {
-                saved = pending
+            override fun save(value: SavedPendingAction) {
+                saved = value
             }
             override fun clear(pending: SavedPendingAction) {
                 if (saved == pending && failClear) {
@@ -771,7 +771,7 @@ class OnlineBoardTest {
             }
         val actions = object : PendingActionStore {
             override fun load(): SavedPendingAction? = null
-            override fun save(pending: SavedPendingAction): Unit =
+            override fun save(value: SavedPendingAction): Unit =
                 throw java.io.IOException("disk unavailable")
             override fun clear(pending: SavedPendingAction) = Unit
         }

@@ -6,9 +6,9 @@ import org.json.JSONObject
 
 enum class PendingRequestKind { Join, Cancel }
 
-/** A join or cancellation saved before sending it, usable only under [playerToken]. */
+/** A join or cancellation saved before sending it, usable only under [playerKey]. */
 data class PendingRequest(
-    val playerToken: String,
+    val playerKey: String,
     val baseUrl: String,
     val kind: PendingRequestKind,
     val requestId: String
@@ -19,23 +19,33 @@ interface PendingRequestStore {
     fun load(): PendingRequest?
 
     /** Returns only after the record is committed. Never replaces this Player's other request. */
-    fun save(request: PendingRequest)
+    fun save(value: PendingRequest)
 
     /** Returns only after the matching request is cleared. */
     fun clear(request: PendingRequest)
 }
 
 /** A Player-scoped pending join or cancellation, encrypted in no-backup storage. */
-class SecurePendingRequestStore(file: File, alias: String) : PendingRequestStore {
-    private val record = SecureRecordFile(file, alias)
+class SecurePendingRequestStore(file: File, alias: String) :
+    SecureJsonRecord<PendingRequest>(file, alias, "pending request"),
+    PendingRequestStore {
 
     @Synchronized
-    override fun load(): PendingRequest? {
-        val json = record.read() ?: return null
-        check(json.has("playerToken") && json.has("baseUrl") && json.has("kind"))
+    override fun clear(request: PendingRequest) = super.clearMatching(request)
+
+    override fun checkCanSave(existing: PendingRequest?, value: PendingRequest) {
+        check(
+            existing == null ||
+                existing == value ||
+                existing.playerKey != value.playerKey
+        )
+    }
+
+    override fun decode(json: JSONObject): PendingRequest {
+        check(json.has("playerKey") && json.has("baseUrl") && json.has("kind"))
         check(json.has("requestId"))
         return PendingRequest(
-            json.getString("playerToken"),
+            json.getString("playerKey"),
             json.getString("baseUrl"),
             when (json.getString("kind")) {
                 "join" -> PendingRequestKind.Join
@@ -43,39 +53,18 @@ class SecurePendingRequestStore(file: File, alias: String) : PendingRequestStore
                 else -> error("Unknown pending request kind")
             },
             json.getString("requestId")
-        ).also(::validate)
-    }
-
-    @Synchronized
-    override fun save(request: PendingRequest) {
-        val existing = load() // Never replace an unreadable record.
-        check(
-            existing == null ||
-                existing == request ||
-                existing.playerToken != request.playerToken
         )
-        validate(request)
-        record.write(
-            JSONObject()
-                .put("playerToken", request.playerToken)
-                .put("baseUrl", request.baseUrl)
-                .put("kind", request.kind.name.lowercase())
-                .put("requestId", request.requestId)
-        )
-        check(load() == request) { "Pending request was not committed" }
     }
 
-    @Synchronized
-    override fun clear(request: PendingRequest) {
-        val existing = load() ?: return
-        check(existing == request) { "Another pending request is saved" }
-        record.delete()
-        check(load() == null) { "Pending request was not cleared" }
-    }
+    override fun encode(value: PendingRequest): JSONObject = JSONObject()
+        .put("playerKey", value.playerKey)
+        .put("baseUrl", value.baseUrl)
+        .put("kind", value.kind.name.lowercase())
+        .put("requestId", value.requestId)
 
-    private fun validate(request: PendingRequest) {
-        OnlineServiceClient(request.baseUrl)
-        require(request.playerToken.isNotBlank())
-        require(UUID.fromString(request.requestId).toString() == request.requestId)
+    override fun validate(value: PendingRequest) {
+        OnlineServiceClient(value.baseUrl)
+        require(value.playerKey.isNotBlank())
+        require(UUID.fromString(value.requestId).toString() == value.requestId)
     }
 }

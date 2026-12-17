@@ -57,7 +57,6 @@ class HomeProcessFixtureTest {
             )
         )
         repository.saveAutomaticDoubles(true)
-        context.filesDir.resolve("online-seat.json").delete()
         val signInFile = context.noBackupFilesDir.resolve(OnlineStoreModule.SIGN_IN_FILE)
         val requestFile = context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_REQUEST_FILE)
         val actionFile = context.noBackupFilesDir.resolve(OnlineStoreModule.PENDING_ACTION_FILE)
@@ -66,15 +65,15 @@ class HomeProcessFixtureTest {
         if (fixture == "seat") {
             requestFile.delete()
             SecurePlayerSignInStore(signInFile, OnlineStoreModule.SIGN_IN_KEY).save(
-                PlayerSignIn("https://127.0.0.1:9", "fixture-token", "Ada")
+                PlayerSignIn("https://127.0.0.1:9", "fixture-player", "fixture-token", "Ada")
             )
         } else if (fixture == "pending") {
             SecurePlayerSignInStore(signInFile, OnlineStoreModule.SIGN_IN_KEY).save(
-                PlayerSignIn("https://127.0.0.1:9", "fixture-token", "Ada")
+                PlayerSignIn("https://127.0.0.1:9", "fixture-player", "fixture-token", "Ada")
             )
             SecurePendingRequestStore(requestFile, OnlineStoreModule.PENDING_REQUEST_KEY).save(
                 PendingRequest(
-                    "fixture-token",
+                    "fixture-player",
                     "https://127.0.0.1:9",
                     PendingRequestKind.Join,
                     "00000000-0000-4000-8000-000000000001"

@@ -122,6 +122,7 @@ class PortraitPlayTest {
             SecurePlayerSignInStore(file, OnlineStoreModule.SIGN_IN_KEY).save(
                 PlayerSignIn(
                     config.getString("baseUrl"),
+                    config.optString("playerKey", "rotation-player"),
                     config.getString("playerToken"),
                     config.getString("name")
                 )

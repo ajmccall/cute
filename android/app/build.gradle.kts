@@ -9,8 +9,8 @@ plugins {
 
 val lostJoinTrust = providers.gradleProperty("cuteLostJoinTrust").orNull
 // The Google web OAuth client ID (the ID tokens' audience). Kept out of the repository:
-// set cuteGoogleWebClientId in a local gradle.properties or CUTE_GOOGLE_WEB_CLIENT_ID in the
-// environment. See docs/android-online-checkpoint.md.
+// set cuteGoogleWebClientId in a local gradle.properties (or -P) or
+// CUTE_GOOGLE_WEB_CLIENT_ID in the environment. See docs/android-online-checkpoint.md.
 val googleWebClientId = providers.gradleProperty("cuteGoogleWebClientId")
     .orElse(providers.environmentVariable("CUTE_GOOGLE_WEB_CLIENT_ID"))
     .orElse("")

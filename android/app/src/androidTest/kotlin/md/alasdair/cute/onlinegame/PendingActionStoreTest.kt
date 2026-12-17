@@ -31,17 +31,17 @@ class PendingActionStoreTest {
                 null,
                 null
             )
-            val first = SavedPendingAction("player-token-a", "game-1", action)
+            val first = SavedPendingAction("player-key-a", "game-1", action)
             store.save(first)
             val bytes = file.readBytes()
-            assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("player-token-a"))
+            assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("player-key-a"))
             assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("game-1"))
             assertEquals(first, SecurePendingActionStore(file, name).load())
             assertThrows(Exception::class.java) {
                 store.save(first.copy(action = action.copy(actionId = "different")))
             }
             val otherPlayer = SavedPendingAction(
-                "player-token-b",
+                "player-key-b",
                 "game-1",
                 action.copy(actionId = "other-action")
             )
