@@ -281,7 +281,7 @@ struct BoardRobot {
             // only these captions, inside the ledger, are let through, and only for that report.
             let ledger = ledgerFrame
             let isLedgerCaption = issue.auditType == .dynamicType && issue.compactDescription.contains("partially")
-                && ["MATCH TO", "WHITE", "BLACK"].contains(issue.element?.label ?? "")
+                && ["MATCH TO", "WHITE", "BLACK"].contains((issue.element?.label ?? "").uppercased())
                 && ledger.insetBy(dx: -1, dy: -1).contains(issue.element?.frame ?? .null)
             // An open confirmation is modal: screen readers stay in it, so the screen drawn around it is, as meant,
             // text they can't reach. Reported without an element, and only let through while a confirmation is open.
