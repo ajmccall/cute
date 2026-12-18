@@ -113,14 +113,7 @@ internal fun GameStrip(
 ) {
     val colors = CuteTheme.colors
     val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
-    val swatch: @Composable () -> Unit = {
-        Box(
-            Modifier
-                .size(10.dp)
-                .background(if (side == Side.White) colors.white else colors.ink)
-                .border(CuteTheme.borders.ruleStrong, colors.ink)
-        )
-    }
+    val swatch: @Composable () -> Unit = { SideSwatch(side, STRIP_SWATCH) }
     val nameText: @Composable (Modifier) -> Unit = { nameModifier ->
         Text(
             name.uppercase(LocalConfiguration.current.locales[0]),
@@ -195,6 +188,24 @@ internal fun GameStrip(
         tag?.let { StripTag(it) }
         cubePlace()
     }
+}
+
+/** The swatch's size on a strip (design: PlayerStrip). */
+private val STRIP_SWATCH = 10.dp
+
+/**
+ * A side's colour as the design draws it: a square of [side]'s colour in a `rule-strong` ink
+ * border, [size] across, on a strip or beside a Seat outside a game.
+ */
+@Composable
+internal fun SideSwatch(side: Side, size: Dp, modifier: Modifier = Modifier) {
+    val colors = CuteTheme.colors
+    Box(
+        modifier
+            .size(size)
+            .background(if (side == Side.White) colors.white else colors.ink)
+            .border(CuteTheme.borders.ruleStrong, colors.ink)
+    )
 }
 
 /** The strip's second line at the largest text sizes (design: Largest text sizes). */

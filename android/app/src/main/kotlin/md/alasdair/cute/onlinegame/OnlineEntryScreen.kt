@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import md.alasdair.cute.DestinationWithUp
 import md.alasdair.cute.R
+import md.alasdair.cute.game.SideSwatch
 import md.alasdair.cute.onlinegame.data.PendingStep
 import md.alasdair.cute.onlinegame.data.PendingUi
 import md.alasdair.cute.onlinegame.data.SignedInGame
@@ -307,7 +308,7 @@ private fun ResumeBlock(game: SignedInGame.Active) {
             horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SeatSwatch(game.seat, CuteTheme.sizes.cubeStrip)
+            SideSwatch(game.seat, CuteTheme.sizes.cubeStrip)
             Column(Modifier.weight(1f)) {
                 val snapshot = game.snapshot
                 if (snapshot.state == Snapshot.State.Waiting) {
@@ -368,7 +369,7 @@ fun OnlineNameScreen(
             enabled = editable,
             singleLine = true,
             textStyle = CuteTheme.type.body,
-            shape = RoundedCornerShape(CuteTheme.radii.sm),
+            shape = MaterialTheme.shapes.small,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = colors.ink,
                 unfocusedTextColor = colors.ink,

@@ -1,20 +1,17 @@
 package md.alasdair.cute.onlinegame
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.game.SideSwatch
+import md.alasdair.cute.game.sideName
 import md.alasdair.cute.ui.components.BodyText
 import md.alasdair.cute.ui.components.ButtonKind
 import md.alasdair.cute.ui.components.CuteButton
@@ -56,7 +53,7 @@ internal fun WaitingForOpponent(
                     horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SeatSwatch(seat, CuteTheme.sizes.cubeStrip)
+                    SideSwatch(seat, CuteTheme.sizes.cubeStrip)
                     SeatLine(
                         stringResource(R.string.online_waiting_identity, sideName(seat), name),
                         Modifier.weight(1f)
@@ -77,22 +74,6 @@ internal fun WaitingForOpponent(
 internal fun SeatLine(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier, style = CuteTheme.type.button, color = CuteTheme.colors.ink)
 }
-
-/** A Seat's colour as the design draws it: a square of [side]'s colour in a 2 ink border. */
-@Composable
-internal fun SeatSwatch(side: Side, size: Dp, modifier: Modifier = Modifier) {
-    val colors = CuteTheme.colors
-    Box(
-        modifier
-            .size(size)
-            .background(if (side == Side.White) colors.white else colors.ink)
-            .border(CuteTheme.borders.ruleStrong, colors.ink)
-    )
-}
-
-@Composable
-internal fun sideName(side: Side) =
-    stringResource(if (side == Side.White) R.string.side_white else R.string.side_black)
 
 @Preview(widthDp = 360, heightDp = 640)
 @Composable

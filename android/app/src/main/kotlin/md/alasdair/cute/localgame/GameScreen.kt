@@ -1,11 +1,10 @@
 package md.alasdair.cute.localgame
 
 import md.alasdair.cute.chess.EndReason
-import md.alasdair.cute.chess.Piece
-import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.isInCheck
+import md.alasdair.cute.chess.kingSquare
 import md.alasdair.cute.game.CubePlace
 import md.alasdair.cute.game.CubeState
 import md.alasdair.cute.game.CubeView
@@ -238,7 +237,5 @@ private fun GameRecord.checkedKing(): Square? {
         EndReason.Checkmate -> true
         else -> false
     }
-    if (!marked) return null
-    val king = Piece(position.sideToMove, PieceType.King)
-    return position.board.entries.firstOrNull { it.value == king }?.key
+    return position.kingSquare().takeIf { marked }
 }

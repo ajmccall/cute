@@ -1,7 +1,6 @@
 package md.alasdair.cute.more
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -101,6 +102,7 @@ private fun SheetPage(
 ) {
     val colors = CuteTheme.colors
     val spacing = CuteTheme.spacing
+    val rule = CuteTheme.borders.ruleStrong
     val title = stringResource(R.string.more)
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { titleFocus.requestFocus() }
@@ -118,7 +120,7 @@ private fun SheetPage(
                 .fillMaxWidth()
                 .background(colors.white)
                 .drawBehind {
-                    drawRect(colors.ink, size = Size(size.width, 2.dp.toPx()))
+                    drawRect(colors.ink, size = Size(size.width, rule.toPx()))
                 }
                 .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.navigationBars)
@@ -169,15 +171,20 @@ private fun SheetPage(
  * rows.
  */
 @Composable
-fun MoreSection(caption: String, content: @Composable ColumnScope.() -> Unit) {
+fun MoreSection(
+    caption: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
     val colors = CuteTheme.colors
-    Column {
-        CapsLabel(caption, Modifier.padding(bottom = 2.dp), color = colors.inkMuted)
+    val rule = CuteTheme.borders.ruleStrong
+    Column(modifier) {
+        CapsLabel(caption, Modifier.padding(bottom = rule), color = colors.inkMuted)
         Column(
             Modifier
                 .fillMaxWidth()
-                .drawBehind { drawRect(colors.ink, size = Size(size.width, 2.dp.toPx())) }
-                .padding(top = 2.dp),
+                .drawBehind { drawRect(colors.ink, size = Size(size.width, rule.toPx())) }
+                .padding(top = rule),
             content = content
         )
     }
@@ -206,10 +213,10 @@ fun MoreRow(
 }
 
 /**
- * A row with the design's square switch (design: MoreSheet): 56 × 32, a `rule-strong` border,
- * on an `ink` track with a `paper` knob at the right, off a `paper` track with an `ink` knob at
- * the left, and ON or OFF written beside it. Screen readers get one switch, named by [title],
- * with On or Off as its state. Paused unless [enabled].
+ * A row with a switch (design: MoreSheet): Material's [Switch] restyled from the tokens, on an
+ * `ink` track with a `paper` thumb, off a `paper` track with an `ink` thumb, each in an `ink`
+ * border, with ON or OFF written beside it. Screen readers get one switch, the whole row, named
+ * by [title], with On or Off as its state. Paused unless [enabled].
  */
 @Composable
 fun MoreSwitchRow(
@@ -242,16 +249,26 @@ fun MoreSwitchRow(
         ) {
             // The row's state says it: the written word is for the eye only.
             CapsLabel(state, Modifier.clearAndSetSemantics {}, color = ink)
-            Box(
-                Modifier
-                    .size(56.dp, 32.dp)
-                    .background(if (checked) ink else colors.paper)
-                    .border(CuteTheme.borders.ruleStrong, ink)
-                    .padding(4.dp),
-                contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
-            ) {
-                Box(Modifier.size(20.dp).background(if (checked) colors.paper else ink))
-            }
+            // The row is the control, so the switch itself takes no taps of its own.
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                enabled = enabled,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.paper,
+                    checkedTrackColor = colors.ink,
+                    checkedBorderColor = colors.ink,
+                    uncheckedThumbColor = colors.ink,
+                    uncheckedTrackColor = colors.paper,
+                    uncheckedBorderColor = colors.ink,
+                    disabledCheckedThumbColor = colors.paper,
+                    disabledCheckedTrackColor = colors.disabledInk,
+                    disabledCheckedBorderColor = colors.disabledInk,
+                    disabledUncheckedThumbColor = colors.disabledInk,
+                    disabledUncheckedTrackColor = colors.paper,
+                    disabledUncheckedBorderColor = colors.disabledInk
+                )
+            )
         }
     }
 }
@@ -268,6 +285,9 @@ fun MoreValueRow(title: String, description: String, value: String, modifier: Mo
     }
 }
 
+/** A row of More or About is at least this high (design: MoreSheet). */
+private val ROW_MIN = 56.dp
+
 @Composable
 private fun RowFrame(
     modifier: Modifier,
@@ -280,7 +300,7 @@ private fun RowFrame(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = ROW_MIN)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space3)

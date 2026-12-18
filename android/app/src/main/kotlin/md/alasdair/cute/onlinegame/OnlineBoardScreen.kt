@@ -83,6 +83,7 @@ import md.alasdair.cute.game.plain
 import md.alasdair.cute.game.points
 import md.alasdair.cute.game.pointsTotal
 import md.alasdair.cute.game.rememberCubeTravel
+import md.alasdair.cute.game.sideName
 import md.alasdair.cute.game.strip
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.materialAdvantage
