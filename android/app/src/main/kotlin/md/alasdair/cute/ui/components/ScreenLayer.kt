@@ -1,12 +1,20 @@
 package md.alasdair.cute.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import md.alasdair.cute.ui.theme.CuteTheme
 
 /**
  * A layer over the whole screen, top app bar included, in a window of its own, so screen
@@ -37,5 +45,20 @@ fun ScreenLayer(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
             }
         }
         content()
+    }
+}
+
+@Preview(widthDp = 360, heightDp = 640)
+@Composable
+private fun ScreenLayerPreview() {
+    CuteTheme {
+        ScreenLayer(onDismissRequest = {}) {
+            Box(
+                Modifier.fillMaxSize().background(CuteTheme.colors.paper.copy(alpha = 0.9f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Over the whole screen", style = CuteTheme.type.body)
+            }
+        }
     }
 }

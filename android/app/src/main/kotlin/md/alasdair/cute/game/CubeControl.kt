@@ -256,8 +256,8 @@ private const val RETURN_MILLIS = 200
 private fun CubeControlPreview() {
     CuteTheme {
         Row(
-            Modifier.background(CuteTheme.colors.paper).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            Modifier.background(CuteTheme.colors.paper).padding(CuteTheme.spacing.space3),
+            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4)
         ) {
             CubeControl(
                 CubeView(1, CubePlace.Free(Side.White), CubeState.Live),

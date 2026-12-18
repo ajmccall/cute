@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.Piece
 import md.alasdair.cute.chess.PieceType
+import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.data.Captures
@@ -311,13 +312,14 @@ private fun Advantage(advantage: MaterialAdvantage) {
 internal fun BoardFrame(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val colors = CuteTheme.colors
     val edge = CuteTheme.sizes.frameEdge
+    val hinge = CuteTheme.borders.ruleStrong
     Box(
         modifier
             .fillMaxWidth()
             .aspectRatio(1f)
             .background(colors.ink)
             .drawBehind {
-                val mark = Size(edge.toPx(), 2.dp.toPx())
+                val mark = Size(edge.toPx(), hinge.toPx())
                 val y = size.height / 2 - mark.height / 2
                 drawRect(colors.frameHinge, Offset(0f, y), mark)
                 drawRect(colors.frameHinge, Offset(size.width - mark.width, y), mark)
@@ -400,25 +402,28 @@ internal fun PromotionChoice(
     square: Square,
     side: Side,
     bottom: Side,
+    modifier: Modifier = Modifier,
     onChosen: (PieceType) -> Unit
 ) {
     val colors = CuteTheme.colors
-    BoxWithConstraints(Modifier.fillMaxSize().padding(CuteTheme.borders.ruleStrong)) {
+    val inset = CuteTheme.spacing.space1
+    val hairline = CuteTheme.borders.hairline
+    BoxWithConstraints(modifier.fillMaxSize().padding(CuteTheme.borders.ruleStrong)) {
         val squareSize = maxWidth / 8
         val column = if (bottom == Side.White) square.file else 7 - square.file
         val fromTop = (bottom == Side.White) == (square.rank == 7)
         val choice = maxOf(squareSize, CuteTheme.sizes.tapMin)
-        val pickerHeight = choice * 4 + 8.dp
-        val x = (squareSize * column + (squareSize - choice) / 2 - 4.dp)
-            .coerceIn(0.dp, maxWidth - choice - 8.dp)
+        val pickerHeight = choice * 4 + inset * 2
+        val x = (squareSize * column + (squareSize - choice) / 2 - inset)
+            .coerceIn(0.dp, maxWidth - choice - inset * 2)
         val y = if (fromTop) 0.dp else maxHeight - pickerHeight
         Column(
             Modifier
                 .offset(x = x, y = y)
-                .width(choice + 8.dp)
+                .width(choice + inset * 2)
                 .background(colors.white)
                 .border(CuteTheme.borders.ruleStrong, colors.ink)
-                .padding(4.dp)
+                .padding(inset)
                 .testTag("promotion")
         ) {
             val choices = if (fromTop) promotionChoices else promotionChoices.reversed()
@@ -431,8 +436,8 @@ internal fun PromotionChoice(
                             if (index < choices.lastIndex) {
                                 drawRect(
                                     colors.ruleFaint,
-                                    Offset(0f, size.height - 1.dp.toPx()),
-                                    Size(size.width, 1.dp.toPx())
+                                    Offset(0f, size.height - hairline.toPx()),
+                                    Size(size.width, hairline.toPx())
                                 )
                             }
                         }
@@ -470,6 +475,60 @@ private fun GameStripPreview() {
                 longName = true
             )
             GameStrip(Side.White, "White", Captures.None, null, tag = null, cube = null)
+        }
+    }
+}
+
+@Preview(widthDp = 360)
+@Composable
+private fun CapturedPiecesPreview() {
+    CuteTheme {
+        Box(Modifier.background(CuteTheme.colors.paper).padding(CuteTheme.spacing.space3)) {
+            CapturedPieces(
+                Captures(
+                    white = listOf(PieceType.Pawn, PieceType.Pawn, PieceType.Knight),
+                    black = emptyList()
+                ),
+                Side.White
+            )
+        }
+    }
+}
+
+@Preview(widthDp = 360, heightDp = 360)
+@Composable
+private fun BoardFramePreview() {
+    CuteTheme {
+        BoardFrame {
+            ChessBoard(
+                position = Position.Opening,
+                bottomSide = Side.White,
+                selection = null,
+                destinations = emptySet(),
+                enabled = true,
+                onSquareTapped = {},
+                modifier = Modifier.fillMaxSize()
+            )
+            PromotionChoice(Square.of("e8"), Side.White, Side.White) {}
+        }
+    }
+}
+
+@Preview(widthDp = 360, heightDp = 360)
+@Composable
+private fun ConfirmPanelPreview() {
+    CuteTheme {
+        Box(Modifier.background(CuteTheme.colors.paper).padding(CuteTheme.spacing.space6)) {
+            ConfirmPanel(
+                ConfirmText(
+                    eyebrow = "Resign",
+                    question = "Resign as White?",
+                    consequence = "Black wins 2 points.",
+                    action = "Resign"
+                ),
+                onConfirm = {},
+                onCancel = {}
+            )
         }
     }
 }

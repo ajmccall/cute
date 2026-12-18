@@ -1,5 +1,6 @@
 package md.alasdair.cute.game
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,12 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import md.alasdair.cute.ui.theme.CuteTheme
@@ -93,6 +96,25 @@ internal fun ButtonGroup(
     } else {
         Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = gap) {
             buttons.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
+        }
+    }
+}
+
+@Preview(widthDp = 360)
+@Composable
+private fun ButtonGroupPreview() {
+    CuteTheme {
+        Column(
+            Modifier.background(CuteTheme.colors.paper).padding(CuteTheme.spacing.space3),
+            verticalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4)
+        ) {
+            val buttons = listOf<@Composable (Modifier) -> Unit>(
+                { modifier -> ActionButton("Agree draw", {}, modifier) },
+                { modifier -> ActionButton("Resign", {}, modifier) },
+                { modifier -> ActionButton("More", {}, modifier) }
+            )
+            ButtonGroup(columns = false, buttons)
+            ButtonGroup(columns = true, buttons)
         }
     }
 }
