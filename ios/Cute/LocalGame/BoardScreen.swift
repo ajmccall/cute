@@ -15,6 +15,7 @@ struct BoardScreen: View {
     @State private var confirmAfterMore: Confirmation?
     @AccessibilityFocusState private var moreFocused: Bool
     @State private var cubeArena = CubeArena()
+    @State private var safeguard = TapSafeguard()
     @AccessibilityFocusState private var headlineFocused: Bool
 
     enum Confirmation: Identifiable {
@@ -26,14 +27,17 @@ struct BoardScreen: View {
         Group {
             // While the saved game is unread there is no board or turn to show.
             if game.couldNotReadSavedGame {
-                ReadFailureScreen(unsaved: game.hasUnsavedChange, retrySave: game.retrySave, retry: game.retryRead,
-                                  newMatch: { confirmation = .replace }) {
-                    confirmationDialog
+                SafeguardedControls(safeguard, key: game.hasUnsavedChange) { guarded in
+                    ReadFailureScreen(unsaved: game.hasUnsavedChange, retrySave: guarded(game.retrySave),
+                                      retry: guarded(game.retryRead), newMatch: guarded { confirmation = .replace }) {
+                        confirmationDialog
+                    }
                 }
             } else {
                 gameScreen
             }
         }
+        .tapSafeguard(safeguard)
         .background(Theme.paper)
         .navigationTitle("Pass-and-play")
         .navigationBarTitleDisplayMode(.inline)
@@ -110,7 +114,8 @@ struct BoardScreen: View {
 
     private func board(width: CGFloat) -> some View {
         let promotion = game.promotionTarget.map { target in
-            GameBoard.Promotion(target: target, color: game.position.sideToMove, choose: game.choosePromotion)
+            GameBoard.Promotion(target: target, color: game.position.sideToMove,
+                                choose: safeguard.screened(game.choosePromotion))
         }
         return GameBoard(
             position: game.position, sideAtBottom: game.sideAtBottom, selection: game.selection,
@@ -118,7 +123,7 @@ struct BoardScreen: View {
             checked: game.checkedKing, locked: game.isBoardLocked || confirmation != nil,
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
-            promotion: promotion, interactive: confirmation == nil, tap: game.tap)
+            promotion: promotion, interactive: confirmation == nil, tap: safeguard.screened(game.tap))
         .frame(width: width, height: width)
         .confirmationOver(confirmation != nil) { confirmationDialog }
     }
@@ -153,61 +158,74 @@ struct BoardScreen: View {
         .padding(.bottom, Theme.space1)
     }
 
-    @ViewBuilder
+    /// The row's controls are new whenever what it offers changes or the board turns to the other player, so a touch
+    /// or a double-tap's second tap meant for the row before can't act on them (local-game#C32).
     private var bandBelowRow: some View {
+        SafeguardedControls(safeguard, key: BandBelowKey(row: game.bandBelow, facing: game.sideAtBottom)) { guarded in
+            bandBelowButtons(guarded)
+        }
+    }
+
+    private struct BandBelowKey: Hashable {
+        let row: LocalGame.BandBelow
+        let facing: PieceColor
+    }
+
+    @ViewBuilder
+    private func bandBelowButtons(_ guarded: TapGuard) -> some View {
         let paused = confirmation != nil
         switch game.bandBelow {
         case .actions:
             ButtonRow {
-                Button("Agree draw") { confirmation = .agreeDraw }
-                Button("Resign") { confirmation = .resign }
-                moreButton(.gameAction)
+                Button("Agree draw", action: guarded { confirmation = .agreeDraw })
+                Button("Resign", action: guarded { confirmation = .resign })
+                moreButton(.gameAction, guarded)
             }
             .buttonStyle(.gameAction)
             .disabled(paused)
         case let .doubleAnswers(take, decline):
             ButtonRow {
-                AnswerButton(answer: take) { game.takeDouble() }
-                AnswerButton(answer: decline) { game.declineDouble() }
+                AnswerButton(answer: take, action: guarded { game.takeDouble() })
+                AnswerButton(answer: decline, action: guarded { game.declineDouble() })
             }
         case let .automaticAnswers(continuing, stop):
             ButtonRow {
-                AnswerButton(answer: continuing) { game.answerAutomatic(continuePlaying: true) }
-                AnswerButton(answer: stop) { game.answerAutomatic(continuePlaying: false) }
+                AnswerButton(answer: continuing, action: guarded { game.answerAutomatic(continuePlaying: true) })
+                AnswerButton(answer: stop, action: guarded { game.answerAutomatic(continuePlaying: false) })
             }
         case let .cancelPromotion(square):
             ButtonRow {
-                Button(BoardText.promotionCancel(keeping: square), action: game.cancelPromotion)
+                Button(BoardText.promotionCancel(keeping: square), action: guarded(game.cancelPromotion))
                     .buttonStyle(.gameAction)
             }
         case .retry:
             ButtonRow {
-                Button(BoardText.retry, action: game.retrySave)
+                Button(BoardText.retry, action: guarded(game.retrySave))
                     .buttonStyle(.primaryAction)
                     .accessibilityHint(Text("Saves the change again"))
                     .accessibilityIdentifier("retrySave")
             }
         case .nextSteps:
             ButtonRow {
-                Button("Next game", action: game.nextGame)
+                Button("Next game", action: guarded(game.nextGame))
                     .buttonStyle(.primaryAction)
-                Button("New match") { confirmation = .replace }
+                Button("New match", action: guarded { confirmation = .replace })
                     .buttonStyle(.secondaryAction)
-                moreButton(.secondaryAction)
+                moreButton(.secondaryAction, guarded)
             }
             .disabled(paused)
         case .matchOverSteps:
             ButtonRow {
-                Button("New match", action: game.newMatch)
+                Button("New match", action: guarded(game.newMatch))
                     .buttonStyle(.primaryAction)
-                Button("Home") { dismiss() }
+                Button("Home", action: guarded { dismiss() })
                     .buttonStyle(.secondaryAction)
             }
         }
     }
 
-    private func moreButton(_ style: GameButtonStyle) -> some View {
-        Button(MoreText.title) { showMore($showingMore, true) }
+    private func moreButton(_ style: GameButtonStyle, _ guarded: TapGuard) -> some View {
+        Button(MoreText.title, action: guarded { showMore($showingMore, true) })
             .buttonStyle(style)
             .accessibilityFocused($moreFocused)
     }
@@ -217,32 +235,39 @@ struct BoardScreen: View {
     @ViewBuilder
     private var confirmationDialog: some View {
         if let confirmation {
-            let close = { self.confirmation = nil }
-            switch confirmation {
-            case .resign:
-                let winner = game.position.sideToMove.opponent
-                let stake = game.stake ?? 1
-                let consequence = BoardText.resignConsequence(
-                    winner: winner, stake: stake,
-                    endsMatch: game.matchScore[winner] + Points(stake) >= MatchScore.target)
-                ConfirmDialog(eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(game.position.sideToMove),
-                              consequence: consequence, spokenConsequence: consequence,
-                              actionLabel: BoardText.resignEyebrow, action: { close(); game.resign() },
-                              keepPlaying: close)
-            case .agreeDraw:
-                let stake = game.stake ?? 1
-                ConfirmDialog(eyebrow: BoardText.drawEyebrow, question: BoardText.drawQuestion,
-                              consequence: BoardText.drawConsequence(stake: stake, spoken: false),
-                              spokenConsequence: BoardText.drawConsequence(stake: stake, spoken: true),
-                              actionLabel: BoardText.drawEyebrow, action: { close(); game.agreeDraw() },
-                              keepPlaying: close)
-            case .replace:
-                ConfirmDialog(eyebrow: BoardText.replaceEyebrow, question: BoardText.replaceQuestion,
-                              consequence: BoardText.replaceConsequence(game.matchScore, spoken: false),
-                              spokenConsequence: BoardText.replaceConsequence(game.matchScore, spoken: true),
-                              actionLabel: BoardText.replaceAction, action: { close(); game.newMatch() },
-                              keepPlaying: close)
+            SafeguardedControls(safeguard, key: confirmation) { guarded in
+                confirmationDialog(confirmation, guarded)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func confirmationDialog(_ confirmation: Confirmation, _ guarded: TapGuard) -> some View {
+        let close = guarded { self.confirmation = nil }
+        switch confirmation {
+        case .resign:
+            let winner = game.position.sideToMove.opponent
+            let stake = game.stake ?? 1
+            let consequence = BoardText.resignConsequence(
+                winner: winner, stake: stake,
+                endsMatch: game.matchScore[winner] + Points(stake) >= MatchScore.target)
+            ConfirmDialog(eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(game.position.sideToMove),
+                          consequence: consequence, spokenConsequence: consequence,
+                          actionLabel: BoardText.resignEyebrow,
+                          action: guarded { self.confirmation = nil; game.resign() }, keepPlaying: close)
+        case .agreeDraw:
+            let stake = game.stake ?? 1
+            ConfirmDialog(eyebrow: BoardText.drawEyebrow, question: BoardText.drawQuestion,
+                          consequence: BoardText.drawConsequence(stake: stake, spoken: false),
+                          spokenConsequence: BoardText.drawConsequence(stake: stake, spoken: true),
+                          actionLabel: BoardText.drawEyebrow,
+                          action: guarded { self.confirmation = nil; game.agreeDraw() }, keepPlaying: close)
+        case .replace:
+            ConfirmDialog(eyebrow: BoardText.replaceEyebrow, question: BoardText.replaceQuestion,
+                          consequence: BoardText.replaceConsequence(game.matchScore, spoken: false),
+                          spokenConsequence: BoardText.replaceConsequence(game.matchScore, spoken: true),
+                          actionLabel: BoardText.replaceAction,
+                          action: guarded { self.confirmation = nil; game.newMatch() }, keepPlaying: close)
         }
     }
 }

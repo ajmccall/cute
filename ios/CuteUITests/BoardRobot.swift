@@ -114,6 +114,26 @@ struct BoardRobot {
         closeMore()
     }
 
+    /// The phone passing from one player to the other: longer than a double-tap, so the board doesn't take the next
+    /// player's first tap for the second tap of the last player's (local-game#C32).
+    func handOver() {
+        Thread.sleep(forTimeInterval: 0.4)
+    }
+
+    /// Answers an automatic double for both players: the first's answer, then, once the other's prompt shows and the
+    /// phone has been handed over, theirs.
+    func answerAutomatic(_ first: String, then second: String, file: StaticString = #filePath, line: UInt = #line) {
+        let status = app.staticTexts["status"]
+        let firstPrompt = status.label
+        app.buttons[first].tap()
+        let secondPrompt = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", firstPrompt),
+                                                     object: status)
+        XCTAssertEqual(XCTWaiter.wait(for: [secondPrompt], timeout: Self.settleTimeout), .completed,
+                       "the second player's prompt", file: file, line: line)
+        handOver()
+        app.buttons[second].tap()
+    }
+
     func tap(_ coordinates: String...) {
         for coordinate in coordinates {
             square(coordinate).tap()

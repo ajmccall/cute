@@ -16,7 +16,7 @@ nonisolated struct BandAboveContent: Equatable, Sendable {
 }
 
 /// One answer button: its label and, under it, what choosing it does.
-nonisolated struct AnswerContent: Equatable, Sendable {
+nonisolated struct AnswerContent: Hashable, Sendable {
     let label: String
     let consequence: String
     /// The consequence as screen readers read it, halves in words.
