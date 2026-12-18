@@ -23,14 +23,16 @@ internal class BandAboveText(
     val signal: Boolean,
     val headline: Spoken,
     val caption: String?,
-    val reason: Spoken?
+    val reason: Spoken?,
+    val took: String? = null
 ) {
-    /** Eyebrow, headline and caption or reason, as one phrase. */
+    /** Eyebrow, headline and caption or reason, then any take, as one phrase. */
     val spoken: String get() = listOfNotNull(
         eyebrow,
         headline.spoken.removeSuffix("."),
         caption,
-        reason?.spoken?.removeSuffix(".")
+        reason?.spoken?.removeSuffix("."),
+        took
     ).joinToString(". ", postfix = ".")
 
     /** The headline as the board's summary names it. */
@@ -123,7 +125,8 @@ internal fun bandAboveText(screen: GameScreen, game: GameRecord): BandAboveText 
                 plain(stringResource(R.string.automatic_only_one, points(line.stake)))
             is BandLine.Reason -> reasonText(line, game)
             else -> null
-        }
+        },
+        took = above.took?.let { stringResource(R.string.took, sideName(it.taker), it.stake) }
     )
 }
 

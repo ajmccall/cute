@@ -122,8 +122,7 @@ class LargeTextTest {
         board.launch()
         board.awaitText("White to move")
 
-        rule.onNodeWithText("Offer double").performScrollTo()
-        board.tapText("Offer double")
+        board.offer()
         board.awaitText("White doubles to 2.")
 
         for (text in listOf(

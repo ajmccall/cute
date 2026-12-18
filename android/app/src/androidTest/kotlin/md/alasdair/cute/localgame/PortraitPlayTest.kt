@@ -2,11 +2,14 @@ package md.alasdair.cute.localgame
 
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -94,7 +97,7 @@ class PortraitPlayTest {
             ).fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue("Black at bottom", y("e8") > y("e1"))
-        rule.onNodeWithText("Offer double").performClick()
+        rule.onNodeWithTag("cube").performScrollTo().performTouchInput { doubleClick() }
         rule.waitUntil(10_000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("Black doubles to 2.")

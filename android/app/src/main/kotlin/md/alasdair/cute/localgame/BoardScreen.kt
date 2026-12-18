@@ -45,9 +45,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
@@ -193,11 +196,37 @@ private fun GameLayout(
     // A new prompt is announced as it arrives, and focus moves to its headline (C36).
     val promptKey = screen.above.takeIf { prompt != null }
     LaunchedEffect(promptKey) { if (promptKey != null) focus.requestFocus() }
+    val targets = remember { CubeTargets() }
+    var cubeDragging by remember { mutableStateOf(false) }
+    val cube = screen.cube
+    val controls = cube?.let { cubeControls(it, state, targets, actions) }
+    val hint = cube?.let { cubeHint(it, game, controls) }
+    val cubeOn: (Side?) -> Boolean = { side ->
+        cube != null &&
+            if (side == null) cube.place == CubePlace.Centre else cube.place.strip == side
+    }
+    val travel = rememberCubeTravel(cube)
+    val cubeControl: @Composable (Dp) -> Unit = { size ->
+        if (cube != null) {
+            CubeControl(
+                cube,
+                size,
+                cubeLabel.orEmpty(),
+                hint,
+                controls,
+                Modifier.testTag("cube"),
+                hidden = travel.hiding(cube.place),
+                onDragging = { cubeDragging = it },
+                onDrawnAt = { travel.drawn(cube.place, it) },
+                onLetGo = travel::letGo
+            )
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewport = maxHeight
         var frameTop by remember { mutableIntStateOf(0) }
         Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            GameColumn(viewport) {
+            GameColumn(viewport, Modifier.onPlaced { travel.content = it }) {
                 BandAbove(
                     above,
                     spoken = prompt ?: above.spoken,
@@ -208,10 +237,20 @@ private fun GameLayout(
                     side = bottom.opponent,
                     game = game,
                     screen = screen,
-                    cubeLabel = cubeLabel,
-                    modifier = Modifier.padding(bottom = CuteTheme.spacing.space1)
+                    cube = cubeControl.takeIf { cubeOn(bottom.opponent) },
+                    modifier = Modifier
+                        .zIndex(if (cubeDragging && cubeOn(bottom.opponent)) 1f else 0f)
+                        .padding(bottom = CuteTheme.spacing.space1)
+                        .onPlaced { targets.top = it }
                 )
-                BoardFrame(Modifier.onPlaced { frameTop = it.positionInParent().y.roundToInt() }) {
+                BoardFrame(
+                    Modifier
+                        .zIndex(if (cubeDragging && cubeOn(null)) 1f else 0f)
+                        .onPlaced {
+                            frameTop = it.positionInParent().y.roundToInt()
+                            targets.frame = it
+                        }
+                ) {
                     ChessBoard(
                         position = game.position,
                         bottomSide = bottom,
@@ -226,17 +265,10 @@ private fun GameLayout(
                         locked = screen.locked || state.confirmation != null,
                         summary = boardSummary(bottom, above.summaryHeadline, game.position)
                     )
-                    val cube = screen.cube
-                    if (cube?.place == CubePlace.Centre) {
-                        Cube(
-                            cube.stake,
-                            cube.state,
-                            CuteTheme.sizes.cubeCentre,
-                            Modifier
-                                .align(Alignment.Center)
-                                .testTag("cube")
-                                .semantics { contentDescription = cubeLabel.orEmpty() }
-                        )
+                    if (cubeOn(null)) {
+                        Box(Modifier.align(Alignment.Center)) {
+                            cubeControl(CuteTheme.sizes.cubeCentre)
+                        }
                     }
                     state.promotion?.let { move ->
                         PromotionPicker(move.to, game.position.sideToMove, bottom, actions)
@@ -246,11 +278,15 @@ private fun GameLayout(
                     side = bottom,
                     game = game,
                     screen = screen,
-                    cubeLabel = cubeLabel,
-                    modifier = Modifier.padding(top = CuteTheme.spacing.space1)
+                    cube = cubeControl.takeIf { cubeOn(bottom) },
+                    modifier = Modifier
+                        .zIndex(if (cubeDragging && cubeOn(bottom)) 1f else 0f)
+                        .padding(top = CuteTheme.spacing.space1)
+                        .onPlaced { targets.bottom = it }
                 )
                 BandBelow(screen.below, state, actions, onMore, moreFocus)
             }
+            travel.InTransit()
             state.confirmation?.let { confirmation ->
                 ConfirmPanel(
                     confirmation,
@@ -271,8 +307,12 @@ private fun GameLayout(
  * nothing is left the screen scrolls (design: Layout specification, other heights).
  */
 @Composable
-private fun GameColumn(viewport: Dp, content: @Composable () -> Unit) {
-    Layout(content) { measurables, constraints ->
+private fun GameColumn(
+    viewport: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(content, modifier) { measurables, constraints ->
         val width = constraints.maxWidth
         val fixed = Constraints(minWidth = width, maxWidth = width)
         val rest = measurables.drop(1).map { it.measure(fixed) }
@@ -361,6 +401,9 @@ private fun BandAboveContent(
                 text.caption?.let {
                     CapsLabel(it, Modifier.padding(top = 4.dp), color = colors.inkMuted)
                 }
+                text.took?.let {
+                    CapsLabel(it, Modifier.padding(top = 4.dp), color = colors.inkMuted)
+                }
                 text.reason?.let {
                     Text(
                         it.shown,
@@ -376,8 +419,9 @@ private fun BandAboveContent(
 }
 
 /**
- * The tallest things the band above ever holds, at this width and text size: a double at 64,
- * an automatic double's line, and a result with the longest reason line.
+ * The tallest things the band above ever holds, at this width and text size: a turn in check
+ * after a take at 64, a double at 64, an automatic double's line, and a result with the longest
+ * reason line.
  */
 @Composable
 private fun bandAboveTemplates(ledger: LedgerText): List<@Composable () -> Unit> {
@@ -386,6 +430,14 @@ private fun bandAboveTemplates(ledger: LedgerText): List<@Composable () -> Unit>
     val total = bareTotal(29).shown
     val oneStopped = stringResource(R.string.ended_one_stopped, black, white)
     val templates = listOf(
+        BandAboveText(
+            eyebrow = null,
+            signal = false,
+            headline = plain(stringResource(R.string.turn, black)),
+            caption = stringResource(R.string.check),
+            reason = null,
+            took = stringResource(R.string.took, white, DoublingCube.MAX_STAKE)
+        ),
         BandAboveText(
             stringResource(R.string.response, black),
             signal = true,
@@ -484,7 +536,7 @@ private fun PlayerStrip(
     side: Side,
     game: GameRecord,
     screen: GameScreen,
-    cubeLabel: String?,
+    cube: (@Composable (Dp) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val colors = CuteTheme.colors
@@ -520,17 +572,7 @@ private fun PlayerStrip(
             )
         }
         Box(Modifier.size(CuteTheme.sizes.cubeStrip), contentAlignment = Alignment.Center) {
-            val cube = screen.cube
-            if (cube != null && cube.place.strip == side) {
-                Cube(
-                    cube.stake,
-                    cube.state,
-                    CuteTheme.sizes.cubeStrip,
-                    Modifier.testTag("cube").semantics {
-                        contentDescription = cubeLabel.orEmpty()
-                    }
-                )
-            }
+            cube?.invoke(CuteTheme.sizes.cubeStrip)
         }
     }
 }
@@ -709,7 +751,7 @@ private fun BandBelow(
     moreFocus: FocusRequester
 ) {
     val templates: List<@Composable () -> Unit> = listOf(
-        BandBelow.Actions(canOfferDouble = true),
+        BandBelow.Actions,
         BandBelow.DoubleAnswers(Side.Black, stake = 32, declineEndsMatch = true),
         BandBelow.AutomaticAnswers(stake = 32),
         BandBelow.NextSteps,
@@ -762,7 +804,7 @@ private fun BandBelowContent(
         }
     ) {
         when (below) {
-            is BandBelow.Actions -> Row(row, horizontalArrangement = gap) {
+            BandBelow.Actions -> Row(row, horizontalArrangement = gap) {
                 ActionButton(
                     stringResource(R.string.agree_draw),
                     actions.onAgreeDraw,
@@ -774,13 +816,6 @@ private fun BandBelowContent(
                     actions.onResign,
                     cell.weight(1f),
                     actionsEnabled
-                )
-                // Today's doubling control, until the cube is the control (#185).
-                ActionButton(
-                    stringResource(R.string.offer_double),
-                    actions.onOfferDouble,
-                    cell.weight(1f),
-                    actionsEnabled && below.canOfferDouble
                 )
                 ActionButton(stringResource(R.string.more), onMore, cell.weight(1f).then(more))
             }
@@ -853,6 +888,71 @@ private fun BandBelowContent(
         }
     }
 }
+
+/**
+ * What the cube does now (local-game, The cube as the control): offer while it is live on its
+ * player's move, take or decline while an offer waits in the centre, and nothing otherwise, nor
+ * while a confirmation, a promotion or a save is in hand.
+ */
+@Composable
+private fun cubeControls(
+    cube: CubeView,
+    state: LocalGameUiState,
+    targets: CubeTargets,
+    actions: BoardActions
+): CubeControls? {
+    val enabled = state.saveStatus.enablesGameActions &&
+        state.confirmation == null &&
+        state.promotion == null
+    val margin = with(LocalDensity.current) { CUBE_DROP_MARGIN.toPx() }
+    return when {
+        !enabled -> null
+        cube.place == CubePlace.Centre -> {
+            val take = stringResource(R.string.take)
+            val decline = stringResource(R.string.decline)
+            CubeControls(
+                activateLabel = take,
+                activate = actions.onTake,
+                actions = listOf(
+                    CustomAccessibilityAction(take) { actions.onTake().let { true } },
+                    CustomAccessibilityAction(decline) { actions.onDecline().let { true } }
+                ),
+                // The responder's strip is at the bottom, facing them; the offerer's at the top.
+                dropAt = { point ->
+                    when {
+                        targets.nearStrip(top = false, point, margin) -> actions.onTake
+                        targets.nearStrip(top = true, point, margin) -> actions.onDecline
+                        else -> null
+                    }
+                }
+            )
+        }
+        cube.state == CubeState.Live -> {
+            val offer = stringResource(R.string.offer_double)
+            CubeControls(
+                activateLabel = offer,
+                activate = actions.onOfferDouble,
+                actions = listOf(
+                    CustomAccessibilityAction(offer) { actions.onOfferDouble().let { true } }
+                ),
+                dropAt = { point -> actions.onOfferDouble.takeIf { targets.overBoard(point) } }
+            )
+        }
+        else -> null
+    }
+}
+
+/** The cube's hint while it is live on its player's move, or while an offer waits. */
+@Composable
+private fun cubeHint(cube: CubeView, game: GameRecord, controls: CubeControls?): String? = when {
+    controls == null -> null
+    cube.place == CubePlace.Centre ->
+        stringResource(R.string.cube_answer_hint, sideName(game.cube.offerer(game.position)))
+    else -> stringResource(R.string.cube_hint, cube.stake * 2)
+}
+
+/** A cube let go this near a strip counts as let go on it (design: The cube, Gestures). */
+private val CUBE_DROP_MARGIN = 24.dp
 
 @Composable
 internal fun declineConsequence(answers: BandBelow.DoubleAnswers): String = stringResource(

@@ -74,7 +74,7 @@ class GameScreenLayoutTest {
         place.assertSame("More")
         board.closeMore()
 
-        board.tapText("Offer double")
+        board.offer()
         board.awaitText("White doubles to 2.")
         place.assertSame("a pending decision")
 
@@ -124,7 +124,7 @@ class GameScreenLayoutTest {
         assertTrue("left to right", row.zipWithNext().all { (a, b) -> a.right <= b.left })
         assertTrue("under the bottom strip", row.first().top >= bounds(strip("White")).bottom)
 
-        board.tapText("Offer double")
+        board.offer()
         board.awaitText("White doubles to 2.")
         rule.onNodeWithText("More").assertDoesNotExist()
         assertFalse(
@@ -166,7 +166,7 @@ class GameScreenLayoutTest {
                 SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
             )
 
-        board.tapText("Offer double")
+        board.offer()
         board.awaitStatus(
             "Black to answer. White doubles to 2. Take: play for 2 points. " +
                 "Decline: White wins 1 point."
@@ -223,7 +223,7 @@ class GameScreenLayoutTest {
     fun c39_aFinishedGameShowsTheResultReasonAndFinalCube_onABoardThatCantBePlayed() {
         board.launch()
         board.awaitText("White to move")
-        board.tapText("Offer double")
+        board.offer()
         board.awaitText("White doubles to 2.")
 
         board.tapText("Decline")
