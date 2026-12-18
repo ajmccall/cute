@@ -63,7 +63,7 @@ struct OnlineBoardScreen: View {
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("online-status")
                     }
-                    if snapshot.state == .playing, game.drawDeclined {
+                    if snapshot.state == .playing, game.drawDeclined, !game.queueMoveTooLate {
                         Text(OnlineBoardText.drawDeclined)
                             .font(.body)
                             .fixedSize(horizontal: false, vertical: true)

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Cute
 
-/// The iOS client against the shared contract (server/contract/openapi.json, version 3.0.0) and its fixtures.
+/// The iOS client against the shared contract (server/contract/openapi.json, version 4.0.0) and its fixtures.
 @Suite struct OnlineServiceTests {
     private let endpoint = URL(string: "https://example.test")!
 

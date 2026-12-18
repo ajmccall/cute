@@ -389,11 +389,6 @@ enum OnlineAutomaticAnswer: String, Sendable {
         selection = nil
     }
 
-    func confirmQueueMove() async {
-        guard let candidate = queueCandidate else { return }
-        await confirmQueueMove(candidate)
-    }
-
     /// Confirms the selected move captured by the dialog, whose dismissal may clear the candidate first.
     func confirmQueueMove(_ candidate: Move) async {
         await waitForRefresh()
@@ -425,10 +420,14 @@ enum OnlineAutomaticAnswer: String, Sendable {
         }
     }
 
-    private func submitAction(_ action: OnlineAction) async {
-        guard !Task.isCancelled, !busy, connection == .current, reply?.game.id == action.gameId else { return }
+    private func clearNotices() {
         actionRejected = false
         queueMoveTooLate = false
+    }
+
+    private func submitAction(_ action: OnlineAction) async {
+        guard !Task.isCancelled, !busy, connection == .current, reply?.game.id == action.gameId else { return }
+        clearNotices()
         busy = true
         let generation = lifecycleGeneration
         defer { busy = false }

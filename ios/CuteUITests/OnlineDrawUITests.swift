@@ -245,6 +245,7 @@ final class OnlineDrawUITests: XCTestCase {
         let notice = app.staticTexts["queueMoveTooLate"]
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
         XCTAssertEqual(notice.label, "Draw declined. Your move wasn’t played.")
+        XCTAssertFalse(app.staticTexts["drawDeclined"].exists, "Only one decline notice shows")
         XCTAssertFalse(app.staticTexts["Action not applied."].exists)
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn", "The late queued move did not play")

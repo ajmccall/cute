@@ -91,7 +91,7 @@ Checkmate wins for the mover; stalemate draws. Insufficient mating material draw
 
 Both seats can answer independently, in either order or at the same time, regardless of whose turn follows the triggering move. Committing the other seat's answer alone must not require a refresh or a second choice. An answer belongs only to its particular decision; retries cannot answer twice, change a choice or affect a later decision. Until both answers are committed, the opponent's choice and any outcome that would reveal it remain private on every read, action reply and retry, not just hidden by the interface. Each seat may see its own confirmed choice. The decision has no deadline; leaving the screen, backgrounding, disconnecting or quitting does not answer or forfeit it. Reopening restores the committed step without revealing the other answer. After resolution, show both choices with the resulting stake or final result; the playable board needs no acknowledgement or dismissal.
 
-**Draw offer.** Applies only within the first-to-15 online match defined by [#163](https://github.com/ajmccall/cute/issues/163), not the standalone online game. States: no offer, awaiting draw answer. Initial: no offer, and no offer used on the current turn.
+**Draw offer.** Applies only within the first-to-15 online match, not the standalone online game. States: no offer, awaiting draw answer. Initial: no offer, and no offer used on the current turn.
 
 | From | Event | Guard | To | Effect |
 |---|---|---|---|---|

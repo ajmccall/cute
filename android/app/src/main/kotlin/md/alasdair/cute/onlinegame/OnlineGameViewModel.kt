@@ -48,6 +48,20 @@ class OnlineGameViewModel @AssistedInject constructor(
         if (pending != null) sendPending()
     }
 
+    private fun canSubmit(game: Snapshot): Boolean = pending == null &&
+        state.value.connection == Connection.Current &&
+        state.value.game == game
+
+    private fun clearNotices(connection: Connection? = null) {
+        state.update {
+            it.copy(
+                connection = connection ?: it.connection,
+                actionRejected = false,
+                queueMoveTooLate = false
+            )
+        }
+    }
+
     /**
      * The board is visible and active for as long as this runs: it refreshes on entry, then
      * every two seconds, until the caller's scope cancels it. The screen calls it inside its
@@ -145,8 +159,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     fun move(move: Move) {
         val current = state.value
         val game = current.game ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.Playing ||
             game.position?.sideToMove != current.seat ||
             move !in game.legalMoves
@@ -160,8 +173,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     fun offerDraw() {
         val current = state.value
         val game = current.game ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.Playing ||
             game.position?.sideToMove != current.seat ||
             !game.offerDrawAvailable
@@ -176,11 +188,8 @@ class OnlineGameViewModel @AssistedInject constructor(
         val current = state.value
         val game = current.game ?: return
         val side = current.seat ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
-            game.state != Snapshot.State.AwaitingDraw ||
-            game.pendingDraw?.offerer != side ||
-            game.queuedMove != null ||
+        if (!canSubmit(game) ||
+            !game.canQueueFrom(side) ||
             move !in game.legalMoves
         ) {
             return
@@ -196,8 +205,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         val current = state.value
         val game = current.game ?: return
         val side = current.seat ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.AwaitingDraw ||
             game.pendingDraw?.responder != side
         ) {
@@ -217,7 +225,7 @@ class OnlineGameViewModel @AssistedInject constructor(
                 kind = kind,
                 gameId = game.id
             )
-        state.update { it.copy(actionRejected = false, queueMoveTooLate = false) }
+        clearNotices()
         generation++
         sendPending()
     }
@@ -227,8 +235,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         val game = current.game ?: return
         val side = current.seat ?: return
         val position = game.position ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.Playing ||
             game.atMaximumStake ||
             (game.nextDoubler != null && game.nextDoubler != side) ||
@@ -243,8 +250,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         val current = state.value
         val game = current.game ?: return
         val position = game.position ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.Playing ||
             position.sideToMove != current.seat
         ) {
@@ -261,8 +267,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         val current = state.value
         val game = current.game ?: return
         val decision = game.pendingAutomatic ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.AwaitingAutomatic ||
             decision.yourAnswer != null
         ) {
@@ -276,7 +281,7 @@ class OnlineGameViewModel @AssistedInject constructor(
             answer = if (continuePlay) "continue" else "stop",
             gameId = game.id
         )
-        state.update { it.copy(actionRejected = false, queueMoveTooLate = false) }
+        clearNotices()
         generation++
         sendPending()
     }
@@ -284,8 +289,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     fun answerDouble(take: Boolean) {
         val current = state.value
         val game = current.game ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.AwaitingDouble ||
             game.pendingDouble?.responder != current.seat
         ) {
@@ -298,8 +302,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         val current = state.value
         val game = current.game ?: return
         val seat = current.seat ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.BetweenGames ||
             game.match.ready?.of(seat) != false
         ) {
@@ -311,8 +314,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     fun leaveMatch() {
         val current = state.value
         val game = current.game ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             !game.canLeaveMatch
         ) {
             return
@@ -323,7 +325,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     private fun submitAction(kind: String, game: Snapshot) {
         pending =
             OnlineAction(UUID.randomUUID().toString(), game.revision, kind = kind, gameId = game.id)
-        state.update { it.copy(actionRejected = false, queueMoveTooLate = false) }
+        clearNotices()
         generation++
         sendPending()
     }
@@ -388,13 +390,7 @@ class OnlineGameViewModel @AssistedInject constructor(
                                 pending = null
                                 if (action.kind == "queueMove") {
                                     rejectedQueueMove = true
-                                    state.update {
-                                        it.copy(
-                                            connection = Connection.Disconnected,
-                                            actionRejected = false,
-                                            queueMoveTooLate = false
-                                        )
-                                    }
+                                    clearNotices(connection = Connection.Disconnected)
                                 } else {
                                     state.update {
                                         it.copy(
