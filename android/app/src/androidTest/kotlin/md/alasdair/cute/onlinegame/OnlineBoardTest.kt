@@ -12,9 +12,11 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -540,7 +542,8 @@ class OnlineBoardTest {
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
         rule.waitUntil(5000) {
-            rule.onAllNodes(hasText("Grace is Black")).fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodes(hasContentDescription("Grace is Black")).fetchSemanticsNodes()
+                .isNotEmpty()
         }
         rule.onNodeWithText("White to move").assertExists()
 
@@ -555,7 +558,7 @@ class OnlineBoardTest {
             rule.onAllNodes(hasText("White wins · Resignation"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Grace is Black").assertExists()
+        rule.onNodeWithContentDescription("Grace is Black").assertExists()
     }
 
     @Test

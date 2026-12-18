@@ -19,6 +19,9 @@
     <string name="online_sign_in_unreadable">Couldn’t open your saved sign-in.</string>
     <string name="online_waiting_identity">You are %1$s · %2$s</string>
     <string name="online_opponent_identity">%1$s is %2$s</string>
+    <!-- This phone's player on the bottom strip of the online board, and as it is announced. -->
+    <string name="online_you">You</string>
+    <string name="online_you_spoken">You, %1$s</string>
     <string name="home_title">Chess Up to 11</string>
     <string name="home_modes">Choose how to play</string>
     <string name="home_local">Pass-and-play</string>
