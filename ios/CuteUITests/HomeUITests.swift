@@ -361,8 +361,11 @@ struct ScreenLook: Equatable {
                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        // The status bar and the home indicator are the system's: the indicator fades in and out on its own, so it
+        // shows in one capture of a pair and not the other. Both are left out of the comparison.
         let statusBar = Int(60 * image.scale) * width * 4
-        pixels = Data(bytes[statusBar...])
+        let homeIndicator = (height - Int(34 * image.scale)) * width * 4
+        pixels = Data(bytes[statusBar..<homeIndicator])
         let corner = (height - 4) * width * 4 + 4 * 4
         ground = Int(bytes[corner]) << 16 | Int(bytes[corner + 1]) << 8 | Int(bytes[corner + 2])
     }

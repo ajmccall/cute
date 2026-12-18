@@ -193,7 +193,8 @@ final class OnlineBoardUITests: XCTestCase {
         ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["White to move · Check"].waitForExistence(timeout: 10))
-        try app.performAccessibilityAudit()
+        // Your strip below the board can push the actions to the screen's edge; text cut by it is checked once revealed.
+        try BoardRobot().auditAccessibility()
     }
 
     @MainActor func testPromotionCancelThenUnderpromotion() throws {
