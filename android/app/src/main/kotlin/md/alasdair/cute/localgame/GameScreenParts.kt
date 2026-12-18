@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +35,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
@@ -311,6 +315,61 @@ internal fun BoardFrame(modifier: Modifier = Modifier, content: @Composable BoxS
         content = content
     )
 }
+
+/**
+ * A confirmation over the board (design: ConfirmDialog): a `white` panel in a `rule-strong` ink
+ * rule, the [text]'s eyebrow naming the action, its question in `decision` and consequence in
+ * `body`, then the action, [onConfirm], and Keep playing, [onCancel]. Screen readers get it as a
+ * pane named by its question. It is placed by its caller over the board, never where the tapped
+ * control was; Back closes it there.
+ */
+@Composable
+internal fun ConfirmPanel(
+    text: ConfirmText,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = CuteTheme.colors
+    Column(
+        modifier
+            .fillMaxWidth()
+            .testTag("confirmation")
+            .semantics { paneTitle = text.question }
+            .background(colors.white)
+            .border(CuteTheme.borders.ruleStrong, colors.ink)
+            .padding(CuteTheme.spacing.space4),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        CapsLabel(text.eyebrow)
+        Text(
+            text.question,
+            Modifier.semantics { heading() },
+            style = CuteTheme.type.decision,
+            color = colors.ink
+        )
+        text.consequence?.let { Text(it, style = CuteTheme.type.body, color = colors.ink) }
+        Row(
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)
+        ) {
+            NextStepButton(
+                text.action,
+                onConfirm,
+                Modifier.weight(1f).fillMaxHeight().testTag("confirm-action"),
+                minHeight = CuteTheme.sizes.tapMin
+            )
+            ActionButton(
+                stringResource(R.string.keep_playing),
+                onCancel,
+                Modifier.weight(1f).fillMaxHeight().testTag("keep-playing")
+            )
+        }
+    }
+}
+
+/** A confirmation's top, 104 below the board frame's top (design: Layout specification). */
+internal val CONFIRM_BELOW_FRAME_TOP = 104.dp
 
 /**
  * The promotion choice on the board (design: Board, promotion): a white picker over the

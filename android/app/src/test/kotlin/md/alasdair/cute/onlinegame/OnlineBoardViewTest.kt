@@ -2,6 +2,7 @@ package md.alasdair.cute.onlinegame
 
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
+import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
@@ -228,6 +229,98 @@ class OnlineBoardViewTest {
         assertTrue(viewOf(snapshot(), Side.White).canMove)
         assertFalse(viewOf(snapshot(), Side.Black).canMove)
         assertFalse(viewOf(snapshot(), Side.White, Connection.Checking).canMove)
+    }
+
+    @Test
+    fun `an unconfirmed action says Checking your action and Not confirmed, and marks the move`() {
+        val move = Move(Square.of("e2"), Square.of("e4"))
+        val view = checkNotNull(
+            OnlineBoardView.of(
+                state(snapshot(), Side.White, Connection.ActionPending)
+                    .copy(unconfirmedMove = move)
+            )
+        )
+
+        assertEquals(OnlineAbove(headline = OnlineHeadline.CheckingAction), view.above)
+        assertEquals(StripTag.NotConfirmed, view.yourTag)
+        assertEquals(setOf(Square.of("e2"), Square.of("e4")), view.unconfirmed)
+        assertFalse(view.canMove)
+        assertFalse(view.resignLive)
+        assertNull(view.answers)
+    }
+
+    @Test
+    fun `while disconnected the last confirmed position is labelled, Paused, with Retry`() {
+        val view = viewOf(snapshot(), Side.White, Connection.Disconnected)
+
+        assertEquals(
+            OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
+            view.above
+        )
+        assertEquals(StripTag.Paused, view.yourTag)
+        assertEquals(OnlineAnswers.Retry, view.answers)
+        assertEquals(CubeState.Held, view.cube.state)
+        assertFalse(view.canMove)
+    }
+
+    @Test
+    fun `a rejected action says Action not applied over the position as it was, as play goes on`() {
+        val rejected = { game: Snapshot, seat: Side, connection: Connection ->
+            checkNotNull(
+                OnlineBoardView.of(state(game, seat, connection).copy(actionRejected = true))
+            )
+        }
+
+        val yours = rejected(snapshot(), Side.White, Connection.Current)
+        assertEquals(OnlineAbove(headline = OnlineHeadline.Rejected), yours.above)
+        assertEquals(StripTag.YourMove, yours.yourTag)
+        assertTrue(yours.canMove)
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.Rejected),
+            rejected(snapshot(), Side.White, Connection.Checking).above
+        )
+        // What now comes to you outranks it: a double to answer, or the result.
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.Doubles(Side.White, 2)),
+            rejected(offered(), Side.Black, Connection.Current).above
+        )
+        assertEquals(
+            OnlineEyebrow.GameOver,
+            rejected(
+                finished(GameResult(Side.Black, EndReason.Checkmate)),
+                Side.White,
+                Connection.Current
+            ).above.eyebrow
+        )
+    }
+
+    @Test
+    fun `while the resign confirmation is open the game actions, the cube and the board wait`() {
+        val view = checkNotNull(
+            OnlineBoardView.of(state(snapshot(), Side.White), confirming = true)
+        )
+
+        assertFalse(view.resignLive)
+        assertFalse(view.canMove)
+        assertTrue(view.locked)
+        assertEquals(CubeState.Held, view.cube.state)
+        assertNull(view.answers)
+    }
+
+    @Test
+    fun `the chip says Connected, Checking or Offline, and nothing once the game is gone`() {
+        assertEquals(ConnectionChipState.Connected, Connection.Current.chip())
+        assertEquals(ConnectionChipState.Checking, Connection.Checking.chip())
+        assertEquals(ConnectionChipState.Checking, Connection.ActionPending.chip())
+        assertEquals(ConnectionChipState.Offline, Connection.Disconnected.chip())
+        for (gone in listOf(
+            Connection.Removed,
+            Connection.Expired,
+            Connection.Cancelled,
+            Connection.SignedOut
+        )) {
+            assertNull(gone.chip())
+        }
     }
 
     private fun aboveOf(game: Snapshot, seat: Side) = viewOf(game, seat).above

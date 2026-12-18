@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -17,6 +19,8 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.serialization.Serializable
 import md.alasdair.cute.ui.components.CuteTopAppBar
+import md.alasdair.cute.ui.components.LocalTopBarSlot
+import md.alasdair.cute.ui.components.TopBarSlot
 import md.alasdair.cute.ui.theme.CuteTheme
 
 @Serializable private data object Home : NavKey
@@ -85,16 +89,23 @@ fun CuteNavigation(
     )
 }
 
-/** A destination below Home, under the app's top bar with its up arrow (home#C12). */
+/**
+ * A destination below Home, under the app's top bar with its up arrow (home#C12). Its content
+ * can put [TopBarActions] at the bar's end.
+ */
 @Composable
 internal fun DestinationWithUp(
     onUp: () -> Unit,
     content: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Scaffold(modifier = modifier, topBar = { CuteTopAppBar(onUp = onUp) }) { innerPadding ->
+    val slot = remember { TopBarSlot() }
+    Scaffold(
+        modifier = modifier,
+        topBar = { CuteTopAppBar(onUp = onUp, actions = { slot.actions?.invoke(this) }) }
+    ) { innerPadding ->
         Box(Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)) {
-            content()
+            CompositionLocalProvider(LocalTopBarSlot provides slot) { content() }
         }
     }
 }

@@ -95,8 +95,6 @@
     <string name="confirm_resign">Resign as %1$s?</string>
     <string name="agree_draw">Agree draw</string>
     <string name="confirm_draw">Do both players agree to a draw?</string>
-    <string name="confirm">Confirm</string>
-    <string name="cancel">Cancel</string>
 
     <plurals name="points">
         <item quantity="one">%1$d point</item>
@@ -253,6 +251,13 @@
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="new_match_description">Asks first, then clears the score.</string>
+    <!-- Online More's Settings row (online-game, moreAutomatic): a value, not a switch. -->
+    <string name="online_automatic_doubles_description">Always on in online games.</string>
+    <string name="online_automatic_doubles_value">Always on</string>
+    <!-- The connection chip at the end of the online nav bar (online-game, chip). -->
+    <string name="online_chip_connected">Connected</string>
+    <string name="online_chip_checking">Checking…</string>
+    <string name="online_chip_offline">Offline</string>
     <string name="about_row">About Chess Up to 11</string>
     <!-- About: the version and build, then a row per bundled font with its licence line. -->
     <string name="about_title">About</string>

@@ -11,6 +11,13 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -53,6 +60,32 @@ fun CuteTopAppBar(
             actionIconContentColor = colors.ink
         )
     )
+}
+
+/**
+ * What a destination puts at the end of its top app bar, such as the online connection chip:
+ * the destination's content fills it with [TopBarActions], and the bar shows it.
+ */
+@Stable
+class TopBarSlot {
+    var actions: (@Composable RowScope.() -> Unit)? by mutableStateOf(null)
+}
+
+/** The top app bar slot of the destination this content is in, or none outside one. */
+val LocalTopBarSlot = staticCompositionLocalOf<TopBarSlot?> { null }
+
+/**
+ * Shows [content] at the end of the destination's top app bar for as long as this is composed.
+ * Outside a destination with a top app bar it shows nothing.
+ */
+@Composable
+fun TopBarActions(content: @Composable RowScope.() -> Unit) {
+    val slot = LocalTopBarSlot.current ?: return
+    val latest by rememberUpdatedState(content)
+    DisposableEffect(slot) {
+        slot.actions = { latest() }
+        onDispose { slot.actions = null }
+    }
 }
 
 @Preview
