@@ -394,9 +394,11 @@ private class AboveText(
      * unless it ends in an ellipsis.
      */
     val spoken: String get() = (
-        listOfNotNull(eyebrow, headline.spoken.removeSuffix(".")) +
-            captions + listOfNotNull(reason?.spoken?.removeSuffix("."))
-        ).joinToString(" ") { if (it.endsWith("…")) it else "$it." }
+        listOfNotNull(eyebrow, headline.spoken) + captions +
+            listOfNotNull(reason?.spoken)
+        )
+        .map { it.removeSuffix(".") }
+        .joinToString(" ") { if (it.endsWith("…")) it else "$it." }
 }
 
 /**
@@ -453,7 +455,8 @@ private fun BandAboveContent(
 /**
  * The tallest things the band above ever holds, at this width and text size: a turn in check
  * after a take, the offerer waiting, an automatic double before and after answering, the
- * longest results, and the connection and action headlines.
+ * longest results, each prompt and result with a rejected action said under it, and the
+ * connection and action headlines.
  */
 @Composable
 private fun aboveTemplates(): List<@Composable () -> Unit> {
@@ -466,7 +469,10 @@ private fun aboveTemplates(): List<@Composable () -> Unit> {
                 OnlineLine.BothContinued
             )
         ),
-        OnlineAbove(headline = OnlineHeadline.Doubles(Side.Black, 64)),
+        OnlineAbove(
+            headline = OnlineHeadline.Doubles(Side.Black, 64),
+            lines = listOf(OnlineLine.Rejected)
+        ),
         OnlineAbove(
             headline = OnlineHeadline.WaitingFor(Side.Black),
             lines = listOf(OnlineLine.YouDoubled(64))
@@ -474,7 +480,7 @@ private fun aboveTemplates(): List<@Composable () -> Unit> {
         OnlineAbove(
             OnlineEyebrow.ChoiceIsPrivate,
             OnlineHeadline.AutomaticDouble,
-            listOf(OnlineLine.OnlyOneWins(32))
+            listOf(OnlineLine.Rejected, OnlineLine.OnlyOneWins(32))
         ),
         OnlineAbove(
             OnlineEyebrow.ChoiceIsPrivate,
@@ -487,12 +493,12 @@ private fun aboveTemplates(): List<@Composable () -> Unit> {
         OnlineAbove(
             OnlineEyebrow.GameOver,
             OnlineHeadline.Wins(Side.Black, 32),
-            listOf(OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
+            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
         ),
         OnlineAbove(
             OnlineEyebrow.GameOver,
             OnlineHeadline.Draw(32),
-            listOf(OnlineLine.Reason(EndReason.BothStopped, byYou = false))
+            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.BothStopped, byYou = false))
         ),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
@@ -511,6 +517,7 @@ private fun aboveText(above: OnlineAbove, seat: Side): AboveText {
     above.lines.forEach { line ->
         when (line) {
             OnlineLine.Check -> captions += stringResource(R.string.check)
+            OnlineLine.Rejected -> captions += stringResource(R.string.online_action_rejected)
             is OnlineLine.YouDoubled ->
                 captions += stringResource(R.string.online_you_doubled, line.stake)
             is OnlineLine.YouTook ->

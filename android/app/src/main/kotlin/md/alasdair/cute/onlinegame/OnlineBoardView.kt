@@ -116,18 +116,24 @@ data class OnlineBoardView(
             promotion: Square?
         ): OnlineAbove {
             val lastConfirmed = OnlineEyebrow.LastConfirmed
-            // A rejected action is said over the position as it was while play goes on; what
-            // now comes to you, a double, an automatic double or the result, outranks it.
-            val rejected = state.actionRejected && game.state == Snapshot.State.Playing
+            // A rejected action is said over the position as it was. While play goes on it is
+            // the headline; when the refresh lands on something that comes to you, a double,
+            // an automatic double or the result, it is said under that one's headline, so
+            // neither is lost (online-game#C38).
+            val rejected = state.actionRejected
             return when {
                 state.connection == Connection.Disconnected ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Disconnected)
                 state.connection == Connection.ActionPending ->
                     OnlineAbove(headline = OnlineHeadline.CheckingAction)
-                rejected -> OnlineAbove(headline = OnlineHeadline.Rejected)
+                rejected && game.state == Snapshot.State.Playing ->
+                    OnlineAbove(headline = OnlineHeadline.Rejected)
                 state.connection == Connection.Checking ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Checking)
                 promotion != null -> OnlineAbove(headline = OnlineHeadline.PromotePawn)
+                rejected -> game.aboveFor(seat, state).let { above ->
+                    above.copy(lines = listOf(OnlineLine.Rejected) + above.lines)
+                }
                 else -> game.aboveFor(seat, state)
             }
         }
@@ -303,6 +309,12 @@ sealed interface OnlineHeadline {
 sealed interface OnlineLine {
     /** `check`: the caption under the turn. */
     data object Check : OnlineLine
+
+    /**
+     * `rejectedAction`, under the headline of a double, an automatic double or a result that
+     * the refresh after a rejection landed on.
+     */
+    data object Rejected : OnlineLine
 
     /** `youDoubled`: the offerer's caption, at the next [stake]. */
     data class YouDoubled(val stake: Int) : OnlineLine

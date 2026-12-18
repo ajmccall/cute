@@ -313,6 +313,24 @@ class OnlineGameScreenTest {
         actionButton("Resign").assertIsEnabled()
     }
 
+    /**
+     * When the refresh after a rejection lands on a double to answer or on the result, that
+     * keeps its headline and the rejection is said under it, and announced with it (C38).
+     */
+    @Test
+    fun c38_aRejectionTheRefreshLandsOnADoubleOrAResultOn_isSaidUnderItsHeadline() {
+        launch(yourMove())
+
+        show(theyDoubled().copy(actionRejected = true))
+        board.status().assertTextEquals("Black doubles to 2.")
+        board.status().assert(hasContentDescription("Action not applied.", substring = true))
+        answer("Take").assertIsEnabled()
+
+        show(declined().copy(actionRejected = true))
+        board.status().assertTextEquals("Black wins 1 point")
+        board.status().assert(hasContentDescription("Action not applied.", substring = true))
+    }
+
     @Test
     fun c32_aTouchHeldOnResignAsItComesLive_doesNotActWhenItLifts_butAFreshTapDoes() {
         launch(theirMove())
@@ -407,6 +425,10 @@ class OnlineGameScreenTest {
         check("an unconfirmed move")
         show(yourMove().copy(actionRejected = true))
         check("a rejected action")
+        show(theyDoubled().copy(actionRejected = true))
+        check("a rejected action under a double to answer")
+        show(declined().copy(actionRejected = true))
+        check("a rejected action under the result")
         show(declined())
         check("a finished game")
         show(stopped())

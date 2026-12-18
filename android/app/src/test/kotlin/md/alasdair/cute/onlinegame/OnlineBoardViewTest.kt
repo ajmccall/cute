@@ -264,7 +264,7 @@ class OnlineBoardViewTest {
     }
 
     @Test
-    fun `a rejected action says Action not applied over the position as it was, as play goes on`() {
+    fun `a rejected action says Action not applied over the position, whatever comes next`() {
         val rejected = { game: Snapshot, seat: Side, connection: Connection ->
             checkNotNull(
                 OnlineBoardView.of(state(game, seat, connection).copy(actionRejected = true))
@@ -279,18 +279,25 @@ class OnlineBoardViewTest {
             OnlineAbove(headline = OnlineHeadline.Rejected),
             rejected(snapshot(), Side.White, Connection.Checking).above
         )
-        // What now comes to you outranks it: a double to answer, or the result.
+        // What now comes to you keeps its headline, and the rejection is said under it.
         assertEquals(
-            OnlineAbove(headline = OnlineHeadline.Doubles(Side.White, 2)),
+            OnlineAbove(
+                headline = OnlineHeadline.Doubles(Side.White, 2),
+                lines = listOf(OnlineLine.Rejected)
+            ),
             rejected(offered(), Side.Black, Connection.Current).above
         )
         assertEquals(
-            OnlineEyebrow.GameOver,
+            OnlineAbove(
+                OnlineEyebrow.GameOver,
+                OnlineHeadline.Wins(Side.Black, 1),
+                listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.Checkmate, byYou = true))
+            ),
             rejected(
                 finished(GameResult(Side.Black, EndReason.Checkmate)),
                 Side.White,
                 Connection.Current
-            ).above.eyebrow
+            ).above
         )
     }
 
