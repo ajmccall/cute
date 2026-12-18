@@ -21,6 +21,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.onNodeWithTag
@@ -125,12 +126,23 @@ class BoardHarness(private val rule: BoardRule) {
 
     fun tapText(text: String) = rule.onNodeWithText(text).performClick()
 
-    /** Waits, at most five seconds, for [text] to be on screen: saves run off the main thread. */
+    /**
+     * Waits, at most five seconds, for [text] to be on screen: saves run off the main thread.
+     * Then the player has read it ([read]).
+     */
     fun awaitText(text: String) {
         rule.waitUntil(TIMEOUT) {
             rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
         }
+        read()
     }
+
+    /**
+     * Lets a double-tap's time pass on the test's clock, which gives each tap its time, as it
+     * passes while a player reads what has changed, or hands the phone over: the next tap in
+     * the same place is a new tap, not the second of a double-tap (local-game#C32).
+     */
+    fun read() = rule.mainClock.advanceTimeBy(READ_MILLIS)
 
     /** The band above's heading: its headline as text, all of it as its description. */
     fun status(): SemanticsNodeInteraction = rule.onNodeWithTag("status")
@@ -144,6 +156,7 @@ class BoardHarness(private val rule: BoardRule) {
             rule.onAllNodes(hasTestTag("status") and hasContentDescription(spoken))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        read()
     }
 
     /** Taps the open confirmation's action: Resign, Agree draw or Start new match. */
@@ -166,6 +179,41 @@ class BoardHarness(private val rule: BoardRule) {
         openMore()
         automaticDoubles().performClick()
         closeMore()
+    }
+
+    /** Turns Automatic doubles on in More and closes it once the switch has saved. */
+    fun turnOnAutomaticDoubles() {
+        openMore()
+        automaticDoubles().performClick()
+        awaitSwitchOn()
+        closeMore()
+    }
+
+    /** Waits, at most five seconds, for the Automatic doubles switch in More to be on. */
+    fun awaitSwitchOn() {
+        rule.waitUntil(TIMEOUT) {
+            rule.onAllNodes(hasText("Automatic doubles") and isOn())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /**
+     * Waits, at most five seconds, for [responder]'s automatic-double prompt, proposing
+     * [proposed] points.
+     */
+    fun awaitAutomaticChoice(responder: String, proposed: Int) {
+        rule.waitUntil(TIMEOUT) {
+            rule.onAllNodes(
+                hasTestTag("status") and SemanticsMatcher("$responder's prompt") { node ->
+                    node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+                        .any { spoken ->
+                            spoken.startsWith("$responder, choose privately.") &&
+                                "play for $proposed points" in spoken
+                        }
+                }
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
+        read()
     }
 
     /** Asks for a new match from More while a game is in play. */
@@ -232,6 +280,9 @@ class BoardHarness(private val rule: BoardRule) {
 
     companion object {
         const val TIMEOUT = 5_000L
+
+        /** Longer than a double-tap's time (design: Input timing). */
+        private const val READ_MILLIS = 400L
         private const val DRAG_STEPS = 12
     }
 }

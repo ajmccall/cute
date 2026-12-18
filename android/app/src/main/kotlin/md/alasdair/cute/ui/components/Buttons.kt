@@ -29,7 +29,8 @@ import md.alasdair.cute.ui.theme.CuteTheme
 /**
  * An answer to what the game asks (design: AnswerButtons): an `ink` button at least `answer-h`
  * high, its [label] in `button` at 18 and its [consequence] under it in `consequence`, `on-ink`
- * at 78%. Neither answer is primary; each is one button for screen readers.
+ * at 78%. Neither answer is primary; each is one button for screen readers. On a
+ * [TapSafeguarded] screen its taps are guarded.
  */
 @Composable
 fun AnswerButton(
@@ -44,6 +45,7 @@ fun AnswerButton(
         modifier
             .heightIn(min = CuteTheme.sizes.answerH)
             .background(if (enabled) colors.ink else colors.disabledInk, controlShape())
+            .tapGuarded()
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = CuteTheme.spacing.space2),
         horizontalAlignment = Alignment.CenterHorizontally,
