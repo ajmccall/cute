@@ -140,14 +140,18 @@ class BoardActions(
 @Composable
 fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifier = Modifier) {
     var moreOpen by rememberSaveable { mutableStateOf(false) }
+    var moreClosed by remember { mutableIntStateOf(0) }
+    val moreFocus = remember { FocusRequester() }
     val game = state.game
     val screen = GameScreen.of(state)
     BackHandler(enabled = state.promotion != null) { actions.onPromotionCancelled() }
     BackHandler(enabled = state.confirmation != null) { actions.onCancel() }
+    // Closing More with Done or Back returns focus to More (C33).
+    LaunchedEffect(moreClosed) { if (moreClosed > 0) moreFocus.requestFocus() }
     Box(modifier.fillMaxSize().background(CuteTheme.colors.paper)) {
         when {
             game != null && screen != null ->
-                GameLayout(state, game, screen, actions, onMore = { moreOpen = true })
+                GameLayout(state, game, screen, actions, onMore = { moreOpen = true }, moreFocus)
             state.loading -> Unit
             else -> ReadFailure(state, actions)
         }
@@ -155,8 +159,7 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
         val moreShown = moreOpen &&
             (screen?.below is BandBelow.Actions || screen?.below == BandBelow.NextSteps)
         if (moreShown) {
-            BackHandler { moreOpen = false }
-            MoreSheet(
+            PassAndPlayMoreSheet(
                 automaticDoubles = state.automaticDoubles,
                 switchEnabled = state.saveStatus.enablesSwitch,
                 onAutomaticDoublesChanged = actions.onAutomaticDoublesChanged,
@@ -164,7 +167,10 @@ fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifi
                     moreOpen = false
                     actions.onNewMatch()
                 },
-                onDone = { moreOpen = false }
+                onDone = {
+                    moreOpen = false
+                    moreClosed++
+                }
             )
         }
     }
@@ -176,7 +182,8 @@ private fun GameLayout(
     game: GameRecord,
     screen: GameScreen,
     actions: BoardActions,
-    onMore: () -> Unit
+    onMore: () -> Unit,
+    moreFocus: FocusRequester
 ) {
     val bottom = state.bottomSide
     val cubeLabel = screen.cube?.let { cubeLabel(it) }
@@ -242,7 +249,7 @@ private fun GameLayout(
                     cubeLabel = cubeLabel,
                     modifier = Modifier.padding(top = CuteTheme.spacing.space1)
                 )
-                BandBelow(screen.below, state, actions, onMore)
+                BandBelow(screen.below, state, actions, onMore, moreFocus)
             }
             state.confirmation?.let { confirmation ->
                 ConfirmPanel(
@@ -698,7 +705,8 @@ private fun BandBelow(
     below: BandBelow,
     state: LocalGameUiState,
     actions: BoardActions,
-    onMore: () -> Unit
+    onMore: () -> Unit,
+    moreFocus: FocusRequester
 ) {
     val templates: List<@Composable () -> Unit> = listOf(
         BandBelow.Actions(canOfferDouble = true),
@@ -715,6 +723,7 @@ private fun BandBelow(
             below,
             actions = actions,
             onMore = onMore,
+            moreFocus = moreFocus,
             enabled = state.saveStatus.enablesGameActions,
             actionsEnabled = state.saveStatus.enablesGameActions && state.confirmation == null
         )
@@ -727,8 +736,15 @@ private fun BandBelowContent(
     actions: BoardActions,
     onMore: () -> Unit,
     enabled: Boolean = true,
-    actionsEnabled: Boolean = enabled
+    actionsEnabled: Boolean = enabled,
+    moreFocus: FocusRequester? = null
 ) {
+    // More takes focus back when the sheet closes (C33).
+    val more = if (moreFocus == null) {
+        Modifier
+    } else {
+        Modifier.focusRequester(moreFocus).focusable()
+    }
     val row = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
     val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
     val cell = Modifier.fillMaxHeight()
@@ -766,7 +782,7 @@ private fun BandBelowContent(
                     cell.weight(1f),
                     actionsEnabled && below.canOfferDouble
                 )
-                ActionButton(stringResource(R.string.more), onMore, cell.weight(1f))
+                ActionButton(stringResource(R.string.more), onMore, cell.weight(1f).then(more))
             }
             is BandBelow.DoubleAnswers -> Row(row, horizontalArrangement = gap) {
                 AnswerButton(
@@ -823,7 +839,7 @@ private fun BandBelowContent(
                     cell.weight(1f),
                     actionsEnabled
                 )
-                ActionButton(stringResource(R.string.more), onMore, cell.weight(1f))
+                ActionButton(stringResource(R.string.more), onMore, cell.weight(1f).then(more))
             }
             BandBelow.MatchOverSteps -> Row(row, horizontalArrangement = gap) {
                 NextStepButton(
