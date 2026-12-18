@@ -4,8 +4,9 @@ import UIKit
 /// The cube as the doubling control (docs/schema/local-game.md, The cube as the control; design components/Cube):
 /// drawn at its design size, with a touch area of at least 44 points centred on it. While live, a double-tap acts, and
 /// a drag carries the cube with the finger and acts where it is let go, or puts it back; a single tap does nothing.
-/// One light haptic marks a gesture that acted. Screen readers get one button, named by its stake and place, whose
-/// activation and actions do what the gestures do, without a haptic.
+/// One light haptic marks a gesture that acted. When the cube changes place it travels there from where it was, over
+/// 200 ms (at once with Reduce Motion). Screen readers get one button, named by its stake and place, whose activation
+/// and actions do what the gestures do, without a haptic.
 ///
 /// Drags are read against the targets a `CubeArena` collects; the screen that shows the cube provides one.
 struct CubeControl: View {
@@ -18,12 +19,14 @@ struct CubeControl: View {
     @State private var touches = CubeTouches()
     @State private var dragged = CGSize.zero
     @State private var isDragging = false
+    /// How far from its place the cube is drawn while it travels there.
+    @State private var travel = CGSize.zero
 
     private var touchSide: CGFloat { max(size, Theme.tapMin) }
 
     var body: some View {
         CubeView(stake: cube.stake, state: cube.state, size: size, raised: cube.control != .none)
-            .offset(dragged)
+            .offset(x: dragged.width + travel.width, y: dragged.height + travel.height)
             .background {
                 if isDragging, case .strip = cube.place {
                     // The place it left, outlined while it travels.
@@ -34,13 +37,18 @@ struct CubeControl: View {
             }
             .frame(width: touchSide, height: touchSide)
             .contentShape(Rectangle())
+            .onGeometryChange(for: CubeArena.Seen.self) { [place = cube.place] proxy in
+                let frame = proxy.frame(in: .named(CubeArena.space))
+                return CubeArena.Seen(place: place, centre: CGPoint(x: frame.midX, y: frame.midY))
+            } action: { seen in
+                arrive(seen)
+            }
             .gesture(drag, isEnabled: cube.control != .none)
             .simultaneousGesture(tap, isEnabled: cube.control != .none)
             .onChange(of: cube) { _, _ in
                 touches.reset()
                 dragged = .zero
                 isDragging = false
-                arena?.dragging = nil
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(cube.label)
@@ -60,6 +68,23 @@ struct CubeControl: View {
             .padding(-(touchSide - size) / 2)
     }
 
+    /// Settles the cube at its place: from the last place a cube was seen in, it travels here, drawn over the board.
+    /// The same place moving, as a strip does when the board turns, is no journey.
+    private func arrive(_ seen: CubeArena.Seen) {
+        guard let arena else { return }
+        let last = arena.lastCube
+        arena.lastCube = seen
+        guard let last, last.place != seen.place, !UIAccessibility.isReduceMotionEnabled else { return }
+        let place = seen.place
+        travel = CGSize(width: last.centre.x - seen.centre.x, height: last.centre.y - seen.centre.y)
+        arena.lifted = place
+        withAnimation(.easeInOut(duration: 0.2)) {
+            travel = .zero
+        } completion: {
+            if arena.lifted == place { arena.lifted = nil }
+        }
+    }
+
     /// A tap: the second of a double-tap acts.
     private var tap: some Gesture {
         TapGesture().onEnded {
@@ -76,18 +101,25 @@ struct CubeControl: View {
                 if !isDragging {
                     isDragging = true
                     touches.reset()
-                    arena?.dragging = cube.place
+                    arena?.lifted = cube.place
                 }
                 dragged = value.translation
             }
             .onEnded { value in
                 isDragging = false
-                arena?.dragging = nil
+                arena?.lifted = nil
                 let action = arena.flatMap { cube.control.drop(at: value.location, on: $0.targets) }
+                // Where it was let go is where it travels on from.
+                let seen = arena?.lastCube
+                if let seen {
+                    arena?.lastCube = CubeArena.Seen(place: seen.place, centre: CGPoint(
+                        x: seen.centre.x + value.translation.width, y: seen.centre.y + value.translation.height))
+                }
                 if let action, perform(action) {
                     CubeFeedback.gestureActed()
                     dragged = .zero
                 } else {
+                    arena?.lastCube = seen
                     withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 0.2)) {
                         dragged = .zero
                     }
@@ -96,15 +128,22 @@ struct CubeControl: View {
     }
 }
 
-/// Where the cube can be dragged on one screen: the board's frame and each strip, gathered in the screen's
-/// coordinate space, and which cube, if any, is being dragged, so its strip can be drawn over the board.
+/// Where the cube moves on one screen: the board's frame and each strip, gathered in the screen's coordinate space;
+/// where the cube was last seen, so a cube in a new place travels from there; and which place's cube is moving over
+/// the board, dragged or travelling, so the strip holding it can be drawn above the board.
 @Observable
 final class CubeArena {
     static let space = "cubeArena"
 
+    nonisolated struct Seen: Equatable, Sendable {
+        let place: CubeDisplay.Place
+        let centre: CGPoint
+    }
+
     var targets = CubeTargets()
-    /// The place of the cube being dragged.
-    var dragging: CubeDisplay.Place?
+    /// The place of the cube moving over the board.
+    var lifted: CubeDisplay.Place?
+    @ObservationIgnored var lastCube: Seen?
 }
 
 /// What a drag of the cube can be let go on.

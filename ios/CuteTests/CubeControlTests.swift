@@ -80,6 +80,17 @@ import Testing
         #expect(game.cube?.control == .double)
     }
 
+    @Test func untilAFailedOfferIsSavedTheCubeOnlyWaitsForRetry() throws {
+        let storage = try TemporaryStorage()
+        let game = try open(in: storage)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: storage.folder.path)
+        #expect(!game.offerDouble())
+
+        #expect(game.cube?.place == .strip(.white))
+        #expect(game.cube?.state == .held)
+        #expect(game.cube?.control == CubeDisplay.Control.none)
+    }
+
     // MARK: C26
 
     @Test func theGameActionsHaveNoOfferDoubleButton() throws {

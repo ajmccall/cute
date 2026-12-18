@@ -166,11 +166,13 @@ extension LocalGame {
                                label: BoardText.cube(stake: stake * 2, place: .centre, free: false, automatic: false),
                                control: hasUnsavedChange ? .none : .answer(responder: responder, offerer: position.sideToMove))
         }
-        let state: CubeDisplay.State = isAwaitingAutomaticResponse ? .automatic : (canOfferDouble ? .live : .held)
+        // Until a failed change is saved, Retry is all that can be done.
+        let live = canOfferDouble && !hasUnsavedChange
+        let state: CubeDisplay.State = isAwaitingAutomaticResponse ? .automatic : (live ? .live : .held)
         return CubeDisplay(stake: stake, place: .strip(owner), state: state,
                            label: BoardText.cube(stake: stake, place: .strip(owner), free: nextDoubler == nil,
                                                  automatic: isAwaitingAutomaticResponse),
-                           control: state == .live && !hasUnsavedChange ? .double : .none)
+                           control: live ? .double : .none)
     }
 
     /// The king's square marked In check: the side to move's while it is in check, and a mated king's on the result.

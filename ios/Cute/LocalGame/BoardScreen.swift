@@ -100,8 +100,8 @@ struct BoardScreen: View {
                            showsToMove: game.isInPlay && !game.isBoardLocked && game.position.sideToMove == side,
                            cube: cube, performCube: performCube)
             .cubeTarget(.strip(side), in: cubeArena)
-            // A cube dragged from this strip passes over the board.
-            .zIndex(cubeArena.dragging == .strip(side) ? 2 : 0)
+            // A cube dragged from this strip, or travelling to it, passes over the board.
+            .zIndex(cubeArena.lifted == .strip(side) ? 2 : 0)
     }
 
     /// The cube, paused like the game actions while a confirmation is open.
