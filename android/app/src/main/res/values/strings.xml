@@ -33,6 +33,29 @@
     <string name="online_action_rejected">Action not applied.</string>
     <string name="online_disconnected">Couldn’t confirm the latest game state.</string>
     <string name="online_last_confirmed">Last confirmed position</string>
+    <!-- The online game screen from this phone's point of view (online-game, Interface text):
+         the other player by colour, this phone's player as You. Stakes without units except
+         where a string takes points. -->
+    <string name="your_move">Your move</string>
+    <string name="online_waiting_for">Waiting for %1$s</string>
+    <string name="online_you_doubled">You doubled to %1$d</string>
+    <string name="online_you_took">You took %1$d</string>
+    <string name="online_lose">Lose %1$s</string>
+    <string name="online_you_win">You win %1$s</string>
+    <string name="online_you_resigned">You resigned.</string>
+    <string name="online_declined_yours">%1$s declined your double.</string>
+    <string name="online_you_declined">You declined the double.</string>
+    <string name="online_you_continued">Automatic double: you continued, %1$s stopped.</string>
+    <string name="online_you_stopped">Automatic double: you stopped, %1$s continued.</string>
+    <string name="online_choice_private">Your choice is private</string>
+    <string name="online_you_chose">You chose %1$s</string>
+    <string name="online_both_continued">Both continued</string>
+    <string name="online_not_confirmed">Not confirmed</string>
+    <string name="online_paused">Paused</string>
+    <string name="online_join_another">Join another game</string>
+    <string name="online_cube_yours">Doubling cube at %1$d, on your side.</string>
+    <string name="online_cube_yours_automatic">Doubling cube at %1$d, on your side, about to double automatically.</string>
+    <string name="online_cube_final_yours">Final stake %1$d, to you.</string>
 
     <string name="side_white">White</string>
     <string name="side_black">Black</string>
@@ -81,20 +104,10 @@
     </plurals>
     <string name="half_point">½ point</string>
     <string name="half_point_spoken">half a point</string>
-    <string name="stake">Stake: %1$s</string>
-    <string name="double_right_either">Either player can offer</string>
-    <string name="double_right_only">Only %1$s can offer</string>
-    <string name="double_right_max">Maximum stake reached</string>
     <string name="offer_double">Offer double</string>
     <string name="answer_double">%1$s, answer the double</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
-    <string name="take_effect">Take: play for %1$s.</string>
-    <string name="decline_effect">Decline: %1$s wins %2$s.</string>
-    <string name="win_award">%1$s earns %2$s.</string>
-    <string name="draw_award">Each player earns %1$s.</string>
-    <!-- The status with its award, as a screen reader speaks it: the result, then the award. -->
-    <string name="status_with_award">%1$s. %2$s</string>
 
     <!-- Match totals: whole points use the points plural; a half is shown as ½. -->
     <string name="points_and_half">%1$d½ points</string>
@@ -115,11 +128,7 @@
          "2 pawns, 1 knight", in the order pawn, knight, bishop, rook, queen. -->
     <string name="captures">Captured by %1$s: %2$s</string>
     <string name="no_captures">Captured by %1$s: none</string>
-    <!-- Shown before the captured pieces' icons. -->
-    <string name="captures_label">Captured by %1$s:</string>
     <string name="captures_separator">", "</string>
-    <!-- How many of one kind of captured piece, shown after its icon when more than one. -->
-    <string name="captures_count">×%1$d</string>
     <plurals name="captured_pawns">
         <item quantity="one">%1$d pawn</item>
         <item quantity="other">%1$d pawns</item>
@@ -162,15 +171,9 @@
     <string name="reason_both_stopped">Both stopped at automatic double</string>
     <string name="automatic_doubles">Automatic doubles</string>
     <string name="automatic_response">%1$s, continue at %2$s?</string>
-    <string name="automatic_effects">If both continue, play for %1$s. If only one continues, they win %2$s. If both stop, it’s a draw and each earns %3$s.</string>
     <string name="automatic_continue">Continue</string>
     <string name="automatic_stop">Stop</string>
     <string name="automatic_title">Automatic double</string>
-    <string name="automatic_question">Continue for %1$s?</string>
-    <string name="automatic_own_choice">You chose %1$s.</string>
-    <string name="automatic_waiting">Waiting for your opponent to answer.</string>
-    <string name="automatic_choices">White chose %1$s. Black chose %2$s.</string>
-    <string name="automatic_continued">Play continues for %1$s.</string>
     <string name="online_cancel_waiting">Cancel waiting</string>
     <string name="online_cancelled">Your waiting game was cancelled.</string>
     <string name="online_cancel_checking">Checking cancellation…</string>

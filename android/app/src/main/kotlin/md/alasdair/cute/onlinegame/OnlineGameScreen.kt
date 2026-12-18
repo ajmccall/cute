@@ -1,12 +1,6 @@
 package md.alasdair.cute.onlinegame
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,8 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -27,12 +19,16 @@ import md.alasdair.cute.ui.components.BodyText
 import md.alasdair.cute.ui.components.CuteButton
 import md.alasdair.cute.ui.components.OutsideGameScreen
 
-/** The online board is refreshed only while this destination is foreground-visible. */
+/**
+ * The online game destination: waiting for an opponent, the board, or why there is neither.
+ * The board is refreshed only while this destination is foreground-visible.
+ */
 @Composable
 fun OnlineGameScreen(
     viewModel: OnlineGameViewModel,
     onCancel: () -> Unit = {},
-    onJoinNew: () -> Unit = {}
+    onJoinNew: () -> Unit = {},
+    onHome: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -65,108 +61,23 @@ fun OnlineGameScreen(
         ) { BodyText(stringResource(gone)) }
         return
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
-        if (state.actionRejected) Text(stringResource(R.string.online_action_rejected))
-        when (state.connection) {
-            Connection.Checking -> {
-                Text(stringResource(R.string.online_checking))
-                if (state.game?.position != null && state.seat != null) {
-                    Text(stringResource(R.string.online_last_confirmed))
-                }
-            }
-            Connection.ActionPending -> {
-                Text(stringResource(R.string.online_action_checking))
-                if (state.game?.position != null && state.seat != null) {
-                    Text(stringResource(R.string.online_last_confirmed))
-                }
-            }
-            Connection.Disconnected -> {
-                Text(stringResource(R.string.online_disconnected))
-                if (state.game != null) Text(stringResource(R.string.online_last_confirmed))
-                Button(onClick = viewModel::retry) { Text(stringResource(R.string.retry)) }
-            }
-            Connection.Removed, Connection.Expired, Connection.Cancelled -> Unit
-            Connection.SignedOut -> Text(stringResource(R.string.online_signed_out))
-            Connection.Current -> Unit
-        }
-        val game = state.game
-        val seat = state.seat
-        if (game?.state == Snapshot.State.Finished && state.connection == Connection.Current) {
-            Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
-        }
-        val position = game?.position
-        if (game != null && position != null && seat != null) {
-            OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
-            val current = state.connection == Connection.Current
-            val sideToMove = position.sideToMove
-            // A pending automatic decision shows the current stake in its own panel, and neither
-            // seat may offer, so the board advertises neither a stake nor a right to offer.
-            // A finished Game keeps its stake beside the result, but no seat may offer, so it
-            // advertises no right to offer.
-            if (game.state != Snapshot.State.AwaitingAutomatic) {
-                Text(
-                    stringResource(
-                        R.string.stake,
-                        pluralStringResource(R.plurals.points, game.stake, game.stake)
-                    )
-                )
-                if (game.state != Snapshot.State.Finished) {
-                    Text(rightToOffer(game.stake, game.nextDoubler))
-                }
-            }
-            game.automaticOutcome?.let { AutomaticResolution(it) }
-            game.pendingAutomatic?.takeIf { game.state == Snapshot.State.AwaitingAutomatic }
-                ?.let { decision ->
-                    AutomaticDecision(decision, current, viewModel::answerAutomatic)
-                }
-            val offer = game.pendingDouble?.takeIf {
-                game.state == Snapshot.State.AwaitingDouble
-            }
-            // The status above the board names the responder.
-            if (offer != null) {
-                val offerer = sideName(offer.offerer)
-                Text(
-                    stringResource(
-                        R.string.take_effect,
-                        pluralStringResource(
-                            R.plurals.points,
-                            game.stake * 2,
-                            game.stake * 2
-                        )
-                    )
-                )
-                Text(
-                    stringResource(
-                        R.string.decline_effect,
-                        offerer,
-                        pluralStringResource(R.plurals.points, game.stake, game.stake)
-                    )
-                )
-                if (seat == offer.responder) {
-                    Button(onClick = {
-                        viewModel.answerDouble(true)
-                    }, enabled = current) { Text(stringResource(R.string.take)) }
-                    Button(onClick = {
-                        viewModel.answerDouble(false)
-                    }, enabled = current) { Text(stringResource(R.string.decline)) }
-                }
-            }
-            if (game.state == Snapshot.State.Playing && sideToMove == seat) {
-                Button(onClick = { confirmingResignation = true }, enabled = current) {
-                    Text(stringResource(R.string.resign))
-                }
-            }
-            if (game.state == Snapshot.State.Playing &&
-                sideToMove == seat &&
-                !game.atMaximumStake &&
-                (game.nextDoubler == null || game.nextDoubler == seat)
-            ) {
-                Button(onClick = viewModel::offerDouble, enabled = current) {
-                    Text(stringResource(R.string.offer_double))
-                }
-            }
-        }
+    if (OnlineBoardView.of(state) == null) {
+        NoBoard(state.connection, viewModel::retry)
+        return
     }
+    OnlineBoardScreen(
+        state,
+        OnlineActions(
+            onMove = viewModel::move,
+            onOfferDouble = viewModel::offerDouble,
+            onAnswerDouble = viewModel::answerDouble,
+            onAnswerAutomatic = viewModel::answerAutomatic,
+            onResign = { confirmingResignation = true },
+            onRetry = viewModel::retry,
+            onJoinAnother = onJoinNew,
+            onHome = onHome
+        )
+    )
     val resigning = state.seat
     if (confirmingResignation && resigning != null) {
         AlertDialog(
@@ -184,5 +95,28 @@ fun OnlineGameScreen(
                 }) { Text(stringResource(R.string.cancel)) }
             }
         )
+    }
+}
+
+/**
+ * No confirmed board to show yet, or one the phone couldn't read: what the connection says,
+ * with Retry once it can't be confirmed.
+ */
+@Composable
+private fun NoBoard(connection: Connection, onRetry: () -> Unit) {
+    OutsideGameScreen(
+        headline = stringResource(R.string.online_play),
+        buttons = {
+            if (connection == Connection.Disconnected) {
+                CuteButton(stringResource(R.string.retry), onRetry)
+            }
+        }
+    ) {
+        when (connection) {
+            Connection.Disconnected -> BodyText(stringResource(R.string.online_disconnected))
+            Connection.SignedOut -> BodyText(stringResource(R.string.online_signed_out))
+            Connection.ActionPending -> BodyText(stringResource(R.string.online_action_checking))
+            else -> BodyText(stringResource(R.string.online_checking))
+        }
     }
 }

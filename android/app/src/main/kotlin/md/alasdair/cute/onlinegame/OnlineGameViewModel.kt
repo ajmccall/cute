@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.localgame.Took
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
 
 /**
@@ -315,8 +316,34 @@ class OnlineGameViewModel @AssistedInject constructor(
             if (old.game != null && reply.game.revision < old.game.revision) {
                 old.copy(connection = Connection.Disconnected)
             } else {
-                old.copy(game = reply.game, seat = reply.seat, connection = Connection.Current)
+                old.copy(
+                    game = reply.game,
+                    seat = reply.seat,
+                    connection = Connection.Current,
+                    took = tookAfter(old, reply.game)
+                )
             }
+        }
+    }
+
+    /**
+     * Who took the last double once [game] replaces what [old] showed: a take this phone saw
+     * happen, from an offer to the same position at twice the stake, kept until the position
+     * changes.
+     */
+    private fun tookAfter(old: OnlineGameState, game: Snapshot): Took? {
+        val previous = old.game ?: return null
+        val taker = game.nextDoubler
+        if (game.state != Snapshot.State.Playing || game.position != previous.position) {
+            return null
+        }
+        return if (previous.state == Snapshot.State.AwaitingDouble &&
+            taker != null &&
+            game.stake == previous.stake * 2
+        ) {
+            Took(taker, game.stake)
+        } else {
+            old.took?.takeIf { it.stake == game.stake }
         }
     }
 }
@@ -325,7 +352,12 @@ data class OnlineGameState(
     val game: Snapshot? = null,
     val seat: Side? = null,
     val connection: Connection = Connection.Checking,
-    val actionRejected: Boolean = false
+    val actionRejected: Boolean = false,
+    /**
+     * Who took the last double and at what stake, from the take this phone saw until the next
+     * move (online-game#C10). Not saved: a phone that didn't see the take doesn't show it.
+     */
+    val took: Took? = null
 )
 
 enum class Connection {

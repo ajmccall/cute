@@ -5,22 +5,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.ui.components.BodyText
@@ -98,72 +90,12 @@ internal fun SeatSwatch(side: Side, size: Dp, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * The name on a player strip of the online board (design: PlayerStrip; online-game#C32): the
- * Seat's colour square and its name in `label`, uppercase as the design sets it. A name too
- * long for the first line wraps onto the second and is never cut short; screen readers hear
- * [spoken], such as “Grace is Black” or “You, White”.
- */
-@Composable
-internal fun StripName(side: Side, shown: String, spoken: String, modifier: Modifier = Modifier) {
-    val style = CuteTheme.type.label
-    // The colour square sits on the name's first line, also when a long name wraps.
-    val firstLine = with(LocalDensity.current) { (style.fontSize * style.lineHeight.value).toDp() }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = CuteTheme.sizes.stripH)
-            .padding(horizontal = CuteTheme.spacing.space3),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)) {
-            Box(Modifier.height(firstLine), contentAlignment = Alignment.Center) {
-                SeatSwatch(side, STRIP_SWATCH)
-            }
-            Text(
-                shown.uppercase(),
-                Modifier.weight(1f).semantics { contentDescription = spoken },
-                style = style,
-                color = CuteTheme.colors.ink
-            )
-        }
-    }
-}
-
-/** The opponent's strip name: their captured name and colour, or their colour alone. */
-@Composable
-internal fun OpponentStripName(side: Side, name: String?, modifier: Modifier = Modifier) {
-    val text = name?.let { stringResource(R.string.online_opponent_identity, it, sideName(side)) }
-        ?: sideName(side)
-    StripName(side, text, text, modifier)
-}
-
-/** This phone's strip name: You, announced with your colour. */
-@Composable
-internal fun YourStripName(side: Side, modifier: Modifier = Modifier) {
-    StripName(
-        side,
-        stringResource(R.string.online_you),
-        stringResource(R.string.online_you_spoken, sideName(side)),
-        modifier
-    )
-}
-
 @Composable
 internal fun sideName(side: Side) =
     stringResource(if (side == Side.White) R.string.side_white else R.string.side_black)
-
-/** The design's 10 colour square on a strip (PlayerStrip). */
-private val STRIP_SWATCH = 10.dp
 
 @Preview(widthDp = 360, heightDp = 640)
 @Composable
 private fun WaitingForOpponentPreview() {
     CuteTheme { WaitingForOpponent(Side.Black, "Grace", Connection.Current, {}, {}) }
-}
-
-@Preview(widthDp = 360)
-@Composable
-private fun StripNamePreview() {
-    CuteTheme { OpponentStripName(Side.Black, "Bartholomew Ashworth") }
 }

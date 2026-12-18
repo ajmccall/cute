@@ -141,7 +141,8 @@ class OnlineScreensOutsideAGameTest {
         val strip = rule.onNode(hasContentDescription(name), useUnmergedTree = true)
         val layout = strip.textLayout()
         layout.assertWhollyShown(layout.layoutInput.text.text)
-        assertEquals(2, layout.lineCount)
+        // At 200% on a small phone the strip, which keeps room for the cube, may need a third.
+        assertTrue("$name wraps", layout.lineCount >= 2)
         assertTrue(strip.bottom() <= rule.onNodeWithTag("board").getBoundsInRoot().top)
     }
 

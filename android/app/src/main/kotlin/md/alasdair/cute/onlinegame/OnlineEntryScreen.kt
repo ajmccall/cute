@@ -100,7 +100,8 @@ fun OnlineNameRoute(onDone: () -> Unit, viewModel: OnlineNameViewModel = hiltVie
 @Composable
 fun OnlineGameRoute(
     viewModel: OnlineGameSeatViewModel = hiltViewModel(),
-    onSignedOut: () -> Unit = {}
+    onSignedOut: () -> Unit = {},
+    onHome: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -113,7 +114,8 @@ fun OnlineGameRoute(
         OnlineGameScreen(
             game,
             onCancel = viewModel::cancelWaiting,
-            onJoinNew = viewModel::joinAnother
+            onJoinNew = viewModel::joinAnother,
+            onHome = onHome
         )
     } else {
         LaunchedEffect(state) {

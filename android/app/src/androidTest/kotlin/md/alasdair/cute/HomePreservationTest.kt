@@ -50,7 +50,7 @@ class HomePreservationTest {
                         OnlineEntryScreen(OnlineEntryState.SignedOut(), onUp = up)
                     },
                     name = {},
-                    game = {}
+                    game = { _, _ -> }
                 )
             }
         }
