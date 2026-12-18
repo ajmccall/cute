@@ -2,6 +2,8 @@ package md.alasdair.cute.localgame
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,11 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -111,7 +115,11 @@ fun ChessBoard(
                 }
             }
         }
-        if (locked) Box(Modifier.fillMaxSize().background(colors.boardDim))
+        // A prompt's wash fades in over 150 ms (design: Motion); the board itself never moves.
+        val wash by animateFloatAsState(if (locked) 1f else 0f, tween(150), label = "wash")
+        if (wash > 0f) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = wash }.background(colors.boardDim))
+        }
     }
 }
 

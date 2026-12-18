@@ -286,7 +286,7 @@ class LocalGameBoardTest {
 
         board.tapText("Agree draw")
         rule.onNodeWithText("Do both players agree to a draw?").assertIsDisplayed()
-        rule.onNodeWithText("You each get ½ point, half the stake of 1 point.").assertIsDisplayed()
+        rule.onNodeWithText("You each get ½ point, half the stake of 1.").assertIsDisplayed()
         board.keepPlaying()
         status().assertTextEquals("White to move")
 

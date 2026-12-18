@@ -231,7 +231,7 @@
     <string name="cube_final_draw">Final stake %1$d, shared: %2$s each.</string>
     <string name="confirm_resign_consequence">%1$s wins %2$s and the game.</string>
     <string name="confirm_resign_consequence_match">%1$s wins %2$s and the match.</string>
-    <string name="confirm_draw_consequence">You each get %1$s, half the stake of %2$s.</string>
+    <string name="confirm_draw_consequence">You each get %1$s, half the stake of %2$d.</string>
     <string name="confirm_replace_consequence">This match ends without a winner, and the score of White %1$s, Black %2$s is cleared.</string>
     <string name="start_new_match">Start new match</string>
     <string name="keep_playing">Keep playing</string>

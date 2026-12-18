@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -451,15 +452,16 @@ private fun Ledger(ledger: LedgerText, modifier: Modifier = Modifier) {
                         .background(colors.ink)
                 )
             }
-            Row(
+            // At large text a value goes under its caption rather than breaking.
+            FlowRow(
                 Modifier
                     .weight(1f)
                     .padding(start = if (index == 0) 0.dp else 8.dp, end = 4.dp, top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 CapsLabel(caption, style = CuteTheme.type.labelSm, color = colors.inkMuted)
-                Text(value, style = CuteTheme.type.number, color = colors.ink)
+                Text(value, style = CuteTheme.type.number, color = colors.ink, softWrap = false)
             }
         }
     }

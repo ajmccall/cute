@@ -82,7 +82,7 @@ internal fun confirmText(confirmation: Confirmation, game: GameRecord?): Confirm
             stringResource(
                 R.string.confirm_draw_consequence,
                 pointsTotal(stake).shown,
-                points(stake)
+                stake
             ),
             stringResource(R.string.agree_draw)
         )
