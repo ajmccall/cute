@@ -1,6 +1,8 @@
 package md.alasdair.cute.localgame
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,14 +13,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -26,11 +34,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import kotlin.math.sqrt
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.Piece
 import md.alasdair.cute.chess.PieceType
@@ -38,11 +47,15 @@ import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.ui.theme.CuteTheme
+import md.alasdair.cute.ui.theme.IbmPlexMono
 
 /**
- * The 64 squares, drawn with [bottomSide]'s pieces nearest the player. Each square is one
- * accessible button named by its coordinate and occupant; selection and legal destinations are
- * marked by shape as well as colour. When [enabled] is false the board can't be played.
+ * The 64 squares inside a `rule-strong` ink rule (design: Board), drawn with [bottomSide]'s
+ * pieces nearest the player. Each square is one accessible button named by its coordinate and
+ * occupant; selection, legal destinations and the king in [check] are marked by shape in ink,
+ * never by colour alone. [summary], when given, is the board's one description of the position
+ * for screen readers, read before the squares. A [locked] board takes the `board-dim` wash.
+ * When [enabled] is false the board can't be played.
  */
 @Composable
 fun ChessBoard(
@@ -52,22 +65,43 @@ fun ChessBoard(
     destinations: Set<Square>,
     enabled: Boolean,
     onSquareTapped: (Square) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    check: Square? = null,
+    locked: Boolean = false,
+    summary: String? = null
 ) {
+    val colors = CuteTheme.colors
     val ranks = if (bottomSide == Side.White) (7 downTo 0) else (0..7)
     val files = if (bottomSide == Side.White) (0..7) else (7 downTo 0)
-    BoxWithConstraints(modifier.aspectRatio(1f).testTag("board")) {
+    val described = if (summary != null) {
+        Modifier.semantics { contentDescription = summary }
+    } else {
+        Modifier
+    }
+    BoxWithConstraints(
+        modifier
+            .aspectRatio(1f)
+            .testTag("board")
+            .then(described)
+            .border(CuteTheme.borders.ruleStrong, colors.ink)
+            .padding(CuteTheme.borders.ruleStrong)
+    ) {
         val squareSize = maxWidth / 8
         Column(Modifier.fillMaxSize()) {
-            for (rank in ranks) {
+            for ((row, rank) in ranks.withIndex()) {
                 Row(Modifier.fillMaxWidth().weight(1f)) {
-                    for (file in files) {
+                    for ((column, file) in files.withIndex()) {
                         val square = Square(file, rank)
                         BoardSquare(
                             square = square,
                             piece = position[square],
-                            selected = square == selection,
-                            destination = square in destinations,
+                            marks = SquareMarks(
+                                selected = square == selection,
+                                destination = square in destinations,
+                                check = square == check,
+                                rank = column == 0,
+                                file = row == 7
+                            ),
                             enabled = enabled,
                             size = squareSize,
                             onClick = { onSquareTapped(square) },
@@ -77,15 +111,24 @@ fun ChessBoard(
                 }
             }
         }
+        if (locked) Box(Modifier.fillMaxSize().background(colors.boardDim))
     }
 }
+
+/** What a square shows besides its piece, and whether it carries a rank or file coordinate. */
+private data class SquareMarks(
+    val selected: Boolean,
+    val destination: Boolean,
+    val check: Boolean,
+    val rank: Boolean,
+    val file: Boolean
+)
 
 @Composable
 private fun BoardSquare(
     square: Square,
     piece: Piece?,
-    selected: Boolean,
-    destination: Boolean,
+    marks: SquareMarks,
     enabled: Boolean,
     size: Dp,
     onClick: () -> Unit,
@@ -95,96 +138,131 @@ private fun BoardSquare(
     val occupant =
         piece?.let { stringResource(it.nameRes) } ?: stringResource(R.string.square_empty)
     val label = stringResource(R.string.square, square.name, occupant)
-    val state = when {
-        selected -> stringResource(R.string.square_selected)
-        destination -> stringResource(R.string.legal_destination)
-        else -> null
-    }
+    val states = listOfNotNull(
+        stringResource(R.string.square_selected).takeIf { marks.selected },
+        stringResource(R.string.legal_destination).takeIf { marks.destination },
+        stringResource(R.string.in_check).takeIf { marks.check }
+    )
+    val markColor = colors.ink.copy(alpha = 0.55f)
     Box(
         modifier
             .background(if (square.isLight) colors.boardLight else colors.boardDark)
-            .then(if (selected) Modifier.border(size / 12, colors.ink) else Modifier)
+            .then(if (marks.check) Modifier.checkHatch() else Modifier)
             .testTag("square-${square.name}")
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = label
-                if (state != null) stateDescription = state
+                if (states.isNotEmpty()) stateDescription = states.joinToString(", ")
             },
         contentAlignment = Alignment.Center
     ) {
-        if (piece != null) PieceGlyph(piece, size)
-        if (destination) {
-            val marker = if (piece == null) {
-                Modifier.size(size / 3).background(colors.ink, CircleShape)
+        Coordinates(square, marks, size)
+        if (piece != null) PieceImage(piece, Modifier.fillMaxSize(0.9f))
+        if (marks.selected) Box(Modifier.fillMaxSize().border(3.dp, colors.ink))
+        if (marks.destination) {
+            if (piece == null) {
+                Box(Modifier.fillMaxSize(0.28f).background(markColor, CircleShape))
             } else {
-                Modifier.fillMaxSize().border(size / 14, colors.ink, CircleShape)
+                Box(Modifier.fillMaxSize(0.9f).border(3.dp, markColor, CircleShape))
             }
-            Box(marker)
+        }
+    }
+}
+
+/** The rank at the left column's top left and the file at the bottom row's bottom right. */
+@Composable
+private fun Coordinates(square: Square, marks: SquareMarks, size: Dp) {
+    if (!marks.rank && !marks.file) return
+    // The square ÷ 4.25, never under 9, sized to the square rather than the font scale.
+    val fontSize = with(LocalDensity.current) { maxOf(size / 4.25f, 9.dp).toSp() }
+    val style = TextStyle(
+        fontFamily = IbmPlexMono,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = fontSize,
+        lineHeight = 1.em
+    )
+    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+        if (marks.rank) {
+            Text(
+                "${square.rank + 1}",
+                Modifier.align(Alignment.TopStart).padding(start = 3.dp, top = 2.dp),
+                style = style,
+                color = CuteTheme.colors.ink
+            )
+        }
+        if (marks.file) {
+            Text(
+                "${'a' + square.file}",
+                Modifier.align(Alignment.BottomEnd).padding(end = 3.dp, bottom = 2.dp),
+                style = style,
+                color = CuteTheme.colors.ink
+            )
         }
     }
 }
 
 /**
- * A piece on the board, sized to its square, not to the font scale, because it is a picture of
- * the piece: the square's description carries its meaning.
+ * The check mark (Board marks): the square hatched at 135° in ink at 45%, 2 wide every 7, with
+ * a 2 ink rule inside its edge.
  */
 @Composable
-private fun PieceGlyph(piece: Piece, squareSize: Dp) {
-    // Dp.toSp divides out the font scale, so the glyph keeps its size in the square.
-    PieceGlyph(piece, with(LocalDensity.current) { (squareSize * 0.78f).toSp() })
-}
-
-/**
- * A piece drawn from the Unicode chess symbols at [fontSize]. White pieces are the filled shape
- * in the white fill under the outlined shape in ink; black pieces are the filled shape in ink,
- * so draw them on the board's light squares' colour. The glyph is hidden from accessibility
- * services: what contains it describes the piece.
- */
-@Composable
-fun PieceGlyph(piece: Piece, fontSize: TextUnit, modifier: Modifier = Modifier) {
-    val colors = CuteTheme.colors
-    val style =
-        TextStyle(
-            fontSize = fontSize,
-            lineHeight = TextUnit.Unspecified,
-            textAlign = TextAlign.Center
+private fun Modifier.checkHatch(): Modifier {
+    val ink = CuteTheme.colors.ink
+    return clipToBounds().drawWithContent {
+        val line = 2.dp.toPx()
+        val step = 7.dp.toPx() * sqrt(2f)
+        var c = step / 2
+        while (c < size.width + size.height) {
+            drawLine(ink.copy(alpha = 0.45f), Offset(c, 0f), Offset(0f, c), line)
+            c += step
+        }
+        drawRect(
+            ink,
+            topLeft = Offset(line / 2, line / 2),
+            size = Size(size.width - line, size.height - line),
+            style = Stroke(line)
         )
-    // The two shapes of a white piece are drawn one over the other.
-    Box(modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-        if (piece.side == Side.White) {
-            Text(piece.filled, style = style, color = colors.white)
-            Text(piece.outline, style = style, color = colors.ink)
-        } else {
-            Text(piece.filled, style = style, color = colors.ink)
-        }
+        drawContent()
     }
 }
 
-/** U+FE0E asks for the text form, so that no symbol is drawn as an emoji. */
-private const val TEXT_PRESENTATION = "\uFE0E"
+/**
+ * A piece as the design system draws it (assets/Pieces), hidden from accessibility services:
+ * what contains it describes the piece.
+ */
+@Composable
+fun PieceImage(piece: Piece, modifier: Modifier = Modifier) {
+    Image(
+        painterResource(piece.drawable),
+        contentDescription = null,
+        modifier = modifier.clearAndSetSemantics {}
+    )
+}
 
-private val Piece.filled: String
-    get() = when (type) {
-        PieceType.King -> "♚"
-        PieceType.Queen -> "♛"
-        PieceType.Rook -> "♜"
-        PieceType.Bishop -> "♝"
-        PieceType.Knight -> "♞"
-        PieceType.Pawn -> "♟"
-    } + TEXT_PRESENTATION
+@get:DrawableRes
+private val Piece.drawable: Int
+    get() = when (side) {
+        Side.White -> when (type) {
+            PieceType.King -> R.drawable.piece_white_king
+            PieceType.Queen -> R.drawable.piece_white_queen
+            PieceType.Rook -> R.drawable.piece_white_rook
+            PieceType.Bishop -> R.drawable.piece_white_bishop
+            PieceType.Knight -> R.drawable.piece_white_knight
+            PieceType.Pawn -> R.drawable.piece_white_pawn
+        }
+        Side.Black -> when (type) {
+            PieceType.King -> R.drawable.piece_black_king
+            PieceType.Queen -> R.drawable.piece_black_queen
+            PieceType.Rook -> R.drawable.piece_black_rook
+            PieceType.Bishop -> R.drawable.piece_black_bishop
+            PieceType.Knight -> R.drawable.piece_black_knight
+            PieceType.Pawn -> R.drawable.piece_black_pawn
+        }
+    }
 
-private val Piece.outline: String
-    get() = when (type) {
-        PieceType.King -> "♔"
-        PieceType.Queen -> "♕"
-        PieceType.Rook -> "♖"
-        PieceType.Bishop -> "♗"
-        PieceType.Knight -> "♘"
-        PieceType.Pawn -> "♙"
-    } + TEXT_PRESENTATION
-
+/** The piece's name, as a square and the board's summary say it: "White pawn". */
 @get:StringRes
-private val Piece.nameRes: Int
+internal val Piece.nameRes: Int
     get() = when (side) {
         Side.White -> when (type) {
             PieceType.King -> R.string.white_king
@@ -214,18 +292,8 @@ private fun ChessBoardPreview() {
             selection = Square.of("g1"),
             destinations = setOf(Square.of("f3"), Square.of("h3")),
             enabled = true,
-            onSquareTapped = {}
+            onSquareTapped = {},
+            check = Square.of("e1")
         )
-    }
-}
-
-@Preview
-@Composable
-private fun PieceGlyphPreview() {
-    CuteTheme {
-        Row(Modifier.background(CuteTheme.colors.boardLight)) {
-            PieceGlyph(Piece(Side.White, PieceType.Queen), 24.sp)
-            PieceGlyph(Piece(Side.Black, PieceType.Knight), 24.sp)
-        }
     }
 }

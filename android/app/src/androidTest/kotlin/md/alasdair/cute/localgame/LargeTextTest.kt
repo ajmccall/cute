@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -83,27 +84,31 @@ class LargeTextTest {
         board.tap("b7", "b8")
 
         for (choice in listOf("Queen", "Rook", "Bishop", "Knight")) {
-            rule.onNodeWithText(choice).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithContentDescription(choice).performScrollTo().assertIsDisplayed()
         }
-        // Cancel is a dialog button, outside the scrolling choices, and always shown.
-        rule.onNodeWithText("Cancel").assertIsDisplayed()
-        board.tapText("Knight")
+        rule.onNodeWithText("Cancel: keep the pawn on b7").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Knight").performScrollTo().performClick()
 
         board.awaitText("Black to move")
         board.assertSquare("b8", "b8, White knight")
     }
 
     @Test
-    fun c4_everyConfirmationShowsConfirmAndCancel() {
+    fun c4_everyConfirmationShowsItsActionAndKeepPlaying() {
         board.launch()
         board.awaitText("White to move")
 
         for (action in listOf("Resign", "Agree draw", "New match")) {
-            rule.onNodeWithText(action).performScrollTo()
-            board.tapText(action)
-            rule.onNodeWithText("Confirm").assertIsDisplayed()
-            rule.onNodeWithText("Cancel").assertIsDisplayed()
-            board.tapText("Cancel")
+            if (action == "New match") {
+                rule.onNodeWithText("More").performScrollTo()
+                board.newMatchFromMore()
+            } else {
+                rule.onNodeWithText(action).performScrollTo()
+                board.tapText(action)
+            }
+            rule.onNodeWithTag("confirm-action").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Keep playing").performScrollTo().assertIsDisplayed()
+            board.keepPlaying()
         }
     }
 
@@ -114,20 +119,22 @@ class LargeTextTest {
 
         rule.onNodeWithText("Offer double").performScrollTo()
         board.tapText("Offer double")
-        board.awaitText("Black, answer the double")
+        board.awaitText("White doubles to 2.")
 
         for (text in listOf(
-            "Stake: 1 point",
-            "Take: play for 2 points.",
-            "Decline: White wins 1 point.",
+            "White doubles to 2.",
+            "Play for 2 points",
+            "White wins 1 point",
             "Decline",
             "Take"
         )) {
             rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
         }
+        rule.onNodeWithTag("cube").performScrollTo().assertIsDisplayed()
         board.tapText("Take")
         board.awaitText("White to move")
-        rule.onNodeWithText("Stake: 2 points").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Doubling cube at 2, on Black's side.")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -135,21 +142,29 @@ class LargeTextTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        rule.onNodeWithText("Automatic doubles").performScrollTo().performClick()
+        rule.onNodeWithText("More").performScrollTo()
+        board.openMore()
+        board.automaticDoubles().performScrollTo().performClick()
         rule.waitUntil(BoardHarness.TIMEOUT) {
             rule.onAllNodes(hasText("Automatic doubles") and isOn())
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        rule.onNodeWithText("Done").performScrollTo()
+        board.closeMore()
         board.square("e4").performScrollTo()
         board.square("e2").performScrollTo()
         board.tap("e2", "e4")
         for (side in listOf("White", "Black")) {
-            board.awaitText("$side, continue at 2 points?")
+            board.awaitStatus(
+                "$side, choose privately. Automatic double. " +
+                    "If only one of you continues, they win 1 point. " +
+                    "Continue: both continue: play for 2 points. " +
+                    "Stop: both stop: draw, half a point each."
+            )
+            board.status().performScrollTo().assertIsDisplayed()
             for (text in listOf(
-                "$side, continue at 2 points?",
-                "Stake: 1 point",
-                "If both continue, play for 2 points. If only one continues, they win 1 point. " +
-                    "If both stop, it’s a draw and each earns ½ point.",
+                "Both continue: play for 2 points",
+                "Both stop: draw, ½ point each",
                 "Continue",
                 "Stop"
             )) {
@@ -167,26 +182,29 @@ class LargeTextTest {
         )
         board.launch()
         board.awaitText("White to move")
-        rule.onNodeWithText("White 4½ points · Black 13 points · first to 15 points")
+        rule.onNodeWithText("Match to 15 · White 4½ · Black 13")
             .performScrollTo().assertIsDisplayed()
 
         rule.onNodeWithText("Agree draw").performScrollTo()
         board.tapText("Agree draw")
-        board.tapText("Confirm")
-        board.awaitText("Draw · Agreement")
+        rule.onNodeWithTag("confirm-action").performScrollTo()
+        board.confirm()
+        board.awaitText("Draw: 1 point each")
         rule.onNodeWithText("Next game").performScrollTo().assertIsDisplayed()
         board.tapText("Next game")
         board.awaitText("White to move")
 
         rule.onNodeWithText("Resign").performScrollTo()
         board.tapText("Resign")
-        board.tapText("Confirm")
-        board.awaitText("Black wins the match, 15 to 5½")
-        rule.onNodeWithText("Black wins the match, 15 to 5½").performScrollTo()
+        rule.onNodeWithTag("confirm-action").performScrollTo()
+        board.confirm()
+        board.awaitText("Black wins the match")
+        rule.onNodeWithText("Black wins the match").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Match to 15 · White 5½ · Black 15").performScrollTo()
             .assertIsDisplayed()
         rule.onNodeWithText("New match").performScrollTo().assertIsDisplayed()
         board.tapText("New match")
-        board.awaitText("White 0 points · Black 0 points · first to 15 points")
+        board.awaitText("Match to 15 · White 0 · Black 0")
     }
 
     @Test

@@ -97,7 +97,7 @@ class PortraitPlayTest {
         rule.onNodeWithText("Offer double").performClick()
         rule.waitUntil(10_000) {
             rule.onAllNodes(
-                androidx.compose.ui.test.hasText("White, answer the double")
+                androidx.compose.ui.test.hasText("Black doubles to 2.")
             ).fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue("Responder at bottom", y("e1") > y("e8"))

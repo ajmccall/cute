@@ -11,6 +11,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -43,6 +45,10 @@ class BoardHarness(private val rule: BoardRule) {
     val gameFile = File(folder, FileGameRepository.FILE_NAME)
     private var launches by mutableIntStateOf(0)
 
+    /** How many times the board has asked to go Home. */
+    var homeTaps = 0
+        private set
+
     fun seed(fen: String) = runBlocking {
         FileGameRepository(gameFile, Dispatchers.IO).save(GameRecord(positionFromFen(fen), null))
     }
@@ -70,7 +76,8 @@ class BoardHarness(private val rule: BoardRule) {
                     BoardRoute(
                         remember {
                             LocalGameViewModel(FileGameRepository(gameFile, Dispatchers.IO))
-                        }
+                        },
+                        onHome = { homeTaps++ }
                     )
                 }
             }
@@ -103,6 +110,48 @@ class BoardHarness(private val rule: BoardRule) {
         rule.waitUntil(TIMEOUT) {
             rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    /** The band above's heading: its headline as text, all of it as its description. */
+    fun status(): SemanticsNodeInteraction = rule.onNodeWithTag("status")
+
+    /**
+     * Waits, at most five seconds, for the band above to read [spoken]: its eyebrow, headline
+     * and caption or reason line, as a screen reader reads them.
+     */
+    fun awaitStatus(spoken: String) {
+        rule.waitUntil(TIMEOUT) {
+            rule.onAllNodes(hasTestTag("status") and hasContentDescription(spoken))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Taps the open confirmation's action: Resign, Agree draw or Start new match. */
+    fun confirm() = rule.onNodeWithTag("confirm-action").performClick()
+
+    /** Closes the open confirmation without changing anything. */
+    fun keepPlaying() = tapText("Keep playing")
+
+    /** Opens More from the band below. */
+    fun openMore() = tapText("More")
+
+    /** Closes More with Done. */
+    fun closeMore() = tapText("Done")
+
+    /** The Automatic doubles switch, in More, which must be open. */
+    fun automaticDoubles(): SemanticsNodeInteraction = rule.onNodeWithText("Automatic doubles")
+
+    /** Turns the Automatic doubles switch over in More, then closes More. */
+    fun toggleAutomaticDoubles() {
+        openMore()
+        automaticDoubles().performClick()
+        closeMore()
+    }
+
+    /** Asks for a new match from More while a game is in play. */
+    fun newMatchFromMore() {
+        openMore()
+        tapText("New match")
     }
 
     fun assertSquare(name: String, label: String, state: String? = null) {
