@@ -21,6 +21,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.onNodeWithTag
@@ -166,6 +167,40 @@ class BoardHarness(private val rule: BoardRule) {
         openMore()
         automaticDoubles().performClick()
         closeMore()
+    }
+
+    /** Turns Automatic doubles on in More and closes it once the switch has saved. */
+    fun turnOnAutomaticDoubles() {
+        openMore()
+        automaticDoubles().performClick()
+        awaitSwitchOn()
+        closeMore()
+    }
+
+    /** Waits, at most five seconds, for the Automatic doubles switch in More to be on. */
+    fun awaitSwitchOn() {
+        rule.waitUntil(TIMEOUT) {
+            rule.onAllNodes(hasText("Automatic doubles") and isOn())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /**
+     * Waits, at most five seconds, for [responder]'s automatic-double prompt, proposing
+     * [proposed] points.
+     */
+    fun awaitAutomaticChoice(responder: String, proposed: Int) {
+        rule.waitUntil(TIMEOUT) {
+            rule.onAllNodes(
+                hasTestTag("status") and SemanticsMatcher("$responder's prompt") { node ->
+                    node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+                        .any { spoken ->
+                            spoken.startsWith("$responder, choose privately.") &&
+                                "play for $proposed points" in spoken
+                        }
+                }
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     /** Asks for a new match from More while a game is in play. */

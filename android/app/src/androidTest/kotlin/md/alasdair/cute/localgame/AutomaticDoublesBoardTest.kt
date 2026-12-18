@@ -11,8 +11,6 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -68,7 +66,7 @@ class AutomaticDoublesBoardTest {
             }
             board.folder.setWritable(true)
             rule.onNodeWithText("Retry").performScrollTo().performClick()
-            awaitSwitchOn()
+            board.awaitSwitchOn()
             board.closeMore()
             rule.onNodeWithTag("square-e2").assertIsEnabled()
         } finally {
@@ -80,15 +78,15 @@ class AutomaticDoublesBoardTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         board.folder.setWritable(false)
         try {
             rule.onNodeWithText("Continue").performScrollTo().performClick()
             board.awaitText("Change not saved.")
             board.relaunch()
-            awaitChoice("White", proposed = 2)
+            board.awaitAutomaticChoice("White", proposed = 2)
         } finally {
             board.folder.setWritable(true)
         }
@@ -98,14 +96,14 @@ class AutomaticDoublesBoardTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         rule.onNodeWithText("Automatic doubles").assertDoesNotExist()
         rule.onNodeWithText("Stop").performScrollTo().performClick()
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
         board.relaunch()
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
         rule.onNodeWithText("White stopped").assertDoesNotExist()
         rule.onNodeWithText("Continue").performScrollTo().performClick()
         board.awaitStatus(
@@ -129,11 +127,11 @@ class AutomaticDoublesBoardTest {
         )
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 4)
+        board.awaitAutomaticChoice("White", proposed = 4)
         rule.onNodeWithText("Stop").performScrollTo().performClick()
-        awaitChoice("Black", proposed = 4)
+        board.awaitAutomaticChoice("Black", proposed = 4)
         rule.onNodeWithText("Stop").performScrollTo().performClick()
         board.awaitStatus(
             "Game over. Match drawn, 15 to 15. Automatic double: you both stopped."
@@ -150,7 +148,7 @@ class AutomaticDoublesBoardTest {
         )
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
         board.awaitText("Black to move")
         awaitStake(64)
@@ -167,11 +165,11 @@ class AutomaticDoublesBoardTest {
         )
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 64)
+        board.awaitAutomaticChoice("White", proposed = 64)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
-        awaitChoice("Black", proposed = 64)
+        board.awaitAutomaticChoice("Black", proposed = 64)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
         board.awaitText("Black to move")
         awaitStake(64)
@@ -186,17 +184,17 @@ class AutomaticDoublesBoardTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
         board.folder.setWritable(false)
         try {
             rule.onNodeWithText("Stop").performScrollTo().performClick()
             board.awaitText("Change not saved.")
             board.relaunch()
-            awaitChoice("Black", proposed = 2)
+            board.awaitAutomaticChoice("Black", proposed = 2)
             rule.onNodeWithText("White wins 1 point").assertDoesNotExist()
         } finally {
             board.folder.setWritable(true)
@@ -215,7 +213,7 @@ class AutomaticDoublesBoardTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.folder.setWritable(false)
         try {
             board.tap("e2", "e4")
@@ -234,9 +232,9 @@ class AutomaticDoublesBoardTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         assertAutomaticExplanation("White")
         assertTrue(
             board.square("a1").fetchSemanticsNode().boundsInRoot.top >
@@ -246,7 +244,7 @@ class AutomaticDoublesBoardTest {
         listOf("New match", "Resign", "Agree draw", "More")
             .forEach { rule.onNodeWithText(it).assertDoesNotExist() }
         rule.onNodeWithText("Continue").performScrollTo().performClick()
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
         assertAutomaticExplanation("Black")
         assertTrue(
             board.square("h8").fetchSemanticsNode().boundsInRoot.top >
@@ -269,7 +267,7 @@ class AutomaticDoublesBoardTest {
         board.awaitText("White to move")
         board.openMore()
         board.automaticDoubles().assertIsOff().performClick()
-        awaitSwitchOn()
+        board.awaitSwitchOn()
         board.relaunch()
         board.awaitText("White to move")
         board.openMore()
@@ -287,14 +285,14 @@ class AutomaticDoublesBoardTest {
         board.tap("e2", "e4")
         board.awaitText("Black to move")
         rule.onNodeWithText("Continue").assertDoesNotExist()
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         rule.onNodeWithText("Continue").assertDoesNotExist()
         board.tap("e8", "d7")
-        awaitChoice("Black", proposed = 4)
+        board.awaitAutomaticChoice("Black", proposed = 4)
         board.relaunch()
-        awaitChoice("Black", proposed = 4)
+        board.awaitAutomaticChoice("Black", proposed = 4)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
-        awaitChoice("White", proposed = 4)
+        board.awaitAutomaticChoice("White", proposed = 4)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
         board.awaitText("White to move")
         cube().assertContentDescriptionEquals("Doubling cube at 4, on Black's side.")
@@ -313,16 +311,16 @@ class AutomaticDoublesBoardTest {
         board.seed("r1bqkb1r/pppppppp/2n2n2/8/2B5/2N2N2/PPPPPPPP/R2QKB1R w KQkq - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
         board.awaitText("Black to move")
         rule.onNodeWithText("Continue").assertDoesNotExist()
         board.tap("e7", "e5")
         board.awaitText("White to move")
         board.tap("f1", "e2")
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
         board.awaitText("Black to move")
         board.relaunch()
@@ -336,17 +334,17 @@ class AutomaticDoublesBoardTest {
         board.seed("4k3/1P5p/8/8/8/8/8/4K3 w - - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("b7", "b8")
         board.tapText("Cancel: keep the pawn on b7")
         board.assertSquare("b7", "b7, White pawn", "Selected")
         rule.onNodeWithText("Continue").assertDoesNotExist()
         board.tap("b8")
         rule.onNodeWithContentDescription("Rook").performClick()
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         board.assertSquare("b8", "b8, White rook")
         board.relaunch()
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         board.assertSquare("b8", "b8, White rook")
     }
 
@@ -357,27 +355,27 @@ class AutomaticDoublesBoardTest {
         )
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("b7", "b8")
         rule.onNodeWithContentDescription("Knight").performClick()
         board.awaitText("Black to move")
         rule.onNodeWithText("Continue").assertDoesNotExist()
         board.tap("a8", "b8")
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
         board.assertSquare("b8", "b8, Black rook")
         board.relaunch()
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
     }
 
     @Test fun failedResolutionCanBeRetriedWithoutDuplicatingAward() {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
         board.folder.setWritable(false)
         try {
             rule.onNodeWithText("Stop").performScrollTo().performClick()
@@ -399,7 +397,7 @@ class AutomaticDoublesBoardTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.folder.setWritable(false)
         try {
             board.tap("e2", "e4")
@@ -410,10 +408,10 @@ class AutomaticDoublesBoardTest {
             board.folder.setWritable(true)
         }
         rule.onNodeWithText("Retry").performScrollTo().performClick()
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         board.assertSquare("e4", "e4, White pawn")
         board.relaunch()
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         board.assertSquare("e4", "e4, White pawn")
     }
 
@@ -421,9 +419,9 @@ class AutomaticDoublesBoardTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 2)
+        board.awaitAutomaticChoice("White", proposed = 2)
         board.folder.setWritable(false)
         try {
             rule.onNodeWithText("Stop").performScrollTo().performClick()
@@ -433,9 +431,9 @@ class AutomaticDoublesBoardTest {
             board.folder.setWritable(true)
         }
         rule.onNodeWithText("Retry").performScrollTo().performClick()
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
         board.relaunch()
-        awaitChoice("Black", proposed = 2)
+        board.awaitAutomaticChoice("Black", proposed = 2)
         rule.onNodeWithText("White stopped").assertDoesNotExist()
     }
 
@@ -451,28 +449,28 @@ class AutomaticDoublesBoardTest {
         rule.onNodeWithText("Take").performScrollTo().performClick()
         board.awaitText("White to move")
         cube().assertContentDescriptionEquals("Doubling cube at 4, on Black's side.")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         rule.onNodeWithText("Continue").assertDoesNotExist()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 8)
+        board.awaitAutomaticChoice("White", proposed = 8)
         board.relaunch()
-        awaitChoice("White", proposed = 8)
+        board.awaitAutomaticChoice("White", proposed = 8)
     }
 
     @Test fun voluntaryTakeWithSwitchOnDoesNotItselfTriggerAQualifyingPosition() {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.offer()
         board.awaitText("White doubles to 2.")
         rule.onNodeWithText("Take").performScrollTo().performClick()
         board.awaitText("White to move")
         rule.onNodeWithText("Continue").assertDoesNotExist()
         board.tap("e2", "e4")
-        awaitChoice("White", proposed = 4)
+        board.awaitAutomaticChoice("White", proposed = 4)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
-        awaitChoice("Black", proposed = 4)
+        board.awaitAutomaticChoice("Black", proposed = 4)
         rule.onNodeWithText("Continue").performScrollTo().performClick()
         board.awaitText("Black to move")
         cube().assertContentDescriptionEquals("Doubling cube at 4, on Black's side.")
@@ -497,7 +495,7 @@ class AutomaticDoublesBoardTest {
         board.seed("7k/5K2/6Q1/8/8/8/8/8 w - - 0 1")
         board.launch()
         board.awaitText("White to move")
-        turnOnAutomaticDoubles()
+        board.turnOnAutomaticDoubles()
         board.tap("g6", "g7")
         board.awaitStatus("Game over. White wins 1 point. Checkmate. White reaches 1 of 15.")
         rule.onNodeWithText("Continue").assertDoesNotExist()
@@ -522,18 +520,6 @@ class AutomaticDoublesBoardTest {
         rule.onNodeWithTag("confirmation").assertDoesNotExist()
     }
 
-    /** Waits for [responder]'s automatic double prompt, proposing [proposed] points. */
-    private fun awaitChoice(responder: String, proposed: Int) {
-        rule.waitUntil(BoardHarness.TIMEOUT) {
-            rule.onAllNodes(
-                hasTestTag("status") and descriptionWhere { spoken ->
-                    spoken.startsWith("$responder, choose privately.") &&
-                        "play for $proposed points" in spoken
-                }
-            ).fetchSemanticsNodes().isNotEmpty()
-        }
-    }
-
     /** Waits for the cube to show a stake of [stake]. */
     private fun awaitStake(stake: Int) {
         rule.waitUntil(BoardHarness.TIMEOUT) {
@@ -552,19 +538,4 @@ class AutomaticDoublesBoardTest {
         }
 
     private fun cube() = rule.onNodeWithTag("cube")
-
-    /** Turns Automatic doubles on in More and closes it once the switch has saved. */
-    private fun turnOnAutomaticDoubles() {
-        board.openMore()
-        board.automaticDoubles().performClick()
-        awaitSwitchOn()
-        board.closeMore()
-    }
-
-    private fun awaitSwitchOn() {
-        rule.waitUntil(BoardHarness.TIMEOUT) {
-            rule.onAllNodes(hasText("Automatic doubles") and isOn())
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-    }
 }

@@ -139,7 +139,8 @@ enum class ButtonKind { Primary, Secondary }
  * in `button`; [ButtonKind.Secondary] is an ink outline with its label in `action`. A [paused]
  * button keeps its place with a dashed border and its label in `disabled-ink`, and carries the
  * waiting [status] in `label` beside its label, such as "Checking join…", which screen readers
- * hear as its state. A narrow button in a row takes a smaller [horizontalPadding].
+ * hear as its state. A narrow button in a row takes a smaller [horizontalPadding]. On a
+ * [TapSafeguarded] screen its taps are guarded.
  */
 @Composable
 fun CuteButton(
@@ -187,6 +188,7 @@ fun CuteButton(
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .then(surface)
+            .tapGuarded()
             .clickable(enabled = !paused, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 if (status != null) stateDescription = status

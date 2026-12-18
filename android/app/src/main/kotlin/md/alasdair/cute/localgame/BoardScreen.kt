@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +86,8 @@ import md.alasdair.cute.localgame.data.MaterialAdvantage
 import md.alasdair.cute.ui.components.AnswerButton
 import md.alasdair.cute.ui.components.CapsLabel
 import md.alasdair.cute.ui.components.TallestOf
+import md.alasdair.cute.ui.components.TapSafeguarded
+import md.alasdair.cute.ui.components.tapGuarded
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /** The Pass-and-play board destination. [onHome] goes Home, as Back does. */
@@ -142,11 +145,20 @@ class BoardActions(
  */
 @Composable
 fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifier = Modifier) {
+    BackHandler(enabled = state.promotion != null) { actions.onPromotionCancelled() }
+    BackHandler(enabled = state.confirmation != null) { actions.onCancel() }
+    TapSafeguarded { guard -> BoardScreenContent(state, actions, modifier.then(guard)) }
+}
+
+@Composable
+private fun BoardScreenContent(
+    state: LocalGameUiState,
+    actions: BoardActions,
+    modifier: Modifier = Modifier
+) {
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     val game = state.game
     val screen = GameScreen.of(state)
-    BackHandler(enabled = state.promotion != null) { actions.onPromotionCancelled() }
-    BackHandler(enabled = state.confirmation != null) { actions.onCancel() }
     Box(modifier.fillMaxSize().background(CuteTheme.colors.paper)) {
         when {
             game != null && screen != null ->
@@ -277,7 +289,7 @@ private fun GameLayout(
                         .padding(top = CuteTheme.spacing.space1)
                         .onPlaced { targets.bottom = it }
                 )
-                BandBelow(screen.below, state, actions, onMore)
+                BandBelow(screen.below, screen.above.eyebrow, state, actions, onMore)
             }
             travel.InTransit()
             state.confirmation?.let { confirmation ->
@@ -713,6 +725,7 @@ private fun PromotionPicker(square: Square, side: Side, bottom: Side, actions: B
                                 )
                             }
                         }
+                        .tapGuarded()
                         .clickable(role = Role.Button) { actions.onPromotionChosen(type) }
                         .semantics { contentDescription = name },
                     contentAlignment = Alignment.Center
@@ -734,10 +747,13 @@ private val promotionChoices = listOf(
 /**
  * What you can do (design: GameScreen, below): one row, the game actions 8 under the bottom
  * strip, or what replaces them bottom-aligned, as tall as the tallest thing it ever holds.
+ * What it holds for each [below] and [eyebrow] are new controls, never the last ones reused,
+ * so a touch on White's Continue can't act on Black's in its place (local-game#C32).
  */
 @Composable
 private fun BandBelow(
     below: BandBelow,
+    eyebrow: Eyebrow?,
     state: LocalGameUiState,
     actions: BoardActions,
     onMore: () -> Unit
@@ -753,13 +769,15 @@ private fun BandBelow(
         { BandBelowContent(template, BoardActions(), onMore = {}) }
     }
     TallestOf(templates) {
-        BandBelowContent(
-            below,
-            actions = actions,
-            onMore = onMore,
-            enabled = state.saveStatus.enablesGameActions,
-            actionsEnabled = state.saveStatus.enablesGameActions && state.confirmation == null
-        )
+        key(below, eyebrow) {
+            BandBelowContent(
+                below,
+                actions = actions,
+                onMore = onMore,
+                enabled = state.saveStatus.enablesGameActions,
+                actionsEnabled = state.saveStatus.enablesGameActions && state.confirmation == null
+            )
+        }
     }
 }
 
