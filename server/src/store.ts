@@ -9,21 +9,26 @@ import { parseName, suggestedName } from './name.js';
 export type Color = 'white' | 'black';
 export const matchTarget = 15;
 export const opposite = (color: Color): Color => color === 'white' ? 'black' : 'white';
-export type GameResult = { winner: Color | null; reason: 'checkmate' | 'stalemate' | 'insufficientMaterial' | 'resignation' | 'doubleDeclined' | 'opponentStopped' | 'bothStopped'; awardHalfPoints: Record<Color, number> };
+export type GameResult = { winner: Color | null; reason: 'checkmate' | 'stalemate' | 'insufficientMaterial' | 'resignation' | 'doubleDeclined' | 'opponentStopped' | 'bothStopped' | 'agreedDraw'; awardHalfPoints: Record<Color, number> };
 type MatchResult = { winner: Color | null; reason: 'targetReached' | 'concession' };
 export type Answer = 'continue' | 'stop';
 // Both answer slots are stored together; only the requesting seat's slot is ever serialized before resolution.
 export type PendingAutomatic = { decisionId: string; currentStake: number; proposedStake: number; answers: Record<Color, Answer | null> };
 export type AutomaticOutcome = { decisionId: string; currentStake: number; proposedStake: number; choices: Record<Color, Answer>; outcome: 'bothContinued' | 'whiteContinued' | 'blackContinued' | 'bothStopped' };
+export type QueuedMove = { from: string; to: string; promotion?: string };
 export type State = {
   id: string;
   revision: number;
-  state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'betweenGames' | 'matchOver';
+  state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'awaitingDraw' | 'betweenGames' | 'matchOver';
   fen: string | null;
   captures: Record<Color, string[]>;
   stake: number;
   nextDoubler: Color | null;
   pendingDouble: { offerer: Color; responder: Color } | null;
+  // A draw offer is public to both seats; the queued move is private to its offerer and never advances the shared revision.
+  pendingDraw: { offerer: Color; responder: Color } | null;
+  queuedMove: QueuedMove | null;
+  drawOfferUsed: boolean;
   result: GameResult | null;
   pendingAutomatic: PendingAutomatic | null;
   automaticOutcome: AutomaticOutcome | null;
@@ -42,8 +47,8 @@ export const matchColor = (g: State, color: Color): Color => g.match.swapped ? o
 export function freshGame() {
   return {
     id: randomUUID(), fen: new Chess().fen(), captures: { white: [], black: [] }, stake: 1,
-    nextDoubler: null, pendingDouble: null, result: null, pendingAutomatic: null, automaticOutcome: null,
-    milestones: freshMilestones(),
+    nextDoubler: null, pendingDouble: null, pendingDraw: null, queuedMove: null, drawOfferUsed: false,
+    result: null, pendingAutomatic: null, automaticOutcome: null, milestones: freshMilestones(),
   };
 }
 export type PlayerRow = { id: string; subject: string; name: string | null; nameKey: string | null; suggestedName: string | null; tokenHash: string | null; currentMatch: string | null };
@@ -276,7 +281,7 @@ export class Store {
     });
   }
 
-  act(token: string, actionId: string, payload: string, apply: (game: State, seat: Color) => ErrorCode | undefined) {
+  act(token: string, actionId: string, payload: string, apply: (game: State, seat: Color) => ErrorCode | { private: true } | undefined) {
     return this.transaction(() => {
       this.expire();
       const player = this.playerForToken(token);
@@ -296,9 +301,9 @@ export class Store {
       if (row.removed) return failure(this.removal(row.id));
       const g = parse(row);
       const member = this.memberIn(row, player.id)!;
-      const error = apply(g, matchColor(g, member));
-      if (error) return failure(error);
-      g.revision++;
+      const outcome = apply(g, matchColor(g, member));
+      if (typeof outcome === 'string') return failure(outcome);
+      if (!outcome?.private) g.revision++;
       this.db.prepare('UPDATE matches SET data=? WHERE id=?').run(JSON.stringify(g), row.id);
       this.db.prepare('INSERT INTO receipts (player,actionId,matchId,payload,revision) VALUES (?,?,?,?,?)')
         .run(player.id, actionId, row.id, payload, g.revision);
@@ -321,13 +326,18 @@ export class Store {
 const seatDecision = (pending: PendingAutomatic | null, seat: Color) => pending ? { decisionId: pending.decisionId, currentStake: pending.currentStake, proposedStake: pending.proposedStake, yourAnswer: pending.answers[seat] } : null;
 function snapshot(g: State, seat: Color) {
   const chess = g.fen ? new Chess(g.fen) : null;
-  const legalMoves = chess && g.state === 'playing' && chess.turn() === (seat === 'white' ? 'w' : 'b') ? chess.moves({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: pieces[m.promotion] } : {}) })) : [];
+  const ownTurn = chess?.turn() === (seat === 'white' ? 'w' : 'b');
+  const offererMayQueue = g.state === 'awaitingDraw' && g.pendingDraw?.offerer === seat && !g.queuedMove;
+  const legalMoves = chess && ((g.state === 'playing' && ownTurn) || offererMayQueue)
+    ? chess.moves({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: pieces[m.promotion] } : {}) })) : [];
+  const queuedMove = g.pendingDraw?.offerer === seat ? g.queuedMove ?? null : null;
   const bySeat = <T>(values: Record<Color, T>): Record<Color, T> => ({ white: values[matchColor(g, 'white')], black: values[matchColor(g, 'black')] });
   const { id, scoreHalfPoints, ready, result } = g.match;
   return {
     id: g.id, revision: g.revision, seat, state: g.state, fen: g.fen, inCheck: chess ? chess.isCheck() : null,
     captures: g.captures, stake: g.stake, nextDoubler: g.nextDoubler, pendingDouble: g.pendingDouble, result: g.result,
-    legalMoves, pendingAutomatic: seatDecision(g.pendingAutomatic, seat), automaticOutcome: g.automaticOutcome,
+    legalMoves, pendingDraw: g.pendingDraw ?? null, queuedMove, offerDrawAvailable: g.state === 'playing' && !g.drawOfferUsed && !!ownTurn,
+    pendingAutomatic: seatDecision(g.pendingAutomatic, seat), automaticOutcome: g.automaticOutcome,
     names: bySeat(g.match.names),
     match: { id, target: matchTarget, scoreHalfPoints: bySeat(scoreHalfPoints), ready: ready && bySeat(ready), result: result && { ...result, winner: result.winner && matchColor(g, result.winner) } },
   };
