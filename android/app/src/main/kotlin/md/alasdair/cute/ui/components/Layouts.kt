@@ -12,6 +12,7 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.SemanticsModifierNode
 import androidx.compose.ui.node.invalidateSemantics
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -81,6 +82,10 @@ private data object FocusInPlaceElement : ModifierNodeElement<FocusInPlaceNode>(
     override fun create() = FocusInPlaceNode()
 
     override fun update(node: FocusInPlaceNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "focusInPlace"
+    }
 }
 
 private class FocusInPlaceNode :

@@ -316,11 +316,11 @@ private fun GameLayout(
                         BandAboveContent(
                             above,
                             ledger,
-                            heading,
                             Modifier.semantics {
                                 isTraversalGroup = true
                                 traversalIndex = -1f
                             },
+                            heading = heading,
                             stacked = true,
                             ledgerRows = columns
                         )
@@ -329,7 +329,7 @@ private fun GameLayout(
                 } else {
                     GameColumn(viewport, Modifier.onPlaced { travel.content = it }) {
                         TallestOf(templates = bandAboveTemplates(ledger)) {
-                            BandAboveContent(above, ledger, heading)
+                            BandAboveContent(above, ledger, heading = heading)
                         }
                         strip(bottom.opponent, false, topStrip)
                         frame()
@@ -372,8 +372,8 @@ private fun GameLayout(
 private fun BandAboveContent(
     text: BandAboveText,
     ledger: LedgerText,
-    heading: Modifier,
     modifier: Modifier = Modifier,
+    heading: Modifier = Modifier,
     stacked: Boolean = false,
     ledgerRows: Boolean = false
 ) {
@@ -1109,6 +1109,26 @@ private fun ConfirmBoardScreenPreview() {
                 saveStatus = SaveStatus.Idle,
                 game = GameRecord.New,
                 confirmation = Confirmation.Replace
+            ),
+            actions = BoardActions()
+        )
+    }
+}
+
+/** Stacked below the board (C35): a double to answer at 200% on a 360 × 640 phone. */
+@Preview(widthDp = 360, heightDp = 536, fontScale = 2f)
+@Composable
+private fun StackedBoardScreenPreview() {
+    CuteTheme {
+        BoardScreen(
+            state = LocalGameUiState(
+                saveStatus = SaveStatus.Idle,
+                game = GameRecord(
+                    Position.Opening,
+                    result = null,
+                    cube = DoublingCube(stake = 4, nextDoubler = Side.White, pending = true),
+                    matchScore = MatchScore(18, 22)
+                )
             ),
             actions = BoardActions()
         )
