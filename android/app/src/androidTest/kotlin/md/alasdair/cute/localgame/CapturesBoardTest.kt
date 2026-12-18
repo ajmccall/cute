@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -57,8 +56,7 @@ class CapturesBoardTest {
         captures("Black").assertContentDescriptionEquals("Captured by Black: none")
         assertAtBottom("Black")
 
-        rule.onNodeWithText("Offer double").performScrollTo()
-        board.tapText("Offer double")
+        board.offer()
         board.awaitText("Black doubles to 2.")
         captures("White").assertContentDescriptionEquals("Captured by White: 1 pawn")
         assertAtBottom("White")

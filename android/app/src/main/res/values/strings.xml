@@ -229,6 +229,11 @@
     <string name="cube_free_automatic">Doubling cube at %1$d, free, about to double automatically.</string>
     <string name="cube_final">Final stake %1$d, to %2$s.</string>
     <string name="cube_final_draw">Final stake %1$d, shared: %2$s each.</string>
+    <!-- The cube's hint while live on its player's move, and while answering. -->
+    <string name="cube_hint">Double-tap, or drag it onto the board, to double to %1$d.</string>
+    <string name="cube_answer_hint">Double-tap the cube, or drag it to your strip, to take. Drag it back to %1$s to decline.</string>
+    <!-- The caption under the turn after a take, until the next move; the stake without units. -->
+    <string name="took">%1$s took %2$d</string>
     <string name="confirm_resign_consequence">%1$s wins %2$s and the game.</string>
     <string name="confirm_resign_consequence_match">%1$s wins %2$s and the match.</string>
     <string name="confirm_draw_consequence">You each get %1$s, half the stake of %2$d.</string>

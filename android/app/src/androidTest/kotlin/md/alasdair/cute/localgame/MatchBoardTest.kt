@@ -46,7 +46,7 @@ class MatchBoardTest {
         board.awaitText("White to move")
         matchScore().assertTextEquals("Match to 15 · White 0 · Black 0")
 
-        offer()
+        board.offer()
         board.awaitStatus(
             "Black to answer. White doubles to 2. Take: play for 2 points. " +
                 "Decline: White wins 1 point."
@@ -101,7 +101,7 @@ class MatchBoardTest {
             "Game over. Black wins 4 points. White resigned. Black reaches 9 of 15."
         )
         matchScore().assertTextEquals("Match to 15 · White 3 · Black 9")
-        listOf("Resign", "Agree draw", "Offer double").forEach {
+        listOf("Resign", "Agree draw").forEach {
             rule.onNodeWithText(it).assertDoesNotExist()
         }
         rule.onNodeWithText("New match").assertExists()
@@ -134,7 +134,7 @@ class MatchBoardTest {
         board.awaitStatus("Game over. White wins the match. Black resigned. White reaches 15.")
         matchScore().assertTextEquals("Match to 15 · White 15 · Black 5")
         board.square("e7").assertIsNotEnabled()
-        listOf("Next game", "Resign", "Agree draw", "Offer double", "More").forEach {
+        listOf("Next game", "Resign", "Agree draw", "More").forEach {
             rule.onNodeWithText(it).assertDoesNotExist()
         }
         rule.onNodeWithText("Home").assertIsDisplayed()
@@ -218,7 +218,7 @@ class MatchBoardTest {
 
         nextGame()
         board.awaitText("White to move")
-        offer()
+        board.offer()
         board.awaitText("White doubles to 2.")
         listOf("New match", "Next game", "More").forEach {
             rule.onNodeWithText(it).assertDoesNotExist()
@@ -231,7 +231,7 @@ class MatchBoardTest {
         board.launch()
         board.awaitText("White to move")
 
-        offer()
+        board.offer()
 
         board.awaitText("White doubles to 8.")
         rule.onNodeWithText("White wins 4 points and the match").assertIsDisplayed()
@@ -240,7 +240,7 @@ class MatchBoardTest {
         board.save("playing", stake = "4", nextDoubler = "White", white = 20, black = 0)
         board.relaunch()
         board.awaitText("White to move")
-        offer()
+        board.offer()
         board.awaitText("White doubles to 8.")
         rule.onNodeWithText("White wins 4 points").assertIsDisplayed()
     }
@@ -250,7 +250,7 @@ class MatchBoardTest {
         board.save("playing", AFTER_E4, stake = "2", nextDoubler = "Black", white = 0, black = 26)
         board.launch()
         board.awaitText("Black to move")
-        offer()
+        board.offer()
         board.awaitText("Black doubles to 4.")
         rule.onNodeWithText("Black wins 2 points and the match").assertIsDisplayed()
 
@@ -326,11 +326,6 @@ class MatchBoardTest {
     ) = gameFile.writeText(
         "cute-game 3\n$fen\n$result\n$stake\n$nextDoubler\nanswered\n$white\n$black\n"
     )
-
-    private fun offer() {
-        rule.onNodeWithText("Offer double").performScrollTo()
-        board.tapText("Offer double")
-    }
 
     private fun nextGame() {
         rule.onNodeWithText("Next game").performScrollTo()

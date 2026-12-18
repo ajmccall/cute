@@ -35,7 +35,16 @@ data class GameScreen(
                 above = when {
                     failed -> BandAbove(headline = Headline.ChangeNotSaved)
                     promotion != null -> BandAbove(headline = Headline.PromotePawn)
-                    else -> game.bandAbove()
+                    else -> game.bandAbove().let { above ->
+                        val taker = game.cube.nextDoubler
+                        val stake = game.cube.stake
+                        val turn = above.headline is Headline.ToMove
+                        if (state.took && turn && taker != null && stake != null) {
+                            above.copy(took = Took(taker, stake))
+                        } else {
+                            above
+                        }
+                    }
                 },
                 below = when {
                     failed -> BandBelow.Retry
@@ -51,12 +60,19 @@ data class GameScreen(
     }
 }
 
-/** The band above the board: an [eyebrow] when needed, the [headline], and a caption or reason. */
+/**
+ * The band above the board: an [eyebrow] when needed, the [headline], a caption or reason, and,
+ * after a take until the next move, who [took] it at what stake.
+ */
 data class BandAbove(
     val eyebrow: Eyebrow? = null,
     val headline: Headline,
-    val line: BandLine? = null
+    val line: BandLine? = null,
+    val took: Took? = null
 )
+
+/** `took`: the [taker] took the double, now at [stake]. */
+data class Took(val taker: Side, val stake: Int)
 
 sealed interface Eyebrow {
     /** `response`: who answers a double. */
@@ -117,8 +133,8 @@ data class Reaches(val side: Side, val halves: Int, val match: Boolean)
 
 /** The one row below the board (local-game#C31). */
 sealed interface BandBelow {
-    /** Agree draw, Resign and More, with today's Offer double until the cube is the control. */
-    data class Actions(val canOfferDouble: Boolean) : BandBelow
+    /** Agree draw, Resign and More: the cube is the only doubling control (local-game#C26). */
+    data object Actions : BandBelow
 
     /** Take and Decline, each with its consequence. */
     data class DoubleAnswers(val offerer: Side, val stake: Int, val declineEndsMatch: Boolean) :
@@ -213,7 +229,7 @@ private fun GameRecord.bandBelow(): BandBelow = when {
         cube.stake ?: 1,
         declineEndsMatch
     )
-    else -> BandBelow.Actions(canOfferDouble)
+    else -> BandBelow.Actions
 }
 
 private fun MatchScore.halvesOf(side: Side) = if (side == Side.White) whiteHalves else blackHalves

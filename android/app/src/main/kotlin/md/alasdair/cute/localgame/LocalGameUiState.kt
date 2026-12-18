@@ -18,7 +18,12 @@ data class LocalGameUiState(
     val destinations: Set<Square> = emptySet(),
     /** A pawn move waiting for its promotion piece; nothing is committed until one is chosen. */
     val promotion: Move? = null,
-    val confirmation: Confirmation? = null
+    val confirmation: Confirmation? = null,
+    /**
+     * Whether the last committed change was a take, so the band above tells it until the next
+     * move. Not saved: it follows the take on this board only.
+     */
+    val took: Boolean = false
 ) {
     /**
      * The notice the board shows, if any: a failed save, or, with no game and nothing under

@@ -35,6 +35,18 @@ class GameScreenTest {
     }
 
     @Test
+    fun `after a take the taker and the new stake are a caption under the turn`() {
+        val afterTake = GameRecord(Position.Opening, null, DoublingCube(2, Side.Black))
+        val took = LocalGameUiState(saveStatus = SaveStatus.Idle, game = afterTake, took = true)
+
+        assertEquals(
+            BandAbove(headline = Headline.ToMove(Side.White), took = Took(Side.Black, 2)),
+            GameScreen.of(took)?.above
+        )
+        assertEquals(BandAbove(headline = Headline.ToMove(Side.White)), screenOf(afterTake).above)
+    }
+
+    @Test
     fun `a double waiting names the responder in the eyebrow and the offer in the headline`() {
         val offered = GameRecord(
             positionFromFen(AFTER_E4),
@@ -183,7 +195,7 @@ class GameScreenTest {
         val finished = GameRecord.New.resigned()
         val matchOver = GameRecord.New.copy(matchScore = MatchScore(0, 28)).resigned()
 
-        assertEquals(BandBelow.Actions(canOfferDouble = true), screenOf(GameRecord.New).below)
+        assertEquals(BandBelow.Actions, screenOf(GameRecord.New).below)
         assertEquals(
             BandBelow.DoubleAnswers(Side.White, stake = 1, declineEndsMatch = false),
             screenOf(offered).below
