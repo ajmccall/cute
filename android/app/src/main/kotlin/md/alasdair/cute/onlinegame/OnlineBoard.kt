@@ -31,9 +31,7 @@ fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> 
         when (game.state) {
             Snapshot.State.Playing -> position.sideToMove == seat
             Snapshot.State.AwaitingDraw ->
-                game.pendingDraw?.offerer == seat &&
-                    game.queuedMove == null &&
-                    game.legalMoves.isNotEmpty()
+                game.canQueueFrom(seat) && game.legalMoves.isNotEmpty()
             else -> false
         }
     var selection by remember(game.id, game.revision, enabled) { mutableStateOf<Square?>(null) }

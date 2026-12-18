@@ -134,8 +134,9 @@ import Testing
 
         game.tap(Square("g1")!)
         await game.move(to: Square("f3")!)
+        let candidate = try #require(game.queueCandidate)
         transport.body = try drawActionReply(drawGame("draw-queued"), acceptedRevision: 2)
-        await game.confirmQueueMove()
+        await game.confirmQueueMove(candidate)
         let sent = try #require(store.sent.last)
         #expect(sent.kind == "queueMove")
         #expect(sent.from == "g1")
@@ -150,7 +151,7 @@ import Testing
         #expect(game.canLeaveMatch)
         game.tap(Square("e2")!)
         #expect(game.selection == nil)
-        await game.confirmQueueMove()
+        await game.confirmQueueMove(candidate)
         #expect(transport.postCount == 1, "A second queue is not sent")
     }
 
@@ -185,8 +186,9 @@ import Testing
             game["legalMoves"] = []
         }
         queued["inCheck"] = false
+        let candidate = try #require(game.queueCandidate)
         transport.body = try drawActionReply(queued, acceptedRevision: 2)
-        await game.confirmQueueMove()
+        await game.confirmQueueMove(candidate)
         let sent = try #require(store.sent.last)
         #expect(sent.kind == "queueMove")
         #expect(sent.from == "a7")
@@ -217,7 +219,8 @@ import Testing
         transport.body = try drawActionReply(drawGame("draw-queued"), acceptedRevision: 2)
         game.tap(Square("g1")!)
         await game.move(to: Square("f3")!)
-        await game.confirmQueueMove()
+        let candidate = try #require(game.queueCandidate)
+        await game.confirmQueueMove(candidate)
         #expect(game.reply?.game.revision == 2)
         #expect(game.queuedMove != nil)
         transport.body = try drawLookup(drawGame("draw-accepted"))
@@ -334,9 +337,10 @@ import Testing
         game.tap(Square("g1")!)
         await game.move(to: Square("f3")!)
         let declined = try declinedOfferer()
+        let candidate = try #require(game.queueCandidate)
         transport.rejectActions = true
         transport.body = try drawLookup(declined)
-        await game.confirmQueueMove()
+        await game.confirmQueueMove(candidate)
         let sent = try #require(store.sent.last)
         #expect(sent.kind == "queueMove")
         #expect(sent.from == "g1" && sent.to == "f3")
@@ -358,9 +362,10 @@ import Testing
         let game = try await openDraw(transport, store: store)
         game.tap(Square("g1")!)
         await game.move(to: Square("f3")!)
+        let candidate = try #require(game.queueCandidate)
         transport.rejectActions = true
         transport.body = try drawActionReply(drawGame("draw-accepted"), acceptedRevision: 5)
-        await game.confirmQueueMove()
+        await game.confirmQueueMove(candidate)
         #expect(game.connection == .current)
         #expect(game.reply?.game.state == .betweenGames)
         #expect(game.actionRejected)
@@ -469,7 +474,7 @@ private func lostActionSetup(_ kind: String) throws -> LostDrawAction {
                               confirmedState: .awaitingDraw) { game in
             game.tap(Square("g1")!)
             await game.move(to: Square("f3")!)
-            await game.confirmQueueMove()
+            await game.confirmQueueMove(Move(from: Square("g1")!, to: Square("f3")!))
         }
     case "acceptDraw":
         let initial = try drawGame("draw-recipient-read")

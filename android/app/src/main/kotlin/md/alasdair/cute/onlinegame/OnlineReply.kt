@@ -65,6 +65,10 @@ data class Snapshot(
         State.Waiting, State.MatchOver -> false
     }
 
+    /** Whether [side] may privately queue one move while its draw offer waits. */
+    fun canQueueFrom(side: Side): Boolean =
+        state == State.AwaitingDraw && pendingDraw?.offerer == side && queuedMove == null
+
     companion object {
         const val MAX_STAKE = 64
     }
