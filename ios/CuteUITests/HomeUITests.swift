@@ -116,12 +116,11 @@ final class HomeUITests: XCTestCase {
     func testScoredMatchCaptureAndSettingSurviveOtherModeForegroundAndFreshLaunch() throws {
         let board = BoardRobot()
         board.launch(seedFile: #"{"version":4,"position":"rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq -","result":null,"stake":2,"nextDoubler":"black","doublePending":false,"whiteTotal":3.5,"blackTotal":2,"captures":{"white":["pawn"],"black":[]}}"#)
-        board.app.swipeUp()
-        board.app.switches["Automatic doubles"].tap()
+        board.toggleAutomaticDoubles()
         board.tap("g8", "f6")
-        board.expectStatus("White to move")
+        board.expectStatus("White to move.")
         backgroundAndReturn(board.app)
-        board.expectStatus("White to move")
+        board.expectStatus("White to move.")
         back(board.app, swipe: true)
         expectHome(board.app)
         backgroundAndReturn(board.app)
@@ -153,32 +152,20 @@ final class HomeUITests: XCTestCase {
         board.app.staticTexts["Online play"].tap()
         back(board.app)
         board.app.staticTexts["Pass-and-play"].tap()
-        board.expectStatus("Black, answer the double")
-        board.expectText("stake", "Stake: 2 points")
+        board.expectStatus("Black to answer. White doubles to 4.")
+        board.expectCube("Doubling cube at 4, in the middle of the board, offered.")
         XCTAssertTrue(board.app.buttons["Take"].exists)
         XCTAssertTrue(board.app.buttons["Decline"].exists)
         board.app.launchEnvironment.removeValue(forKey: "CUTE_UITEST_SEED_FILE")
         board.app.terminate(); board.app.launch()
         expectHome(board.app)
         board.app.staticTexts["Pass-and-play"].tap()
-        board.expectStatus("Black, answer the double")
-        board.expectText("stake", "Stake: 2 points")
+        board.expectStatus("Black to answer. White doubles to 4.")
+        board.expectCube("Doubling cube at 4, in the middle of the board, offered.")
         board.expectSquare("e2", "e2, White pawn")
         XCTAssertTrue(board.isAtBottom("Black"))
-        // Clear the disabled switch's label from the window edge without putting the score
-        // underneath Back. The response, not the offscreen testing switch, is this viewport.
-        let window = board.app.windows.firstMatch.frame
-        let bar = board.app.navigationBars.firstMatch.frame
-        let correction = max(0, board.app.staticTexts["Automatic doubles"].frame.maxY - window.maxY + 2)
-        XCTAssertLessThanOrEqual(correction, board.app.staticTexts["matchScore"].frame.minY - bar.maxY)
-        if correction > 0 {
-            let start = board.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -correction - 12)),
-                        withVelocity: .slow, thenHoldForDuration: 0.1)
-        }
-        board.reveal([board.app.staticTexts["matchScore"], board.app.staticTexts["status"],
-                      board.app.staticTexts["takeEffect"], board.app.staticTexts["declineEffect"],
-                      board.app.buttons["Take"], board.app.buttons["Decline"]])
+        XCTAssertEqual(board.app.buttons["Take"].value as? String, "Play for 4 points")
+        XCTAssertEqual(board.app.buttons["Decline"].value as? String, "White wins 2 points")
         attach("home-C5-C6-voluntary-pending")
         try board.auditAccessibility()
     }
@@ -188,11 +175,11 @@ final class HomeUITests: XCTestCase {
         for firstAnswer in [nil, "Continue", "Stop"] as [String?] {
             let board = BoardRobot()
             board.launch(seed: "4k2r/8/8/8/8/8/4P3/R3K3 w - -")
-            board.app.swipeUp()
-            board.app.switches["Automatic doubles"].tap()
+            board.toggleAutomaticDoubles()
             board.tap("e2", "e4")
             if let firstAnswer { board.app.buttons[firstAnswer].tap() }
-            let expected = firstAnswer == nil ? "White, continue at 2 points?" : "Black, continue at 2 points?"
+            let expected = "\(firstAnswer == nil ? "White" : "Black"), choose privately. Automatic double. "
+                + "If only one of you continues, they win 1 point."
             back(board.app, swipe: firstAnswer != nil)
             expectHome(board.app)
             board.app.staticTexts["Online play"].tap()
@@ -204,9 +191,10 @@ final class HomeUITests: XCTestCase {
             expectHome(board.app)
             board.app.staticTexts["Pass-and-play"].tap()
             board.expectStatus(expected)
-            board.expectText("stake", "Stake: 1 point")
+            board.expectCube("Doubling cube at 1, free, about to double automatically.")
             board.expectSquare("e4", "e4, White pawn")
-            board.expectText("automaticEffects", "If both continue, play for 2 points. If only one continues, they win 1 point. If both stop, it’s a draw and each earns half a point.")
+            XCTAssertEqual(board.app.buttons["Continue"].value as? String, "Both continue: play for 2 points")
+            XCTAssertEqual(board.app.buttons["Stop"].value as? String, "Both stop: draw, half a point each")
             XCTAssertFalse(board.app.buttons["Continue"].isSelected)
             XCTAssertFalse(board.app.buttons["Stop"].isSelected)
             XCTAssertFalse(board.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "chose")).firstMatch.exists)
@@ -218,25 +206,25 @@ final class HomeUITests: XCTestCase {
             board.app.buttons["Continue"].tap()
             if firstAnswer == nil { board.app.buttons["Continue"].tap() }
             if firstAnswer == "Stop" {
-                board.expectStatus("Black wins · Opponent stopped at automatic double")
-                board.expectText("award", "Black earns 1 point.")
+                board.expectStatus("Game over. Black wins 1 point. Automatic double: Black continued, White stopped. Black reaches 1 of 15.")
             } else {
-                board.expectStatus("Black to move")
-                board.expectText("stake", "Stake: 2 points")
+                board.expectStatus("Black to move.")
+                board.expectCube("Doubling cube at 2, free.")
             }
         }
     }
 
     @MainActor private func checkScoredMatch(_ board: BoardRobot) {
-        board.expectStatus("White to move")
+        board.expectStatus("White to move.")
         board.expectSquare("f6", "f6, Black knight")
         board.expectSquare("d5", "d5, White pawn")
-        board.expectText("matchScore", "White 3 and a half points · Black 2 points · first to 15 points")
+        board.expectLedger(white: "3 and a half points", black: "2 points")
         board.expectText("captures-white", "Captured by White: 1 pawn")
         board.expectText("captures-black", "Captured by Black: none")
-        board.expectText("stake", "Stake: 2 points")
-        board.expectText("doubleRight", "Only Black can offer")
-        XCTAssertEqual(board.app.switches["Automatic doubles"].value as? String, "1")
+        board.expectCube("Doubling cube at 2, on Black's side.")
+        board.openMore()
+        XCTAssertEqual(board.automaticDoubles.value as? String, "1")
+        board.closeMore()
     }
 
     @MainActor private func expectHome(_ app: XCUIApplication) {
@@ -317,8 +305,8 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Pass-and-play"].waitForExistence(timeout: 10))
         app.staticTexts["Pass-and-play"].tap()
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
-        board.reveal([app.buttons["New match"], app.buttons["Resign"], app.buttons["Agree draw"], app.buttons["Offer double"]])
-        try app.performAccessibilityAudit()
+        board.reveal([app.buttons["More"], app.buttons["Resign"], app.buttons["Agree draw"], app.buttons["Offer double"]])
+        try board.auditAccessibility()
     }
 
     @MainActor

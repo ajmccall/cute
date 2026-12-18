@@ -19,7 +19,7 @@ final class CapturesUITests: XCTestCase {
         XCTAssertTrue(board.capturesAreAboveTheBoard("Black"))
 
         board.tap("e2", "e4", "d7", "d5", "e4", "d5")
-        board.expectStatus("Black to move")
+        board.expectStatus("Black to move.")
         board.expectCaptures("White", "Captured by White: 1 pawn")
         board.expectCaptures("Black", "Captured by Black: none")
         board.expectAdvantage("White ahead by 1 in material")
@@ -34,7 +34,7 @@ final class CapturesUITests: XCTestCase {
 
         // Black offers: the board faces White, the responder, and the captures turn with it.
         board.offerDouble.tap()
-        board.expectStatus("White, answer the double")
+        board.expectStatus("White to answer. Black doubles to 2.")
         XCTAssertTrue(board.isAtBottom("White"))
         XCTAssertTrue(board.capturesAreBelowTheBoard("White"))
         XCTAssertTrue(board.capturesAreAboveTheBoard("Black"))
@@ -46,13 +46,13 @@ final class CapturesUITests: XCTestCase {
 
         // Taken: Black, the offerer, moves again, and the queen's recapture evens the material.
         board.app.buttons["Take"].tap()
-        board.expectStatus("Black to move")
+        board.expectStatus("Black to move.")
         board.tap("d8", "d5")
         board.expectCaptures("Black", "Captured by Black: 1 pawn")
         XCTAssertFalse(board.advantage.exists)
 
         board.launch()
-        board.expectStatus("White to move")
+        board.expectStatus("White to move.")
         board.expectCaptures("White", "Captured by White: 1 pawn")
         board.expectCaptures("Black", "Captured by Black: 1 pawn")
         XCTAssertFalse(board.advantage.exists)
@@ -61,8 +61,8 @@ final class CapturesUITests: XCTestCase {
         board.tap("b1", "c3", "d5", "a2")
         board.expectCaptures("Black", "Captured by Black: 2 pawns")
         board.app.buttons["Resign"].tap()
-        board.app.alerts.firstMatch.buttons["Confirm"].tap()
-        board.expectStatus("Black wins · Resignation")
+        board.confirm()
+        board.expectStatus("Game over. Black wins 2 points. White resigned. Black reaches 2 of 15.")
         board.expectCaptures("White", "Captured by White: 1 pawn")
         board.expectCaptures("Black", "Captured by Black: 2 pawns")
         board.expectAdvantage("Black ahead by 1 in material")
@@ -71,7 +71,7 @@ final class CapturesUITests: XCTestCase {
         board.attachScreenshot(named: "local-game-C16-C17-finished", to: self)
 
         board.app.buttons["Next game"].tap()
-        board.expectStatus("White to move")
+        board.expectStatus("White to move.")
         board.expectCaptures("White", "Captured by White: none")
         board.expectCaptures("Black", "Captured by Black: none")
         XCTAssertFalse(board.advantage.exists)
@@ -89,14 +89,14 @@ final class CapturesUITests: XCTestCase {
         board.expectAdvantage("White ahead by 25 in material")
 
         board.app.buttons["Resign"].tap()
-        board.app.alerts.firstMatch.buttons["Confirm"].tap()
-        board.expectText("matchResult", "White wins the match, 15 to 9")
+        board.confirm()
+        board.expectStatus("Game over. White wins the match. Black resigned. White reaches 15.")
         board.expectCaptures("White", "Captured by White: 2 pawns, 2 knights, 1 bishop, 1 rook, 1 queen")
         board.expectCaptures("Black", "Captured by Black: none")
         board.expectAdvantage("White ahead by 25 in material")
         XCTAssertTrue(board.followsCaptures(board.advantage, "White"))
         // Apart from the stake and the match score, and never in points.
-        board.expectText("matchScore", "White 15 points · Black 9 points · first to 15 points")
+        board.expectLedger(white: "15 points", black: "9 points")
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C16-C17-match-over", to: self)
 
@@ -114,13 +114,13 @@ final class CapturesUITests: XCTestCase {
 
         // While the promotion is being chosen, the board behind the choice keeps the position before the move.
         board.tap("e7", "e8")
-        let choice = board.app.alerts.firstMatch
+        let choice = board.app.descendants(matching: .any)["promotion"]
         XCTAssertTrue(choice.waitForExistence(timeout: 5))
         board.expectCaptures("White", "Captured by White: none")
         board.expectCaptures("Black", "Captured by Black: none")
         board.expectAdvantage("Black ahead by 4 in material")
         choice.buttons["Queen"].tap()
-        board.expectStatus("Black to move · Check")
+        board.expectStatus("Black to move. Check.")
         board.expectCaptures("White", "Captured by White: none")
         board.expectCaptures("Black", "Captured by Black: none")
         board.expectAdvantage("White ahead by 4 in material")
@@ -157,14 +157,10 @@ final class CapturesUITests: XCTestCase {
         board.launch(seed: "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", fault: "write")
         board.tap("e4", "d5")
 
-        XCTAssertTrue(board.app.staticTexts["Change not saved."].waitForExistence(timeout: 5))
+        board.expectStatus("Change not saved.")
         board.expectCaptures("White", "Captured by White: none")
         XCTAssertFalse(board.advantage.exists)
-        board.reveal([board.app.staticTexts["writeFailureNotice"], board.app.buttons["retrySave"], board.app.buttons["New match"]])
-        board.attachScreenshot(named: "local-game-C5-C16-save-notice-visible", to: self)
-        try board.auditAccessibility()
-        board.reveal([board.app.buttons["New match"], board.app.buttons["Resign"], board.app.buttons["Agree draw"], board.offerDouble])
-        board.attachScreenshot(named: "local-game-C5-C16-save-actions-visible", to: self)
+        board.attachScreenshot(named: "local-game-C5-C16-save-notice", to: self)
         try board.auditAccessibility()
         board.app.buttons["retrySave"].tap()
         board.expectCaptures("White", "Captured by White: none")
@@ -203,16 +199,18 @@ extension BoardRobot {
         capturesElement(side).frame.minY >= boardFrame.maxY
     }
 
-    /// Whether an element follows a colour's captures: inside their row, which may wrap onto more lines, and never at
-    /// the start of a line, where it would be on a line of its own rather than after the last captured piece.
+    /// Whether an element follows a colour's captures on its strip: inside their row, directly after the last captured
+    /// piece and on its line.
     func followsCaptures(_ element: XCUIElement, _ side: String) -> Bool {
         let row = app.descendants(matching: .any)["captures-row-\(side.lowercased())"].frame
+        let captures = capturesElement(side).frame
         let frame = element.frame
         // Frames are reported in fractions of a point that don't always add up exactly.
         let isInRow = row.insetBy(dx: -1, dy: -1).contains(frame)
-        let startsALine = frame.minX < row.minX + 8
-        if !isInRow || startsALine { print("\(element.identifier) \(frame) in captures row \(row)") }
-        return isInRow && !startsALine
+        let isAfter = frame.minX >= captures.maxX - 1 && frame.minX - captures.maxX <= 12
+            && abs(frame.midY - captures.midY) < captures.height
+        if !isInRow || !isAfter { print("\(element.identifier) \(frame) after \(captures) in captures row \(row)") }
+        return isInRow && isAfter
     }
 
     /// Whether an element sits on the heading's line, close after it rather than at the far edge: for captures that

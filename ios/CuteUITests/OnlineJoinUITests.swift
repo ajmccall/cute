@@ -84,8 +84,8 @@ final class OnlineJoinUITests: XCTestCase {
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
         app.terminate(); app.launch(); app.staticTexts["Pass-and-play"].tap()
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
-        board.reveal([app.buttons["New match"], app.buttons["Resign"], app.buttons["Agree draw"], app.buttons["Offer double"]])
-        try app.performAccessibilityAudit()
+        board.reveal([app.buttons["More"], app.buttons["Resign"], app.buttons["Agree draw"], app.buttons["Offer double"]])
+        try board.auditAccessibility()
     }
 
     @MainActor func testJoinedBoardRemainsVisibleWhenFirstRefreshFails() throws {
