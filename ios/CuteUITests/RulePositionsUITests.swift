@@ -25,7 +25,7 @@ final class RulePositionsUITests: XCTestCase {
         board.tap("c1")
         board.expectSquare("c1", "c1, White king")
         board.expectSquare("d1", "d1, White rook")
-        board.expectStatus("Black to move")
+        board.expectStatus("Black to move.")
         try board.auditAccessibility()
     }
 
@@ -55,21 +55,32 @@ final class RulePositionsUITests: XCTestCase {
     func testPromotionCancelThenUnderpromotion() throws {
         let board = BoardRobot()
         board.launch(seed: "3r3k/4P2p/8/8/8/8/8/K7 w - -")
-        // Audited before the stock alert opens: the system draws the alert itself.
         try board.auditAccessibility()
+        let boardFrame = board.boardFrame
 
+        // The choice opens on the board over the promotion file, with Cancel in the band below (C30).
         board.tap("e7", "e8")
-        let choice = board.app.buttons["Knight"]
-        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        let picker = board.app.descendants(matching: .any)["promotion"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        board.expectStatus("Promote pawn.")
         for name in ["Queen", "Rook", "Bishop", "Knight"] {
-            XCTAssertTrue(board.app.buttons[name].exists, name)
+            XCTAssertTrue(picker.buttons[name].exists, name)
         }
+        XCTAssertEqual(board.boardFrame, boardFrame)
+        XCTAssertTrue(boardFrame.insetBy(dx: -1, dy: -1).contains(picker.frame))
+        let file = board.square("e8").frame
+        XCTAssertLessThanOrEqual(picker.frame.minX, file.minX + 1)
+        XCTAssertGreaterThanOrEqual(picker.frame.maxX, file.maxX - 1)
+        let cancel = board.app.buttons["Cancel: keep the pawn on e7"]
+        XCTAssertTrue(cancel.exists)
+        XCTAssertGreaterThan(cancel.frame.minY, boardFrame.maxY)
+        try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C2-promotion", to: self)
 
         // Cancelling changes neither position nor turn, and keeps the pawn selected with its destinations.
-        board.app.buttons["Cancel"].tap()
-        XCTAssertFalse(choice.waitForExistence(timeout: 1))
-        board.expectStatus("White to move")
+        cancel.tap()
+        XCTAssertFalse(picker.waitForExistence(timeout: 1))
+        board.expectStatus("White to move.")
         board.expectSquare("e7", "e7, White pawn")
         board.expectSquare("e8", "e8, Empty")
         board.expectValue(of: "e7", "Selected")
@@ -77,10 +88,10 @@ final class RulePositionsUITests: XCTestCase {
 
         // Underpromotion to a knight on a capture.
         board.tap("e7", "d8")
-        XCTAssertTrue(choice.waitForExistence(timeout: 5))
-        choice.tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.buttons["Knight"].tap()
         board.expectSquare("d8", "d8, White knight")
         board.expectSquare("e7", "e7, Empty")
-        board.expectStatus("Black to move")
+        board.expectStatus("Black to move.")
     }
 }

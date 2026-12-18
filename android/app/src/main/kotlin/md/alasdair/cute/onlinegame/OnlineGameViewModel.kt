@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.localgame.Took
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
 
 /**
@@ -384,7 +384,10 @@ data class OnlineGameState(
      * move (online-game#C10). Not saved: a phone that didn't see the take doesn't show it.
      */
     val took: Took? = null
-)
+) {
+    /** Whether there is a board to show: a confirmed position and this phone's Seat. */
+    val hasBoard: Boolean get() = game?.position != null && seat != null
+}
 
 enum class Connection {
     Checking,

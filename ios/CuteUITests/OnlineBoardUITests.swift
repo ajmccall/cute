@@ -222,7 +222,7 @@ final class OnlineBoardUITests: XCTestCase {
         app.buttons["Knight"].tap()
         XCTAssertTrue(app.staticTexts["Black to move"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["square-a8"].label, "a8, White knight")
-        try app.performAccessibilityAudit()
+        try BoardRobot().auditAccessibility()
     }
 
     @MainActor func testPendingDoubleIsNotShownAsAnOrdinaryMove() throws {

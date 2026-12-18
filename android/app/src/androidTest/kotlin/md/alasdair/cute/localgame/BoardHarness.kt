@@ -97,7 +97,7 @@ class BoardHarness(private val rule: BoardRule) {
                     Box(if (viewport == null) Modifier else Modifier.requiredSize(viewport)) {
                         key(launches) {
                             BoardRoute(
-                                remember {
+                                viewModel = remember {
                                     LocalGameViewModel(
                                         FileGameRepository(gameFile, Dispatchers.IO)
                                     )
@@ -178,7 +178,16 @@ class BoardHarness(private val rule: BoardRule) {
     fun keepPlaying() = tapText("Keep playing")
 
     /** Opens More from the band below. */
-    fun openMore() = tapText("More")
+    /**
+     * Opens More and waits, at most five seconds, for it to be there: it opens in a window of
+     * its own, which can take a moment to attach on a busy device.
+     */
+    fun openMore() {
+        tapText("More")
+        rule.waitUntil(TIMEOUT) {
+            rule.onAllNodes(hasTestTag("more")).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     /** Closes More with Done. */
     fun closeMore() = tapText("Done")

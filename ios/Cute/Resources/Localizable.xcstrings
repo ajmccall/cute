@@ -671,6 +671,162 @@
           }
         }
       }
+    },
+    "%@ to answer": {
+      "extractionState": "manual"
+    },
+    "%@ doubles to %lld.": {
+      "extractionState": "manual"
+    },
+    "%@, choose privately": {
+      "extractionState": "manual"
+    },
+    "If only one of you continues, they win %@.": {
+      "extractionState": "manual"
+    },
+    "%@ wins %@": {
+      "extractionState": "manual"
+    },
+    "Draw: %@ each": {
+      "extractionState": "manual"
+    },
+    "%@ wins": {
+      "extractionState": "manual"
+    },
+    "%@ resigned.": {
+      "extractionState": "manual"
+    },
+    "%@ declined the double.": {
+      "extractionState": "manual"
+    },
+    "Automatic double: %@ continued, %@ stopped.": {
+      "extractionState": "manual"
+    },
+    "Automatic double: you both stopped.": {
+      "extractionState": "manual"
+    },
+    "%@ reaches %@ of %lld.": {
+      "extractionState": "manual"
+    },
+    "%@ reaches %@.": {
+      "extractionState": "manual"
+    },
+    "%@ wins the match": {
+      "extractionState": "manual"
+    },
+    "Cancel: keep the pawn on %@": {
+      "extractionState": "manual"
+    },
+    "Match to %@. White %@, Black %@.": {
+      "extractionState": "manual"
+    },
+    "Play for %@": {
+      "extractionState": "manual"
+    },
+    "%@ wins %@ and the match": {
+      "extractionState": "manual"
+    },
+    "Both continue: play for %@": {
+      "extractionState": "manual"
+    },
+    "Both stop: draw, %@ each": {
+      "extractionState": "manual"
+    },
+    "free": {
+      "extractionState": "manual"
+    },
+    "on %@'s side": {
+      "extractionState": "manual"
+    },
+    "Doubling cube at %lld, %@, about to double automatically.": {
+      "extractionState": "manual"
+    },
+    "Doubling cube at %lld, %@.": {
+      "extractionState": "manual"
+    },
+    "Final stake %lld, shared: %@ each.": {
+      "extractionState": "manual"
+    },
+    "Final stake %lld, to %@.": {
+      "extractionState": "manual"
+    },
+    "%@ wins %@ and the match.": {
+      "extractionState": "manual"
+    },
+    "%@ wins %@ and the game.": {
+      "extractionState": "manual"
+    },
+    "You each get %@, half the stake of %lld.": {
+      "extractionState": "manual"
+    },
+    "This match ends without a winner, and the score of White %@, Black %@ is cleared.": {
+      "extractionState": "manual"
+    },
+    "%@ on %@": {
+      "extractionState": "manual"
+    },
+    "Board, %@ at the bottom": {
+      "extractionState": "manual"
+    },
+    "Check": {
+      "extractionState": "manual"
+    },
+    "Checkmate.": {
+      "extractionState": "manual"
+    },
+    "Draw agreed.": {
+      "extractionState": "manual"
+    },
+    "Draw": {
+      "extractionState": "manual"
+    },
+    "every other piece on its starting square": {
+      "extractionState": "manual"
+    },
+    "Every piece on its starting square": {
+      "extractionState": "manual"
+    },
+    "Game over": {
+      "extractionState": "manual"
+    },
+    "In check": {
+      "extractionState": "manual"
+    },
+    "in the middle of the board, offered": {
+      "extractionState": "manual"
+    },
+    "Insufficient material.": {
+      "extractionState": "manual"
+    },
+    "Keep playing": {
+      "extractionState": "manual"
+    },
+    "Match to": {
+      "extractionState": "manual"
+    },
+    "Stalemate.": {
+      "extractionState": "manual"
+    },
+    "Start new match": {
+      "extractionState": "manual"
+    },
+    "To move": {
+      "extractionState": "manual"
+    },
+    "At set points in a game you both choose privately: continue at twice the stake, or stop.": {
+      "extractionState": "manual"
+    },
+    "Done": {
+      "extractionState": "manual"
+    },
+    "More": {
+      "extractionState": "manual"
+    },
+    "Settings": {
+      "extractionState": "manual"
+    },
+    "This match": {
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

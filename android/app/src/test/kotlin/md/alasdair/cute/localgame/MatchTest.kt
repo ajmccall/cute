@@ -103,7 +103,7 @@ class MatchTest {
             assertNull(game.state.game?.result)
             assertEquals(1, game.state.game?.cube?.stake)
             assertNull(game.state.game?.cube?.nextDoubler)
-            assertTrue(game.state.canOfferDouble)
+            assertTrue(game.state.cubeLive)
             assertEquals(matchScore(white = 3.0, black = 9.0), game.state.game?.matchScore)
             val reopened = device.launch()
             assertEquals(OPENING, reopened.state.fen)

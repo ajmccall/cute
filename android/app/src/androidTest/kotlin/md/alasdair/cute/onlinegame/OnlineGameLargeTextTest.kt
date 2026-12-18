@@ -195,7 +195,7 @@ class OnlineGameLargeTextTest {
                 } else {
                     Modifier.requiredSize(viewport)
                 }
-                Box(size) { OnlineBoardScreen(state, OnlineActions()) }
+                Box(size) { OnlineBoardScreen(state, OnlineActions(onHome = {})) }
             }
         }
         rule.waitForIdle()

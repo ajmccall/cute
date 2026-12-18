@@ -1,5 +1,7 @@
 package md.alasdair.cute.localgame
 
+import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -198,19 +200,34 @@ class AutomaticDoubleTapsTest {
         rule.onNodeWithText("Stop").fetchSemanticsNode().boundsInRoot
     )
 
-    private data class Prompt(
-        val spoken: List<String>,
-        val answers: Answers,
-        val screen: android.graphics.Bitmap
-    )
+    private data class Prompt(val spoken: List<String>, val answers: Answers, val screen: Bitmap)
 
     private fun blacksPrompt(): Prompt {
         rule.waitForIdle()
         return Prompt(
             board.status().fetchSemanticsNode().config[SemanticsProperties.ContentDescription],
             answers(),
-            rule.onRoot().captureToImage().asAndroidBitmap()
+            settledScreen()
         )
+    }
+
+    /**
+     * The screen once nothing on it is still changing. The platform's highlight on the last
+     * square tapped fades on its own clock, in real time, not the test's, so it can still be
+     * fading when the prompt arrives; a player never sees it once it has gone. Captures are
+     * taken a little apart until two in a row match, within the harness's timeout.
+     */
+    private fun settledScreen(): Bitmap {
+        val deadline = SystemClock.uptimeMillis() + BoardHarness.TIMEOUT
+        var last = rule.onRoot().captureToImage().asAndroidBitmap()
+        while (SystemClock.uptimeMillis() < deadline) {
+            Thread.sleep(SETTLE_STEP_MILLIS)
+            rule.waitForIdle()
+            val next = rule.onRoot().captureToImage().asAndroidBitmap()
+            if (next.sameAs(last)) return next
+            last = next
+        }
+        return last
     }
 
     /** The labels of the buttons below the bottom strip, left to right. */
@@ -238,5 +255,8 @@ class AutomaticDoubleTapsTest {
 
         /** Long enough for a tap that got through to have saved and shown its answer. */
         const val SETTLE_MILLIS = 600L
+
+        /** Between two captures of a screen that may still be changing. */
+        const val SETTLE_STEP_MILLIS = 250L
     }
 }

@@ -59,6 +59,8 @@ data class CuteColors(
 @Immutable
 data class CuteType(
     val status: TextStyle,
+    /** `status` at 24, on a Banner outside the game screen. */
+    val banner: TextStyle,
     val decision: TextStyle,
     val option: TextStyle,
     val button: TextStyle,
