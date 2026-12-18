@@ -25,7 +25,10 @@ enum OnlineBoardText {
         }
     }
 
-    static func ready(_ player: String) -> String { String(localized: "\(player) ready") }
+    static func readiness(for player: String, isReady: Bool) -> String {
+        if isReady { return String(localized: "\(player) ready") }
+        return String(localized: "\(player) not ready")
+    }
 
     static func confirmResignation(stake: Int) -> String {
         let points = BoardText.points(stake)

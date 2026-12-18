@@ -77,11 +77,3 @@ Keep tokens and raw requests out of evidence. Without those inputs the real-serv
 For acceptance, listen with VoiceOver: check You–Opponent score order, whole and half point units, target,
 current colours, the Next game and Leave match actions, readiness, and the match result. Automated audits and
 label assertions check the accessibility tree, not spoken output or focus order.
-
-### C44 review follow-up — owner approval pending
-
-The board currently names the Players who are ready. It does not explicitly name a Player's unready
-status. Once the product owner approves and records the wording and `{player}` substitution for both
-platforms, show each Player's confirmed status between games. Check both initially unready, one ready
-from either seat's view, and the same statuses after reopening, including accessible labels. Do not
-count the existing Next game or waiting text as evidence of both Players' explicit status.

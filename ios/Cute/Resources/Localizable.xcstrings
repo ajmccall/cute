@@ -70,6 +70,9 @@
     "%@ ready": {
       "extractionState": "manual"
     },
+    "%@ not ready": {
+      "extractionState": "manual"
+    },
     "Waiting for your opponent": {
       "extractionState": "manual"
     },

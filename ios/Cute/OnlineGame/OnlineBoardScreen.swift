@@ -175,8 +175,10 @@ struct OnlineBoardScreen: View {
         } else if let readiness = match.readiness {
             VStack {
                 ForEach([reply.seat, reply.seat.opponent], id: \.self) { side in
-                    if readiness[side], let name = reply.game.names.name(for: side) {
-                        Text(OnlineBoardText.ready(name))
+                    if let name = reply.game.names.name(for: side) {
+                        Text(OnlineBoardText.readiness(for: name, isReady: readiness[side]))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal)
                     }
                 }
                 if readiness[reply.seat] {
