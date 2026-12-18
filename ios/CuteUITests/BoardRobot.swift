@@ -312,6 +312,7 @@ struct BoardRobot {
 
     static let gameActions: Set<String> = [
         "New match", "Next game", "Resign", "Agree draw", "Offer double", "Take", "Decline", "Continue", "Stop",
+        "Offer draw", "Accept draw", "Decline draw", "Queue move",
     ]
     /// Whether the label is, from start to end, a spoken form of the text with this identifier that says a half.
     static func isSpokenHalf(_ label: String, in identifier: String) -> Bool {

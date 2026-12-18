@@ -18,6 +18,11 @@ struct OnlineBoardScreen: View {
             VStack(spacing: 16) {
                 connectionStatus
                 if game.actionRejected { Text("Action not applied.") }
+                if game.queueMoveTooLate {
+                    Text(OnlineBoardText.queueMoveTooLate)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("queueMoveTooLate")
+                }
                 if let reply = game.reply {
                     if reply.game.state == .waiting {
                         Text("Waiting for an opponent")
@@ -53,13 +58,16 @@ struct OnlineBoardScreen: View {
                     // A pending automatic decision has no turn or check to report: its panel says what is at
                     // stake and what this seat chose, and announcing a move beside it would be untrue.
                     if let status = reply.status {
-                        Text(BoardText.status(status))
+                        Text(BoardText.status(status, online: true))
                             .font(.title2.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("online-status")
-                            .onChange(of: BoardText.announcement(status, award: snapshot.award)) { _, announcement in
-                                AccessibilityNotification.Announcement(announcement).post()
-                            }
+                    }
+                    if snapshot.state == .playing, game.drawDeclined {
+                        Text(OnlineBoardText.drawDeclined)
+                            .font(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("drawDeclined")
                     }
                     if let award = snapshot.award {
                         Text(BoardText.award(award, spoken: false))
@@ -82,6 +90,9 @@ struct OnlineBoardScreen: View {
                         AutomaticDecisionPanel(decision: decision, canAnswer: game.canAnswerAutomatic,
                                                answer: { answer in Task { await game.answerAutomatic(answer) } })
                     }
+                    if snapshot.state == .awaitingDraw, let draw = snapshot.pendingDraw {
+                        DrawOfferPanel(reply: reply, draw: draw, game: game)
+                    }
                     if snapshot.state != .waiting { playerColours(reply) }
                     let lead = MaterialLead(in: position)
                     CapturesView(side: reply.seat.opponent, captures: snapshot.captures, lead: lead)
@@ -96,6 +107,9 @@ struct OnlineBoardScreen: View {
                     // readable beside the resumed or final board, without an acknowledgement.
                     if game.canResign {
                         VStack {
+                            Button(OnlineBoardText.offerDrawAction) { Task { await game.offerDraw() } }
+                                .foregroundStyle(.primary)
+                                .disabled(!game.canOfferDraw)
                             Button("Offer double") { Task { await game.offerDouble() } }
                                 .foregroundStyle(.primary)
                                 .disabled(!game.canOfferDouble)
@@ -125,6 +139,18 @@ struct OnlineBoardScreen: View {
                 AccessibilityNotification.Announcement(OnlineBoardText.matchResult(result, seat: seat)).post()
             }
         }
+        .onChange(of: OnlineBoardText.statusAnnouncement(game.reply)) { _, text in
+            if let text { AccessibilityNotification.Announcement(text).post() }
+        }
+        .onChange(of: OnlineBoardText.drawOfferAnnouncement(game.reply)) { _, text in
+            if let text { AccessibilityNotification.Announcement(text).post() }
+        }
+        .onChange(of: OnlineBoardText.queuedMoveAnnouncement(game.reply)) { _, text in
+            if let text { AccessibilityNotification.Announcement(text).post() }
+        }
+        .onChange(of: game.queueMoveTooLate) { _, tooLate in
+            if tooLate { AccessibilityNotification.Announcement(OnlineBoardText.queueMoveTooLate).post() }
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await game.refreshWhileVisible()
@@ -144,12 +170,23 @@ struct OnlineBoardScreen: View {
         .alert("Promote pawn", isPresented: Binding(get: { !game.promotionChoices.isEmpty }, set: { if !$0 { game.cancelPromotion() } })) {
             ForEach(game.promotionChoices, id: \.self) { kind in
                 Button(BoardText.promotionChoice(kind)) {
-                    if let action = game.preparePromotion(kind) {
+                    if game.canQueueMove {
+                        game.prepareQueuePromotion(kind)
+                    } else if let action = game.preparePromotion(kind) {
                         Task { await game.submitPreparedPromotion(action) }
                     }
                 }
             }
             Button("Cancel", role: .cancel) { game.cancelPromotion() }
+        }
+        .alert(OnlineBoardText.queueConfirmationTitle,
+               isPresented: Binding(get: { game.queueCandidate != nil },
+                                    set: { if !$0 { game.cancelQueueMove() } }),
+               presenting: game.queueCandidate) { move in
+            Button(OnlineBoardText.queueMoveAction) { Task { await game.confirmQueueMove(move) } }
+            Button("Cancel", role: .cancel) { game.cancelQueueMove() }
+        } message: { move in
+            Text(OnlineBoardText.queueConfirmationMessage(move))
         }
     }
 
@@ -284,6 +321,51 @@ private struct AutomaticDecisionPanel: View {
             }
         }
         .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panelStyle()
+    }
+}
+
+/// The open draw offer: the shared offer and its offerer's waiting status, or the recipient's award and explicit
+/// Accept draw / Decline draw answers. The offerer's confirmed queue is shown only on the offerer's screen.
+private struct DrawOfferPanel: View {
+    let reply: OnlineGameReply
+    let draw: OnlineSnapshot.DrawOffer
+    let game: OnlineGame
+
+    private var isOfferer: Bool { draw.offerer == reply.seat }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(OnlineBoardText.drawOffered(offerer: draw.offerer))
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("drawOffered")
+            if isOfferer {
+                Text(OnlineBoardText.drawWaiting)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("drawWaiting")
+                if let queued = reply.game.queuedMove {
+                    Text(OnlineBoardText.queuedMove(queued))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("queuedMove")
+                }
+            } else {
+                Text(BoardText.award(.split(reply.game.stake), spoken: false))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(BoardText.award(.split(reply.game.stake), spoken: true))
+                    .accessibilityIdentifier("drawAward")
+                if game.canAnswerDraw {
+                    HStack(spacing: 12) {
+                        Button(OnlineBoardText.acceptDrawAction) { Task { await game.answerDraw(accept: true) } }
+                        Button(OnlineBoardText.declineDrawAction) { Task { await game.answerDraw(accept: false) } }
+                    }
+                    .gameActionStyle()
+                }
+            }
+        }
+        .font(.body)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelStyle()
     }

@@ -73,12 +73,13 @@ import Testing
             ["state": "awaitingDouble", "pendingDouble": ["offerer": "white", "responder": "black"]]
         ))
         #expect(reply.status == .answerDouble(responder: .black))
-        #expect(reply.status.map(BoardText.status) == "Black, answer the double")
+        #expect(reply.status.map { BoardText.status($0, online: true) } == "Black, answer the double")
     }
 
     @Test(arguments: [
         ("opponentStopped", "white", 2, 0, "White wins · Opponent stopped at automatic double"),
         ("bothStopped", "", 1, 1, "Draw · Both stopped at automatic double"),
+        ("agreedDraw", "", 1, 1, "Draw · Agreed draw"),
         ("checkmate", "black", 2, 0, "Black wins · Checkmate"),
         ("stalemate", "", 1, 1, "Draw · Stalemate"),
     ])
@@ -86,7 +87,84 @@ import Testing
                                                expected: String) throws {
         let reply = OnlineGameReply(seat: .white, game: try finished(reason: reason, winner: winner,
                                                                     white: white, black: black))
-        #expect(reply.status.map(BoardText.status) == expected)
+        #expect(reply.status.map { BoardText.status($0, online: true) } == expected)
+    }
+
+    @Test func theLocalBoardKeepsItsOwnAgreedDrawWording() {
+        #expect(BoardText.status(.finished(.draw(.agreement))) == "Draw · Agreement")
+        #expect(BoardText.status(.finished(.draw(.agreement)), online: true) == "Draw · Agreed draw")
+        #expect(BoardText.announcement(.finished(.draw(.agreement)), award: .split(1), online: true)
+                == "Draw · Agreed draw\nEach player earns half a point.")
+    }
+
+    @Test func theDrawOfferCopyNamesTheSideAndTheOfferersWaitingStatus() {
+        #expect(OnlineBoardText.drawOffered(offerer: .white) == "White offered a draw.")
+        #expect(OnlineBoardText.drawOffered(offerer: .black) == "Black offered a draw.")
+        #expect(OnlineBoardText.drawWaiting == "Waiting for your opponent to answer the draw offer.")
+        #expect(OnlineBoardText.offerDrawAction == "Offer draw")
+        #expect(OnlineBoardText.acceptDrawAction == "Accept draw")
+        #expect(OnlineBoardText.declineDrawAction == "Decline draw")
+        #expect(OnlineBoardText.drawDeclined == "Draw declined.")
+        #expect(OnlineBoardText.queueMoveTooLate == "Draw declined. Your move wasn’t played.")
+    }
+
+    @Test func theQueuedMoveCopyIdentifiesSquaresAndAnyPromotion() {
+        let move = Move(from: Square("g1")!, to: Square("f3")!)
+        #expect(OnlineBoardText.moveDescription(move) == "g1 to f3")
+        #expect(OnlineBoardText.queuedMove(move) == "Move queued: g1 to f3.")
+        let promotion = Move(from: Square("a7")!, to: Square("a8")!, promotion: .knight)
+        #expect(OnlineBoardText.moveDescription(promotion) == "a7 to a8, promote to knight")
+        #expect(OnlineBoardText.queuedMove(promotion) == "Move queued: a7 to a8, promote to knight.")
+        #expect(OnlineBoardText.queueMoveAction == "Queue move")
+        #expect(OnlineBoardText.queueConfirmationTitle == "Queue this move?")
+        #expect(OnlineBoardText.queueConfirmationEffect
+                == "It will play if your opponent declines the draw. You can’t change it after queuing.")
+        #expect(OnlineBoardText.queueConfirmationMessage(move)
+                == "g1 to f3\nIt will play if your opponent declines the draw. You can’t change it after queuing.")
+    }
+
+    @Test func announcementsCarryTheOfferAwardQueueAndAgreedResultAsText() throws {
+        let offered = OnlineGameReply(seat: .white, game: try snapshot([
+            "state": "awaitingDraw", "pendingDraw": ["offerer": "white", "responder": "black"],
+            "legalMoves": [],
+        ]))
+        #expect(OnlineBoardText.drawOfferAnnouncement(offered)
+                == "White offered a draw.\nWaiting for your opponent to answer the draw offer.")
+        #expect(OnlineBoardText.queuedMoveAnnouncement(offered) == nil)
+
+        let recipient = OnlineGameReply(seat: .black, game: try snapshot([
+            "state": "awaitingDraw", "pendingDraw": ["offerer": "white", "responder": "black"],
+            "legalMoves": [],
+        ]))
+        #expect(OnlineBoardText.drawOfferAnnouncement(recipient)
+                == "White offered a draw.\nEach player earns half a point.")
+
+        let queued = OnlineGameReply(seat: .white, game: try snapshot([
+            "state": "awaitingDraw", "pendingDraw": ["offerer": "white", "responder": "black"],
+            "queuedMove": ["from": "g1", "to": "f3"], "legalMoves": [],
+        ]))
+        #expect(OnlineBoardText.queuedMoveAnnouncement(queued) == "Move queued: g1 to f3.")
+        #expect(OnlineBoardText.drawOfferAnnouncement(queued)
+                == "White offered a draw.\nWaiting for your opponent to answer the draw offer.")
+
+        let accepted = OnlineGameReply(seat: .white, game: try finished(reason: "agreedDraw", winner: "",
+                                                                        white: 1, black: 1))
+        #expect(OnlineBoardText.drawOfferAnnouncement(accepted) == nil)
+        #expect(OnlineBoardText.statusAnnouncement(accepted)
+                == "Draw · Agreed draw\nEach player earns half a point.")
+        #expect(OnlineBoardText.statusAnnouncement(offered) == nil, "No ordinary turn is announced while waiting")
+        let moved = OnlineGameReply(seat: .white, game: try snapshot([
+            "state": "playing", "offerDrawAvailable": true, "legalMoves": [],
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        ]))
+        #expect(OnlineBoardText.statusAnnouncement(moved) == "White to move")
+
+        let declined = OnlineGameReply(seat: .white, game: try snapshot([
+            "state": "playing", "offerDrawAvailable": false, "legalMoves": [],
+            "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        ]))
+        #expect(OnlineBoardText.drawOfferAnnouncement(declined) == "Draw declined.")
+        #expect(OnlineBoardText.drawOfferAnnouncement(OnlineGameReply(seat: .white, game: try snapshot())) == nil)
     }
 
     @Test func theAwardNamesTheOldStakeAndSpeaksAHalfInWords() throws {

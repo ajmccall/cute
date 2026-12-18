@@ -8,9 +8,14 @@ import Foundation
 /// A game as the service confirmed it. The server is authoritative: snapshots and legal moves are never computed
 /// by this client.
 struct OnlineSnapshot: Equatable {
-    enum State { case waiting, playing, awaitingDouble, awaitingAutomatic, betweenGames, matchOver }
+    enum State { case waiting, playing, awaitingDouble, awaitingAutomatic, awaitingDraw, betweenGames, matchOver }
 
     struct DoubleOffer: Equatable {
+        let offerer: PieceColor
+        let responder: PieceColor
+    }
+
+    struct DrawOffer: Equatable {
         let offerer: PieceColor
         let responder: PieceColor
     }
@@ -70,6 +75,13 @@ struct OnlineSnapshot: Equatable {
     let stake: Int
     let nextDoubler: PieceColor?
     let pendingDouble: DoubleOffer?
+    /// The open draw offer, shared by both seats while the state is `awaitingDraw`.
+    let pendingDraw: DrawOffer?
+    /// The requesting seat's own confirmed queued move. It is always nil for the responder and commits
+    /// without advancing the shared revision.
+    let queuedMove: Move?
+    /// Whether this seat may offer a draw now: only on its turn in play before offering once this turn.
+    let offerDrawAvailable: Bool
     /// How the game ended, once it has. It comes with `award`.
     let result: GameResult?
     let award: PointAward?
@@ -209,6 +221,18 @@ extension OnlineSnapshot: Decodable {
         pendingDouble = try wire.pendingDouble.map {
             DoubleOffer(offerer: try Translate.color($0.offerer), responder: try Translate.color($0.responder))
         }
+        pendingDraw = try wire.pendingDraw.map {
+            DrawOffer(offerer: try Translate.color($0.offerer), responder: try Translate.color($0.responder))
+        }
+        queuedMove = try wire.queuedMove.map {
+            Move(from: try Translate.square($0.from), to: try Translate.square($0.to),
+                 promotion: try $0.promotion.map(Translate.promotion))
+        }
+        offerDrawAvailable = wire.offerDrawAvailable
+        guard (pendingDraw != nil) == (state == .awaitingDraw) else { throw OnlineServiceError.invalidResponse }
+        if queuedMove != nil {
+            guard state == .awaitingDraw, pendingDraw?.offerer == seat else { throw OnlineServiceError.invalidResponse }
+        }
         if let wireResult = wire.result {
             let ending = try Translate.result(winner: wireResult.winner, reason: wireResult.reason)
             result = ending
@@ -307,6 +331,7 @@ private enum Translate {
         case "playing": .playing
         case "awaitingDouble": .awaitingDouble
         case "awaitingAutomatic": .awaitingAutomatic
+        case "awaitingDraw": .awaitingDraw
         case "betweenGames": .betweenGames
         case "matchOver": .matchOver
         default: throw OnlineServiceError.invalidResponse
@@ -342,6 +367,7 @@ private enum Translate {
             case "stalemate": return .draw(.stalemate)
             case "insufficientMaterial": return .draw(.insufficientMaterial)
             case "bothStopped": return .draw(.automaticDouble)
+            case "agreedDraw": return .draw(.agreement)
             default: throw OnlineServiceError.invalidResponse
             }
         }
@@ -467,6 +493,9 @@ private struct WireGame: Decodable {
     let stake: Int
     let nextDoubler: String?
     let pendingDouble: DoubleOffer?
+    let pendingDraw: DoubleOffer?
+    let queuedMove: Move?
+    let offerDrawAvailable: Bool
     let result: Result?
     let legalMoves: [Move]
     let pendingAutomatic: AutomaticDecision?
