@@ -3,7 +3,12 @@ import XCTest
 final class OnlineBoardUITests: XCTestCase {
     @MainActor func testWaitingPlayerSeesCapturedIdentityAndCanCancel() throws {
         let waiting = try fixtureReply("lookup-waiting")
-        let joinWaiting = try fixtureReply("join-waiting")
+        var fresh = try snapshot("join-waiting")
+        var match = try XCTUnwrap(fresh["match"] as? [String: Any])
+        match["id"] = "new-match"
+        fresh["match"] = match
+        fresh["id"] = "new-game"
+        let joinWaiting: [String: Any] = ["seat": "white", "game": fresh]
         let app = XCUIApplication()
         app.launchEnvironment = [
             "CUTE_UITEST_GAME_FILE": "cancel-\(UUID().uuidString).json",
@@ -14,16 +19,16 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
             "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinWaiting),
         ]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
         XCTAssertFalse(app.staticTexts["Grace is Black"].exists, "A waiting snapshot exposes no prospective opponent")
         try app.performAccessibilityAudit()
         app.buttons["Cancel waiting"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game was cancelled."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Join game"].exists)
+        XCTAssertTrue(app.buttons["Join match"].exists)
         try app.performAccessibilityAudit()
-        app.buttons["Join game"].tap()
+        app.buttons["Join match"].tap()
         XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
     }
@@ -43,10 +48,10 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply),
         ]
         app.launch(); app.staticTexts["Online play"].tap()
-        XCTAssertTrue(app.staticTexts["This game is no longer available."].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Resume online game"].exists)
+        XCTAssertTrue(app.staticTexts["This match is no longer available."].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
-        app.buttons["Join game"].tap()
+        app.buttons["Join match"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.textFields["Invite"].exists)
@@ -68,9 +73,9 @@ final class OnlineBoardUITests: XCTestCase {
         ]
         app.launch(); app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Resume online game"].exists)
+        XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
-        app.buttons["Join game"].tap()
+        app.buttons["Join match"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.textFields["Invite"].exists)
@@ -78,9 +83,10 @@ final class OnlineBoardUITests: XCTestCase {
 
     @MainActor func testFinishedDrawShowsNamesAwardAndNoActions() throws {
         var game = try snapshot("lookup-playing")
-        game["state"] = "finished"
+        game["state"] = "betweenGames"
         game["fen"] = "4k3/8/8/8/8/8/8/4K3 w - - 0 1"
         game["result"] = ["winner": NSNull(), "reason": "insufficientMaterial", "awardHalfPoints": ["white": 1, "black": 1]]
+        try setBetweenGames(&game, award: ["white": 1, "black": 1])
         game["legalMoves"] = [[String: String]]()
         let app = XCUIApplication()
         app.launchEnvironment = [
@@ -88,14 +94,14 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
             "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
         ]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Draw · Insufficient material"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Each player earns half a point."].exists)
         XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Grace is Black")
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: none")
         XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: none")
-        XCTAssertFalse(app.buttons["Resign"].exists)
-        XCTAssertFalse(app.buttons["Next game"].exists)
+        XCTAssertFalse(app.buttons["Resign game"].exists)
+        XCTAssertTrue(app.buttons["Next game"].exists)
         try app.performAccessibilityAudit()
     }
 
@@ -107,17 +113,18 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
             "CUTE_UITEST_ONLINE_REPLY": try json(reply),
         ]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Grace is Black")
         XCTAssertTrue(app.staticTexts["Either player can offer"].exists)
-        app.swipeUp()
+        let robot = BoardRobot()
+        robot.reveal([app.buttons["Offer double"], app.buttons["Resign game"]])
         XCTAssertTrue(app.buttons["Offer double"].exists)
-        app.buttons["Resign"].tap()
-        XCTAssertTrue(app.alerts["Resign as White?"].waitForExistence(timeout: 5))
+        app.buttons["Resign game"].tap()
+        XCTAssertTrue(app.alerts["Resign this game?"].waitForExistence(timeout: 5))
         app.alerts.buttons["Cancel"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].exists)
-        try app.performAccessibilityAudit()
+        try BoardRobot().auditAccessibility()
     }
 
     @MainActor func testConfirmedCapturesAndMaterialStayAtSeatEdges() throws {
@@ -131,13 +138,14 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
             "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
         ]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: 2 pawns, 1 queen")
         XCTAssertEqual(app.staticTexts["advantage"].label, "White ahead by 9 in material")
         XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: none")
-        app.swipeUp()
-        try app.performAccessibilityAudit()
+        let robot = BoardRobot()
+        robot.reveal([app.staticTexts["captures-white"], app.staticTexts["captures-black"]])
+        try robot.auditAccessibility()
     }
 
     @MainActor func testResponderSeesOpponentNameConsequencesAndCanTake() throws {
@@ -160,14 +168,14 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_REPLY": try json(["seat": "black", "game": game]),
             "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(accepted),
         ]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Black, answer the double"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Ada is White")
         XCTAssertTrue(app.staticTexts["Take: play for 2 points."].exists)
         XCTAssertTrue(app.staticTexts["Decline: White wins 1 point."].exists)
         XCTAssertTrue(app.buttons["Take"].exists)
         XCTAssertTrue(app.buttons["Decline"].exists)
-        XCTAssertFalse(app.buttons["Resign"].exists)
+        XCTAssertFalse(app.buttons["Resign game"].exists)
         try app.performAccessibilityAudit()
         app.buttons["Take"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
@@ -187,7 +195,7 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
             "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
         ]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["White to move · Check"].waitForExistence(timeout: 10))
         try app.performAccessibilityAudit()
     }
@@ -208,7 +216,7 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
             "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(accepted),
         ]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         app.buttons["square-a7"].tap(); app.buttons["square-a8"].tap()
         XCTAssertTrue(app.buttons["Knight"].waitForExistence(timeout: 5))
@@ -232,7 +240,7 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
             "CUTE_UITEST_ONLINE_REPLY": try json(["game": game]),
         ]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for Black to answer the double"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Grace is Black")
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: none")
@@ -252,7 +260,7 @@ final class OnlineBoardUITests: XCTestCase {
         ]
         app.launch()
         app.staticTexts["Online play"].tap()
-        app.buttons["Resume online game"].tap()
+        app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["online-status"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Black to move"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
@@ -276,12 +284,12 @@ final class OnlineBoardUITests: XCTestCase {
         let entry = app.staticTexts["Online play"]
         XCTAssertTrue(entry.waitForExistence(timeout: 10))
         entry.tap()
-        app.buttons["Resume online game"].tap()
+        app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         app.buttons["square-e2"].tap()
         XCTAssertEqual(app.buttons["square-e2"].value as? String, "Selected")
         XCTAssertEqual(app.buttons["square-e4"].value as? String, "Legal destination")
-        try app.performAccessibilityAudit()
+        try BoardRobot().auditAccessibility()
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = "online-game-C5"
         screenshot.lifetime = .keepAlways

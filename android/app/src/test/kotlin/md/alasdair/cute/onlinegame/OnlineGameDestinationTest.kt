@@ -105,7 +105,7 @@ class OnlineGameDestinationTest {
     fun `Join game on a finished board starts matchmaking and shows the new game`() = runTest {
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer =
-            { _, _ -> gameReply(state = Snapshot.State.Finished, revision = 4) }
+            { _, _ -> gameReply(state = Snapshot.State.MatchOver, revision = 4) }
         phone.service.matchAnswer =
             { gameReply(gameId = "game-2", state = Snapshot.State.Waiting, revision = 0) }
         val online = phone.launch()
@@ -136,7 +136,7 @@ class OnlineGameDestinationTest {
     fun `failed pending join persistence sends no matchmaking request`() = runTest {
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer =
-            { _, _ -> gameReply(state = Snapshot.State.Finished, revision = 4) }
+            { _, _ -> gameReply(state = Snapshot.State.MatchOver, revision = 4) }
         phone.requests.failsSaves = true
         val online = phone.launch()
         online.load()
@@ -150,7 +150,7 @@ class OnlineGameDestinationTest {
             OnlineEntryState.SignedIn(
                 "Ada",
                 SignedInGame.Active(
-                    gameReply(state = Snapshot.State.Finished, revision = 4).game,
+                    gameReply(state = Snapshot.State.MatchOver, revision = 4).game,
                     Side.White
                 ),
                 PendingUi.Join(PendingStep.NotSaved)
@@ -174,6 +174,54 @@ class OnlineGameDestinationTest {
         assertNull(phone.actions.saved)
         assertEquals(Connection.Current, reopened.uiState.value.connection)
         assertEquals(game.uiState.value.seat, reopened.uiState.value.seat)
+    }
+
+    @Test
+    fun `an unresolved readiness reply is retried after a colour swap on reopen`() = runTest {
+        val online = open()
+        val readiness = ACTION.copy(kind = "nextGame", expectedRevision = 14)
+        online.openGame("game-1").savePendingAction(readiness)
+        val nextGame = gameReply(
+            gameId = "game-2",
+            matchId = "game-1",
+            seat = Side.Black,
+            revision = 16
+        )
+        phone.service.lookupAnswer = { _, _ -> nextGame }
+        phone.service.actAnswer = { nextGame.copy(acceptedRevision = 15) }
+        val reopened = phone.launch().also { it.load() }
+        val board = OnlineGameViewModel("game-1", reopened)
+        advanceUntilIdle()
+
+        assertEquals(listOf(readiness), phone.service.acts.map { it.action })
+        assertNull(phone.actions.saved)
+        assertEquals(Connection.Current, board.uiState.value.connection)
+        assertEquals("game-2", board.uiState.value.game?.id)
+        assertEquals(Side.Black, board.uiState.value.seat)
+    }
+
+    @Test
+    fun `retrying a previous match receipt cannot replace the confirmed current match`() = runTest {
+        val online = open()
+        val concession = ACTION.copy(kind = "leaveMatch", expectedRevision = 14)
+        online.openGame("game-1").savePendingAction(concession)
+        val current = gameReply(gameId = "game-2", state = Snapshot.State.Waiting, revision = 0)
+        phone.service.lookupAnswer = { _, _ -> current }
+        phone.service.actAnswer = {
+            gameReply(state = Snapshot.State.MatchOver, revision = 15).copy(acceptedRevision = 15)
+        }
+        val reopened = phone.launch().also { it.load() }
+        val board = OnlineGameViewModel("game-2", reopened)
+        advanceUntilIdle()
+
+        assertEquals(listOf(concession), phone.service.acts.map { it.action })
+        assertNull(phone.actions.saved)
+        assertEquals(current.game, board.uiState.value.game)
+        assertEquals(Connection.Current, board.uiState.value.connection)
+        assertEquals(
+            OnlineEntryState.Ready("game-2"),
+            OnlineGameSeatViewModel(reopened).uiState.value
+        )
     }
 
     @Test

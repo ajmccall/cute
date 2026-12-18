@@ -73,7 +73,7 @@ import Testing
         let game = try await opened(transport, store: AutomaticPendingStore())
         transport.body = try action(resolutionReply(white: white, black: black))
         await game.answerAutomatic(.continuePlay)
-        #expect(game.reply?.game.state == .finished)
+        #expect(game.reply?.game.state == .betweenGames)
         // A sole continuing seat wins the old stake as an opponent-stopped automatic double; two stops draw.
         let ending = winner.map { GameResult.win($0 == "white" ? .white : .black, .automaticDouble) }
             ?? .draw(.automaticDouble)
@@ -90,7 +90,7 @@ import Testing
         let transport = try Transport(body: read("automatic-triggered"))
         let store = AutomaticPendingStore()
         let service = OnlineService(baseURL: try #require(URL(string: "https://example.test")), transport: transport)
-        let first = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
+        let first = OnlineGame(service: service, matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
         await first.refresh()
         #expect(first.canAnswerAutomatic)
         transport.failActions = true
@@ -101,7 +101,7 @@ import Testing
         let saved = try #require(store.pending)
         transport.failActions = false
         transport.body = try action(read("automatic-first-answer"))
-        let reopened = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
+        let reopened = OnlineGame(service: service, matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
         await reopened.refresh()
         let bodies = transport.requests.filter { $0.httpMethod == "POST" }.compactMap(\.httpBody)
         #expect(bodies.count == 2)
@@ -116,14 +116,14 @@ import Testing
         let transport = try Transport(body: read("automatic-triggered"))
         let store = AutomaticPendingStore()
         let service = OnlineService(baseURL: try #require(URL(string: "https://example.test")), transport: transport)
-        let first = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
+        let first = OnlineGame(service: service, matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
         await first.refresh()
         transport.failActions = true
         await first.answerAutomatic(.continuePlay)
         #expect(first.reply?.game.result == nil)
         transport.failActions = false
         transport.body = try action(read("automatic-resolution"))
-        let reopened = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
+        let reopened = OnlineGame(service: service, matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
         await reopened.refresh()
         let bodies = transport.requests.filter { $0.httpMethod == "POST" }.compactMap(\.httpBody)
         #expect(bodies.count == 2)
@@ -203,7 +203,7 @@ private func opened(_ name: String) async throws -> OnlineGame {
 
 private func opened(_ transport: Transport, store: AutomaticPendingStore) async throws -> OnlineGame {
     let service = OnlineService(baseURL: try #require(URL(string: "https://example.test")), transport: transport)
-    let game = OnlineGame(service: service, gameID: "game-example", playerToken: "private-seat", pendingStore: store)
+    let game = OnlineGame(service: service, matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
     await game.refresh()
     return game
 }
@@ -290,7 +290,7 @@ private final class AutomaticPendingStore: OnlinePendingStore {
     private var cancellationID: String?
     func load() throws -> OnlineAction? { pending }
     func save(_ action: OnlineAction) throws { pending = action; sent.append(action) }
-    func clear() throws { pending = nil }
+    func clear(_ action: OnlineAction) throws { if pending == action { pending = nil } }
     func cancellation() throws -> String? { cancellationID }
     func saveCancellation(_ id: String) throws { cancellationID = id }
     func clearCancellation() throws { cancellationID = nil }

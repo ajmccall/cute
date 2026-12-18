@@ -19,13 +19,20 @@ type Fixture = {
 };
 const exampleDecision = '7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90';
 const exampleToken = 'player-token-example';
+const exampleGame = (index: number) => `00000000-0000-4000-8000-00000000010${index + 1}`;
+const exampleMatch = (index: number) => `00000000-0000-4000-8000-00000000020${index + 1}`;
+type Live = { decisionId?: string; gameIds: string[]; matchIds: string[]; googleTokens: Record<string, string> };
+function exampleId(id: string, ids: string[], example: (index: number) => string) {
+  if (!ids.includes(id)) ids.push(id);
+  return example(ids.indexOf(id));
+}
 
 const fixture = (name: string) => JSON.parse(readFileSync(`contract/fixtures/${name}.json`, 'utf8')) as Fixture;
 const clone = (value: unknown) => structuredClone(value);
 
 function sortMoves(game: any) { if (game?.legalMoves) game.legalMoves.sort((a: unknown, b: unknown) => JSON.stringify(a).localeCompare(JSON.stringify(b))); }
 
-function normalize(value: any, live: { decisionId?: string }): any {
+function normalize(value: any, live: Live): any {
   if (Array.isArray(value)) return value.map(item => normalize(item, live));
   if (!value || typeof value !== 'object') return value;
   const result: Record<string, unknown> = {};
@@ -36,16 +43,22 @@ function normalize(value: any, live: { decisionId?: string }): any {
       result[key] = exampleDecision;
     } else result[key] = normalize(item, live);
   }
-  if (typeof result.id === 'string' && 'revision' in result && 'state' in result) result.id = 'game-example';
+  if (typeof result.id === 'string' && 'revision' in result && 'state' in result) result.id = exampleId(result.id, live.gameIds, exampleGame);
+  if (typeof result.id === 'string' && 'scoreHalfPoints' in result) result.id = exampleId(result.id, live.matchIds, exampleMatch);
   sortMoves(result);
   return result;
 }
 
-async function execute(app: App, google: TestGoogle, tokens: Record<string, string>, name: string, live: { decisionId?: string; googleTokens: Record<string, string> }) {
+async function execute(app: App, google: TestGoogle, tokens: Record<string, string>, name: string, live: Live) {
   const spec = fixture(name);
   const body = spec.request.body ? clone(spec.request.body) as Record<string, unknown> : undefined;
   if (body?.idToken === 'google-id-token-example' && typeof body.nonce === 'string') {
     body.idToken = live.googleTokens[body.nonce] ??= google.sign(body.nonce, spec.google ?? {});
+  }
+  if (body?.gameId) {
+    const id = live.gameIds.find((_, i) => exampleGame(i) === body.gameId);
+    assert.ok(id, `fixture ${name} needs a live game ID`);
+    body.gameId = id;
   }
   if (body?.decisionId === exampleDecision && live.decisionId) body.decisionId = live.decisionId;
   const token = spec.request.seat ? tokens[spec.request.seat] : undefined;
@@ -59,7 +72,7 @@ async function execute(app: App, google: TestGoogle, tokens: Record<string, stri
   return { spec, reply };
 }
 
-async function check(app: App, google: TestGoogle, tokens: Record<string, string>, name: string, live: { decisionId?: string; googleTokens: Record<string, string> }) {
+async function check(app: App, google: TestGoogle, tokens: Record<string, string>, name: string, live: Live) {
   const { spec, reply } = await execute(app, google, tokens, name, live);
   assert.equal(reply.statusCode, spec.status, `${name}: ${reply.body}`);
   if (spec.status === 204) {
@@ -82,11 +95,11 @@ async function check(app: App, google: TestGoogle, tokens: Record<string, string
   return actual;
 }
 
-type Context = { dir: string; db: string; app: App; google: TestGoogle; tokens: Record<string, string>; live: { decisionId?: string; googleTokens: Record<string, string>; }; close(): Promise<void> };
+type Context = { dir: string; db: string; app: App; google: TestGoogle; tokens: Record<string, string>; live: Live; close(): Promise<void> };
 async function context(): Promise<Context> {
   const dir = mkdtempSync(join(tmpdir(), 'contract-')), db = join(dir, 'db'), google = createTestGoogle();
   const app = createServer(db, Date.now, undefined, google.verifier);
-  return { dir, db, app, google, tokens: {}, live: { googleTokens: {} }, async close() { await app.close(); rmSync(dir, { recursive: true, force: true }); } };
+  return { dir, db, app, google, tokens: {}, live: { gameIds: [], matchIds: [], googleTokens: {} }, async close() { await app.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 async function whiteWaitingContext(): Promise<Context> {
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -112,6 +125,7 @@ async function matchedWhiteContext(): Promise<Context> {
       assert.equal(second.status, 200, JSON.stringify(second.body));
       assert.equal(second.body.seat, 'black');
       assert.equal(second.body.game.id, first.body.game.id);
+      ctx.live.gameIds.push(second.body.game.id);
       return ctx;
     }
     await ctx.close();
@@ -165,19 +179,19 @@ test('join, lookup, cancel and game-action fixtures match the live API', async (
   } finally { await ctx.close(); }
 });
 
-test('automatic double action and finished lookup fixtures match the live API for both seats', async () => {
+test('automatic double and match progression fixtures match the live API for both Players', async () => {
   const ctx = await matchedWhiteContext();
   try {
     const openingPrefix = 'b1c3 b8c6 g1f3 g8f6 d2d3 a7a6 c1g5 h7h6 e2e3 g7g6'.split(' ');
     let revision = 1;
     for (const [i, squares] of openingPrefix.entries()) {
       const seat = i % 2 ? 'black' : 'white';
-      const reply = await ctx.app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(ctx.tokens[seat]), payload: { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) } });
+      const reply = await ctx.app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(ctx.tokens[seat]), payload: { actionId: randomUUID(), gameId: ctx.live.gameIds[0], expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) } });
       assert.equal(reply.statusCode, 200, reply.body);
       revision = reply.json().game.revision;
     }
     assert.equal(revision, 11);
-    for (const name of ['automatic-triggered', 'automatic-first-answer', 'automatic-opponent-read', 'automatic-answer-locked', 'automatic-resolution', 'automatic-old-decision', 'automatic-answer-retry', 'lookup-finished']) {
+    for (const name of ['automatic-triggered', 'automatic-first-answer', 'automatic-opponent-read', 'automatic-answer-locked', 'automatic-resolution', 'automatic-old-decision', 'automatic-answer-retry', 'lookup-between-games', 'next-game-ready', 'next-game-started', 'previous-game-action', 'next-game-retry', 'leave-match', 'lookup-match-over']) {
       await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
     }
   } finally { await ctx.close(); }
@@ -196,8 +210,8 @@ test('cancellation and removed-game lookup fixtures match the live API', async (
       // A fresh join after cancellation is allowed; operator reset then yields gameRemoved.
       const fresh = await joinGame(ctx.app, ada.token);
       assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
-      const id = fresh.body.game.id;
-      const reset = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', ctx.db, '--game', id], { encoding: 'utf8' });
+      const id = fresh.body.game.match.id;
+      const reset = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', ctx.db, '--match', id], { encoding: 'utf8' });
       assert.equal(reset.status, 0, reset.stderr);
       await check(ctx.app, ctx.google, ctx.tokens, 'lookup-removed', ctx.live);
     } finally { await ctx.close(); }

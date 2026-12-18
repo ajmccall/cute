@@ -56,9 +56,10 @@ import Testing
         #expect(OnlineBoardText.waitingIdentity(side: .black, name: "Grace") == "You are Black · Grace")
     }
 
-    @Test func theOpponentIdentityNamesTheCapturedOpponentAndColour() {
-        #expect(OnlineBoardText.opponentIdentity(name: "Grace", side: .black) == "Grace is Black")
-        #expect(OnlineBoardText.opponentIdentity(name: "Ada", side: .white) == "Ada is White")
+    @Test func pairedPlayerIdentitiesUseCapturedNamesAndCurrentColours() {
+        #expect(OnlineBoardText.playerIdentity(name: "Grace", side: .black) == "Grace is Black")
+        #expect(OnlineBoardText.playerIdentity(name: "Ada", side: .white) == "Ada is White")
+        #expect(OnlineBoardText.playerIdentity(name: "Ada", side: .black) == "Ada is Black")
     }
 
     @Test func theStatusIsSuppressedDuringAPendingAutomaticDecision() throws {
@@ -99,7 +100,9 @@ import Testing
     }
 
     private func finished(reason: String, winner: String, white: Int, black: Int) throws -> OnlineSnapshot {
-        try snapshot(["state": "finished",
+        try snapshot(["state": "betweenGames",
+                      "match": ["id": "match-1", "target": 15, "scoreHalfPoints": ["white": white, "black": black],
+                                "ready": ["white": false, "black": false], "result": NSNull()],
                       "result": ["winner": winner.isEmpty ? NSNull() : winner as Any, "reason": reason,
                                  "awardHalfPoints": ["white": white, "black": black]]])
     }

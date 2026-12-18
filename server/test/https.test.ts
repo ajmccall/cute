@@ -68,7 +68,29 @@ test('Player sign-in, naming, matching and game reads work over verified HTTPS w
     assert.equal(second.status, 200, second.text);
     assert.equal(second.body.game.id, first.body.game.id);
     assert.equal(second.body.game.state, 'playing');
-    assert.equal((await request('GET', `${base}/v1/me/game`, { token: white, ca: tls.cert })).status, 200);
+    const whiteSeat = first.body.seat === 'white' ? white : black;
+    const blackSeat = whiteSeat === white ? black : white;
+    const act = async (token: string, view: { id: string; revision: number }, kind: string) => {
+      const reply = await request('POST', `${base}/v1/me/game/actions`, { ca: tls.cert, token, body: {
+        actionId: randomUUID(), gameId: view.id, expectedRevision: view.revision, kind,
+      } });
+      assert.equal(reply.status, 200, reply.text);
+      return reply.body.game;
+    };
+    const between = await act(whiteSeat, second.body.game, 'resign');
+    assert.deepEqual(between.match.scoreHalfPoints, { white: 0, black: 2 });
+    const ready = await act(whiteSeat, between, 'nextGame');
+    assert.equal(ready.state, 'betweenGames');
+    const next = await act(blackSeat, between, 'nextGame');
+    assert.equal(next.state, 'playing');
+    assert.equal(next.seat, 'white');
+    assert.notEqual(next.id, between.id);
+    const over = await act(whiteSeat, next, 'leaveMatch');
+    const resumed = await request('GET', `${base}/v1/me/game`, { token: blackSeat, ca: tls.cert });
+    assert.equal(resumed.status, 200, resumed.text);
+    assert.deepEqual(resumed.body.game.match, over.match);
+    assert.deepEqual(over.match.result, { winner: 'white', reason: 'concession' });
+    assert.equal(over.result, null);
     const missing = await request('GET', `${base}/v1/me/game`, { ca: tls.cert });
     assert.equal(missing.status, 401); assert.deepEqual(missing.body, { error: 'invalidCredential' });
     const badToken = await request('GET', `${base}/v1/me/game`, { ca: tls.cert, token: 'A'.repeat(43) });

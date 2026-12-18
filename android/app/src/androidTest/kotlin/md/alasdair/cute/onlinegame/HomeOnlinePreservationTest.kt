@@ -105,7 +105,7 @@ class HomeOnlinePreservationTest {
             .bufferedReader().use { it.readText() }
     ).getJSONObject("response")
 
-    private fun launch(pendingAction: MoveAction? = null, pendingJoin: Boolean = false) {
+    private fun launch(pendingAction: OnlineAction? = null, pendingJoin: Boolean = false) {
         board.enableAccessibilityChecks()
         board.saveWithCaptures(
             "4k3/8/8/8/4P3/8/8/4K2R b K - 0 1",
@@ -126,7 +126,7 @@ class HomeOnlinePreservationTest {
             )
         }
         if (pendingAction != null) {
-            actions.save(SavedPendingAction(TEST_PLAYER_KEY, "game-example", pendingAction))
+            actions.save(SavedPendingAction(TEST_PLAYER_KEY, pendingAction))
         }
         rule.setContent {
             CuteTheme {
@@ -151,9 +151,10 @@ class HomeOnlinePreservationTest {
                     game = { _ ->
                         val destination = remember { OnlineGameSeatViewModel(repository) }
                         val state by destination.uiState.collectAsStateWithLifecycle()
-                        val gameId = (state as? OnlineEntryState.Ready)?.gameId
-                        if (gameId != null) {
-                            val model = remember(gameId) { OnlineGameViewModel(gameId, repository) }
+                        val matchId = (state as? OnlineEntryState.Ready)?.matchId
+                        if (matchId != null) {
+                            val model =
+                                remember(matchId) { OnlineGameViewModel(matchId, repository) }
                             OnlineGameScreen(
                                 model,
                                 onCancel = destination::cancelWaiting,
@@ -183,8 +184,8 @@ class HomeOnlinePreservationTest {
 
     private fun openGame() {
         rule.onNodeWithText("Online play").performClick()
-        await("Resume online game")
-        rule.onNodeWithText("Resume online game").performClick()
+        await("Resume online match")
+        rule.onNodeWithText("Resume online match").performClick()
     }
 
     private fun back() {
@@ -195,7 +196,7 @@ class HomeOnlinePreservationTest {
     private fun homeViaEntry() {
         rule.onNodeWithText("Up").assertDoesNotExist()
         rule.onNodeWithContentDescription("Navigate up").performClick()
-        await("Resume online game")
+        await("Resume online match")
         rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
         rule.onNodeWithContentDescription("Navigate up").performClick()
         rule.onNodeWithText("Pass-and-play").assertExists()
@@ -238,12 +239,12 @@ class HomeOnlinePreservationTest {
 
     @Test fun finalBoardSurvivesHomeWithoutNewGameOrAwardChanges() {
         val json = fixtureResponse("lookup-playing.json")
-        json.getJSONObject("game").put("state", "finished").put(
+        json.getJSONObject("game").put(
             "result",
             JSONObject().put("winner", "white").put("reason", "doubleDeclined")
                 .put("awardHalfPoints", JSONObject().put("white", 2).put("black", 0))
         )
-        response.set(json)
+        response.set(json.withFirstGameAward())
         roundTrip("White wins · Double declined")
         rule.onNodeWithText("White earns 1 point.").assertExists()
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
@@ -287,11 +288,11 @@ class HomeOnlinePreservationTest {
         offline.set(true)
         rule.onNodeWithText("Online play").performClick()
         await("Couldn’t reach the online game service.")
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
         offline.set(false)
         rule.onNodeWithText("Retry").performClick()
-        await("Resume online game")
-        rule.onNodeWithText("Resume online game").performClick()
+        await("Resume online match")
+        rule.onNodeWithText("Resume online match").performClick()
         await("Black to move")
         rule.onNodeWithTag("square-e4").assertContentDescriptionEquals("e4, White pawn")
         assertTrue(submitted.size == 2 && submitted[0] == submitted[1])
@@ -305,12 +306,12 @@ class HomeOnlinePreservationTest {
         offline.set(true)
         rule.onNodeWithText("Online play").performClick()
         await("Couldn’t reach the online game service.")
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
         rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
         offline.set(false)
         rule.onNodeWithText("Retry").performClick()
-        await("Resume online game")
-        rule.onNodeWithText("Resume online game").performClick()
+        await("Resume online match")
+        rule.onNodeWithText("Resume online match").performClick()
         await("White to move")
         rule.onNodeWithText("Offer double").assertExists()
     }
@@ -322,10 +323,10 @@ class HomeOnlinePreservationTest {
         rule.onNodeWithText("Continue").assertExists()
         rule.onNodeWithText("Stop").assertExists()
         rule.onNodeWithText("Offer double").assertDoesNotExist()
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
         back()
-        await("Resume online game")
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        await("Resume online match")
+        rule.onNodeWithText("Join match").assertDoesNotExist()
     }
 
     @Test fun theLocalAutomaticDoublesSwitchLeavesTheOnlineDecisionAlone() {
@@ -360,7 +361,7 @@ class HomeOnlinePreservationTest {
 
     @Test fun automaticResolutionSurvivesHomeAndReturn() {
         val resolved = fixtureResponse("automatic-triggered.json")
-        resolved.getJSONObject("game").put("state", "finished").put("revision", 13)
+        resolved.getJSONObject("game").put("revision", 13)
             .put("pendingAutomatic", JSONObject.NULL)
             .put(
                 "result",
@@ -374,7 +375,7 @@ class HomeOnlinePreservationTest {
                     .put("choices", JSONObject().put("white", "continue").put("black", "stop"))
                     .put("outcome", "whiteContinued")
             )
-        response.set(resolved)
+        response.set(resolved.withFirstGameAward())
 
         roundTrip("White chose Continue. Black chose Stop.")
         rule.onNodeWithText("White wins · Opponent stopped at automatic double").assertExists()
@@ -413,8 +414,8 @@ class HomeOnlinePreservationTest {
         launch(pendingJoin = true)
         repeat(2) {
             rule.onNodeWithText("Online play").performClick()
-            await("Resume online game")
-            rule.onNodeWithText("Join game").assertDoesNotExist()
+            await("Resume online match")
+            rule.onNodeWithText("Join match").assertDoesNotExist()
             rule.onNodeWithText("Invite").assertDoesNotExist()
             assertTrue(requests.load() != null)
             back()
@@ -422,8 +423,8 @@ class HomeOnlinePreservationTest {
             visitLocal()
         }
         rule.onNodeWithText("Online play").performClick()
-        await("Resume online game")
-        rule.onNodeWithText("Resume online game").performClick()
+        await("Resume online match")
+        rule.onNodeWithText("Resume online match").performClick()
         await("Waiting for an opponent")
         rule.onNodeWithText("Cancel waiting").assertExists()
     }

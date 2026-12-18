@@ -21,13 +21,13 @@ struct OnlinePendingJoin: Codable, Equatable {
 
 private struct OnlinePendingCancellation: Codable, Equatable {
     let playerKey: String
-    let gameID: String
+    let matchID: String
     let cancelID: String
 }
 
 private struct OnlinePendingAction: Codable, Equatable {
     let playerKey: String
-    let gameID: String
+    let matchID: String
     let action: OnlineAction
 }
 
@@ -35,7 +35,7 @@ private struct OnlinePendingAction: Codable, Equatable {
 protocol OnlinePendingStore {
     func load() throws -> OnlineAction?
     func save(_ action: OnlineAction) throws
-    func clear() throws
+    func clear(_ action: OnlineAction) throws
     func cancellation() throws -> String?
     func saveCancellation(_ id: String) throws
     func clearCancellation() throws
@@ -54,34 +54,34 @@ protocol OnlinePlayerStore {
     func pendingJoin(for playerKey: String) throws -> OnlinePendingJoin?
     func savePendingJoin(_ join: OnlinePendingJoin) throws
     func clearPendingJoin(for playerKey: String, joinID: String) throws
-    func pendingAction(for playerKey: String, gameID: String) throws -> OnlineAction?
-    func savePendingAction(_ action: OnlineAction, for playerKey: String, gameID: String) throws
-    func clearPendingAction(for playerKey: String, gameID: String) throws
-    func pendingCancellation(for playerKey: String, gameID: String) throws -> String?
-    func savePendingCancellation(_ id: String, for playerKey: String, gameID: String) throws
-    func clearPendingCancellation(for playerKey: String, gameID: String) throws
+    func pendingAction(for playerKey: String, matchID: String) throws -> OnlineAction?
+    func savePendingAction(_ action: OnlineAction, for playerKey: String, matchID: String) throws
+    func clearPendingAction(for playerKey: String, matchID: String, actionID: String) throws
+    func pendingCancellation(for playerKey: String, matchID: String) throws -> String?
+    func savePendingCancellation(_ id: String, for playerKey: String, matchID: String) throws
+    func clearPendingCancellation(for playerKey: String, matchID: String) throws
     /// Clears any pending action or cancellation for this Player, whichever game it belonged to.
     func clearPendingGameRequests(for playerKey: String) throws
 }
 
 extension OnlinePlayerStore {
     /// A game's view of this store, limited to its own Player and game.
-    func pendingStore(playerKey: String, gameID: String) -> any OnlinePendingStore {
-        PlayerScopedPendingStore(store: self, playerKey: playerKey, gameID: gameID)
+    func pendingStore(playerKey: String, matchID: String) -> any OnlinePendingStore {
+        PlayerScopedPendingStore(store: self, playerKey: playerKey, matchID: matchID)
     }
 }
 
 private struct PlayerScopedPendingStore: OnlinePendingStore {
     let store: any OnlinePlayerStore
     let playerKey: String
-    let gameID: String
+    let matchID: String
 
-    func load() throws -> OnlineAction? { try store.pendingAction(for: playerKey, gameID: gameID) }
-    func save(_ action: OnlineAction) throws { try store.savePendingAction(action, for: playerKey, gameID: gameID) }
-    func clear() throws { try store.clearPendingAction(for: playerKey, gameID: gameID) }
-    func cancellation() throws -> String? { try store.pendingCancellation(for: playerKey, gameID: gameID) }
-    func saveCancellation(_ id: String) throws { try store.savePendingCancellation(id, for: playerKey, gameID: gameID) }
-    func clearCancellation() throws { try store.clearPendingCancellation(for: playerKey, gameID: gameID) }
+    func load() throws -> OnlineAction? { try store.pendingAction(for: playerKey, matchID: matchID) }
+    func save(_ action: OnlineAction) throws { try store.savePendingAction(action, for: playerKey, matchID: matchID) }
+    func clear(_ action: OnlineAction) throws { try store.clearPendingAction(for: playerKey, matchID: matchID, actionID: action.actionId) }
+    func cancellation() throws -> String? { try store.pendingCancellation(for: playerKey, matchID: matchID) }
+    func saveCancellation(_ id: String) throws { try store.savePendingCancellation(id, for: playerKey, matchID: matchID) }
+    func clearCancellation() throws { try store.clearPendingCancellation(for: playerKey, matchID: matchID) }
 }
 
 /// One device-only Keychain record holds the sign-in and its Player-scoped pending requests together,
@@ -157,61 +157,59 @@ struct KeychainOnlinePlayerStore: OnlinePlayerStore {
         }
     }
 
-    func pendingAction(for playerKey: String, gameID: String) throws -> OnlineAction? {
-        guard let pending = try read()?.pendingAction, pending.playerKey == playerKey, pending.gameID == gameID else {
+    func pendingAction(for playerKey: String, matchID: String) throws -> OnlineAction? {
+        guard let pending = try read()?.pendingAction, pending.playerKey == playerKey, pending.matchID == matchID else {
             return nil
         }
         return pending.action
     }
 
-    func savePendingAction(_ action: OnlineAction, for playerKey: String, gameID: String) throws {
+    func savePendingAction(_ action: OnlineAction, for playerKey: String, matchID: String) throws {
         try updateSignedIn(as: playerKey) { record in
             if let pending = record.pendingCancellation, pending.playerKey == playerKey {
-                guard pending.gameID != gameID else { throw StoreError(status: errSecDuplicateItem) }
+                guard pending.matchID != matchID else { throw StoreError(status: errSecDuplicateItem) }
                 record.pendingCancellation = nil
             }
             if let existing = record.pendingAction, existing.playerKey == playerKey,
-               existing.gameID == gameID, existing.action.actionId != action.actionId {
+               existing.matchID == matchID, existing.action.actionId != action.actionId {
                 throw StoreError(status: errSecDuplicateItem)
             }
-            record.pendingAction = OnlinePendingAction(playerKey: playerKey, gameID: gameID, action: action)
+            record.pendingAction = OnlinePendingAction(playerKey: playerKey, matchID: matchID, action: action)
         }
     }
 
-    func clearPendingAction(for playerKey: String, gameID: String) throws {
+    func clearPendingAction(for playerKey: String, matchID: String, actionID: String) throws {
         try updateExisting { record in
-            guard let pending = record.pendingAction,
-                  pending.playerKey == playerKey, pending.gameID == gameID else {
-                throw StoreError(status: errSecItemNotFound)
-            }
+            guard let pending = record.pendingAction, pending.playerKey == playerKey,
+                  pending.matchID == matchID, pending.action.actionId == actionID else { return }
             record.pendingAction = nil
         }
     }
 
-    func pendingCancellation(for playerKey: String, gameID: String) throws -> String? {
+    func pendingCancellation(for playerKey: String, matchID: String) throws -> String? {
         guard let pending = try read()?.pendingCancellation,
-              pending.playerKey == playerKey, pending.gameID == gameID else { return nil }
+              pending.playerKey == playerKey, pending.matchID == matchID else { return nil }
         return pending.cancelID
     }
 
-    func savePendingCancellation(_ id: String, for playerKey: String, gameID: String) throws {
+    func savePendingCancellation(_ id: String, for playerKey: String, matchID: String) throws {
         try updateSignedIn(as: playerKey) { record in
             if let pending = record.pendingAction, pending.playerKey == playerKey {
-                guard pending.gameID != gameID else { throw StoreError(status: errSecDuplicateItem) }
+                guard pending.matchID != matchID else { throw StoreError(status: errSecDuplicateItem) }
                 record.pendingAction = nil
             }
             if let existing = record.pendingCancellation, existing.playerKey == playerKey,
-               existing.gameID == gameID, existing.cancelID != id {
+               existing.matchID == matchID, existing.cancelID != id {
                 throw StoreError(status: errSecDuplicateItem)
             }
-            record.pendingCancellation = OnlinePendingCancellation(playerKey: playerKey, gameID: gameID, cancelID: id)
+            record.pendingCancellation = OnlinePendingCancellation(playerKey: playerKey, matchID: matchID, cancelID: id)
         }
     }
 
-    func clearPendingCancellation(for playerKey: String, gameID: String) throws {
+    func clearPendingCancellation(for playerKey: String, matchID: String) throws {
         try updateExisting { record in
             guard let pending = record.pendingCancellation,
-                  pending.playerKey == playerKey, pending.gameID == gameID else {
+                  pending.playerKey == playerKey, pending.matchID == matchID else {
                 throw StoreError(status: errSecItemNotFound)
             }
             record.pendingCancellation = nil

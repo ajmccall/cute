@@ -22,7 +22,7 @@ final class OnlineAutomaticUITests: XCTestCase {
         for _ in 0..<swipes { app.swipeDown() }
         // No other game action is possible while the decision is pending.
         XCTAssertFalse(app.buttons["Offer double"].exists)
-        XCTAssertFalse(app.buttons["Resign"].exists)
+        XCTAssertFalse(app.buttons["Resign game"].exists)
         XCTAssertFalse(app.buttons["Take"].exists)
         XCTAssertFalse(app.staticTexts["Either player can offer"].exists)
         // Automatic doubles are on in every online game: there is no switch here, and the saved local match's
@@ -80,7 +80,7 @@ final class OnlineAutomaticUITests: XCTestCase {
             XCTAssertEqual(app.staticTexts["automaticChoices"].label, "White chose Stop. Black chose Continue.")
             XCTAssertTrue(app.staticTexts["Black earns 1 point."].exists, "The award is at the old stake")
             XCTAssertFalse(app.buttons["Offer double"].exists)
-            XCTAssertFalse(app.buttons["Resign"].exists)
+            XCTAssertFalse(app.buttons["Resign game"].exists)
             try app.performAccessibilityAudit()
             capture(app, "online-game-C24-\(seat)-answered-first")
             app.terminate()
@@ -104,15 +104,15 @@ final class OnlineAutomaticUITests: XCTestCase {
         let app = try open(decision(seat: "white"))
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10), "Native back returns without answering")
-        app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10), "Native back returns without answering")
+        app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["automaticQuestion"].label, "Continue for 2 points?")
         app.terminate()
         // The answer this seat committed before quitting is what the reopened board shows, and only that.
         app.launchEnvironment["CUTE_UITEST_ONLINE_REPLY"] = json(try answered(seat: "white", choice: "stop"))
         app.launch()
-        app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["automaticOwnChoice"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["automaticOwnChoice"].label, "You chose Stop.")
         XCTAssertEqual(app.staticTexts["automaticWaiting"].label, "Waiting for your opponent to answer.")
@@ -145,7 +145,7 @@ final class OnlineAutomaticUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
                                  "CUTE_UITEST_ONLINE_REPLY": json(reply)]
         if let answer { app.launchEnvironment["CUTE_UITEST_ONLINE_MOVE_REPLY"] = json(accepted(answer)) }
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         return app
     }
 
@@ -208,7 +208,7 @@ final class OnlineAutomaticUITests: XCTestCase {
         default: "bothStopped"
         }
         game["revision"] = 14
-        game["state"] = continued ? "playing" : "finished"
+        game["state"] = continued ? "playing" : "betweenGames"
         game["stake"] = continued ? 2 : 1
         game["pendingAutomatic"] = NSNull()
         game["automaticOutcome"] = ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
@@ -220,6 +220,8 @@ final class OnlineAutomaticUITests: XCTestCase {
             case "blackContinued": ["winner": "black", "reason": "opponentStopped", "awardHalfPoints": ["white": 0, "black": 2]]
             default: ["winner": NSNull(), "reason": "bothStopped", "awardHalfPoints": ["white": 1, "black": 1]]
             }
+            let result = try XCTUnwrap(game["result"] as? [String: Any])
+            try setBetweenGames(&game, award: XCTUnwrap(result["awardHalfPoints"] as? [String: Int]))
         }
         reply["game"] = game
         return reply

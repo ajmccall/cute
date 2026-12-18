@@ -70,7 +70,7 @@ class OnlineEntryViewModelTest {
 
     @Test
     fun `a finished game offers both Resume and another Join game`() = runTest {
-        val finished = gameReply(state = Snapshot.State.Finished)
+        val finished = gameReply(state = Snapshot.State.MatchOver)
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> finished }
         phone.service.matchAnswer =
@@ -311,7 +311,7 @@ class OnlineEntryViewModelTest {
         advanceUntilIdle()
         entry.gameOpened("game-1")
         phone.service.lookupAnswer = { _, _ ->
-            gameReply(state = Snapshot.State.Finished, revision = 4)
+            gameReply(state = Snapshot.State.MatchOver, revision = 4)
         }
 
         entry.refreshOnReturn()
@@ -322,7 +322,7 @@ class OnlineEntryViewModelTest {
             OnlineEntryState.SignedIn(
                 "Ada",
                 SignedInGame.Active(
-                    gameReply(state = Snapshot.State.Finished, revision = 4).game,
+                    gameReply(state = Snapshot.State.MatchOver, revision = 4).game,
                     Side.White
                 )
             ),

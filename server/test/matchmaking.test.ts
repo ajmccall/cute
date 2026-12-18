@@ -15,26 +15,28 @@ function isolated(prefix = 'cute-mm-') {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   return { dir, db: join(dir, 'db'), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
-const resetGame = (db: string, id: string) => {
-  const p = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', db, '--game', id], { encoding: 'utf8' });
+const resetMatch = (db: string, id: string) => {
+  const p = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', db, '--match', id], { encoding: 'utf8' });
   assert.equal(p.status, 0, p.stderr);
 };
 // Multiple waiting games cannot coexist through the HTTP API, so seed one by cloning an API-created waiting game.
-function insertClonedWaitingGame(db: string, sourceGameId: string, playerSub: string, gameId: string, created: number) {
+function insertClonedWaitingMatch(db: string, sourceMatchId: string, playerSub: string, matchId: string, created: number) {
   const sqlite = new DatabaseSync(db);
   try {
-    const source = sqlite.prepare('SELECT data FROM games WHERE id=?').get(sourceGameId) as { data: string };
-    const { creator } = sqlite.prepare('SELECT creator FROM matchmaking WHERE game=?').get(sourceGameId) as { creator: 'white' | 'black' };
+    const source = sqlite.prepare('SELECT data FROM matches WHERE id=?').get(sourceMatchId) as { data: string };
+    const { creator } = sqlite.prepare('SELECT creator FROM matchmaking WHERE matchId=?').get(sourceMatchId) as { creator: 'white' | 'black' };
     const player = sqlite.prepare('SELECT id, name FROM players WHERE subject=?').get(playerSub) as { id: string; name: string };
     const game = JSON.parse(source.data);
-    game.id = gameId;
-    game.names = { white: null, black: null };
-    game.names[creator] = player.name;
-    sqlite.prepare('INSERT INTO games (id,whitePlayer,blackPlayer,data,removed) VALUES (?,?,?,?,0)')
-      .run(gameId, creator === 'white' ? player.id : null, creator === 'black' ? player.id : null, JSON.stringify(game));
-    sqlite.prepare('INSERT INTO matchmaking (game,created,deadline,creator) VALUES (?,?,?,?)')
-      .run(gameId, created, created + 86_400_000, creator);
-    sqlite.prepare('UPDATE players SET currentGame=? WHERE id=?').run(gameId, player.id);
+    game.id = randomUUID();
+    game.match.id = matchId;
+    game.match.names = { white: null, black: null };
+    game.match.names[creator] = player.name;
+    sqlite.prepare('INSERT INTO matches (id,firstWhitePlayer,firstBlackPlayer,data,removed) VALUES (?,?,?,?,0)')
+      .run(matchId, creator === 'white' ? player.id : null, creator === 'black' ? player.id : null, JSON.stringify(game));
+    sqlite.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator) VALUES (?,?,?,?)')
+      .run(matchId, created, created + 86_400_000, creator);
+    sqlite.prepare('UPDATE players SET currentMatch=? WHERE id=?').run(matchId, player.id);
+    return game.id as string;
   } finally { sqlite.close(); }
 }
 const cancel = (app: ReturnType<typeof createServer>, token: string, cancelId = randomUUID()) =>
@@ -100,7 +102,7 @@ test('concurrent joins pair once without double-assigning a Seat and isolate gam
     // Each Player can only see their own game; an action in one game does not touch another.
     const gameA = gameIds[0], gameB = gameIds[2];
     const currentA = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(players[0].token) });
-    const action = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(players[0].token), payload: { actionId: randomUUID(), expectedRevision: currentA.json().game.revision, kind: 'resign' } });
+    const action = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(players[0].token), payload: { actionId: randomUUID(), gameId: gameA, expectedRevision: currentA.json().game.revision, kind: 'resign' } });
     assert.ok([200, 422].includes(action.statusCode), action.body);
     for (const index of [0, 1]) {
       const own = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(players[index].token) });
@@ -116,7 +118,7 @@ test('concurrent joins pair once without double-assigning a Seat and isolate gam
     const absent = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(outsider.token) });
     assert.equal(absent.statusCode, 200);
     assert.deepEqual(absent.json(), { game: null });
-    const outsiderAction = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(outsider.token), payload: { actionId: randomUUID(), expectedRevision: 0, kind: 'resign' } });
+    const outsiderAction = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(outsider.token), payload: { actionId: randomUUID(), gameId: gameA, expectedRevision: 0, kind: 'resign' } });
     assert.equal(outsiderAction.statusCode, 422);
     assert.equal(outsiderAction.json().error, 'actionNotAllowed');
   } finally { await app.close(); cleanup(); }
@@ -153,17 +155,15 @@ test('an unmatched waiting game expires after 24 hours, is not matched, and allo
   } finally { await app.close(); cleanup(); }
 });
 
-test('a Player who finishes a newer game and then joins an older waiting game tracks the joined game for lookup, actions, cancellation and another join', async () => {
+test('a Player who ends a newer match and then joins an older waiting match tracks the joined match for lookup, actions, cancellation and another join', async () => {
   const { db, cleanup } = isolated('cute-current-game-');
   const google = createTestGoogle();
   const app = createServer(db, Date.now, undefined, google.verifier);
   try {
-    const { white, black, game: finishedGame, revision } = await playableGame(app, google, { white: 'Cara', black: 'Grace' });
-    const moved = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: 'e2', to: 'e4' } });
-    assert.equal(moved.statusCode, 200, moved.body);
-    const resigned = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(black.token), payload: { actionId: randomUUID(), expectedRevision: moved.json().game.revision, kind: 'resign' } });
-    assert.equal(resigned.statusCode, 200, resigned.body);
-    assert.equal(resigned.json().game.state, 'finished');
+    const { black, game: finishedGame, revision } = await playableGame(app, google, { white: 'Cara', black: 'Grace' });
+    const conceded = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(black.token), payload: { actionId: randomUUID(), gameId: finishedGame.id, expectedRevision: revision, kind: 'leaveMatch' } });
+    assert.equal(conceded.statusCode, 200, conceded.body);
+    assert.equal(conceded.json().game.state, 'matchOver');
 
     const ada = await namedPlayer(app, google, 'Ada', { sub: 'current-game-ada' });
     const waiting = await joinGame(app, ada.token);
@@ -171,7 +171,7 @@ test('a Player who finishes a newer game and then joins an older waiting game tr
     assert.equal(waiting.body.game.state, 'waiting');
     // Put the finished game at a newer stored position than the waiting game it precedes.
     const sqlite = new DatabaseSync(db);
-    try { sqlite.prepare('UPDATE games SET rowid=1000 WHERE id=?').run(finishedGame.id); } finally { sqlite.close(); }
+    try { sqlite.prepare('UPDATE matches SET rowid=1000 WHERE id=?').run(finishedGame.match.id); } finally { sqlite.close(); }
 
     const joined = await joinGame(app, black.token);
     assert.equal(joined.status, 200, JSON.stringify(joined.body));
@@ -186,7 +186,7 @@ test('a Player who finishes a newer game and then joins an older waiting game tr
     assert.equal(lookup.json().game.state, 'playing');
     assert.equal(lookup.json().game.seat, joined.body.seat);
 
-    const action = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(black.token), payload: { actionId: randomUUID(), expectedRevision: 1, kind: 'take' } });
+    const action = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(black.token), payload: { actionId: randomUUID(), gameId: joined.body.game.id, expectedRevision: 1, kind: 'take' } });
     assert.equal(action.statusCode, 422);
     assert.deepEqual(action.json(), { error: 'actionNotAllowed' });
 
@@ -222,8 +222,7 @@ test('the oldest eligible waiting game is chosen when multiple waiting games coe
       const first = await joinGame(app, early.token);
       assert.equal(first.status, 200, JSON.stringify(first.body));
       assert.equal(first.body.game.state, 'waiting');
-      const secondId = randomUUID();
-      insertClonedWaitingGame(db, first.body.game.id, 'oldest-late', secondId, scenario.secondCreated);
+      const secondId = insertClonedWaitingMatch(db, first.body.game.match.id, 'oldest-late', randomUUID(), scenario.secondCreated);
       const expectedId = scenario.expected === 'first' ? first.body.game.id : secondId;
       const expectedCreator = scenario.expected === 'first' ? 'Early' : 'Late';
       const joined = await joinGame(app, joiner.token);
@@ -323,7 +322,7 @@ test('a waiting creator cannot cancel after matching and another Player cannot c
   } finally { await app.close(); cleanup(); }
 });
 
-test('a Player has at most one current game; joining while unfinished is rejected and joining after a finish leaves the opponent board intact', async () => {
+test('a Player has at most one current match; joining while active is rejected and joining after concession leaves the opponent board intact', async () => {
   const { db, cleanup } = isolated('cute-active-');
   const google = createTestGoogle();
   const app = createServer(db, Date.now, undefined, google.verifier);
@@ -335,9 +334,9 @@ test('a Player has at most one current game; joining while unfinished is rejecte
     const activeLookup = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(white.token) });
     const oldId = activeLookup.json().game.id;
     const revision = activeLookup.json().game.revision;
-    const finish = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: { actionId: randomUUID(), expectedRevision: revision, kind: 'resign' } });
+    const finish = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: { actionId: randomUUID(), gameId: oldId, expectedRevision: revision, kind: 'leaveMatch' } });
     assert.equal(finish.statusCode, 200, finish.body);
-    assert.equal(finish.json().game.state, 'finished');
+    assert.equal(finish.json().game.state, 'matchOver');
     const fresh = await joinGame(app, white.token);
     assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
     assert.notEqual(fresh.body.game.id, oldId);
@@ -347,8 +346,8 @@ test('a Player has at most one current game; joining while unfinished is rejecte
     const opponent = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(black.token) });
     assert.equal(opponent.statusCode, 200);
     assert.equal(opponent.json().game.id, oldId);
-    assert.equal(opponent.json().game.state, 'finished');
-    assert.equal(opponent.json().game.result.reason, 'resignation');
+    assert.equal(opponent.json().game.state, 'matchOver');
+    assert.equal(opponent.json().game.match.result.reason, 'concession');
   } finally { await app.close(); cleanup(); }
 });
 
@@ -365,7 +364,7 @@ test('confirmed absence returns 200 null, operator removal returns 410 gameRemov
     const a = await namedPlayer(app, google, 'Ada', { sub: 'removed-a' });
     const b = await namedPlayer(app, google, 'Grace', { sub: 'removed-b' });
     const waiting = await joinGame(app, a.token);
-    resetGame(db, waiting.body.game.id);
+    resetMatch(db, waiting.body.game.match.id);
     const removed = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(a.token) });
     assert.equal(removed.statusCode, 410);
     assert.deepEqual(removed.json(), { error: 'gameRemoved' });
@@ -385,7 +384,7 @@ test('reset during a matched game gives both Players removal while leaving them 
   const app = createServer(db, Date.now, undefined, google.verifier);
   try {
     const { white, black, game } = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
-    resetGame(db, game.id);
+    resetMatch(db, game.match.id);
     for (const player of [white, black]) {
       const lookup = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(player.token) });
       assert.equal(lookup.statusCode, 410);
@@ -400,7 +399,7 @@ test('reset during a matched game gives both Players removal while leaving them 
   } finally { await app.close(); cleanup(); }
 });
 
-test('same Google subject recovers waiting, active and finished games on a new device without old credentials', async () => {
+test('same Google subject recovers waiting, active and completed matches on a new device without old credentials', async () => {
   const { db, cleanup } = isolated('cute-recover-');
   const google = createTestGoogle();
   const app = createServer(db, Date.now, undefined, google.verifier);
@@ -419,10 +418,10 @@ test('same Google subject recovers waiting, active and finished games on a new d
     const other = await namedPlayer(app, google, 'Grace', { sub: 'recover-other' });
     const joined = await joinGame(app, other.token);
     assert.equal((await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(newPhone.token) })).json().game.state, 'playing');
-    const resign = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(joined.body.seat === 'white' ? other.token : newPhone.token), payload: { actionId: randomUUID(), expectedRevision: 1, kind: 'resign' } });
+    const resign = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(joined.body.seat === 'white' ? other.token : newPhone.token), payload: { actionId: randomUUID(), gameId: joined.body.game.id, expectedRevision: 1, kind: 'leaveMatch' } });
     assert.equal(resign.statusCode, 200, resign.body);
     const finished = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(newPhone.token) });
-    assert.equal(finished.json().game.state, 'finished');
+    assert.equal(finished.json().game.state, 'matchOver');
     assert.equal(finished.json().game.id, waiting.body.game.id);
   } finally { await app.close(); cleanup(); }
 });

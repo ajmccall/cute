@@ -26,7 +26,7 @@ Team ID, client IDs, player tokens or private service files.
 ## Service and certificate
 
 Follow [`server/README.md`](../server/README.md) to create a private CA and an IP-matched server
-certificate, start the version 4 database and the HTTPS service bound to the Mac's Wi-Fi address
+certificate, start a fresh version 5 database and the HTTPS service bound to the Mac's Wi-Fi address
 with `--google-client-id <web client ID>`. Start with an empty database: Players are created by
 signing in and choosing a name; there is no provisioning or invite step. Trust only the public CA
 on the device and keep normal system TLS validation; never disable ATS or hostname verification.
@@ -40,7 +40,7 @@ on the device and keep normal system TLS validation; never disable ATS or hostna
 2. Install the public CA for that simulator only:
    `xcrun simctl keychain <UDID> add-root-cert <ca.pem>`.
 3. Launch Cute, choose **Online play**, **Sign in with Google** and complete the system Google
-   sheet. On first sign-in choose a name, then use **Join game** and **Resume online game**.
+   sheet. On first sign-in choose a name, then use **Join match** and **Resume online match**.
 4. Check the captured name and colour while waiting, the opponent's captured name and colour above
    the board, the final board, and have VoiceOver read them. A rename leaves captured Seat names
    unchanged. **Sign out** clears the local sign-in without giving up the Seat.
@@ -54,3 +54,26 @@ The ordinary unit and UI suites run without Google configuration through test-on
 sign-in inputs. `LostJoinReplyUITests` is opt-in through `scripts/check-lost-join ios` and signs in
 through the real Google flow, so it needs the local configuration above and an interactive Google
 account in the simulator; otherwise it skips.
+
+### Online match device checks
+
+`OnlineMatchUITests` checks the match board's accessibility labels and confirmed readiness using the shared
+contract fixtures. Its opt-in `testRealServiceResignationReadinessRestartAndConcessionRequeue` runs the real
+iOS app against the local v3 HTTPS service. Create a fresh test store and two confirmed Players named Ada and
+Grace through `POST /v1/sessions` and `PUT /v1/me/name`. The App uses its ordinary transport: only a test-only
+Keychain account with a confirmed token is seeded. For automated setup, Google keys and ID tokens can be
+controlled outside the app (as in the service suite); this does not show live Google sign-in.
+
+For the lost-reply scenario, place a disposable verified HTTPS proxy in front of the service, as for the
+lost-join check. The proxy must lose Ada's first successful `nextGame` reply, restart the service with the same
+store, and withhold repeats of that receipt while the finished game has not changed. Once Grace is ready and
+colours have swapped, allow the identical replay to return its original accepted revision and latest snapshot.
+Trust only the disposable public CA on the test simulator, with normal hostname and certificate verification.
+Supply `TEST_RUNNER_CUTE_MATCH_ENDPOINT` (proxy), `TEST_RUNNER_CUTE_MATCH_PEER_ENDPOINT` (service),
+`TEST_RUNNER_CUTE_MATCH_ADA` and `TEST_RUNNER_CUTE_MATCH_GRACE` (disposable Player tokens) to `xcodebuild`,
+and select `-only-testing:CuteUITests/OnlineMatchUITests/testRealServiceResignationReadinessRestartAndConcessionRequeue`.
+Keep tokens and raw requests out of evidence. Without those inputs the real-service scenario skips.
+
+For acceptance, listen with VoiceOver: check You–Opponent score order, whole and half point units, target,
+current colours, the Next game and Leave match actions, readiness, and the match result. Automated audits and
+label assertions check the accessibility tree, not spoken output or focus order.

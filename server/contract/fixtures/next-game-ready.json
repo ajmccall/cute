@@ -1,25 +1,24 @@
 {
-  "description": "Retrying the first answer returns its original acceptedRevision with the latest resolved snapshot for that seat.",
+  "description": "One Player is ready; the finished board and award stay visible.",
   "request": {
     "method": "POST",
     "path": "/v1/me/game/actions",
     "seat": "white",
     "body": {
-      "actionId": "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b12",
-      "expectedRevision": 12,
-      "kind": "answerAutomatic",
-      "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
-      "answer": "continue"
+      "actionId": "00000000-0000-4000-8000-000000000301",
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "expectedRevision": 14,
+      "kind": "nextGame"
     }
   },
   "status": 200,
   "response": {
     "seat": "white",
-    "acceptedRevision": 13,
+    "acceptedRevision": 15,
     "game": {
-      "id": "game-example",
-      "revision": 14,
-      "state": "finished",
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 15,
+      "state": "betweenGames",
       "fen": "r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6",
       "inCheck": false,
       "captures": {
@@ -53,6 +52,19 @@
       "names": {
         "white": "Ada",
         "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 2,
+          "black": 0
+        },
+        "ready": {
+          "white": true,
+          "black": false
+        },
+        "result": null
       }
     }
   }

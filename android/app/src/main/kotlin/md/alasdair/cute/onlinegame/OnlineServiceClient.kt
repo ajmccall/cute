@@ -6,6 +6,7 @@ import java.net.URL
 import javax.inject.Inject
 import javax.net.ssl.HttpsURLConnection
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.localgame.data.MatchScore
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -109,9 +110,10 @@ class OnlineServiceClient(
         CancelReply.Other(ServiceReply.Uncertain)
     }
 
-    fun move(playerToken: String, action: MoveAction): ServiceReply {
+    fun move(playerToken: String, action: OnlineAction): ServiceReply {
         val body = JSONObject()
             .put("actionId", action.actionId)
+            .put("gameId", action.gameId)
             .put("expectedRevision", action.expectedRevision)
             .put("kind", action.kind)
         if (action.kind == "move") {
@@ -198,6 +200,7 @@ class OnlineServiceClient(
                         if (it.isNull("yourAnswer")) null else it.getString("yourAnswer")
                     )
                 },
+                match = match(game.getJSONObject("match")),
                 automaticOutcome = game.optJSONObject("automaticOutcome")?.let {
                     val choices = it.getJSONObject("choices")
                     WireOutcome(
@@ -210,6 +213,29 @@ class OnlineServiceClient(
                 }
             ),
             if (json.has("acceptedRevision")) json.getLong("acceptedRevision") else null
+        )
+    }
+
+    private fun match(json: JSONObject): OnlineMatch {
+        val score = json.getJSONObject("scoreHalfPoints")
+        val white = score.getInt("white")
+        val black = score.getInt("black")
+        if (white < 0 || black < 0) throw JSONException("Negative match score")
+        val ready = if (json.isNull("ready")) {
+            null
+        } else {
+            json.getJSONObject("ready").let {
+                MatchReadiness(it.getBoolean("white"), it.getBoolean("black"))
+            }
+        }
+        val result = if (json.isNull("result")) null else json.getJSONObject("result")
+        return OnlineReply.match(
+            json.getString("id"),
+            json.getInt("target"),
+            MatchScore(white, black),
+            ready,
+            result?.takeUnless { it.isNull("winner") }?.getString("winner"),
+            result?.getString("reason")
         )
     }
 
@@ -242,7 +268,7 @@ sealed interface NameReply {
     data object Uncertain : NameReply
 }
 
-data class MoveAction(
+data class OnlineAction(
     val actionId: String,
     val expectedRevision: Long,
     val from: String = "",
@@ -250,7 +276,8 @@ data class MoveAction(
     val promotion: String? = null,
     val kind: String = "move",
     val decisionId: String? = null,
-    val answer: String? = null
+    val answer: String? = null,
+    val gameId: String
 )
 
 sealed interface ServiceReply {

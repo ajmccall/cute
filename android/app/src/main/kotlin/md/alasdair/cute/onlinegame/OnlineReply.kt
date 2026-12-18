@@ -18,6 +18,7 @@ import md.alasdair.cute.localgame.data.MatchScore
  */
 data class Snapshot(
     val id: String,
+    val match: OnlineMatch,
     val revision: Long,
     val state: State,
     /** Null only while the Game waits for an opponent. */
@@ -39,14 +40,43 @@ data class Snapshot(
     /** The names captured on each occupied Seat when it was taken. */
     val names: SeatNames = SeatNames.None
 ) {
-    enum class State { Waiting, Playing, AwaitingDouble, AwaitingAutomatic, Finished }
+    enum class State {
+        Waiting,
+        Playing,
+        AwaitingDouble,
+        AwaitingAutomatic,
+        BetweenGames,
+        MatchOver
+    }
 
     /** Once a Game is played for the highest stake, neither side can offer a double. */
     val atMaximumStake: Boolean get() = stake >= MAX_STAKE
 
+    val canLeaveMatch: Boolean get() = when (state) {
+        State.Playing, State.AwaitingDouble, State.AwaitingAutomatic,
+        State.BetweenGames -> true
+        State.Waiting, State.MatchOver -> false
+    }
+
     companion object {
         const val MAX_STAKE = 64
     }
+}
+
+data class OnlineMatch(
+    val id: String,
+    val target: Int,
+    val score: MatchScore,
+    val ready: MatchReadiness?,
+    val result: MatchResult?
+)
+
+data class MatchReadiness(val white: Boolean, val black: Boolean) {
+    fun of(side: Side): Boolean = if (side == Side.White) white else black
+}
+
+data class MatchResult(val winner: Side?, val reason: Reason) {
+    enum class Reason { TargetReached, Concession }
 }
 
 data class PendingDouble(val offerer: Side, val responder: Side)
@@ -98,17 +128,18 @@ data class AutomaticOutcome(
 internal fun Snapshot.status(seat: Side): BoardStatus? {
     val position = position ?: return null
     if (state == Snapshot.State.AwaitingAutomatic) return null
+    if (state == Snapshot.State.BetweenGames || state == Snapshot.State.MatchOver) {
+        return result?.let { BoardStatus.Finished(it) }
+    }
     val offer = pendingDouble?.takeIf { state == Snapshot.State.AwaitingDouble }
-    val result = result?.takeIf { state == Snapshot.State.Finished }
     return when {
         offer != null && seat == offer.offerer -> BoardStatus.WaitingForAnswer(offer.responder)
         offer != null -> BoardStatus.AnswerDouble(offer.responder)
-        result != null -> BoardStatus.Finished(result)
         else -> BoardStatus.ToMove(position.sideToMove, inCheck = inCheck == true)
     }
 }
 
-/** A Game exactly as the service writes it: each value as its text in the reply. */
+/** Game wire values and the decoded match supplied with every snapshot. */
 internal data class WireGame(
     val id: String,
     val revision: Long,
@@ -124,7 +155,8 @@ internal data class WireGame(
     val result: WireResult? = null,
     val pendingAutomatic: WireAutomatic? = null,
     val automaticOutcome: WireOutcome? = null,
-    val names: WireNames = WireNames(null, null)
+    val names: WireNames = WireNames(null, null),
+    val match: OnlineMatch
 )
 
 internal data class WireNames(val white: String?, val black: String?)
@@ -183,6 +215,7 @@ internal object OnlineReply {
         val (result, award) = wire.result?.let(::ending) ?: Pair(null, null)
         return Snapshot(
             id = wire.id,
+            match = wire.match,
             revision = wire.revision,
             state = state,
             position = position,
@@ -221,6 +254,29 @@ internal object OnlineReply {
         )
     }
 
+    fun match(
+        id: String,
+        target: Int,
+        score: MatchScore,
+        ready: MatchReadiness?,
+        winner: String?,
+        reason: String?
+    ): OnlineMatch {
+        ensure(id.isNotBlank() && target == MatchScore.TARGET) { "Invalid match" }
+        val result = reason?.let {
+            val resultReason = when (it) {
+                "targetReached" -> MatchResult.Reason.TargetReached
+                "concession" -> MatchResult.Reason.Concession
+                else -> untranslatable("match result reason", it)
+            }
+            ensure(resultReason != MatchResult.Reason.Concession || winner != null) {
+                "Concession without a match winner"
+            }
+            MatchResult(winner?.let(::side), resultReason)
+        }
+        return OnlineMatch(id, target, score, ready, result)
+    }
+
     private fun side(name: String): Side = when (name) {
         "white" -> Side.White
         "black" -> Side.Black
@@ -246,7 +302,8 @@ internal object OnlineReply {
         "playing" -> Snapshot.State.Playing
         "awaitingDouble" -> Snapshot.State.AwaitingDouble
         "awaitingAutomatic" -> Snapshot.State.AwaitingAutomatic
-        "finished" -> Snapshot.State.Finished
+        "betweenGames" -> Snapshot.State.BetweenGames
+        "matchOver" -> Snapshot.State.MatchOver
         else -> untranslatable("state", name)
     }
 

@@ -54,7 +54,7 @@ class ClientOnlineGameServiceTest {
         val acted = service.act(
             "https://play.example",
             "player-token",
-            MoveAction("action-1", 1, "e2", "e4")
+            OnlineAction("action-1", 1, "e2", "e4", gameId = FIXTURE_GAME_ID)
         ) as ServiceReply.Game
 
         assertEquals(1L, read.game.revision)

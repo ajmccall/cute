@@ -18,18 +18,18 @@ test('moves, rejected conflicts and lost-reply retry survive restart', async () 
   const google = createTestGoogle();
   let app = createServer(db, Date.now, undefined, google.verifier);
   try {
-    const { white, black, revision } = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
+    const { white, black, revision, game } = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
     const send = (token: string, body: object) => app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(token), payload: body });
-    const whiteMove = { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: 'e2', to: 'e4' };
+    const whiteMove = { actionId: randomUUID(), gameId: game.id, expectedRevision: revision, kind: 'move', from: 'e2', to: 'e4' };
     assert.equal((await send(black.token, whiteMove)).statusCode, 422);
     const committed = await send(white.token, whiteMove);
     assert.equal(committed.statusCode, 200, committed.body);
     assert.equal(committed.json().acceptedRevision, revision + 1);
     assert.equal(committed.json().seat, 'white');
     assert.equal(committed.json().game.seat, 'white');
-    const stale = { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: 'e7', to: 'e5' };
+    const stale = { actionId: randomUUID(), gameId: game.id, expectedRevision: revision, kind: 'move', from: 'e7', to: 'e5' };
     assert.deepEqual((await send(black.token, stale)).json(), { error: 'staleRevision' });
-    const blackMove = { ...stale, actionId: randomUUID(), expectedRevision: revision + 1 };
+    const blackMove = { ...stale, actionId: randomUUID(), gameId: game.id, expectedRevision: revision + 1 };
     assert.equal((await send(black.token, blackMove)).statusCode, 200);
     await app.close();
     app = createServer(db, Date.now, undefined, google.verifier);
@@ -50,8 +50,8 @@ test('conflicting actions at one revision commit at most one move', async () => 
   const google = createTestGoogle();
   const app = createServer(db, Date.now, undefined, google.verifier);
   try {
-    const { white, black, revision } = await playableGame(app, google);
-    const send = (to: string) => app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: 'e2', to } });
+    const { white, black, revision, game } = await playableGame(app, google);
+    const send = (to: string) => app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: { actionId: randomUUID(), gameId: game.id, expectedRevision: revision, kind: 'move', from: 'e2', to } });
     const responses = await Promise.all([send('e3'), send('e4')]);
     assert.deepEqual(responses.map(r => r.statusCode).sort(), [200, 409]);
     const rejected = responses.find(r => r.statusCode === 409)!;
@@ -76,12 +76,12 @@ test('action receipts are keyed by Player and never cross Player or game boundar
     const dJoin = await join(app, d.token);
     assert.equal(cJoin.body.game.id, dJoin.body.game.id);
     const sharedActionId = randomUUID();
-    const firstMove = { actionId: sharedActionId, expectedRevision: first.revision, kind: 'move', from: 'e2', to: 'e4' };
+    const firstMove = { actionId: sharedActionId, gameId: first.game.id, expectedRevision: first.revision, kind: 'move', from: 'e2', to: 'e4' };
     const firstReply = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(first.white.token), payload: firstMove });
     assert.equal(firstReply.statusCode, 200, firstReply.body);
     const otherRevision = dJoin.body.game.revision;
     const otherWhite = cJoin.body.seat === 'white' ? c.token : d.token;
-    const secondReply = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(otherWhite), payload: { actionId: sharedActionId, expectedRevision: otherRevision, kind: 'move', from: 'e2', to: 'e4' } });
+    const secondReply = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(otherWhite), payload: { actionId: sharedActionId, gameId: dJoin.body.game.id, expectedRevision: otherRevision, kind: 'move', from: 'e2', to: 'e4' } });
     assert.equal(secondReply.statusCode, 200, secondReply.body);
     assert.notEqual(secondReply.json().game.id, firstReply.json().game.id);
     assert.equal(secondReply.json().game.id, cJoin.body.game.id);
@@ -100,10 +100,10 @@ test('a removed game rejects action retries and fresh actions with 410 instead o
   const app = createServer(db, Date.now, undefined, google.verifier);
   try {
     const { white, black, revision, game } = await playableGame(app, google);
-    const move = { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: 'e2', to: 'e4' };
+    const move = { actionId: randomUUID(), gameId: game.id, expectedRevision: revision, kind: 'move', from: 'e2', to: 'e4' };
     const accepted = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: move });
     assert.equal(accepted.statusCode, 200, accepted.body);
-    const p = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', db, '--game', game.id], { encoding: 'utf8' });
+    const p = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', db, '--match', game.match.id], { encoding: 'utf8' });
     assert.equal(p.status, 0, p.stderr);
     const retry = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: move });
     assert.equal(retry.statusCode, 410);
@@ -111,7 +111,7 @@ test('a removed game rejects action retries and fresh actions with 410 instead o
     const changedRetry = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: { ...move, to: 'e3' } });
     assert.equal(changedRetry.statusCode, 410);
     assert.deepEqual(changedRetry.json(), { error: 'gameRemoved' });
-    const fresh = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(black.token), payload: { actionId: randomUUID(), expectedRevision: revision + 1, kind: 'move', from: 'e7', to: 'e5' } });
+    const fresh = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(black.token), payload: { actionId: randomUUID(), gameId: game.id, expectedRevision: revision + 1, kind: 'move', from: 'e7', to: 'e5' } });
     assert.equal(fresh.statusCode, 410);
     assert.deepEqual(fresh.json(), { error: 'gameRemoved' });
   } finally { await app.close(); cleanup(); }

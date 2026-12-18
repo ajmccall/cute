@@ -35,6 +35,15 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		A10000000000000000000008 /* Online contract fixtures */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = "../server/contract/fixtures";
+			sourceTree = "<group>";
+		};
 		48869D3FEE12A35ECE70ECE0 /* CuteUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			explicitFileTypes = {
@@ -93,6 +102,7 @@
 				B2F140535D40E239E2B0DD89 /* Cute */,
 				7FE17DF7FEFC1DB6759AC7B4 /* CuteTests */,
 				48869D3FEE12A35ECE70ECE0 /* CuteUITests */,
+				A10000000000000000000008 /* Online contract fixtures */,
 				566694F0F33ADCE308C689CF /* Products */,
 			);
 			sourceTree = "<group>";
@@ -114,6 +124,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				48869D3FEE12A35ECE70ECE0 /* CuteUITests */,
+				A10000000000000000000008 /* Online contract fixtures */,
 			);
 			name = CuteUITests;
 			packageProductDependencies = (
@@ -159,6 +170,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				7FE17DF7FEFC1DB6759AC7B4 /* CuteTests */,
+				A10000000000000000000008 /* Online contract fixtures */,
 			);
 			name = CuteTests;
 			packageProductDependencies = (

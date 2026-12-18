@@ -122,8 +122,8 @@ class OnlineEntryTest {
         screen(repository(Unreachable), Unreachable)
         rule.onNodeWithText("Online play").performClick()
         await("Sign in with Google")
-        rule.onNodeWithText("Join game").assertDoesNotExist()
-        rule.onNodeWithText("Resume online game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Resume online match").assertDoesNotExist()
 
         rule.onNodeWithText("Sign in with Google").performClick()
 
@@ -214,7 +214,7 @@ class OnlineEntryTest {
 
         rule.onNodeWithText("Sign in with Google").performClick()
 
-        await("Resume online game")
+        await("Resume online match")
         rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
         assertEquals("player-token", signIns.load()?.playerToken)
     }
@@ -241,8 +241,8 @@ class OnlineEntryTest {
         rule.onNodeWithText("Sign in with Google").performClick()
 
         await("Couldn’t reach the online game service.")
-        rule.onNodeWithText("Join game").assertDoesNotExist()
-        rule.onNodeWithText("Resume online game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Resume online match").assertDoesNotExist()
         assertNull(signIns.load())
 
         fail = false
@@ -272,7 +272,7 @@ class OnlineEntryTest {
 
         rule.onNodeWithText("Save name").performClick()
 
-        await("Join game")
+        await("Join match")
         rule.onNodeWithText("Change name").assertExists()
         rule.onNodeWithText("Sign out").assertExists()
         rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
@@ -298,8 +298,8 @@ class OnlineEntryTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
         await("Sign in with Google")
-        rule.onNodeWithText("Join game").assertDoesNotExist()
-        rule.onNodeWithText("Resume online game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Resume online match").assertDoesNotExist()
         rule.waitUntil(5_000) { runCatching { signIns.load() }.getOrNull() == null }
     }
 
@@ -316,7 +316,7 @@ class OnlineEntryTest {
         screen(repository(transport), transport)
         rule.onNodeWithText("Online play").performClick()
 
-        await("Resume online game")
+        await("Resume online match")
         rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
         assertEquals(0, google.calls)
     }
@@ -335,7 +335,7 @@ class OnlineEntryTest {
         }
         screen(repository(transport), transport)
         rule.onNodeWithText("Online play").performClick()
-        await("Resume online game")
+        await("Resume online match")
 
         rule.onNodeWithText("Change name").performClick()
         await("Save name")
@@ -359,7 +359,7 @@ class OnlineEntryTest {
 
         await("Sign in with Google")
         assertNull(signIns.load())
-        rule.onNodeWithText("Resume online game").assertDoesNotExist()
+        rule.onNodeWithText("Resume online match").assertDoesNotExist()
     }
 
     @Test
@@ -373,7 +373,7 @@ class OnlineEntryTest {
 
         await("You’ve been signed out. Sign in again to continue.")
         rule.onNodeWithText("Sign in with Google").assertExists()
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
         assertNull(signIns.load())
     }
 
@@ -392,13 +392,13 @@ class OnlineEntryTest {
         screen(repository(transport), transport)
         rule.onNodeWithText("Online play").performClick()
         await("Couldn’t reach the online game service.")
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
         rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
 
         fail = false
         rule.onNodeWithText("Retry").performClick()
 
-        await("Join game")
+        await("Join match")
         assertTrue(signIns.load() != null)
     }
 
@@ -411,7 +411,7 @@ class OnlineEntryTest {
                 method == "GET" && url.endsWith("/v1/me/game") ->
                     HttpResponse(410, """{"error":"gameExpired"}""")
                 method == "POST" && url.endsWith("/v1/me/joins") ->
-                    HttpResponse(200, fixture("join-waiting").replace("game-example", "game-new"))
+                    HttpResponse(200, fixture("join-waiting").replace(FIXTURE_GAME_ID, "game-new"))
                 else -> HttpResponse(500, "{}")
             }
         }
@@ -420,7 +420,7 @@ class OnlineEntryTest {
         rule.onNodeWithText("Online play").performClick()
 
         await("Your waiting game expired.")
-        rule.onNodeWithText("Join game").performClick()
+        rule.onNodeWithText("Join match").performClick()
         await("Game destination")
 
         val status = repository.status.value as
@@ -445,8 +445,8 @@ class OnlineEntryTest {
         screen(repository(transport), transport)
         rule.onNodeWithText("Online play").performClick()
 
-        await("This game is no longer available.")
-        rule.onNodeWithText("Join game").assertExists()
+        await("This match is no longer available.")
+        rule.onNodeWithText("Join match").assertExists()
     }
 
     @Test
@@ -494,7 +494,7 @@ class OnlineEntryTest {
         rule.onNodeWithText("Retry").performClick()
 
         await("Your waiting game was cancelled.")
-        rule.onNodeWithText("Join game").assertExists()
+        rule.onNodeWithText("Join match").assertExists()
         assertEquals(listOf(cancelId, cancelId), sentIds)
         assertNull(requests.load())
     }
