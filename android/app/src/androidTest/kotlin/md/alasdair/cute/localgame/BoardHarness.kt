@@ -1,22 +1,33 @@
 package md.alasdair.cute.localgame
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -43,6 +54,13 @@ class BoardHarness(private val rule: BoardRule) {
     val gameFile = File(folder, FileGameRepository.FILE_NAME)
     private var launches by mutableIntStateOf(0)
 
+    /** Each haptic the board has given, in order. */
+    val haptics = mutableListOf<HapticFeedbackType>()
+
+    /** How many times the board has asked to go Home. */
+    var homeTaps = 0
+        private set
+
     fun seed(fen: String) = runBlocking {
         FileGameRepository(gameFile, Dispatchers.IO).save(GameRecord(positionFromFen(fen), null))
     }
@@ -66,12 +84,15 @@ class BoardHarness(private val rule: BoardRule) {
     fun launch() {
         rule.setContent {
             CuteTheme {
-                key(launches) {
-                    BoardRoute(
-                        remember {
-                            LocalGameViewModel(FileGameRepository(gameFile, Dispatchers.IO))
-                        }
-                    )
+                CompositionLocalProvider(LocalHapticFeedback provides recorder) {
+                    key(launches) {
+                        BoardRoute(
+                            remember {
+                                LocalGameViewModel(FileGameRepository(gameFile, Dispatchers.IO))
+                            },
+                            onHome = { homeTaps++ }
+                        )
+                    }
                 }
             }
         }
@@ -80,6 +101,12 @@ class BoardHarness(private val rule: BoardRule) {
     /** Checks accessibility on every action, exempting only board-square touch-target size. */
     fun enableAccessibilityChecks() {
         rule.enableAccessibilityChecks(boardAccessibilityValidator())
+    }
+
+    private val recorder = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+            haptics += hapticFeedbackType
+        }
     }
 
     fun relaunch() {
@@ -105,6 +132,93 @@ class BoardHarness(private val rule: BoardRule) {
         }
     }
 
+    /** The band above's heading: its headline as text, all of it as its description. */
+    fun status(): SemanticsNodeInteraction = rule.onNodeWithTag("status")
+
+    /**
+     * Waits, at most five seconds, for the band above to read [spoken]: its eyebrow, headline
+     * and caption or reason line, as a screen reader reads them.
+     */
+    fun awaitStatus(spoken: String) {
+        rule.waitUntil(TIMEOUT) {
+            rule.onAllNodes(hasTestTag("status") and hasContentDescription(spoken))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** Taps the open confirmation's action: Resign, Agree draw or Start new match. */
+    fun confirm() = rule.onNodeWithTag("confirm-action").performClick()
+
+    /** Closes the open confirmation without changing anything. */
+    fun keepPlaying() = tapText("Keep playing")
+
+    /** Opens More from the band below. */
+    fun openMore() = tapText("More")
+
+    /** Closes More with Done. */
+    fun closeMore() = tapText("Done")
+
+    /** The Automatic doubles switch, in More, which must be open. */
+    fun automaticDoubles(): SemanticsNodeInteraction = rule.onNodeWithText("Automatic doubles")
+
+    /** Turns the Automatic doubles switch over in More, then closes More. */
+    fun toggleAutomaticDoubles() {
+        openMore()
+        automaticDoubles().performClick()
+        closeMore()
+    }
+
+    /** Asks for a new match from More while a game is in play. */
+    fun newMatchFromMore() {
+        openMore()
+        tapText("New match")
+    }
+
+    /** The doubling cube, wherever it is: on a strip or in the centre of the board. */
+    fun cube(): SemanticsNodeInteraction = rule.onNodeWithTag("cube")
+
+    /** Double-taps the cube, as a player offers or takes a double with it. */
+    fun doubleTapCube() {
+        cube().performScrollTo().performTouchInput { doubleClick() }
+    }
+
+    /** Offers a double as the side to move, by double-tapping the cube. */
+    fun offer() = doubleTapCube()
+
+    /** The centre, in the root, of the element tagged [tag], such as `board` or `strip-White`. */
+    fun centreOf(tag: String): Offset =
+        rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.center
+
+    /**
+     * Drags the cube from its centre and lets go at [point] in the root, moving in small steps
+     * as a finger does.
+     */
+    fun dragCube(point: Offset) {
+        val from = cube().performScrollTo().fetchSemanticsNode().boundsInRoot.center
+        cube().performTouchInput {
+            down(center)
+            val step = (point - from) / DRAG_STEPS.toFloat()
+            repeat(DRAG_STEPS) { moveBy(step) }
+            up()
+        }
+    }
+
+    /** Performs the cube's screen-reader action [label], as TalkBack's actions menu does. */
+    fun performCubeAction(label: String) {
+        val actions = cube().fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        rule.runOnUiThread { actions.single { it.label == label }.action() }
+    }
+
+    /** Asserts whether the cube offers a screen reader the action [label]. */
+    fun assertCubeAction(label: String, present: Boolean = true) {
+        cube().assert(
+            SemanticsMatcher("cube action $label ${if (present) "present" else "absent"}") {
+                val actions = it.config.getOrElse(SemanticsActions.CustomActions) { emptyList() }
+                actions.any { action -> action.label == label } == present
+            }
+        )
+    }
+
     fun assertSquare(name: String, label: String, state: String? = null) {
         square(name).assertContentDescriptionEquals(label)
         square(name).assert(
@@ -118,5 +232,6 @@ class BoardHarness(private val rule: BoardRule) {
 
     companion object {
         const val TIMEOUT = 5_000L
+        private const val DRAG_STEPS = 12
     }
 }

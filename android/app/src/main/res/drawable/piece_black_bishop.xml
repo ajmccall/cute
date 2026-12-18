@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Converted from docs/design/system/assets/Pieces/black-bishop.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:pathData="M23 88 Q21 88 21 86 L21 81 Q21 78 24 78 L28 78 L30 76 C36 70 41 64 42 56 L36 56 Q34 54 36 52 L41 50 L38 46 C34 36 38 26 50 17 C62 26 66 36 62 46 L59 50 L64 52 Q66 54 64 56 L58 56 C59 64 64 70 70 76 L72 78 L76 78 Q79 78 79 81 L79 86 Q79 88 77 88 Z"
+        android:fillColor="#111111"
+        android:strokeColor="#111111"
+        android:strokeWidth="3.4"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M45.5,12.0a4.5,4.5 0,1 0,9,0a4.5,4.5 0,1 0,-9,0Z"
+        android:fillColor="#111111"
+        android:strokeColor="#111111"
+        android:strokeWidth="3.4"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M55 27 L46 39"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M38 52 L62 52"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M30 78 L70 78"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+</vector>

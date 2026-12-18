@@ -23,7 +23,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import md.alasdair.cute.R
-import md.alasdair.cute.localgame.rightToOffer
 import md.alasdair.cute.ui.components.BodyText
 import md.alasdair.cute.ui.components.CuteButton
 import md.alasdair.cute.ui.components.OutsideGameScreen

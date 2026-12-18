@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Converted from docs/design/system/assets/Pieces/black-rook.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:pathData="M23 88 Q21 88 21 86 L21 81 Q21 78 24 78 L29 78 L31 72 L33 40 L28 36 L28 18 L37 18 L37 25 L45 25 L45 18 L55 18 L55 25 L63 25 L63 18 L72 18 L72 36 L67 40 L69 72 L71 78 L76 78 Q79 78 79 81 L79 86 Q79 88 77 88 Z"
+        android:fillColor="#111111"
+        android:strokeColor="#111111"
+        android:strokeWidth="3.4"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M30 36 L70 36"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M32 72 L68 72"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M30 78 L70 78"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+</vector>

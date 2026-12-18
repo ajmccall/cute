@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Converted from docs/design/system/assets/Pieces/white-knight.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:pathData="M23 88 Q21 88 21 86 L21 81 Q21 78 24 78 L30 78 C31 68 38 61 47 55 C40 57 31 59 25 55 C18 51 19 44 24 39 C31 31 38 24 45 20 L47 11 L54 18 C67 21 76 34 75 52 C74 62 71 70 70 78 L76 78 Q79 78 79 81 L79 86 Q79 88 77 88 Z"
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#111111"
+        android:strokeWidth="3.4"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M30 78 L70 78"
+        android:strokeColor="#111111"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M38.2,31.0a2.8,2.8 0,1 0,5.6,0a2.8,2.8 0,1 0,-5.6,0Z"
+        android:fillColor="#111111" />
+</vector>

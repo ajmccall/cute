@@ -246,7 +246,15 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
                     game = if (saved) record else it.game,
                     selection = null,
                     destinations = emptySet(),
-                    saveStatus = if (saved) SaveStatus.Idle else SaveStatus.GameNotSaved(record)
+                    saveStatus = if (saved) SaveStatus.Idle else SaveStatus.GameNotSaved(record),
+                    // A pending offer answered with the game going on is a take.
+                    took = if (saved) {
+                        it.game?.cube?.pending == true &&
+                            !record.cube.pending &&
+                            record.result == null
+                    } else {
+                        it.took
+                    }
                 )
             }
         }

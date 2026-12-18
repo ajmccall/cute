@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CuteTheme {
                 CuteNavigation(
-                    local = { BoardRoute() },
+                    local = { home -> BoardRoute(onHome = home) },
                     online = { resume, chooseName, up ->
                         OnlineEntryRoute(
                             onResume = resume,

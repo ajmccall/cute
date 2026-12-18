@@ -113,6 +113,21 @@ class DoublingCubeTest {
         }
 
     @Test
+    fun `the take is told under the turn until the next move`() = runTest {
+        val game = device.launch()
+        game.onOfferDoubleRequested()
+
+        game.onDoubleTaken()
+
+        assertEquals(Took(Side.Black, 2), GameScreen.of(game.state)?.above?.took)
+        game.onSquareTapped(sq("e2"))
+        assertEquals(Took(Side.Black, 2), GameScreen.of(game.state)?.above?.took)
+        game.move("e2", "e4")
+        assertEquals(AFTER_E4, game.state.fen)
+        assertNull(GameScreen.of(game.state)?.above?.took)
+    }
+
+    @Test
     fun `declining ends the game without a move, won by the offerer at the old stake`() = runTest {
         val game = device.launch()
         game.onOfferDoubleRequested()
