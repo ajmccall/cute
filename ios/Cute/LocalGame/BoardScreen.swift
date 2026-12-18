@@ -79,8 +79,10 @@ struct BoardScreen: View {
                     VStack(spacing: Theme.space1) {
                         strip(game.sideAtBottom.opponent)
                         board(width: viewport.size.width)
+                            .zIndex(1)
                         strip(game.sideAtBottom)
                     }
+                    .zIndex(1)
                     bandBelow
                 }
                 .frame(minHeight: viewport.size.height)
@@ -109,11 +111,16 @@ struct BoardScreen: View {
             promotion: promotion, interactive: confirmation == nil, tap: game.tap)
         .frame(width: width, height: width)
         .overlay(alignment: .top) {
-            confirmationDialog
-                .padding(.horizontal, Theme.space6)
-                .padding(.top, 104)
+            // 104 below the board's top edge, or higher, or scrolling within the board, as the text size needs.
+            ViewThatFits(in: .vertical) {
+                confirmationDialog.padding(.top, 104)
+                confirmationDialog.padding(.top, Theme.space2)
+                ScrollView { confirmationDialog }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .padding(.vertical, Theme.space2)
+            }
+            .padding(.horizontal, Theme.space6)
         }
-        .zIndex(1)
     }
 
     // MARK: Band below

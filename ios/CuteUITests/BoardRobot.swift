@@ -230,7 +230,7 @@ struct BoardRobot {
     }
 
     private func performAudit(scrolledEdgeText: [XCUIElement], coverage: inout ScrollContrastCoverage<ScrollAuditIdentity>,
-                              contrastOnly: Bool = false) throws {
+                              contrastOnly: Bool = false, hitRegionRecheck: Bool = false) throws {
         // XCTest's callback is escaping, but completes synchronously with this audit.
         var currentCoverage = coverage
         defer { coverage = currentCoverage }
@@ -241,7 +241,16 @@ struct BoardRobot {
             let frame = element.frame
             return frame.intersects(window) && !window.contains(frame)
         }
-        try app.performAccessibilityAudit(for: contrastOnly ? .contrast : .all) { issue in
+        // A hit area reported on an element that is gone by the time it is resolved belongs to something that was
+        // still settling, such as the system Back's glass or a transition. It isn't waived: once the screen has
+        // settled the hit areas are audited again, and any report then fails the test.
+        var sawUnresolvedHitArea = false
+        let types: XCUIAccessibilityAuditType = hitRegionRecheck ? .hitRegion : contrastOnly ? .contrast : .all
+        try app.performAccessibilityAudit(for: types) { issue in
+            if !hitRegionRecheck && issue.auditType == .hitRegion && issue.element == nil {
+                sawUnresolvedHitArea = true
+                return true
+            }
             // Stock bordered buttons are reported as "partially" supporting Dynamic Type, though their labels
             // grow and wrap up to the largest accessibility size (checked by screenshot at
             // accessibility-extra-extra-extra-large).
@@ -303,6 +312,11 @@ struct BoardRobot {
             }
             print("Accessibility audit issue: \(issue.compactDescription) on \(issue.element?.debugDescription ?? "no element")")
             return false
+        }
+        if sawUnresolvedHitArea {
+            print("Hit area reported on an element that had gone: auditing hit areas again once settled")
+            sleep(2)
+            try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, hitRegionRecheck: true)
         }
     }
 

@@ -10,12 +10,17 @@ struct BandAbove<Below: View>: View {
     var reserving: [BandAboveContent] = []
     var focus: AccessibilityFocusState<Bool>.Binding
     @ViewBuilder let below: Below
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// At accessibility text sizes the tallest contents would fill the first screen with empty band, so the band
+    /// takes only what it says; how the screen keeps the board in place there is the large-text layout's (#179).
+    private var reserved: [BandAboveContent] { dynamicTypeSize.isAccessibilitySize ? [] : reserving }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space2) {
             ZStack(alignment: .bottomLeading) {
-                ForEach(reserving.indices, id: \.self) { index in
-                    BandAboveText(content: reserving[index])
+                ForEach(reserved.indices, id: \.self) { index in
+                    BandAboveText(content: reserved[index])
                 }
                 .hidden()
                 .accessibilityHidden(true)
