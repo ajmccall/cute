@@ -13,6 +13,7 @@ struct BoardScreen: View {
     @State private var showingMore = false
     /// New match chosen in More: asked once More has closed.
     @State private var confirmAfterMore: Confirmation?
+    @State private var cubeArena = CubeArena()
     @AccessibilityFocusState private var headlineFocused: Bool
 
     enum Confirmation: Identifiable {
@@ -79,6 +80,7 @@ struct BoardScreen: View {
                     VStack(spacing: Theme.space1) {
                         strip(game.sideAtBottom.opponent)
                         board(width: viewport.size.width)
+                            .cubeTarget(.board, in: cubeArena)
                             .zIndex(1)
                         strip(game.sideAtBottom)
                     }
@@ -86,16 +88,36 @@ struct BoardScreen: View {
                     bandBelow
                 }
                 .frame(minHeight: viewport.size.height)
+                .cubeArena(cubeArena)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
     }
 
     private func strip(_ side: PieceColor) -> some View {
-        let cube = game.cube.flatMap { cube in cube.place == .strip(side) ? cube : nil }
+        let cube = shownCube.flatMap { cube in cube.place == .strip(side) ? cube : nil }
         return PlayerStrip(side: side, captures: game.captures, lead: game.materialLead,
                            showsToMove: game.isInPlay && !game.isBoardLocked && game.position.sideToMove == side,
-                           cube: cube)
+                           cube: cube, performCube: performCube)
+            .cubeTarget(.strip(side), in: cubeArena)
+            // A cube dragged from this strip passes over the board.
+            .zIndex(cubeArena.dragging == .strip(side) ? 2 : 0)
+    }
+
+    /// The cube, paused like the game actions while a confirmation is open.
+    private var shownCube: CubeDisplay? {
+        guard var cube = game.cube else { return nil }
+        if confirmation != nil { cube.control = .none }
+        return cube
+    }
+
+    /// Does what a cube gesture or its screen-reader action asks; true when it was saved.
+    private func performCube(_ action: CubeAction) -> Bool {
+        switch action {
+        case .double: game.offerDouble()
+        case .take: game.takeDouble()
+        case .decline: game.declineDouble()
+        }
     }
 
     private func board(width: CGFloat) -> some View {
@@ -107,7 +129,7 @@ struct BoardScreen: View {
             destinations: game.isChoosingPromotion ? [] : game.legalDestinations,
             checked: game.checkedKing, locked: game.isBoardLocked || confirmation != nil,
             summary: game.boardSummary,
-            centreCube: game.cube.flatMap { $0.place == .centre ? $0 : nil },
+            centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
             promotion: promotion, interactive: confirmation == nil, tap: game.tap)
         .frame(width: width, height: width)
         .overlay {
@@ -159,21 +181,18 @@ struct BoardScreen: View {
     private var bandBelowRow: some View {
         let paused = confirmation != nil
         switch game.bandBelow {
-        case let .actions(canOfferDouble):
+        case .actions:
             ButtonRow {
                 Button("Agree draw") { confirmation = .agreeDraw }
                 Button("Resign") { confirmation = .resign }
-                // Until the cube is the control (#176), the double is offered from here.
-                Button("Offer double", action: game.offerDouble)
-                    .disabled(!canOfferDouble)
                 Button("More") { showingMore = true }
             }
             .buttonStyle(.gameAction)
             .disabled(paused)
         case let .doubleAnswers(take, decline):
             ButtonRow {
-                AnswerButton(answer: take, action: game.takeDouble)
-                AnswerButton(answer: decline, action: game.declineDouble)
+                AnswerButton(answer: take) { game.takeDouble() }
+                AnswerButton(answer: decline) { game.declineDouble() }
             }
         case let .automaticAnswers(continuing, stop):
             ButtonRow {

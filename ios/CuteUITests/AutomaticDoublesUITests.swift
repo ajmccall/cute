@@ -21,7 +21,7 @@ final class AutomaticDoublesUITests: XCTestCase {
         board.launch(seedFile: seed)
         board.expectStatus("Black to answer. White doubles to 4.")
         board.app.buttons["Take"].tap()
-        board.expectStatus("White to move.")
+        board.expectStatus("White to move. Black took 4.")
         board.expectCube("Doubling cube at 4, on Black's side.")
         board.toggleAutomaticDoubles()
         board.tap("e2", "e4")
@@ -87,10 +87,10 @@ final class AutomaticDoublesUITests: XCTestCase {
         board.app.buttons["Continue"].tap(); board.app.buttons["Continue"].tap()
         board.expectStatus("Black to move.")
         board.expectCube("Doubling cube at 4, on White's side.")
-        XCTAssertFalse(board.offerDouble.isEnabled)
+        XCTAssertFalse(board.cube.isEnabled)
         board.tap("h8", "h7")
         board.expectStatus("White to move.")
-        XCTAssertTrue(board.offerDouble.isEnabled)
+        XCTAssertTrue(board.cube.isEnabled)
     }
 
     @MainActor func testCheckmatePrecedesAutomaticPromptAndBothStopCanDrawTheMatch() throws {
@@ -142,7 +142,7 @@ final class AutomaticDoublesUITests: XCTestCase {
         board.app.buttons["Continue"].tap(); board.app.buttons["Continue"].tap()
         board.expectStatus("Black to move.")
         board.expectCube("Doubling cube at 64, on White's side.")
-        XCTAssertFalse(board.offerDouble.isEnabled)
+        XCTAssertFalse(board.cube.isEnabled)
         try board.auditAccessibility()
 
         board.launch(seedFile: DoublingUITests.savedGame(fen, stake: 64, nextDoubler: "white"))
@@ -177,7 +177,7 @@ final class AutomaticDoublesUITests: XCTestCase {
         let board = BoardRobot()
         board.launch(seed: "4k2r/8/8/8/8/8/4P3/R3K3 w - -")
         XCTAssertEqual(switchValue(board), "0")
-        board.offerDouble.tap()
+        board.doubleTapCube()
         // While a doubling decision waits, More isn't shown.
         XCTAssertFalse(board.app.buttons["More"].exists)
         board.app.buttons["Take"].tap()

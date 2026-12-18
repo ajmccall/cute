@@ -27,7 +27,7 @@ final class MatchUITests: XCTestCase {
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C10", to: self)
 
-        board.offerDouble.tap()
+        board.doubleTapCube()
         board.expectStatus("Black to answer. White doubles to 2.")
         board.expectLedger(white: "0 points", black: "0 points")
         try board.auditAccessibility()
@@ -60,7 +60,7 @@ final class MatchUITests: XCTestCase {
         XCTAssertTrue(board.app.buttons["New match"].exists)
         XCTAssertTrue(board.app.buttons["More"].exists)
         XCTAssertFalse(board.app.buttons["Resign"].exists)
-        XCTAssertFalse(board.offerDouble.exists)
+        XCTAssertFalse(board.cube.isEnabled)
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C10-C11-draw", to: self)
 
@@ -71,7 +71,7 @@ final class MatchUITests: XCTestCase {
         board.expectSquare("e2", "e2, White pawn")
         board.expectSquare("e4", "e4, Empty")
         board.expectCube("Doubling cube at 1, free.")
-        XCTAssertTrue(board.offerDouble.isEnabled)
+        XCTAssertTrue(board.cube.isEnabled)
         XCTAssertFalse(board.app.buttons["Next game"].exists)
         board.expectLedger(white: "3 and a half points", black: "2 and a half points")
         try board.auditAccessibility()
@@ -179,7 +179,7 @@ final class MatchUITests: XCTestCase {
     func testWhenDecliningWouldReachFifteenTheResponseNamesTheMatchAndDecliningEndsIt() throws {
         let board = BoardRobot()
         board.launch(seedFile: Self.savedGame(stake: 4, nextDoubler: "black", white: 9, black: 11))
-        board.offerDouble.tap()
+        board.doubleTapCube()
 
         board.expectStatus("White to answer. Black doubles to 8.")
         XCTAssertEqual(board.app.buttons["Take"].value as? String, "Play for 8 points")
@@ -199,7 +199,7 @@ final class MatchUITests: XCTestCase {
     func testWhenDecliningWouldNotReachFifteenTheResponseLeavesTheMatchOut() throws {
         let board = BoardRobot()
         board.launch(seedFile: Self.savedGame(stake: 4, nextDoubler: "black", white: 9, black: 10.5))
-        board.offerDouble.tap()
+        board.doubleTapCube()
         XCTAssertTrue(board.app.buttons["Decline"].waitForExistence(timeout: 5))
         XCTAssertEqual(board.app.buttons["Decline"].value as? String, "Black wins 4 points")
         try board.auditAccessibility()
@@ -242,7 +242,7 @@ final class MatchUITests: XCTestCase {
         board.expectCube("Doubling cube at 1, free.")
         board.expectLedger(white: "0 points", black: "0 points")
 
-        board.offerDouble.tap()
+        board.doubleTapCube()
         board.expectStatus("Black to answer. White doubles to 2.")
         XCTAssertFalse(board.app.buttons["New match"].exists)
         XCTAssertFalse(board.app.buttons["More"].exists)

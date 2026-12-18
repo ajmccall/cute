@@ -738,6 +738,15 @@
     "Doubling cube at %lld, %@.": {
       "extractionState": "manual"
     },
+    "Double-tap, or drag it onto the board, to double to %lld.": {
+      "extractionState": "manual"
+    },
+    "Double-tap the cube, or drag it to your strip, to take. Drag it back to %@ to decline.": {
+      "extractionState": "manual"
+    },
+    "%@ took %lld": {
+      "extractionState": "manual"
+    },
     "Final stake %lld, shared: %@ each.": {
       "extractionState": "manual"
     },

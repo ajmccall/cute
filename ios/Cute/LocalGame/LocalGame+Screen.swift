@@ -29,8 +29,8 @@ extension LocalGame {
             if case .actions = self { true } else { false }
         }
 
-        /// Agree draw, Resign and More. Offer double stays a button beside them until the cube is the control.
-        case actions(canOfferDouble: Bool)
+        /// Agree draw, Resign and More. The cube is the only doubling control.
+        case actions
         /// Take and Decline.
         case doubleAnswers(take: AnswerContent, decline: AnswerContent)
         /// Continue and Stop.
@@ -69,9 +69,11 @@ extension LocalGame {
                                     spoken: BoardText.sentences([BoardText.promotionHeadline]))
         }
         let headline = BoardText.toMove(position.sideToMove)
-        let caption = isInCheck ? BoardText.check : nil
-        return BandAboveContent(headline: headline, caption: caption,
-                                spoken: BoardText.sentences([headline] + [caption].compactMap { $0 }))
+        let captions = [isInCheck ? BoardText.check : nil, took.map { BoardText.took($0.taker, stake: $0.stake) }]
+            .compactMap { $0 }
+        return BandAboveContent(headline: headline,
+                                caption: captions.isEmpty ? nil : captions.joined(separator: "\n"),
+                                spoken: BoardText.sentences([headline] + captions))
     }
 
     private func finishedBand(_ result: GameResult) -> BandAboveContent {
@@ -133,7 +135,7 @@ extension LocalGame {
                     offerer: position.sideToMove, stake: stake, endsMatch: declineEndsMatch)))
         }
         if isChoosingPromotion, let selection { return .cancelPromotion(selection) }
-        return .actions(canOfferDouble: canOfferDouble)
+        return .actions
     }
 
     /// What is announced once when a decision is shown, with its choices; nil while none waits.
@@ -159,13 +161,16 @@ extension LocalGame {
                                label: BoardText.cubeFinal(stake: stake, winner: winner))
         }
         if isAwaitingDoubleResponse {
+            // Pass-and-play's board faces the responder, so the offered cube is always live for them.
             return CubeDisplay(stake: stake * 2, place: .centre, state: .offered,
-                               label: BoardText.cube(stake: stake * 2, place: .centre, free: false, automatic: false))
+                               label: BoardText.cube(stake: stake * 2, place: .centre, free: false, automatic: false),
+                               control: hasUnsavedChange ? .none : .answer(responder: responder, offerer: position.sideToMove))
         }
         let state: CubeDisplay.State = isAwaitingAutomaticResponse ? .automatic : (canOfferDouble ? .live : .held)
         return CubeDisplay(stake: stake, place: .strip(owner), state: state,
                            label: BoardText.cube(stake: stake, place: .strip(owner), free: nextDoubler == nil,
-                                                 automatic: isAwaitingAutomaticResponse))
+                                                 automatic: isAwaitingAutomaticResponse),
+                           control: state == .live && !hasUnsavedChange ? .double : .none)
     }
 
     /// The king's square marked In check: the side to move's while it is in check, and a mated king's on the result.

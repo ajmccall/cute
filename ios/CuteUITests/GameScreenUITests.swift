@@ -44,11 +44,11 @@ final class GameScreenUITests: XCTestCase {
         board.closeMore()
         expectSamePlace("after More")
 
-        board.offerDouble.tap()
+        board.doubleTapCube()
         board.expectStatus("Black to answer. White doubles to 4.")
         expectSamePlace("pending double")
         board.app.buttons["Take"].tap()
-        board.expectStatus("White to move.")
+        board.expectStatus("White to move. Black took 4.")
         expectSamePlace("after the take")
 
         // Check, as the side to move sees it.
@@ -88,11 +88,11 @@ final class GameScreenUITests: XCTestCase {
     func testTheBandBelowHoldsOneRowForEachState() throws {
         let board = BoardRobot()
         board.launch()
-        let actions = ["Agree draw", "Resign", "Offer double", "More"]
+        let actions = ["Agree draw", "Resign", "More"]
         expectOneRow(board, actions)
         try board.auditAccessibility()
 
-        board.offerDouble.tap()
+        board.doubleTapCube()
         expectOneRow(board, ["Take", "Decline"])
         for hidden in ["More", "Agree draw", "Resign", "New match"] {
             XCTAssertFalse(board.app.buttons[hidden].exists, hidden)

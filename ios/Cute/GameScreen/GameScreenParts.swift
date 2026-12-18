@@ -119,6 +119,8 @@ struct PlayerStrip: View {
     let showsToMove: Bool
     /// The cube, when it sits on this strip.
     let cube: CubeDisplay?
+    /// Does what the cube asks; true when it was done.
+    var performCube: (CubeAction) -> Bool = { _ in false }
 
     var body: some View {
         HStack(spacing: Theme.space2) {
@@ -144,9 +146,7 @@ struct PlayerStrip: View {
             }
             ZStack {
                 if let cube {
-                    CubeView(stake: cube.stake, state: cube.state, size: Theme.cubeStrip)
-                        .accessibilityLabel(cube.label)
-                        .accessibilityIdentifier("cube")
+                    CubeControl(cube: cube, size: Theme.cubeStrip, perform: performCube)
                 }
             }
             .frame(width: Theme.cubeStrip, height: Theme.cubeStrip)
