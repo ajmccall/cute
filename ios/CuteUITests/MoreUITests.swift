@@ -8,7 +8,9 @@ final class MoreUITests: XCTestCase {
     }
 
     /// The names home#C9 says no screen shows.
-    static var oldName: NSPredicate { NSPredicate(format: "label CONTAINS[c] 'Cute' OR label CONTAINS[c] 'Chess Up To Eleven'") }
+    static var oldName: NSPredicate {
+        NSPredicate(format: "label CONTAINS[c] 'Cute' OR label CONTAINS[c] 'Chess Up To Eleven'")
+    }
 
     // MARK: C33
 
