@@ -1,6 +1,8 @@
 import XCTest
 
-/// Online board evidence through the real screens with the contract's snapshots.
+/// Online board evidence through the real screens with the contract's snapshots. Scrolled, the board's status sits
+/// under the bar's named Back (home#C12), and your strip below the board can push the actions to the screen's edge,
+/// so those audits check the contrast of text cut by an edge once it is revealed (`BoardRobot`).
 final class OnlineEvidenceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -47,7 +49,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: 1 pawn")
         XCTAssertEqual(app.staticTexts["advantage"].label, "White ahead by 1 in material")
         XCTAssertGreaterThan(app.buttons["square-a1"].frame.midY, app.buttons["square-a8"].frame.midY)
-        app.swipeUp(); try app.performAccessibilityAudit(); attach("online-game-C6-en-passant-white")
+        app.swipeUp(); try BoardRobot().auditAccessibility(); attach("online-game-C6-en-passant-white")
         app.terminate()
 
         var blackSeen = after
@@ -76,7 +78,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: 1 queen")
         XCTAssertEqual(app.staticTexts["advantage"].label, "Black ahead by 5 in material")
         XCTAssertGreaterThan(app.buttons["square-a8"].frame.midY, app.buttons["square-a1"].frame.midY)
-        app.swipeUp(); try app.performAccessibilityAudit(); attach("online-game-C6-promoted-capture-black")
+        app.swipeUp(); try BoardRobot().auditAccessibility(); attach("online-game-C6-promoted-capture-black")
         app.terminate()
 
         var whiteSeen = afterBlack
@@ -106,7 +108,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["advantage"].label, "White ahead by 9 in material")
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: none")
         XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: none")
-        app.swipeUp(); try app.performAccessibilityAudit(); attach("online-game-C6-promotion")
+        app.swipeUp(); try BoardRobot().auditAccessibility(); attach("online-game-C6-promotion")
         app.terminate()
 
         var blackSeen = after
@@ -117,7 +119,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["advantage"].label, "White ahead by 9 in material")
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: none")
         XCTAssertGreaterThan(app.buttons["square-a8"].frame.midY, app.buttons["square-a1"].frame.midY)
-        try app.performAccessibilityAudit()
+        try BoardRobot().auditAccessibility()
     }
 
     @MainActor func testCubeEligibilityInCheckAtCapAndWrongSeat() throws {
@@ -130,7 +132,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         var app = try open(game, accepted: actionReply(offered))
         XCTAssertTrue(app.staticTexts["White to move · Check"].waitForExistence(timeout: 10))
         app.swipeUp(); XCTAssertTrue(app.buttons["Offer double"].isEnabled)
-        try app.performAccessibilityAudit(); attach("online-game-C9-check")
+        try BoardRobot().auditAccessibility(); attach("online-game-C9-check")
         app.buttons["Offer double"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for Black to answer the double"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Stake: 1 point"].exists)
@@ -140,13 +142,13 @@ final class OnlineEvidenceUITests: XCTestCase {
         app = try open(game)
         XCTAssertTrue(app.staticTexts["Maximum stake reached"].waitForExistence(timeout: 10))
         app.swipeUp(); XCTAssertFalse(app.buttons["Offer double"].isEnabled)
-        try app.performAccessibilityAudit(); attach("online-game-C9-cap")
+        try BoardRobot().auditAccessibility(); attach("online-game-C9-cap")
         app.terminate()
         game["stake"] = 2; game["nextDoubler"] = "black"
         app = try open(game)
         XCTAssertTrue(app.staticTexts["Only Black can offer"].waitForExistence(timeout: 10))
         app.swipeUp(); XCTAssertFalse(app.buttons["Offer double"].isEnabled)
-        try app.performAccessibilityAudit(); app.terminate()
+        try BoardRobot().auditAccessibility(); app.terminate()
         game["stake"] = 1; game["nextDoubler"] = NSNull(); game["seat"] = "black"
         game["names"] = ["white": "Ada", "black": "Grace"]
         app = try open(game)

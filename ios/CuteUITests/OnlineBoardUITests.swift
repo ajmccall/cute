@@ -19,7 +19,9 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
         XCTAssertFalse(app.staticTexts["Grace is Black"].exists, "A waiting snapshot exposes no prospective opponent")
         try app.performAccessibilityAudit()
-        app.buttons["Cancel waiting"].tap()
+        let cancel = app.buttons["Cancel waiting"]
+        XCTAssertTrue(cancel.wait(for: \.isEnabled, toEqual: true, timeout: 10), "Cancel waiting is live once the game is current")
+        cancel.tap()
         XCTAssertTrue(app.staticTexts["Your waiting game was cancelled."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Join game"].exists)
         try app.performAccessibilityAudit()
@@ -117,7 +119,8 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(app.alerts["Resign as White?"].waitForExistence(timeout: 5))
         app.alerts.buttons["Cancel"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].exists)
-        try app.performAccessibilityAudit()
+        // Scrolled, the status sits under the bar's named Back (home#C12); its contrast is checked once revealed.
+        try BoardRobot().auditAccessibility()
     }
 
     @MainActor func testConfirmedCapturesAndMaterialStayAtSeatEdges() throws {
@@ -137,6 +140,7 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["advantage"].label, "White ahead by 9 in material")
         XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: none")
         app.swipeUp()
+        // Scrolled, the status sits under the bar's named Back (home#C12); its contrast is checked once revealed.
         try BoardRobot().auditAccessibility()
     }
 
@@ -189,7 +193,8 @@ final class OnlineBoardUITests: XCTestCase {
         ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
         XCTAssertTrue(app.staticTexts["White to move · Check"].waitForExistence(timeout: 10))
-        try app.performAccessibilityAudit()
+        // Your strip below the board can push the actions to the screen's edge; text cut by it is checked once revealed.
+        try BoardRobot().auditAccessibility()
     }
 
     @MainActor func testPromotionCancelThenUnderpromotion() throws {
