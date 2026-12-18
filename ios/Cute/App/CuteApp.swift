@@ -5,6 +5,8 @@ import SwiftUI
 struct CuteApp: App {
     @State private var game: LocalGame
     @State private var online: OnlineAccess
+    /// Replaced to take the navigation back to Home from anywhere below it.
+    @State private var home = UUID()
     private let defaults: UserDefaults
 
     init() {
@@ -40,6 +42,8 @@ struct CuteApp: App {
             NavigationStack {
                 HomeScreen(game: game, online: online)
             }
+            .id(home)
+            .environment(\.goHome, GoHome { home = UUID() })
             .fixedPaperTheme()
             .defaultAppStorage(defaults)
         }
@@ -55,4 +59,15 @@ struct CuteApp: App {
         #endif
         return FileGameStore(fileURL: folder.appending(path: "CurrentGame.json"))
     }
+}
+
+/// Goes back to Home from a screen below it, as a game's Home button does.
+struct GoHome {
+    let action: @MainActor () -> Void
+
+    @MainActor func callAsFunction() { action() }
+}
+
+extension EnvironmentValues {
+    @Entry var goHome = GoHome {}
 }
