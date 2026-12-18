@@ -244,7 +244,7 @@ class OnlineBoardTest {
             board.doubleTapCube()
             rule.waitUntil(5000) { submitted.count == 0L }
             board.status().assertTextEquals("Checking your action…")
-                .assert(hasContentDescription("Last confirmed position", substring = true))
+                .assertContentDescriptionEquals("Checking your action…")
             rule.onNodeWithContentDescription("Not confirmed").assertExists()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
             board.assertCubeAction("Offer double", present = false)
@@ -476,10 +476,12 @@ class OnlineBoardTest {
         }
         rule.onNodeWithText("Resign").performScrollTo().performClick()
         rule.onNodeWithText("Resign as White?").assertExists()
-        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Black wins 1 point and the game.").assertExists()
+        rule.onNodeWithTag("keep-playing").performClick()
+        rule.onNodeWithTag("confirmation").assertDoesNotExist()
         assertEquals(null, submitted.get())
         rule.onNodeWithText("Resign").performScrollTo().performClick()
-        rule.onNodeWithText("Confirm").performClick()
+        rule.onNodeWithTag("confirm-action").assertTextEquals("Resign").performClick()
         rule.waitUntil(5000) { submitted.get() != null }
         assertEquals("resign", JSONObject(submitted.get()!!).getString("kind"))
     }

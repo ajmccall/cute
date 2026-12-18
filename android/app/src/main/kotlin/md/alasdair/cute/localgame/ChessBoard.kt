@@ -23,9 +23,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -59,7 +61,8 @@ import md.alasdair.cute.ui.theme.IbmPlexMono
  * occupant; selection, legal destinations and the king in [check] are marked by shape in ink,
  * never by colour alone. [summary], when given, is the board's one description of the position
  * for screen readers, read before the squares. A [locked] board takes the `board-dim` wash.
- * When [enabled] is false the board can't be played.
+ * When [enabled] is false the board can't be played. The squares of a move sent but not yet
+ * confirmed, [unconfirmed], are marked as not confirmed; the move itself is never shown.
  */
 @Composable
 fun ChessBoard(
@@ -72,7 +75,8 @@ fun ChessBoard(
     modifier: Modifier = Modifier,
     check: Square? = null,
     locked: Boolean = false,
-    summary: String? = null
+    summary: String? = null,
+    unconfirmed: Set<Square> = emptySet()
 ) {
     val colors = CuteTheme.colors
     val ranks = if (bottomSide == Side.White) (7 downTo 0) else (0..7)
@@ -103,6 +107,7 @@ fun ChessBoard(
                                 selected = square == selection,
                                 destination = square in destinations,
                                 check = square == check,
+                                unconfirmed = square in unconfirmed,
                                 rank = column == 0,
                                 file = row == 7
                             ),
@@ -128,6 +133,7 @@ private data class SquareMarks(
     val selected: Boolean,
     val destination: Boolean,
     val check: Boolean,
+    val unconfirmed: Boolean,
     val rank: Boolean,
     val file: Boolean
 )
@@ -149,7 +155,8 @@ private fun BoardSquare(
     val states = listOfNotNull(
         stringResource(R.string.square_selected).takeIf { marks.selected },
         stringResource(R.string.legal_destination).takeIf { marks.destination },
-        stringResource(R.string.in_check).takeIf { marks.check }
+        stringResource(R.string.in_check).takeIf { marks.check },
+        stringResource(R.string.online_not_confirmed).takeIf { marks.unconfirmed }
     )
     val markColor = colors.ink.copy(alpha = 0.55f)
     Box(
@@ -167,6 +174,7 @@ private fun BoardSquare(
         Coordinates(square, marks, size)
         if (piece != null) PieceImage(piece, Modifier.fillMaxSize(0.9f))
         if (marks.selected) Box(Modifier.fillMaxSize().border(3.dp, colors.ink))
+        if (marks.unconfirmed) Box(Modifier.fillMaxSize().unconfirmedMark())
         if (marks.destination) {
             if (piece == null) {
                 Box(Modifier.fillMaxSize(0.28f).background(markColor, CircleShape))
@@ -231,6 +239,25 @@ private fun Modifier.checkHatch(): Modifier {
             style = Stroke(line)
         )
         drawContent()
+    }
+}
+
+/** The unconfirmed mark (Board marks): a 2 dashed ink square, inset 3. */
+@Composable
+private fun Modifier.unconfirmedMark(): Modifier {
+    val ink = CuteTheme.colors.ink
+    return drawBehind {
+        val line = 2.dp.toPx()
+        val inset = 3.dp.toPx() + line / 2
+        drawRect(
+            ink,
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - 2 * inset, size.height - 2 * inset),
+            style = Stroke(
+                line,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+            )
+        )
     }
 }
 

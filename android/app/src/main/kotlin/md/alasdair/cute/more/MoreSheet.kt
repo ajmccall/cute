@@ -260,6 +260,18 @@ fun MoreSwitchRow(
     }
 }
 
+/**
+ * A row that only says a setting's [value], with no control (design: MoreSheet, online): its
+ * [title] and [description], then the value in `label`, `ink-soft`. Screen readers read the
+ * three together.
+ */
+@Composable
+fun MoreValueRow(title: String, description: String, value: String, modifier: Modifier = Modifier) {
+    RowFrame(modifier.semantics(mergeDescendants = true) {}, title, description) {
+        CapsLabel(value, color = CuteTheme.colors.inkSoft)
+    }
+}
+
 @Composable
 private fun RowFrame(
     modifier: Modifier,

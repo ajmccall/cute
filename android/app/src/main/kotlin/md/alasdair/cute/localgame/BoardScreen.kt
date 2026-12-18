@@ -51,7 +51,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.traversalIndex
@@ -347,11 +346,13 @@ private fun GameLayout(
                 travel.InTransit()
                 state.confirmation?.let { confirmation ->
                     ConfirmPanel(
-                        confirmation,
-                        game,
-                        actions,
+                        confirmText(confirmation, game),
+                        actions.onConfirm,
+                        actions.onCancel,
                         Modifier
-                            .offset { IntOffset(0, frameTop + 104.dp.roundToPx()) }
+                            .offset {
+                                IntOffset(0, frameTop + CONFIRM_BELOW_FRAME_TOP.roundToPx())
+                            }
                             .padding(horizontal = CuteTheme.spacing.space6)
                     )
                 }
@@ -960,56 +961,6 @@ internal fun declineConsequence(answers: BandBelow.DoubleAnswers): String = stri
 )
 
 /**
- * A confirmation over the board (design: ConfirmDialog): an eyebrow naming the action, the
- * question, its consequence, the action and Keep playing. Back closes it too.
- */
-@Composable
-private fun ConfirmPanel(
-    confirmation: Confirmation,
-    game: GameRecord?,
-    actions: BoardActions,
-    modifier: Modifier = Modifier
-) {
-    val colors = CuteTheme.colors
-    val text = confirmText(confirmation, game)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(colors.white)
-            .border(CuteTheme.borders.ruleStrong, colors.ink)
-            .padding(CuteTheme.spacing.space4)
-            .testTag("confirmation")
-            .semantics { paneTitle = text.question },
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        CapsLabel(text.eyebrow)
-        Text(
-            text.question,
-            Modifier.semantics { heading() },
-            style = CuteTheme.type.decision,
-            color = colors.ink
-        )
-        text.consequence?.let { Text(it, style = CuteTheme.type.body, color = colors.ink) }
-        Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)
-        ) {
-            NextStepButton(
-                text.action,
-                actions.onConfirm,
-                Modifier.weight(1f).fillMaxHeight().testTag("confirm-action"),
-                minHeight = CuteTheme.sizes.tapMin
-            )
-            ActionButton(
-                stringResource(R.string.keep_playing),
-                actions.onCancel,
-                Modifier.weight(1f).fillMaxHeight().testTag("keep-playing")
-            )
-        }
-    }
-}
-
-/**
  * The saved game couldn't be read (local-game#C5): the failure named, with no board, then Retry
  * and New match, which asks first (design: Screens outside a game, 11.1).
  */
@@ -1032,7 +983,9 @@ private fun ReadFailure(state: LocalGameUiState, actions: BoardActions) {
             style = CuteTheme.type.status,
             color = CuteTheme.colors.ink
         )
-        state.confirmation?.let { ConfirmPanel(it, null, actions) }
+        state.confirmation?.let {
+            ConfirmPanel(confirmText(it, null), actions.onConfirm, actions.onCancel)
+        }
         Spacer(Modifier.weight(1f))
         NextStepButton(
             stringResource(R.string.retry),

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.Took
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
 
@@ -41,9 +42,20 @@ class OnlineGameViewModel @AssistedInject constructor(
     )
     val uiState = state.asStateFlow()
     private var generation = 0L
-    private var pending: MoveAction? = online.pendingAction
+    private var pending: MoveAction? = null
+        set(value) {
+            field = value
+            state.update { it.copy(unconfirmedMove = value?.asMove()) }
+        }
+
+    /**
+     * The revision a rejected action was first said over: it is said until the game moves on
+     * from there (online-game#C38).
+     */
+    private var rejectedAt: Long? = null
 
     init {
+        pending = online.pendingAction
         if (pending != null) sendPending()
     }
 
@@ -148,7 +160,7 @@ class OnlineGameViewModel @AssistedInject constructor(
                 move.to.name,
                 move.promotion?.name?.lowercase()
             )
-        state.update { it.copy(actionRejected = false) }
+        rejected(false)
         generation++
         sendPending()
     }
@@ -206,7 +218,7 @@ class OnlineGameViewModel @AssistedInject constructor(
             decisionId = decision.decisionId,
             answer = if (continuePlay) "continue" else "stop"
         )
-        state.update { it.copy(actionRejected = false) }
+        rejected(false)
         generation++
         sendPending()
     }
@@ -226,7 +238,7 @@ class OnlineGameViewModel @AssistedInject constructor(
 
     private fun submitAction(kind: String, revision: Long) {
         pending = MoveAction(UUID.randomUUID().toString(), revision, kind = kind)
-        state.update { it.copy(actionRejected = false) }
+        rejected(false)
         generation++
         sendPending()
     }
@@ -281,12 +293,9 @@ class OnlineGameViewModel @AssistedInject constructor(
                                 reply.code == "actionIdReused" -> {
                                 online.savePendingAction(null)
                                 pending = null
-                                state.update {
-                                    it.copy(
-                                        connection = Connection.Disconnected,
-                                        actionRejected = true
-                                    )
-                                }
+                                // Said over the position as it was, while the game is checked.
+                                rejected(true)
+                                state.update { it.copy(connection = Connection.Checking) }
                                 refresh()
                             }
                             else -> state.update {
@@ -306,11 +315,23 @@ class OnlineGameViewModel @AssistedInject constructor(
         }
     }
 
+    private fun rejected(rejected: Boolean) {
+        rejectedAt = null
+        state.update { it.copy(actionRejected = rejected) }
+    }
+
     private fun accept(reply: ServiceReply.Game) {
         if (!online.isCurrent()) return
         if (reply.game.id != online.gameId) {
             state.update { it.copy(connection = Connection.Disconnected) }
             return
+        }
+        if (state.value.actionRejected) {
+            val at = rejectedAt
+            when {
+                at == null -> rejectedAt = reply.game.revision
+                reply.game.revision > at -> rejected(false)
+            }
         }
         state.update { old ->
             if (old.game != null && reply.game.revision < old.game.revision) {
@@ -354,6 +375,11 @@ data class OnlineGameState(
     val connection: Connection = Connection.Checking,
     val actionRejected: Boolean = false,
     /**
+     * The move this phone sent that the service hasn't confirmed: marked on the board as not
+     * confirmed, never shown as played (online-game#C38).
+     */
+    val unconfirmedMove: Move? = null,
+    /**
      * Who took the last double and at what stake, from the take this phone saw until the next
      * move (online-game#C10). Not saved: a phone that didn't see the take doesn't show it.
      */
@@ -370,3 +396,7 @@ enum class Connection {
     Cancelled,
     SignedOut
 }
+
+/** The move this action sends, or null for any other action. */
+private fun MoveAction.asMove(): Move? =
+    if (kind == "move") Move(Square.of(from), Square.of(to)) else null
