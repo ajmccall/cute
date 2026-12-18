@@ -111,12 +111,18 @@ struct Ledger: View {
 }
 
 /// One colour's strip at its edge of the board (components/PlayerStrip): its colour square and name, its captures with
-/// any material lead, the To move tag, and at the end the cube's place, kept free when the cube is elsewhere.
+/// any material lead, its tag, and at the end the cube's place, kept free when the cube is elsewhere. A name too long
+/// for the strip's line wraps, and is never cut short.
 struct PlayerStrip: View {
     let side: PieceColor
+    /// The name shown, and as screen readers read it: the colour in Pass-and-play; online, You or the opponent's
+    /// captured name and colour.
+    let name: StripName
     let captures: Captures
     let lead: MaterialLead?
-    let showsToMove: Bool
+    /// The tag, such as To move, when this strip has one.
+    let tag: String?
+    var tagIdentifier = "toMove"
     /// The cube, when it sits on this strip.
     let cube: CubeDisplay?
     /// Does what the cube asks; true when it was done.
@@ -128,21 +134,25 @@ struct PlayerStrip: View {
                 .frame(width: 10, height: 10)
                 .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.ruleStrong))
                 .accessibilityHidden(true)
-            Text(BoardText.side(side))
+            Text(name.text)
                 .typeStyle(.label)
-                .accessibilityLabel(BoardText.side(side))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(name.spoken)
                 .accessibilityIdentifier("strip-\(side.rawValue)")
             CapturesRow(side: side, captures: captures, lead: lead)
             Spacer(minLength: 0)
-            if showsToMove {
-                Text(BoardText.toMoveTag)
+            if let tag {
+                Text(tag)
                     .typeStyle(.label)
                     .foregroundStyle(Theme.onInk)
                     .padding(.vertical, 3)
                     .padding(.horizontal, 7)
                     .background(Theme.ink)
-                    .accessibilityLabel(BoardText.toMoveTag)
-                    .accessibilityIdentifier("toMove")
+                    // Its own element, so the label is read as written rather than in the tag's capitals.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: tag))
+                    .accessibilityAddTraits(.isStaticText)
+                    .accessibilityIdentifier(tagIdentifier)
             }
             ZStack {
                 if let cube {

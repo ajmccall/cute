@@ -128,7 +128,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
         XCTAssertEqual(cancel.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
         XCTAssertEqual(cancel.frame.height, 52, accuracy: 1)
         XCTAssertFalse(app.buttons["square-e2"].exists, "the waiting screen is outside a game")
-        XCTAssertFalse(app.staticTexts["opponentIdentity"].exists)
+        XCTAssertFalse(app.staticTexts["strip-white"].exists)
         try app.performAccessibilityAudit()
         attach("1.6-waiting-for-an-opponent")
     }
@@ -237,7 +237,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
     @MainActor func testBoardStripsNameTheOpponentAboveAndYouBelow() throws {
         let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing", seat: "black", names: ["white": "Grace", "black": "Ada"])])])
         app.buttons["Resume online game"].tap()
-        let opponent = app.staticTexts["opponentIdentity"], you = app.staticTexts["yourIdentity"]
+        let opponent = app.staticTexts["strip-white"], you = app.staticTexts["strip-black"]
         XCTAssertTrue(opponent.waitForExistence(timeout: 10))
         XCTAssertEqual(opponent.label, "Grace is White")
         XCTAssertEqual(you.label, "You, Black")
@@ -251,8 +251,9 @@ final class OnlineOutsideGameUITests: XCTestCase {
 
         let finished = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-finished")])])
         finished.buttons["Resume online game"].tap()
-        XCTAssertTrue(finished.staticTexts["opponentIdentity"].waitForExistence(timeout: 10))
-        XCTAssertTrue(finished.staticTexts["yourIdentity"].exists)
+        XCTAssertTrue(finished.staticTexts["strip-black"].waitForExistence(timeout: 10))
+        XCTAssertEqual(finished.staticTexts["strip-black"].label, "Grace is Black")
+        XCTAssertEqual(finished.staticTexts["strip-white"].label, "You, White")
     }
 
     /// online-game#C32: a name too long for the strip's first line wraps onto its second, never cut short.
@@ -261,7 +262,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
         let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing", names: ["white": "Ada", "black": name])])],
                          textSize: "UICTContentSizeCategoryAccessibilityM")
         app.buttons["Resume online game"].tap()
-        let opponent = app.staticTexts["opponentIdentity"], you = app.staticTexts["yourIdentity"]
+        let opponent = app.staticTexts["strip-black"], you = app.staticTexts["strip-white"]
         XCTAssertTrue(opponent.waitForExistence(timeout: 10))
         XCTAssertEqual(opponent.label, "\(name) is Black")
         XCTAssertGreaterThan(opponent.frame.height, you.frame.height * 1.8, "the name wraps onto a second line")

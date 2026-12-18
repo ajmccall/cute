@@ -1,0 +1,50 @@
+import XCTest
+
+/// The online board, driven as a player does through the real screens, with a scripted service whose replies are the
+/// contract's snapshots (server/contract/fixtures).
+extension BoardRobot {
+    /// The contract's playing snapshot as one seat reads it, with fields replaced.
+    static func onlineGame(seat: String = "white", _ overrides: [String: Any] = [:]) throws -> [String: Any] {
+        let url = try XCTUnwrap(Bundle(for: OnlineFixtureBundle.self).url(forResource: "lookup-playing", withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let response = try XCTUnwrap(fixture["response"] as? [String: Any])
+        var game = try XCTUnwrap(response["game"] as? [String: Any])
+        game["seat"] = seat
+        for (key, value) in overrides { game[key] = value }
+        return game
+    }
+
+    /// Launches on a held seat and resumes its board: `game` is what the service says on lookup, `action` the game an
+    /// action commits, and `poll` what later lookups say.
+    func launchOnline(_ game: [String: Any], action: [String: Any]? = nil, poll: [String: Any]? = nil,
+                      environment: [String: String] = [:]) throws {
+        app.terminate()
+        var launch = ["CUTE_UITEST_GAME_FILE": gameFile, "CUTE_UITEST_HAPTICS_FILE": hapticsFile,
+                      "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+                      "CUTE_UITEST_ONLINE_REPLY": try Self.json(["game": game])]
+        if let action {
+            launch["CUTE_UITEST_ONLINE_MOVE_REPLY"] = try Self.json(
+                ["seat": action["seat"] ?? "white", "acceptedRevision": action["revision"] ?? 0, "game": action])
+        }
+        if let poll { launch["CUTE_UITEST_ONLINE_POLL_REPLY"] = try Self.json(["game": poll]) }
+        app.launchEnvironment = launch.merging(environment) { $1 }
+        app.launch()
+        app.staticTexts["Online play"].tap()
+        app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: Self.settleTimeout), "the online board")
+    }
+
+    /// The tag on a colour's strip, such as Your move.
+    func tag(_ color: String) -> XCUIElement {
+        app.staticTexts["tag-\(color.lowercased())"]
+    }
+
+    var resign: XCUIElement { app.buttons["Resign"] }
+    var moreButton: XCUIElement { app.buttons["More"] }
+
+    private static func json(_ object: [String: Any]) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+    }
+}
+
+private final class OnlineFixtureBundle: NSObject {}

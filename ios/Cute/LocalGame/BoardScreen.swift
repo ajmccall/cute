@@ -68,55 +68,32 @@ struct BoardScreen: View {
                 .disabled(!game.canStartNewMatch)
             }
         }
-        .onChange(of: game.bandAbove.spoken) { _, spoken in
-            if let prompt = game.prompt {
-                // A new decision: focus moves to its headline and the prompt is announced once, with its choices.
-                headlineFocused = true
-                var announcement = AttributedString(prompt)
-                announcement.accessibilitySpeechAnnouncementPriority = .high
-                AccessibilityNotification.Announcement(announcement).post()
-            } else {
-                AccessibilityNotification.Announcement(spoken).post()
-            }
-        }
+        .announcingBand(game.bandAbove.spoken, prompt: { game.prompt }, focus: $headlineFocused)
     }
 
     // MARK: Game screen
 
     private var gameScreen: some View {
-        GeometryReader { viewport in
-            ScrollView {
-                VStack(spacing: 0) {
-                    BandAbove(content: game.bandAbove, reserving: BandAboveContent.passAndPlayTallest,
-                              focus: $headlineFocused) {
-                        Ledger(score: game.matchScore)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    VStack(spacing: Theme.space1) {
-                        strip(game.sideAtBottom.opponent)
-                        board(width: viewport.size.width)
-                            .cubeTarget(.board, in: cubeArena)
-                            .zIndex(1)
-                        strip(game.sideAtBottom)
-                    }
-                    .zIndex(1)
-                    bandBelow
-                }
-                .frame(minHeight: viewport.size.height)
-                .cubeArena(cubeArena)
+        GameScreenLayout(sideAtBottom: game.sideAtBottom, arena: cubeArena) {
+            BandAbove(content: game.bandAbove, reserving: BandAboveContent.passAndPlayTallest, focus: $headlineFocused) {
+                Ledger(score: game.matchScore)
             }
-            .scrollBounceBehavior(.basedOnSize)
+        } strip: { side in
+            strip(side)
+        } board: { width in
+            board(width: width)
+        } below: {
+            bandBelow
         }
     }
 
     private func strip(_ side: PieceColor) -> some View {
         let cube = shownCube.flatMap { cube in cube.place == .strip(side) ? cube : nil }
-        return PlayerStrip(side: side, captures: game.captures, lead: game.materialLead,
-                           showsToMove: game.isInPlay && !game.isBoardLocked && game.position.sideToMove == side,
+        let toMove = game.isInPlay && !game.isBoardLocked && game.position.sideToMove == side
+        return PlayerStrip(side: side, name: StripName(text: BoardText.side(side), spoken: BoardText.side(side)),
+                           captures: game.captures, lead: game.materialLead,
+                           tag: toMove ? BoardText.toMoveTag : nil,
                            cube: cube, performCube: performCube)
-            .cubeTarget(.strip(side), in: cubeArena)
-            // A cube dragged from this strip, or travelling to it, passes over the board.
-            .zIndex(cubeArena.lifted == .strip(side) ? 2 : 0)
     }
 
     /// The cube, paused like the game actions while a confirmation is open.
@@ -148,19 +125,7 @@ struct BoardScreen: View {
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
             promotion: promotion, interactive: confirmation == nil, tap: safeguard.screened(game.tap))
         .frame(width: width, height: width)
-        .overlay {
-            if confirmation != nil {
-                // 104 below the board's top edge, or higher, or scrolling within the board, as the text size needs:
-                // one layout at every size, so the confirmation's text stays the same text as it grows.
-                GeometryReader { space in
-                    ScrollView {
-                        ConfirmationPlacement(boardHeight: space.size.height) { confirmationDialog }
-                            .padding(.horizontal, Theme.space6)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                }
-            }
-        }
+        .confirmationOver(confirmation != nil) { confirmationDialog }
     }
 
     // MARK: Band below
@@ -363,28 +328,5 @@ private struct ReadFailureScreen<Dialog: View>: View {
         .overlay {
             dialog.padding(.horizontal, Theme.space6)
         }
-    }
-}
-
-/// Places the confirmation 104 below the board's top edge, as the design does, or higher when that would take it past
-/// the board's bottom, and no higher than 8 below the top; taller than the board, it runs on and the board scrolls it.
-private struct ConfirmationPlacement: Layout {
-    let boardHeight: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 0
-        let height = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
-        return CGSize(width: width, height: max(boardHeight, top(for: height) + height + 8))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let dialog = subviews.first else { return }
-        let height = dialog.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
-        dialog.place(at: CGPoint(x: bounds.minX, y: bounds.minY + top(for: height)),
-                     proposal: ProposedViewSize(width: bounds.width, height: height))
-    }
-
-    private func top(for height: CGFloat) -> CGFloat {
-        min(104, max(8, boardHeight - height - 8))
     }
 }

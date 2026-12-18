@@ -27,6 +27,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private(set) var actionRejected = false
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
+    /// The take this phone saw commit, shown under the turn headline until the next move. Like Pass-and-play's, it
+    /// is kept only in memory: the service's game doesn't say who last took.
+    private(set) var took: (taker: PieceColor, stake: Int)?
 
     init(service: OnlineService, gameID: String, playerToken: String, pendingStore: any OnlinePendingStore,
          initialReply: OnlineGameReply? = nil,
@@ -70,7 +73,11 @@ enum OnlineAutomaticAnswer: String, Sendable {
                                         decisionId: decision.decisionId, answer: answer.rawValue))
     }
 
-    var canResign: Bool { canMove }
+    /// Resign is live only on your turn while nothing waits, a promotion choice included.
+    var canResign: Bool { canMove && promotionChoices.isEmpty }
+
+    /// The square a pawn is promoting on, while its piece is being chosen.
+    var promotionTarget: Square? { promotionChoices.isEmpty ? nil : promotionDestination }
 
     func answerDouble(take: Bool) async {
         await waitForRefresh()
@@ -336,6 +343,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
             let next = try await currentGame()
             guard generation == lifecycleGeneration else { return }
             try accept(next)
+            // Said over whatever the refresh shows, until a later change replaces it.
+            actionRejected = true
             connection = .current
         }
     }
@@ -350,9 +359,21 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private func accept(_ next: OnlineGameReply) throws {
         try validate(next)
         if reply == nil || next.game.revision > reply!.game.revision {
+            noteTake(from: reply?.game, to: next.game)
             reply = next
             selection = nil
+            actionRejected = false
             cancelPromotion()
+        }
+    }
+
+    /// A pending offer answered with the stake doubled is a take; a changed position is a move, which ends it.
+    private func noteTake(from previous: OnlineSnapshot?, to next: OnlineSnapshot) {
+        if let previous, let offer = previous.pendingDouble, next.state == .playing, next.pendingDouble == nil,
+           next.stake == previous.stake * 2 {
+            took = (offer.responder, next.stake)
+        } else if previous?.position != next.position {
+            took = nil
         }
     }
 

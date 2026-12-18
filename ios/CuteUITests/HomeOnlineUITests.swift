@@ -40,7 +40,7 @@ final class HomeOnlineUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Resume online game"].exists)
         try app.performAccessibilityAudit()
         app.buttons["Join game"].tap()
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.textFields["Invite"].exists)
     }
@@ -55,7 +55,7 @@ final class HomeOnlineUITests: XCTestCase {
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join game"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are Black · Ada")
-        XCTAssertFalse(app.staticTexts["opponentIdentity"].exists, "Waiting exposes no prospective opponent")
+        XCTAssertFalse(app.staticTexts["strip-white"].exists, "Waiting exposes no prospective opponent")
         XCTAssertFalse(app.buttons["square-a8"].exists, "Waiting is a screen outside a game, with no board")
         try app.performAccessibilityAudit()
     }
@@ -88,14 +88,14 @@ final class HomeOnlineUITests: XCTestCase {
         XCTAssertFalse(app.buttons["square-e2"].exists)
         app.buttons["Resume online game"].tap()
         let status = state == "waiting" ? "Waiting for an opponent"
-            : state == "finished" ? "Black wins · Resignation"
-            : state == "awaitingDouble" ? "Black, answer the double" : "White to move"
+            : state == "finished" ? "Black wins 1 point"
+            : state == "awaitingDouble" ? "White doubles to 2." : "Your move"
         XCTAssertTrue(app.staticTexts[status].waitForExistence(timeout: 10))
         if state == "waiting" {
             XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
         } else {
-            XCTAssertEqual(app.staticTexts["opponentIdentity"].label,
-                           state == "awaitingDouble" ? "Grace is White" : "Grace is Black")
+            let opponent = app.staticTexts[state == "awaitingDouble" ? "strip-white" : "strip-black"]
+            XCTAssertEqual(opponent.label, state == "awaitingDouble" ? "Grace is White" : "Grace is Black")
         }
         XCUIDevice.shared.press(.home); app.activate()
         XCTAssertTrue(app.staticTexts[status].waitForExistence(timeout: 10))
@@ -117,12 +117,12 @@ final class HomeOnlineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[status].waitForExistence(timeout: 10))
         if state == "awaitingDouble" {
             XCTAssertTrue(app.buttons["Take"].exists); XCTAssertTrue(app.buttons["Decline"].exists)
-            XCTAssertFalse(app.buttons["Resign"].exists)
+            XCTAssertFalse(app.buttons["Resign"].isEnabled)
             XCTAssertGreaterThan(app.buttons["square-a8"].frame.midY, app.buttons["square-a1"].frame.midY)
         }
         if state == "finished" {
-            XCTAssertTrue(app.staticTexts["Black earns 1 point."].exists)
-            XCTAssertFalse(app.buttons["Resign"].exists)
+            XCTAssertTrue(app.staticTexts["You resigned."].exists)
+            XCTAssertFalse(app.buttons["Resign"].isEnabled)
         }
         try app.performAccessibilityAudit()
         app.terminate()
@@ -142,13 +142,13 @@ final class HomeOnlineUITests: XCTestCase {
         app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.buttons["Join game"].waitForExistence(timeout: 10))
         app.buttons["Resume online game"].tap()
-        XCTAssertTrue(app.staticTexts["Black wins · Resignation"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Black wins 1 point"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Join another game"].waitForExistence(timeout: 10))
         try app.performAccessibilityAudit()
         app.buttons["Join another game"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
-        XCTAssertFalse(app.staticTexts["Black wins · Resignation"].exists)
+        XCTAssertFalse(app.staticTexts["Black wins 1 point"].exists)
         XCTAssertFalse(app.textFields["Invite"].exists)
         try app.performAccessibilityAudit()
     }
@@ -204,7 +204,7 @@ final class HomeOnlineUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(accepted),
                                  "CUTE_UITEST_HOLD_ACTION": "1"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10))
         app.buttons["square-e2"].tap(); app.buttons["square-e4"].tap()
         XCTAssertTrue(app.staticTexts["Checking your action…"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
