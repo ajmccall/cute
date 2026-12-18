@@ -49,6 +49,7 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.bothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.inCheck
+import md.alasdair.cute.onlinegame.OnlineScreenStates.mated
 import md.alasdair.cute.onlinegame.OnlineScreenStates.promoting
 import md.alasdair.cute.onlinegame.OnlineScreenStates.stopped
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
@@ -311,6 +312,52 @@ class OnlineGameScreenTest {
             hasContentDescription("Your move") and hasAnyAncestor(hasTestTag("strip-White"))
         ).assertExists()
         actionButton("Resign").assertIsEnabled()
+    }
+
+    /**
+     * The board gives screen readers one summary from your seat, your colour at the bottom and
+     * the headline as the band above says it, then each square (C40, local-game#C37).
+     */
+    @Test
+    fun c40_theBoardGivesOneSummaryFromYourSeat_thenEachSquare() {
+        launch(yourMove())
+        rule.onNodeWithTag("board").assertContentDescriptionEquals(
+            "Board, White at the bottom. Your move. Every piece on its starting square."
+        )
+
+        show(theirMove())
+        rule.onNodeWithTag("board").assertContentDescriptionEquals(
+            "Board, White at the bottom. Black to move. " +
+                "White pawn on e4; every other piece on its starting square."
+        )
+        board.assertSquare("e4", "e4, White pawn")
+
+        show(theyDoubled())
+        rule.onNodeWithTag("board").assertContentDescriptionEquals(
+            "Board, White at the bottom. Black doubles to 2. " +
+                "White pawn on e4; every other piece on its starting square."
+        )
+    }
+
+    /**
+     * Check is the caption under your turn, read with it, and the checked king's square is
+     * marked and announced In check; a mated king keeps the mark on the result (C40,
+     * local-game#C38).
+     */
+    @Test
+    fun c40_checkMarksTheKingsSquare_andAMatedKingKeepsItsMark() {
+        launch(inCheck())
+        board.status().assertTextEquals("Your move")
+        board.status().assertContentDescriptionEquals("Your move. Check.")
+        board.assertSquare("e1", "e1, White king", "In check")
+        board.assertSquare("e8", "e8, Black rook")
+
+        show(yourMove())
+        board.assertSquare("e1", "e1, White king")
+
+        show(mated())
+        board.status().assertTextEquals("Black wins 1 point")
+        board.assertSquare("g1", "g1, White king", "In check")
     }
 
     /**

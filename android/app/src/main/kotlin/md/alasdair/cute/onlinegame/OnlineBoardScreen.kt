@@ -249,7 +249,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 modifier = Modifier.fillMaxSize(),
                 check = view.check,
                 locked = view.locked,
-                summary = boardSummary(seat, above.headline.spoken, position),
+                summary = boardSummary(seat, above.headline.spoken.removeSuffix("."), position),
                 unconfirmed = view.unconfirmed
             )
             if (cubeOn(null)) {
