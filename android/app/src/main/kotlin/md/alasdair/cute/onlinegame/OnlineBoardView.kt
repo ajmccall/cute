@@ -1,0 +1,337 @@
+package md.alasdair.cute.onlinegame
+
+import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.Piece
+import md.alasdair.cute.chess.PieceType
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
+import md.alasdair.cute.localgame.CubePlace
+import md.alasdair.cute.localgame.CubeState
+import md.alasdair.cute.localgame.CubeView
+
+/**
+ * What the online game screen says on this phone (online-game, Screens and surfaces): the band
+ * above the board, the tag on each strip, the cube's place and state, whether Resign is live in
+ * the actions row, and what the answer row holds. Your Seat is always the bottom strip. The
+ * screen words these; nothing here is text.
+ */
+data class OnlineBoardView(
+    val above: OnlineAbove,
+    val cube: CubeView,
+    /** Whether the cube in the centre answers the offer: only the responder's, while current. */
+    val cubeAnswers: Boolean,
+    val yourTag: StripTag?,
+    val opponentTag: StripTag?,
+    /** Resign acts only on your turn while nothing waits; otherwise it pauses in place. */
+    val resignLive: Boolean,
+    val answers: OnlineAnswers?,
+    val answersLive: Boolean,
+    /** Whether a piece of yours can be selected and moved now. */
+    val canMove: Boolean,
+    /** Whether the board is dimmed: while a decision waits and during promotion. */
+    val locked: Boolean,
+    /** The king marked in check while the game is played, or the mated king on the result. */
+    val check: Square?
+) {
+    companion object {
+        /**
+         * The screen for [state] with a [promotion] pending on that square, or null without a
+         * confirmed position and Seat to show.
+         */
+        fun of(state: OnlineGameState, promotion: Square? = null): OnlineBoardView? {
+            val game = state.game ?: return null
+            val seat = state.seat ?: return null
+            val position = game.position ?: return null
+            val current = state.connection == Connection.Current
+            val playing = game.state == Snapshot.State.Playing
+            val yourTurn = playing && position.sideToMove == seat
+            val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
+            val mayDouble = current &&
+                yourTurn &&
+                promotion == null &&
+                !game.atMaximumStake &&
+                (game.nextDoubler == null || game.nextDoubler == seat)
+            val answers = answersOf(game, seat, state.connection, promotion)
+            return OnlineBoardView(
+                above = aboveOf(state, game, seat, promotion),
+                cube = game.cubeView(seat, mayDouble),
+                cubeAnswers = current && offer?.responder == seat,
+                yourTag = when {
+                    state.connection == Connection.Disconnected -> StripTag.Paused
+                    state.connection == Connection.ActionPending -> StripTag.NotConfirmed
+                    yourTurn -> StripTag.YourMove
+                    else -> null
+                },
+                opponentTag = StripTag.ToMove.takeIf {
+                    playing && position.sideToMove == seat.opponent
+                },
+                resignLive = current && yourTurn && promotion == null,
+                answers = answers,
+                answersLive = when (answers) {
+                    OnlineAnswers.Retry, is OnlineAnswers.CancelPromotion -> true
+                    else -> current
+                },
+                canMove = current && yourTurn && promotion == null,
+                locked = offer != null ||
+                    game.state == Snapshot.State.AwaitingAutomatic ||
+                    promotion != null,
+                check = game.checkedKing()
+            )
+        }
+
+        private fun answersOf(
+            game: Snapshot,
+            seat: Side,
+            connection: Connection,
+            promotion: Square?
+        ): OnlineAnswers? {
+            val automatic = game.pendingAutomatic
+                ?.takeIf { game.state == Snapshot.State.AwaitingAutomatic }
+            return when {
+                connection == Connection.Disconnected -> OnlineAnswers.Retry
+                promotion != null -> OnlineAnswers.CancelPromotion(promotion)
+                game.state == Snapshot.State.Finished -> OnlineAnswers.NextSteps
+                game.state == Snapshot.State.AwaitingDouble &&
+                    game.pendingDouble?.responder == seat -> OnlineAnswers.Double(game.stake)
+                automatic != null && automatic.yourAnswer == null ->
+                    OnlineAnswers.Automatic(automatic.currentStake, automatic.proposedStake)
+                else -> null
+            }
+        }
+
+        private fun aboveOf(
+            state: OnlineGameState,
+            game: Snapshot,
+            seat: Side,
+            promotion: Square?
+        ): OnlineAbove {
+            val lastConfirmed = OnlineEyebrow.LastConfirmed
+            return when {
+                state.connection == Connection.Disconnected ->
+                    OnlineAbove(lastConfirmed, OnlineHeadline.Disconnected)
+                state.connection == Connection.ActionPending ->
+                    OnlineAbove(lastConfirmed, OnlineHeadline.CheckingAction)
+                state.connection == Connection.Checking ->
+                    OnlineAbove(lastConfirmed, OnlineHeadline.Checking)
+                state.actionRejected -> OnlineAbove(headline = OnlineHeadline.Rejected)
+                promotion != null -> OnlineAbove(headline = OnlineHeadline.PromotePawn)
+                else -> game.aboveFor(seat, state)
+            }
+        }
+
+        private fun Snapshot.aboveFor(seat: Side, state: OnlineGameState): OnlineAbove {
+            val position = checkNotNull(position)
+            val offer = pendingDouble
+            val automatic = pendingAutomatic
+            val result = result
+            return when {
+                this.state == Snapshot.State.Finished && result != null -> OnlineAbove(
+                    OnlineEyebrow.GameOver,
+                    when (result.winner) {
+                        null -> OnlineHeadline.Draw(stake)
+                        seat -> OnlineHeadline.YouWin(stake)
+                        else -> OnlineHeadline.Wins(result.winner, stake)
+                    },
+                    listOf(
+                        OnlineLine.Reason(
+                            result.reason,
+                            byYou = result.winner != null && result.winner != seat
+                        )
+                    )
+                )
+                this.state == Snapshot.State.AwaitingDouble && offer != null ->
+                    if (offer.responder == seat) {
+                        OnlineAbove(headline = OnlineHeadline.Doubles(offer.offerer, stake * 2))
+                    } else {
+                        OnlineAbove(
+                            headline = OnlineHeadline.WaitingFor(offer.responder),
+                            lines = listOf(OnlineLine.YouDoubled(stake * 2))
+                        )
+                    }
+                this.state == Snapshot.State.AwaitingAutomatic && automatic != null -> {
+                    val onlyOne = OnlineLine.OnlyOneWins(automatic.currentStake)
+                    val answer = automatic.yourAnswer
+                    if (answer == null) {
+                        OnlineAbove(
+                            OnlineEyebrow.ChoiceIsPrivate,
+                            OnlineHeadline.AutomaticDouble,
+                            listOf(onlyOne)
+                        )
+                    } else {
+                        OnlineAbove(
+                            OnlineEyebrow.ChoiceIsPrivate,
+                            OnlineHeadline.WaitingFor(seat.opponent),
+                            listOf(OnlineLine.YouChose(answer), onlyOne)
+                        )
+                    }
+                }
+                else -> {
+                    val took = state.took
+                    OnlineAbove(
+                        headline = if (position.sideToMove == seat) {
+                            OnlineHeadline.YourMove
+                        } else {
+                            OnlineHeadline.ToMove(position.sideToMove)
+                        },
+                        lines = listOfNotNull(
+                            OnlineLine.Check.takeIf { inCheck == true },
+                            when {
+                                took == null -> null
+                                took.taker == seat -> OnlineLine.YouTook(took.stake)
+                                else -> OnlineLine.Took(took.taker, took.stake)
+                            },
+                            OnlineLine.BothContinued.takeIf {
+                                automaticOutcome?.outcome ==
+                                    AutomaticOutcome.Outcome.BothContinued
+                            }
+                        )
+                    )
+                }
+            }
+        }
+
+        /** The cube's place and state on [seat]'s phone, live there when it [mayDouble]. */
+        private fun Snapshot.cubeView(seat: Side, mayDouble: Boolean): CubeView {
+            val result = result?.takeIf { state == Snapshot.State.Finished }
+            val held = nextDoubler ?: seat
+            return when {
+                result != null ->
+                    CubeView(
+                        stake,
+                        CubePlace.Final(result.winner ?: held, result.winner),
+                        CubeState.Held
+                    )
+                state == Snapshot.State.AwaitingDouble ->
+                    CubeView(stake * 2, CubePlace.Centre, CubeState.Offered)
+                else -> CubeView(
+                    stake,
+                    nextDoubler?.let { CubePlace.Owned(it) } ?: CubePlace.Free(seat),
+                    when {
+                        state == Snapshot.State.AwaitingAutomatic -> CubeState.Automatic
+                        mayDouble -> CubeState.Live
+                        else -> CubeState.Held
+                    }
+                )
+            }
+        }
+
+        private fun Snapshot.checkedKing(): Square? {
+            val position = position ?: return null
+            val marked = when (state) {
+                Snapshot.State.Finished -> result?.reason == EndReason.Checkmate
+                else -> inCheck == true
+            }
+            if (!marked) return null
+            val king = Piece(position.sideToMove, PieceType.King)
+            return position.board.entries.firstOrNull { it.value == king }?.key
+        }
+    }
+}
+
+/** The band above the board: an [eyebrow] when needed, the [headline], then its [lines]. */
+data class OnlineAbove(
+    val eyebrow: OnlineEyebrow? = null,
+    val headline: OnlineHeadline,
+    val lines: List<OnlineLine> = emptyList()
+)
+
+sealed interface OnlineEyebrow {
+    /** `lastConfirmed`, over a board that may be out of date. */
+    data object LastConfirmed : OnlineEyebrow
+
+    /** `automaticPrivate`. */
+    data object ChoiceIsPrivate : OnlineEyebrow
+
+    /** `gameOver`. */
+    data object GameOver : OnlineEyebrow
+}
+
+sealed interface OnlineHeadline {
+    /** `turn`, on your turn. */
+    data object YourMove : OnlineHeadline
+
+    /** `turn`, on the opponent's: the [side] to move. */
+    data class ToMove(val side: Side) : OnlineHeadline
+
+    /** `doubled`, for the responder: the [offerer] doubles to [stake], the next stake. */
+    data class Doubles(val offerer: Side, val stake: Int) : OnlineHeadline
+
+    /** `waitingResponse` or `automaticWaiting`: waiting for [side] to answer. */
+    data class WaitingFor(val side: Side) : OnlineHeadline
+
+    /** `automaticTitle`. */
+    data object AutomaticDouble : OnlineHeadline
+
+    /** `win`, from this phone's point of view. */
+    data class YouWin(val stake: Int) : OnlineHeadline
+
+    /** `loss`: the opponent's [side] wins [stake]. */
+    data class Wins(val side: Side, val stake: Int) : OnlineHeadline
+
+    /** `draw`: half the [stake] each. */
+    data class Draw(val stake: Int) : OnlineHeadline
+
+    /** `checking`. */
+    data object Checking : OnlineHeadline
+
+    /** `checkingAction`. */
+    data object CheckingAction : OnlineHeadline
+
+    /** `disconnected`. */
+    data object Disconnected : OnlineHeadline
+
+    /** `rejectedAction`. */
+    data object Rejected : OnlineHeadline
+
+    /** `promotion`. */
+    data object PromotePawn : OnlineHeadline
+}
+
+sealed interface OnlineLine {
+    /** `check`: the caption under the turn. */
+    data object Check : OnlineLine
+
+    /** `youDoubled`: the offerer's caption, at the next [stake]. */
+    data class YouDoubled(val stake: Int) : OnlineLine
+
+    /** `took`: you took the double, now at [stake]. */
+    data class YouTook(val stake: Int) : OnlineLine
+
+    /** `took`: the opponent's [side] took your double, now at [stake]. */
+    data class Took(val side: Side, val stake: Int) : OnlineLine
+
+    /** `automaticBothContinued`. */
+    data object BothContinued : OnlineLine
+
+    /** `automaticOwnChoice`: your own confirmed [answer]. */
+    data class YouChose(val answer: AutomaticAnswer) : OnlineLine
+
+    /** `automaticOnlyOne`: the sole player continuing wins the current [stake]. */
+    data class OnlyOneWins(val stake: Int) : OnlineLine
+
+    /**
+     * `reason`: why the game ended, [byYou] when you resigned, declined or stopped and lost
+     * for it.
+     */
+    data class Reason(val reason: EndReason, val byYou: Boolean) : OnlineLine
+}
+
+/** The tag on a strip (`tags`). */
+enum class StripTag { YourMove, ToMove, NotConfirmed, Paused }
+
+/** What the answer row holds: everything that comes to you (online-game#C36). */
+sealed interface OnlineAnswers {
+    /** Take and Decline at the current [stake]. */
+    data class Double(val stake: Int) : OnlineAnswers
+
+    /** Continue and Stop at an automatic double from [stake] to [proposed]. */
+    data class Automatic(val stake: Int, val proposed: Int) : OnlineAnswers
+
+    data object Retry : OnlineAnswers
+
+    /** Cancel, keeping the pawn on [square]. */
+    data class CancelPromotion(val square: Square) : OnlineAnswers
+
+    /** Join another game and Home, on the finished board. */
+    data object NextSteps : OnlineAnswers
+}

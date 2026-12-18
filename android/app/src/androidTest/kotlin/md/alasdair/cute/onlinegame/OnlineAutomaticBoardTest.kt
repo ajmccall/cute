@@ -1,9 +1,14 @@
 package md.alasdair.cute.onlinegame
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,19 +48,27 @@ class OnlineAutomaticBoardTest {
 
         show(awaiting)
 
-        board.awaitText("Automatic double")
-        rule.onNodeWithText("Continue for 2 points?").assertExists()
-        rule.onNodeWithText("Stake: 1 point").assertExists()
-        rule.onNodeWithText(EFFECTS).assertExists()
+        awaitHeadline("Automatic double")
+        board.status().assert(
+            hasContentDescription(
+                "Your choice is private. Automatic double. " +
+                    "If only one of you continues, they win 1 point.",
+                substring = true
+            )
+        )
+        rule.onNodeWithText("Both continue: play for 2 points").assertExists()
+        rule.onNodeWithText("Both stop: draw, ½ point each").assertExists()
         rule.onNodeWithText("Continue").assertIsEnabled()
         rule.onNodeWithText("Stop").performScrollTo().assertIsEnabled()
-        rule.onNodeWithText("Offer double").assertDoesNotExist()
-        rule.onNodeWithText("Resign").assertDoesNotExist()
-        // Neither seat may offer, so the board advertises no right to offer beside the decision.
-        rule.onNodeWithText("Either player can offer").assertDoesNotExist()
-        // No move is legal while the decision waits, so TalkBack is told no turn or check.
+        // The cube rings on its strip and can't be offered while the decision waits.
+        board.cube().assertContentDescriptionEquals(
+            "Doubling cube at 1, free, about to double automatically."
+        )
+        board.assertCubeAction("Offer double", present = false)
+        rule.onNodeWithText("Resign").assertIsNotEnabled()
+        // No move is legal while the decision waits, so TalkBack is told no turn.
         rule.onNodeWithText("Black to move").assertDoesNotExist()
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Join another game").assertDoesNotExist()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
     }
 
@@ -70,7 +83,7 @@ class OnlineAutomaticBoardTest {
             HttpResponse(200, automatic().toString())
         }
         show(transport)
-        board.awaitText("Automatic double")
+        awaitHeadline("Automatic double")
 
         rule.onNodeWithText("Continue").performClick()
         rule.waitUntil(BoardHarness.TIMEOUT) { submitted.get() != null }
@@ -81,8 +94,9 @@ class OnlineAutomaticBoardTest {
         assertEquals("continue", body.getString("answer"))
         assertEquals(12, body.getInt("expectedRevision"))
         board.awaitText("Retry")
-        rule.onNodeWithText("Continue").assertIsNotEnabled()
-        rule.onNodeWithText("You chose Continue.").assertDoesNotExist()
+        rule.onNodeWithText("Continue").assertDoesNotExist()
+        rule.onAllNodes(hasContentDescription("You chose", substring = true))
+            .assertCountEquals(0)
     }
 
     @Test
@@ -93,14 +107,12 @@ class OnlineAutomaticBoardTest {
 
         show(answered.toString())
 
-        board.awaitText("You chose Continue.")
-        rule.onNodeWithText("Waiting for your opponent to answer.").assertExists()
-        // The confirmed answer replaces the question, and the consequences keep the proposed stake.
-        rule.onNodeWithText("Continue for 2 points?").assertDoesNotExist()
-        rule.onNodeWithText(EFFECTS).assertExists()
-        rule.onNodeWithText("Either player can offer").assertDoesNotExist()
-        rule.onNodeWithText("Black chose Continue.").assertDoesNotExist()
-        rule.onNodeWithText("White chose Continue.").assertDoesNotExist()
+        board.awaitStatus(
+            "Your choice is private. Waiting for Black. You chose Continue. " +
+                "If only one of you continues, they win 1 point."
+        )
+        rule.onAllNodes(hasContentDescription("Black chose", substring = true))
+            .assertCountEquals(0)
         rule.onNodeWithText("Continue").assertDoesNotExist()
         rule.onNodeWithText("Stop").assertDoesNotExist()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
@@ -116,16 +128,18 @@ class OnlineAutomaticBoardTest {
 
         show(stopped.toString())
 
-        board.awaitText("You chose Stop.")
-        rule.onNodeWithText("Waiting for your opponent to answer.").assertExists()
-        rule.onNodeWithText("Stake: 1 point").assertExists()
-        rule.onNodeWithText("White wins · Opponent stopped at automatic double")
-            .assertDoesNotExist()
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        board.awaitStatus(
+            "Your choice is private. Waiting for Black. You chose Stop. " +
+                "If only one of you continues, they win 1 point."
+        )
+        board.cube().assertContentDescriptionEquals(
+            "Doubling cube at 1, free, about to double automatically."
+        )
+        rule.onNodeWithText("Join another game").assertDoesNotExist()
     }
 
     @Test
-    fun bothContinuingShowsBothChoicesAndTheRaisedStakeOnTheResumedBoard() {
+    fun bothContinuingShowsTheRaisedStakeOnTheResumedBoard() {
         val continued = automatic().also { it.getJSONObject("game").put("seat", "black") }
         continued.getJSONObject("game").put("state", "playing").put("stake", 2)
             .put("revision", 13).put("pendingAutomatic", JSONObject.NULL)
@@ -146,16 +160,14 @@ class OnlineAutomaticBoardTest {
 
         show(continued.toString())
 
-        board.awaitText("White chose Continue. Black chose Continue.")
-        rule.onNodeWithText("Play continues for 2 points.").assertExists()
-        rule.onNodeWithText("Stake: 2 points").assertExists()
-        rule.onNodeWithText("Either player can offer").assertExists()
+        board.awaitStatus("Your move. Both continued.")
+        board.cube().assertContentDescriptionEquals("Doubling cube at 2, free.")
+        board.assertCubeAction("Offer double")
         rule.onNodeWithTag("square-e7").assertIsEnabled()
-        rule.onNodeWithText("Automatic double").assertDoesNotExist()
     }
 
     @Test
-    fun stoppingFinishesAtTheOldStakeWithBothChoicesAndTheAward() {
+    fun stoppingFinishesAtTheOldStakeWithTheAward() {
         val stopped = automatic().also { it.getJSONObject("game").put("seat", "black") }
         stopped.getJSONObject("game").put("state", "finished").put("revision", 13)
             .put("pendingAutomatic", JSONObject.NULL)
@@ -174,18 +186,17 @@ class OnlineAutomaticBoardTest {
 
         show(stopped.toString())
 
-        board.awaitText("White chose Continue. Black chose Stop.")
-        rule.onNodeWithText("White wins · Opponent stopped at automatic double").assertExists()
-        rule.onNodeWithText("White earns 1 point.").assertExists()
-        rule.onNodeWithText("Stake: 1 point").assertExists()
-        // The resolved Game is finished, so its board advertises no right to offer.
-        rule.onNodeWithText("Either player can offer").assertDoesNotExist()
+        board.awaitStatus(
+            "Game over. White wins 1 point. Automatic double: you stopped, White continued."
+        )
+        board.cube().assertContentDescriptionEquals("Final stake 1, to White.")
+        board.assertCubeAction("Offer double", present = false)
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
-        rule.onNodeWithText("Join game").performScrollTo().assertExists()
+        rule.onNodeWithText("Join another game").performScrollTo().assertExists()
     }
 
     @Test
-    fun bothStoppingDrawsAtTheOldStakeWithBothChoices() {
+    fun bothStoppingDrawsAtTheOldStake() {
         val stopped = automatic().also { it.getJSONObject("game").put("seat", "black") }
         stopped.getJSONObject("game").put("state", "finished").put("revision", 13)
             .put("pendingAutomatic", JSONObject.NULL)
@@ -204,12 +215,11 @@ class OnlineAutomaticBoardTest {
 
         show(stopped.toString())
 
-        board.awaitText("White chose Stop. Black chose Stop.")
-        rule.onNodeWithText("Draw · Both stopped at automatic double").assertExists()
-        // One status element says the result and speaks the award, with the half in words (rule 8.4).
-        rule.onNodeWithText("Each player earns ½ point.").assertContentDescriptionEquals(
-            "Draw · Both stopped at automatic double. Each player earns half a point."
+        // One heading says the result and speaks the award, with the half in words (rule 8.4).
+        board.awaitStatus(
+            "Game over. Draw: half a point each. Automatic double: you both stopped."
         )
+        board.status().assertTextEquals("Draw: ½ point each")
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
     }
 
@@ -228,7 +238,10 @@ class OnlineAutomaticBoardTest {
 
         show(answered.toString())
 
-        board.awaitText("You chose Stop.")
+        board.awaitStatus(
+            "Your choice is private. Waiting for White. You chose Stop. " +
+                "If only one of you continues, they win 1 point."
+        )
         rule.onNodeWithTag("captures-White")
             .assertContentDescriptionEquals("Captured by White: 1 bishop")
         rule.onNodeWithTag("captures-Black")
@@ -248,19 +261,26 @@ class OnlineAutomaticBoardTest {
         val latest = AtomicReference(automatic().toString())
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, latest.get()) }
         val model = show(transport)
-        board.awaitText("Automatic double")
+        awaitHeadline("Automatic double")
 
         latest.set(answered.toString())
         rule.runOnIdle { model.retry() }
-        board.awaitText("You chose Continue.")
+        awaitHeadline("Waiting for Black")
         latest.set(automatic().toString())
         rule.runOnIdle { model.retry() }
-        board.awaitText("Couldn’t confirm the latest game state.")
+        awaitHeadline("Couldn’t confirm the latest game state.")
 
-        rule.onNodeWithText("You chose Continue.").assertExists()
-        rule.onNodeWithText("Waiting for your opponent to answer.").assertExists()
+        assertEquals(
+            AutomaticAnswer.Continue,
+            model.uiState.value.game?.pendingAutomatic?.yourAnswer
+        )
         rule.onNodeWithText("Continue").assertDoesNotExist()
         rule.onNodeWithText("Stop").assertDoesNotExist()
+    }
+
+    /** Waits, at most five seconds, for the band above's headline to read [text]. */
+    private fun awaitHeadline(text: String) = rule.waitUntil(BoardHarness.TIMEOUT) {
+        rule.onAllNodes(hasTestTag("status") and hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }
 
     private fun show(response: String) =
@@ -270,8 +290,7 @@ class OnlineAutomaticBoardTest {
         val model = onlineGameViewModel(transport = transport)
         rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(BoardHarness.TIMEOUT) {
-            rule.onAllNodes(hasText("Stake: 1 point")).fetchSemanticsNodes().isNotEmpty() ||
-                rule.onAllNodes(hasText("Stake: 2 points")).fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodes(hasTestTag("status")).fetchSemanticsNodes().isNotEmpty()
         }
         return model
     }
@@ -285,8 +304,5 @@ class OnlineAutomaticBoardTest {
 
     private companion object {
         const val DECISION = "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90"
-        const val EFFECTS =
-            "If both continue, play for 2 points. If only one continues, they win 1 point. " +
-                "If both stop, it’s a draw and each earns ½ point."
     }
 }
