@@ -38,9 +38,13 @@ struct BoardScreen: View {
                         playSurface
                     }
                 }
-                .padding(.vertical)
+                .padding(.top, Theme.space2)
+                .padding(.bottom)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // Half the top margin sits outside the scroll, so text scrolls no closer to the bar than this,
+            // out of the named Back's glass, while the board rests where it did. The redesigned board replaces this.
+            .padding(.top, Theme.space2)
         }
         .clipped()
         .navigationTitle("Pass-and-play")

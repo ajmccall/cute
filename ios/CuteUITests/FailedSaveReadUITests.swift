@@ -10,7 +10,7 @@ final class FailedSaveReadUITests: XCTestCase {
 
     @MainActor private func roundTripThroughHomeAndOnline(_ app: XCUIApplication) {
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
+        XCTAssertTrue(Home(app).lockup.waitForExistence(timeout: 10))
         app.staticTexts["Online play"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.staticTexts["Pass-and-play"].tap()

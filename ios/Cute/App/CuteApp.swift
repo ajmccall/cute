@@ -8,6 +8,7 @@ struct CuteApp: App {
     private let defaults: UserDefaults
 
     init() {
+        Theme.styleSystemBars()
         #if DEBUG
         let defaults = ProcessInfo.processInfo.environment["CUTE_UITEST_GAME_FILE"]
             .flatMap { UserDefaults(suiteName: $0) } ?? .standard
@@ -39,6 +40,7 @@ struct CuteApp: App {
             NavigationStack {
                 HomeScreen(game: game, online: online)
             }
+            .fixedPaperTheme()
             .defaultAppStorage(defaults)
         }
     }

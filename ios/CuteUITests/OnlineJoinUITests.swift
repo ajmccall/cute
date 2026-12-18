@@ -103,7 +103,7 @@ final class OnlineJoinUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
+        XCTAssertTrue(Home(app).lockup.waitForExistence(timeout: 10))
         app.staticTexts["Pass-and-play"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()

@@ -5,42 +5,106 @@ final class HomeUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     @MainActor
-    func testLargestTextChoicesHaveOrderedSpokenDescriptionsAndBothActivate() throws {
+    func testLargestTextKeepsLockupSizeAndBothChoicesReadableAndActionable() throws {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "home-\(UUID().uuidString).json",
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
+        app.launch()
+        let lockup = app.descendants(matching: .any)["Chess Up to 11"]
+        XCTAssertTrue(lockup.waitForExistence(timeout: 10))
+        let lockupSize = lockup.frame.size
+        let regularDescription = Home(app).local.frame.height
+        app.terminate()
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        let title = app.staticTexts["Cute"]
-        let subtitle = app.staticTexts["Chess Up To Eleven"]
-        let local = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pass-and-play")).firstMatch
-        let online = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Online play")).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
-        XCTAssertLessThan(title.frame.minY, subtitle.frame.minY)
-        XCTAssertLessThan(subtitle.frame.minY, local.frame.minY)
-        XCTAssertLessThan(local.frame.minY, online.frame.minY)
-        XCTAssertEqual(local.label, "Pass-and-play, Two players on one phone. Play a match to 15 points.")
-        XCTAssertEqual(online.label, "Online play, Two players on separate phones using the same Wi-Fi.")
-        XCTAssertFalse(local.isSelected); XCTAssertFalse(online.isSelected)
+        let home = Home(app)
+        XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+        XCTAssertEqual(home.lockup.frame.width, lockupSize.width, accuracy: 0.5)
+        XCTAssertEqual(home.lockup.frame.height, lockupSize.height, accuracy: 0.5)
+        XCTAssertGreaterThan(home.local.frame.height, regularDescription * 2, "the row grows with its text")
+        XCTAssertLessThan(home.lockup.frame.minY, home.local.frame.minY)
+        XCTAssertLessThan(home.local.frame.minY, home.online.frame.minY)
+        XCTAssertEqual(home.local.label, "Pass-and-play, Two players on one phone. Play a match to 15 points.")
+        XCTAssertEqual(home.online.label, "Online play, Two players on separate phones using the same Wi-Fi.")
+        XCTAssertFalse(home.local.isSelected); XCTAssertFalse(home.online.isSelected)
         XCTAssertEqual(app.buttons.count, 2)
         try app.performAccessibilityAudit()
         attach("home-C2-C6-C7-largest-top")
-        app.swipeUp()
-        XCTAssertTrue(online.isHittable)
+        for _ in 0..<4 where home.online.frame.maxY > app.windows.firstMatch.frame.maxY { app.swipeUp() }
+        XCTAssertTrue(home.online.isHittable)
+        XCTAssertLessThanOrEqual(home.online.frame.maxY, app.windows.firstMatch.frame.maxY, "the last row scrolls fully into view")
         attach("home-C7-largest-online")
-        online.tap()
+        home.online.tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Join game"].exists)
         XCTAssertFalse(app.buttons["Resume online game"].exists)
         attach("home-C4-C6-C7-largest-online-entry-back")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons["Home"].tap()
         app.swipeDown()
-        local.tap()
+        home.local.tap()
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Online play"].exists)
         attach("home-C3-C6-C7-largest-local-back")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        app.navigationBars.buttons["Home"].tap()
+        XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+    }
+
+    /// home#C11: Home, the board and the Online play entry look the same in light and dark appearance,
+    /// on the design's paper ground.
+    @MainActor
+    func testEveryScreenLooksTheSameInLightAndDarkAppearance() throws {
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "appearance-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
+        let home = Home(app)
+        let screens: [(String, () -> Void)] = [
+            ("home", {}),
+            ("board", { home.local.tap(); XCTAssertTrue(app.buttons["square-e2"].waitForExistence(timeout: 10)) }),
+            ("online", { home.online.tap(); XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10)) }),
+        ]
+        for (name, open) in screens {
+            var looks: [ScreenLook] = []
+            for appearance in [XCUIDevice.Appearance.light, .dark] {
+                XCUIDevice.shared.appearance = appearance
+                app.terminate(); app.launch()
+                XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+                open()
+                let look = ScreenLook(app)
+                attach("home-C11-\(name)-\(appearance == .dark ? "dark" : "light")")
+                looks.append(look)
+            }
+            XCTAssertEqual(looks[0], looks[1], "\(name) changes with the device's appearance")
+            if name == "home" { XCTAssertEqual(looks[0].ground, 0xF7F6F2, "Home's ground is paper") }
+        }
+    }
+
+    /// home#C12: below Home, the system Back names Home, and Back and the edge swipe each go up one level.
+    @MainActor
+    func testBackNamesHomeAndGoesUpOneLevelByButtonAndEdgeSwipe() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "back-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
+        app.launch()
+        let home = Home(app)
+        for (name, row, ready) in [("local", home.local, app.buttons["square-e2"]),
+                                   ("online", home.online, app.buttons["Sign in with Google"])] {
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            XCTAssertTrue(ready.waitForExistence(timeout: 10))
+            let back = app.navigationBars.buttons["Home"]
+            XCTAssertTrue(back.exists, "Back is named after the previous screen")
+            XCTAssertGreaterThan(back.frame.width, back.frame.height * 1.5, "Back shows that name beside its chevron")
+            XCTAssertGreaterThanOrEqual(back.frame.height, 44)
+            attach("home-C12-back-\(name)")
+            back.tap()
+            XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+            row.tap()
+            XCTAssertTrue(ready.waitForExistence(timeout: 10))
+            self.back(app, swipe: true)
+            XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+            XCTAssertFalse(ready.exists)
+        }
     }
 
     private func attach(_ name: String) {
@@ -176,10 +240,10 @@ final class HomeUITests: XCTestCase {
     }
 
     @MainActor private func expectHome(_ app: XCUIApplication) {
-        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Chess Up To Eleven"].exists)
-        XCTAssertTrue(app.staticTexts["Pass-and-play"].exists)
-        XCTAssertTrue(app.staticTexts["Online play"].exists)
+        let home = Home(app)
+        XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+        XCTAssertTrue(home.local.exists)
+        XCTAssertTrue(home.online.exists)
         XCTAssertFalse(app.buttons["Resume online game"].exists)
         XCTAssertFalse(app.buttons["square-e2"].exists)
     }
@@ -258,20 +322,60 @@ final class HomeUITests: XCTestCase {
     }
 
     @MainActor
-    func testFreshLaunchShowsModeChoices() throws {
+    func testFreshLaunchShowsLockupHeadingOverTheTwoModeRows() throws {
         let app = XCUIApplication()
         app.launchEnvironment["CUTE_UITEST_GAME_FILE"] = "uitest-\(UUID().uuidString).json"
         app.launch()
-        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Chess Up To Eleven"].exists)
-        XCTAssertTrue(app.staticTexts["Two players on one phone. Play a match to 15 points."].exists)
-        XCTAssertTrue(app.staticTexts["Two players on separate phones using the same Wi-Fi."].exists)
-        XCTAssertTrue(app.staticTexts["Pass-and-play"].exists)
-        XCTAssertTrue(app.staticTexts["Online play"].exists)
-        XCTAssertLessThan(app.staticTexts["Cute"].frame.minY, app.staticTexts["Chess Up To Eleven"].frame.minY)
-        XCTAssertLessThan(app.staticTexts["Chess Up To Eleven"].frame.minY, app.staticTexts["Pass-and-play"].frame.minY)
-        XCTAssertLessThan(app.staticTexts["Pass-and-play"].frame.minY, app.staticTexts["Online play"].frame.minY)
+        let home = Home(app)
+        XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Up to 11")).count, 1,
+                       "the lockup is read once, as one heading")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS[c] %@", "Cute", "Up To Eleven")).firstMatch.exists)
+        XCTAssertEqual(home.lockup.frame.width, 250.99, accuracy: 0.5)
+        XCTAssertEqual(home.lockup.frame.height, 162.84, accuracy: 0.5)
+        XCTAssertEqual(home.lockup.frame.minX, 20, accuracy: 0.5)
+        XCTAssertEqual(home.local.label, "Pass-and-play, Two players on one phone. Play a match to 15 points.")
+        XCTAssertEqual(home.online.label, "Online play, Two players on separate phones using the same Wi-Fi.")
+        XCTAssertEqual(app.buttons.count, 2, "each row is one button")
+        XCTAssertFalse(home.local.isSelected); XCTAssertFalse(home.online.isSelected)
+        XCTAssertLessThan(home.lockup.frame.maxY, home.local.frame.minY)
+        XCTAssertLessThan(home.local.frame.maxY, home.online.frame.minY + 1)
+        XCTAssertGreaterThanOrEqual(home.local.frame.height, 120)
+        XCTAssertEqual(home.online.frame.maxY, app.windows.firstMatch.frame.maxY - 40, accuracy: 1, "the list ends 40 above the screen's edge")
+        XCTAssertFalse(app.navigationBars.firstMatch.exists, "Home shows no bar")
         try app.performAccessibilityAudit()
-        attach("home-C1-C2-native-menu")
+        attach("home-C1-C2-C6")
+    }
+}
+
+/// Home as a player finds it: the lockup, read as one heading, over the two mode rows.
+@MainActor
+struct Home {
+    let app: XCUIApplication
+    init(_ app: XCUIApplication) { self.app = app }
+    var lockup: XCUIElement { app.descendants(matching: .any)["Chess Up to 11"] }
+    var local: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pass-and-play")).firstMatch }
+    var online: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Online play")).firstMatch }
+}
+
+/// What a person sees of the app's window below the status bar, whose clock may tick between captures,
+/// and the colour of its ground at the bottom-left corner.
+struct ScreenLook: Equatable {
+    let pixels: Data
+    let ground: Int
+
+    @MainActor init(_ app: XCUIApplication) {
+        let image = app.windows.firstMatch.screenshot().image
+        let cg = image.cgImage!
+        let width = cg.width, height = cg.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let context = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let statusBar = Int(60 * image.scale) * width * 4
+        pixels = Data(bytes[statusBar...])
+        let corner = (height - 4) * width * 4 + 4 * 4
+        ground = Int(bytes[corner]) << 16 | Int(bytes[corner + 1]) << 8 | Int(bytes[corner + 2])
     }
 }
