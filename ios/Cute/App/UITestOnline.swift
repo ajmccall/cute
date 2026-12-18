@@ -30,7 +30,7 @@ extension UITestHarness {
         static let seedSignInKey = "CUTE_UITEST_ONLINE_SEED_SIGN_IN"
         /// The saved Player's confirmed name, "Ada" when absent.
         static let seedNameKey = "CUTE_UITEST_ONLINE_SEED_NAME"
-        /// "cancel" or "fail" for the scripted Google sign-in; success otherwise.
+        /// "cancel", "fail" or "hold" (succeeds after 30 seconds) for the scripted Google sign-in; success otherwise.
         static let googleResultKey = "CUTE_UITEST_ONLINE_GOOGLE"
         /// The reply to `POST /v1/sessions`, or its non-200 status.
         static let sessionReplyKey = "CUTE_UITEST_ONLINE_SESSION_REPLY"
@@ -124,6 +124,9 @@ private struct UITestGoogleSignIn: GoogleSignInProvider {
         switch result {
         case "cancel": throw GoogleSignInError.cancelled
         case "fail": throw GoogleSignInError.failed
+        case "hold":
+            try await Task.sleep(for: .seconds(30))
+            return Self.token(nonce: nonce)
         default: return Self.token(nonce: nonce)
         }
     }

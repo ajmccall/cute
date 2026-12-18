@@ -56,7 +56,7 @@ final class HomeOnlineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are Black · Ada")
         XCTAssertFalse(app.staticTexts["opponentIdentity"].exists, "Waiting exposes no prospective opponent")
-        XCTAssertGreaterThan(app.buttons["square-a8"].frame.midY, app.buttons["square-a1"].frame.midY)
+        XCTAssertFalse(app.buttons["square-a8"].exists, "Waiting is a screen outside a game, with no board")
         try app.performAccessibilityAudit()
     }
 
