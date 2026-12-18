@@ -8,6 +8,7 @@ npm ci
 umask 077
 mkdir -p "$HOME/cute-playtest"
 PRIVATE="$HOME/cute-playtest"
+MATCH_DB="$PRIVATE/match-v5.sqlite"
 # Set to this Mac's Wi-Fi IPv4 address, reachable by both test phones.
 WIFI_IP=192.168.1.10
 # The Google web OAuth client ID (the ID token audience both apps request).
@@ -21,7 +22,7 @@ openssl req -newkey rsa:2048 -nodes -keyout "$PRIVATE/server.key" \
 printf 'subjectAltName=IP:%s\nextendedKeyUsage=serverAuth\n' "$WIFI_IP" > "$PRIVATE/server.ext"
 openssl x509 -req -in "$PRIVATE/server.csr" -CA "$PRIVATE/ca.pem" -CAkey "$PRIVATE/ca.key" \
   -CAcreateserial -out "$PRIVATE/server.pem" -days 7 -extfile "$PRIVATE/server.ext"
-node --import tsx src/cli.ts serve --db "$PRIVATE/game.sqlite" --host "$WIFI_IP" --port 8443 \
+node --import tsx src/cli.ts serve --db "$MATCH_DB" --host "$WIFI_IP" --port 8443 \
   --key "$PRIVATE/server.key" --cert "$PRIVATE/server.pem" --google-client-id "$GOOGLE_CLIENT_ID"
 ```
 
@@ -30,16 +31,16 @@ Trust `ca.pem` on the iOS test device using system CA trust and in the Android *
 Keep this terminal open; Ctrl-C stops the service. Restart with the same command and database; restart preserves games and retries and never resets. Reset is an explicit private operator action:
 
 ```sh
-node --import tsx src/cli.ts reset --db "$PRIVATE/game.sqlite" --game "$GAME_ID"
+node --import tsx src/cli.ts reset --db "$MATCH_DB" --match "$MATCH_ID"
 ```
 
-It marks that game removed, removes its board, and leaves `410 gameRemoved` removal evidence for its Players. Destroy private files and revoke/remove test CA trust after the playtest.
+Use `game.match.id` from the confirmed snapshot. Reset removes that match’s board and leaves `410 gameRemoved` evidence for its Players. Destroy private files and revoke/remove test CA trust after the playtest.
 
-## Player sign-in and version 4 storage
+## Player sign-in and version 5 storage
 
-The service initialises a fresh SQLite database as stored-data **version 4**. Earlier database versions are refused; there is no migration or legacy credential path. Start the playtest with an empty database file. Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. `serve` requires `--google-client-id`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
+The service initialises a fresh SQLite database as stored-data **version 5** for online matches. Versions 1–4 are refused; there is no migration or legacy credential path. Use coordinated service and app builds and a new, empty database path for the playtest. Do not reset or overwrite the old database to start the new version. Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. `serve` requires `--google-client-id`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
 
-`POST /v1/sessions` verifies the Google ID token server-side with Node's `node:crypto` and cached Google signing keys fetched from `https://www.googleapis.com/oauth2/v3/certs`. The Mac needs normal HTTPS access to Google for that fetch; the keys are cached for the response's `Cache-Control: max-age` and refreshed on rotation. The service stores only a digest of the active Player token; an accepted-exchange receipt retains the original reply solely for exact idempotent retry, as documented in [the service spec](../docs/online-game-service.md#players-sign-in-and-names). The newest sign-in owns the only active Player token; sign-out is always `204` and never changes a game.
+`POST /v1/sessions` verifies the Google ID token server-side with Node's `node:crypto` and cached Google signing keys fetched from `https://www.googleapis.com/oauth2/v3/certs`. The Mac needs normal HTTPS access to Google for that fetch; the keys are cached for the response's `Cache-Control: max-age` and refreshed on rotation. The service stores only a digest of the active Player token; an accepted-exchange receipt retains the original reply solely for exact idempotent retry, as documented in [the service spec](../docs/online-game-service.md#players-sign-in-and-names). The newest sign-in owns the only active Player token; sign-out is always `204` and never changes a match.
 
 ## Checkpoints and evidence
 

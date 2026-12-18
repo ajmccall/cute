@@ -1,0 +1,20 @@
+{
+  "description": "A new action naming a previous game ID cannot affect the new board even if the revision matches.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "black",
+    "body": {
+      "actionId": "00000000-0000-4000-8000-000000000303",
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "expectedRevision": 16,
+      "kind": "move",
+      "from": "e2",
+      "to": "e4"
+    }
+  },
+  "status": 409,
+  "response": {
+    "error": "staleRevision"
+  }
+}

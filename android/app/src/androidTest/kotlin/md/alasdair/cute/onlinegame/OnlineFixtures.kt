@@ -11,6 +11,8 @@ import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
 import md.alasdair.cute.onlinegame.data.OnlineStatus
 import md.alasdair.cute.onlinegame.data.ServerAddressSource
 import md.alasdair.cute.onlinegame.data.SignedInGame
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Player-scoped records in memory, for tests of what is shown rather than of what reaches disk. */
 internal class MemorySignInStore(var saved: PlayerSignIn? = null) : PlayerSignInStore {
@@ -64,6 +66,9 @@ internal class FakeGoogleSignIn(var result: GoogleSignInResult = GoogleSignInRes
         signsOut++
     }
 }
+
+internal const val FIXTURE_GAME_ID = "00000000-0000-4000-8000-000000000101"
+internal const val FIXTURE_MATCH_ID = "00000000-0000-4000-8000-000000000201"
 
 internal const val TEST_PLAYER_KEY = "fixture-new-player"
 
@@ -121,12 +126,22 @@ internal fun onlineGameViewModel(
     runBlocking { repository.load() }
     val status = repository.status.value
     val active = (status as? OnlineStatus.SignedIn)?.game as? SignedInGame.Active
-    return OnlineGameViewModel(active?.snapshot?.id ?: "game-example", repository)
+    return OnlineGameViewModel(active?.snapshot?.match?.id ?: FIXTURE_MATCH_ID, repository)
 }
 
 internal fun onlineGameViewModel(repository: OnlinePlayerRepository): OnlineGameViewModel {
     runBlocking { repository.load() }
     val status = repository.status.value as OnlineStatus.SignedIn
     val active = status.game as SignedInGame.Active
-    return OnlineGameViewModel(active.snapshot.id, repository)
+    return OnlineGameViewModel(active.snapshot.match.id, repository)
+}
+
+/** Complete a synthetic game fixture from a zero match score, like the contract's between-games view. */
+internal fun JSONObject.withFirstGameAward(): JSONObject = apply {
+    val game = getJSONObject("game")
+    val awards = game.getJSONObject("result").getJSONObject("awardHalfPoints")
+    game.put("state", "betweenGames").put("legalMoves", JSONArray())
+    game.getJSONObject("match")
+        .put("ready", JSONObject().put("white", false).put("black", false))
+        .put("scoreHalfPoints", awards)
 }

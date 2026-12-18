@@ -8,7 +8,7 @@ import Foundation
 /// A game as the service confirmed it. The server is authoritative: snapshots and legal moves are never computed
 /// by this client.
 struct OnlineSnapshot: Equatable {
-    enum State { case waiting, playing, awaitingDouble, awaitingAutomatic, finished }
+    enum State { case waiting, playing, awaitingDouble, awaitingAutomatic, betweenGames, matchOver }
 
     struct DoubleOffer: Equatable {
         let offerer: PieceColor
@@ -58,6 +58,7 @@ struct OnlineSnapshot: Equatable {
     static let maximumStake = 64
 
     let id: String
+    let match: OnlineMatch
     let revision: Int
     /// The requesting Player's Seat.
     let seat: PieceColor
@@ -80,6 +81,30 @@ struct OnlineSnapshot: Equatable {
     var isAtMaximumStake: Bool { stake >= Self.maximumStake }
 }
 
+/// Match totals and readiness use the colours in this snapshot, not a Player's original seat.
+struct OnlineMatch: Equatable {
+    struct Readiness: Decodable, Equatable {
+        let white: Bool
+        let black: Bool
+
+        subscript(color: PieceColor) -> Bool { color == .white ? white : black }
+    }
+
+    enum Result: Equatable {
+        case targetReached(winner: PieceColor?)
+        case concession(winner: PieceColor)
+    }
+
+    let id: String
+    let target: Int
+    let white: Points
+    let black: Points
+    let readiness: Readiness?
+    let result: Result?
+
+    subscript(color: PieceColor) -> Points { color == .white ? white : black }
+}
+
 struct OnlineGameReply {
     let seat: PieceColor
     let game: OnlineSnapshot
@@ -90,13 +115,13 @@ struct OnlineGameReply {
     /// stakes, the consequences and this seat's choice, so no turn or check is announced beside it.
     var status: BoardStatus? {
         guard let position = game.position else { return nil }
-        if game.state == .waiting || game.state == .awaitingAutomatic { return nil }
-        if let offer = game.pendingDouble {
+        if let result = game.result { return .finished(result) }
+        if game.state == .awaitingDouble, let offer = game.pendingDouble {
             return seat == offer.offerer
                 ? .waitingForAnswer(responder: offer.responder)
                 : .answerDouble(responder: offer.responder)
         }
-        if let result = game.result { return .finished(result) }
+        guard game.state == .playing else { return nil }
         return .toMove(position.sideToMove, inCheck: game.inCheck == true)
     }
 }
@@ -168,6 +193,7 @@ extension OnlineSnapshot: Decodable {
         revision = wire.revision
         seat = try Translate.color(wire.seat)
         state = try Translate.state(wire.state)
+        match = try Translate.match(wire.match, state: state)
         if let fen = wire.fen {
             guard let parsed = Position(fen: fen) else { throw OnlineServiceError.invalidResponse }
             position = parsed
@@ -281,9 +307,32 @@ private enum Translate {
         case "playing": .playing
         case "awaitingDouble": .awaitingDouble
         case "awaitingAutomatic": .awaitingAutomatic
-        case "finished": .finished
+        case "betweenGames": .betweenGames
+        case "matchOver": .matchOver
         default: throw OnlineServiceError.invalidResponse
         }
+    }
+
+    static func match(_ wire: WireGame.Match, state: OnlineSnapshot.State) throws -> OnlineMatch {
+        guard !wire.id.isEmpty, wire.target == 15, wire.scoreHalfPoints.white >= 0,
+              wire.scoreHalfPoints.black >= 0, (wire.ready != nil) == (state == .betweenGames),
+              (wire.result != nil) == (state == .matchOver) else { throw OnlineServiceError.invalidResponse }
+        let result: OnlineMatch.Result?
+        if let ending = wire.result {
+            let winner = try ending.winner.map(color)
+            switch ending.reason {
+            case "targetReached": result = .targetReached(winner: winner)
+            case "concession":
+                guard let winner else { throw OnlineServiceError.invalidResponse }
+                result = .concession(winner: winner)
+            default: throw OnlineServiceError.invalidResponse
+            }
+        } else {
+            result = nil
+        }
+        return OnlineMatch(id: wire.id, target: wire.target,
+                           white: Points(halves: wire.scoreHalfPoints.white), black: Points(halves: wire.scoreHalfPoints.black),
+                           readiness: wire.ready, result: result)
     }
 
     /// A win reason needs a winner, and a draw reason has none.
@@ -392,7 +441,23 @@ private struct WireGame: Decodable {
         let white: String?
         let black: String?
     }
+    struct Match: Decodable {
+        struct Score: Decodable {
+            let white: Int
+            let black: Int
+        }
+        struct Result: Decodable {
+            let winner: String?
+            let reason: String
+        }
+        let id: String
+        let target: Int
+        let scoreHalfPoints: Score
+        let ready: OnlineMatch.Readiness?
+        let result: Result?
+    }
     let id: String
+    let match: Match
     let revision: Int
     let seat: String
     let state: String

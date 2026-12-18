@@ -2,8 +2,8 @@ package md.alasdair.cute.onlinegame.data
 
 import javax.inject.Inject
 import md.alasdair.cute.onlinegame.CancelReply
-import md.alasdair.cute.onlinegame.MoveAction
 import md.alasdair.cute.onlinegame.NameReply
+import md.alasdair.cute.onlinegame.OnlineAction
 import md.alasdair.cute.onlinegame.OnlineServiceClient
 import md.alasdair.cute.onlinegame.ServiceReply
 import md.alasdair.cute.onlinegame.ServiceTransport
@@ -23,7 +23,7 @@ interface OnlineGameService {
 
     fun cancelWaiting(baseUrl: String, playerToken: String, cancelId: String): CancelReply
 
-    fun act(baseUrl: String, playerToken: String, action: MoveAction): ServiceReply
+    fun act(baseUrl: String, playerToken: String, action: OnlineAction): ServiceReply
 }
 
 /** The service over HTTPS at the Player's configured address, authenticated by Player token. */
@@ -50,7 +50,7 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
         cancelId: String
     ): CancelReply = client(baseUrl).cancelWaiting(playerToken, cancelId)
 
-    override fun act(baseUrl: String, playerToken: String, action: MoveAction): ServiceReply =
+    override fun act(baseUrl: String, playerToken: String, action: OnlineAction): ServiceReply =
         client(baseUrl).move(playerToken, action)
 
     private fun client(baseUrl: String) = OnlineServiceClient(baseUrl, transport)

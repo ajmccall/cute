@@ -9,7 +9,7 @@ One contest between White and Black on a single chessboard.
 _Avoid_: Round
 
 **Match**:
-A contest between two players whose points accumulate across games until one or both reach the target.
+A contest between two players whose points accumulate across **Games** until one or both reach the **Target**, or a player concedes the contest.
 _Avoid_: Game (when referring to the whole match)
 
 **Target**:
@@ -17,7 +17,7 @@ The points total that ends a match once a player reaches it or goes past it: 15.
 _Avoid_: Goal, match length
 
 **Match score**:
-White's and Black's points totals in the current match, each the sum of the points awarded to that colour in its games.
+The two players' point totals in the current **Match**, each the sum of awards earned by that player across its **Games**, regardless of colour.
 _Avoid_: Score (alone), tally
 
 **Automatic double**:
@@ -26,8 +26,11 @@ A decision triggered by a position milestone in a **Game**, asking both players 
 **Pass-and-play**:
 Two people taking turns on the same device in the same game.
 
+**Online match**:
+A **Match** in which two **Players** play from separate devices.
+
 **Online game**:
-A **Game** in which White and Black play from separate devices.
+A **Game** in an **Online match**.
 
 **Draw offer**:
 One player's proposal, made on their turn, to end an **Online game** in an **Agreed draw**.
@@ -39,14 +42,14 @@ A **Game** result both players agree to, in which each earns half the current st
 A move the player who made a **Draw offer** has committed to privately while waiting for an answer. It is played only if the opponent declines the offer.
 
 **Player**:
-A person known to the online game service by signing in with Google, shown to an opponent by a chosen name. A Player has at most one current **Seat**.
+A person known to the online game service by signing in with Google, shown to an opponent by a chosen name. A Player has at most one current **Online match**.
 _Avoid_: Account, user, installation
 
 **Seat**:
 A **Player**’s right to play as White or Black in one **Online game**. Leaving the board does not give up the Seat.
 
-**Waiting game**:
-An **Online game** with one occupied **Seat** that is available for another player to join.
+**Waiting match**:
+An unmatched **Online match** open for a second **Player** to join.
 
 **Pending join**:
 A **Player**’s saved join request whose outcome the online game service has not yet confirmed. At most one per **Player**; it remains pending until confirmed.

@@ -50,7 +50,7 @@ test('HTTP reply loss after a committed move recovers across server restart', as
   const matched = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
   const target = { url: await app.listen({ host: '127.0.0.1', port: 0 }) }, proxy = await droppingProxy(target), send = client(proxy.url);
   try {
-    const move = { actionId: randomUUID(), expectedRevision: matched.revision, kind: 'move', from: 'e2', to: 'e4' }, path = '/v1/me/game/actions';
+    const move = { actionId: randomUUID(), gameId: matched.game.id, expectedRevision: matched.revision, kind: 'move', from: 'e2', to: 'e4' }, path = '/v1/me/game/actions';
     proxy.dropNext(); await assert.rejects(send('POST', path, matched.white.token, move));
     await app.close(); app = createServer(db, Date.now, undefined, google.verifier); target.url = await app.listen({ host: '127.0.0.1', port: 0 });
     const retried = await send('POST', path, matched.white.token, move);
@@ -72,10 +72,10 @@ test('replies lost after the triggering move, the first answer and the resolving
   try {
     let revision = matched.revision;
     for (const [index, squares] of ['b1c3', 'b8c6', 'g1f3', 'g8f6', 'd2d3', 'a7a6', 'c1g5', 'h7h6', 'e2e3', 'g7g6'].entries()) {
-      const reply = await send('POST', actions, seats[index % 2 ? 'black' : 'white'], { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) });
+      const reply = await send('POST', actions, seats[index % 2 ? 'black' : 'white'], { actionId: randomUUID(), gameId: matched.game.id, expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) });
       assert.equal(reply.status, 200, JSON.stringify(reply.body)); revision = reply.body.game.revision;
     }
-    const trigger = { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: 'f1', to: 'e2' };
+    const trigger = { actionId: randomUUID(), gameId: matched.game.id, expectedRevision: revision, kind: 'move', from: 'f1', to: 'e2' };
     proxy.dropNext(); await assert.rejects(send('POST', actions, seats.white, trigger));
     await restart();
     const recovered = await send('POST', actions, seats.white, trigger);
@@ -84,7 +84,7 @@ test('replies lost after the triggering move, the first answer and the resolving
     assert.equal(recovered.body.game.stake, 1);
     const decision = recovered.body.game.pendingAutomatic.decisionId;
     revision = recovered.body.game.revision;
-    const firstAnswer = { actionId: randomUUID(), expectedRevision: revision, kind: 'answerAutomatic', decisionId: decision, answer: 'continue' };
+    const firstAnswer = { actionId: randomUUID(), gameId: matched.game.id, expectedRevision: revision, kind: 'answerAutomatic', decisionId: decision, answer: 'continue' };
     proxy.dropNext(); await assert.rejects(send('POST', actions, seats.white, firstAnswer));
     await restart();
     const firstRecovered = await send('POST', actions, seats.white, firstAnswer);
@@ -93,12 +93,12 @@ test('replies lost after the triggering move, the first answer and the resolving
     const opponentView = await send('GET', '/v1/me/game', seats.black);
     assert.equal(opponentView.body.game.pendingAutomatic.yourAnswer, null); assert.equal(opponentView.body.game.automaticOutcome, null); assert.equal(opponentView.body.game.result, null);
     revision = firstRecovered.body.game.revision;
-    const resolution = { actionId: randomUUID(), expectedRevision: revision, kind: 'answerAutomatic', decisionId: decision, answer: 'stop' };
+    const resolution = { actionId: randomUUID(), gameId: matched.game.id, expectedRevision: revision, kind: 'answerAutomatic', decisionId: decision, answer: 'stop' };
     proxy.dropNext(); await assert.rejects(send('POST', actions, seats.black, resolution));
     await restart();
     const resolved = await send('POST', actions, seats.black, resolution);
     assert.equal(resolved.status, 200); assert.equal(resolved.body.acceptedRevision, revision + 1);
-    assert.equal(resolved.body.game.revision, revision + 1); assert.equal(resolved.body.game.state, 'finished'); assert.equal(resolved.body.game.stake, 1);
+    assert.equal(resolved.body.game.revision, revision + 1); assert.equal(resolved.body.game.state, 'betweenGames'); assert.equal(resolved.body.game.stake, 1);
     assert.deepEqual(resolved.body.game.result, { winner: 'white', reason: 'opponentStopped', awardHalfPoints: { white: 2, black: 0 } });
     const again = await send('POST', actions, seats.black, resolution);
     assert.equal(again.status, 200); assert.equal(again.body.acceptedRevision, revision + 1); assert.equal(again.body.game.revision, revision + 1);
@@ -149,5 +149,54 @@ test('a lost sign-in exchange reply replays the original Player token across res
     });
     assert.equal(lookup.status, 200);
     assert.deepEqual(lookup.body, { game: null });
+  } finally { await app.close(); await proxy.close(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('lost scoring, readiness and concession replies recover across restart without duplicate awards or games', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reply-loss-match-')), db = join(dir, 'db'), google = createTestGoogle();
+  const open = () => createServer(db, Date.now, undefined, google.verifier);
+  let app = open();
+  const { white, black, game } = await playableGame(app, google);
+  const target = { url: await app.listen({ host: '127.0.0.1', port: 0 }) };
+  const proxy = await droppingProxy(target), send = client(proxy.url);
+  const actions = '/v1/me/game/actions';
+  const action = (view: { id: string; revision: number }, kind: string) => ({
+    actionId: randomUUID(), gameId: view.id, expectedRevision: view.revision, kind,
+  });
+  const dropAndRetry = async (token: string, payload: ReturnType<typeof action>) => {
+    proxy.dropNext();
+    await assert.rejects(send('POST', actions, token, payload));
+    await app.close();
+    app = open();
+    target.url = await app.listen({ host: '127.0.0.1', port: 0 });
+    const recovered = await send('POST', actions, token, payload);
+    assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+    return recovered.body;
+  };
+  try {
+    const resign = action(game, 'resign');
+    const scored = await dropAndRetry(white.token, resign);
+    assert.equal(scored.acceptedRevision, game.revision + 1);
+    assert.deepEqual(scored.game.match.scoreHalfPoints, { white: 0, black: 2 });
+    const ready = action(scored.game, 'nextGame');
+    const first = await send('POST', actions, white.token, ready);
+    assert.equal(first.status, 200);
+    const advance = await dropAndRetry(black.token, action(scored.game, 'nextGame'));
+    assert.notEqual(advance.game.id, game.id);
+    assert.equal(advance.game.revision, game.revision + 3);
+    assert.deepEqual(advance.game.match.scoreHalfPoints, { white: 2, black: 0 });
+    const scoreRetry = await send('POST', actions, white.token, resign);
+    assert.equal(scoreRetry.status, 200);
+    assert.equal(scoreRetry.body.acceptedRevision, scored.acceptedRevision);
+    assert.equal(scoreRetry.body.game.id, advance.game.id);
+    assert.deepEqual(scoreRetry.body.game.match, advance.game.match);
+    const conceded = await dropAndRetry(black.token, action(advance.game, 'leaveMatch'));
+    assert.equal(conceded.game.id, advance.game.id);
+    assert.equal(conceded.game.revision, advance.game.revision + 1);
+    assert.deepEqual(conceded.game.match, { ...advance.game.match, result: { winner: 'black', reason: 'concession' } });
+    assert.equal(conceded.game.result, null);
+    const opponent = await send('GET', '/v1/me/game', white.token);
+    assert.equal(opponent.status, 200);
+    assert.deepEqual(opponent.body.game, { ...conceded.game, seat: 'black' });
   } finally { await app.close(); await proxy.close(); rmSync(dir, { recursive: true, force: true }); }
 });

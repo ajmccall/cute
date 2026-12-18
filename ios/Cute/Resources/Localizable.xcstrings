@@ -16,7 +16,7 @@
     "Two players on separate phones using the same Wi-Fi.": {
       "extractionState": "manual"
     },
-    "Join game": {
+    "Join match": {
       "extractionState": "manual"
     },
     "Waiting for an opponent": {
@@ -25,7 +25,7 @@
     "Cancel waiting": {
       "extractionState": "manual"
     },
-    "Join another game": {
+    "Join another match": {
       "extractionState": "manual"
     },
     "Your waiting game was cancelled.": {
@@ -40,7 +40,58 @@
     "Online play": {
       "extractionState": "manual"
     },
-    "Resume online game": {
+    "Resume online match": {
+      "extractionState": "manual"
+    },
+    "You %@ · Opponent %@ · First to %lld": {
+      "extractionState": "manual"
+    },
+    "You: %@. Opponent: %@. First to %@.": {
+      "extractionState": "manual"
+    },
+    "You are %@": {
+      "extractionState": "manual"
+    },
+    "You won the match": {
+      "extractionState": "manual"
+    },
+    "You lost the match": {
+      "extractionState": "manual"
+    },
+    "Match drawn": {
+      "extractionState": "manual"
+    },
+    "You won by concession": {
+      "extractionState": "manual"
+    },
+    "You conceded the match": {
+      "extractionState": "manual"
+    },
+    "%@ ready": {
+      "extractionState": "manual"
+    },
+    "%@ not ready": {
+      "extractionState": "manual"
+    },
+    "Waiting for your opponent": {
+      "extractionState": "manual"
+    },
+    "Resign game": {
+      "extractionState": "manual"
+    },
+    "Resign this game?": {
+      "extractionState": "manual"
+    },
+    "Your opponent earns %@.": {
+      "extractionState": "manual"
+    },
+    "Leave match": {
+      "extractionState": "manual"
+    },
+    "Leave this match?": {
+      "extractionState": "manual"
+    },
+    "You will lose the match. No points are awarded for an unfinished game.": {
       "extractionState": "manual"
     },
     "Checking game…": {
@@ -55,7 +106,7 @@
     "Last confirmed position": {
       "extractionState": "manual"
     },
-    "This game is no longer available.": {
+    "This match is no longer available.": {
       "extractionState": "manual"
     },
     "Action not applied.": {

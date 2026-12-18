@@ -135,7 +135,7 @@ test('a confirmed name gates game lookup, joining, cancelling and actions', asyn
       app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(unnamed.token) }),
       app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(unnamed.token), payload: { joinId: randomUUID() } }),
       app.inject({ method: 'POST', url: '/v1/me/cancel-waiting', headers: auth(unnamed.token), payload: { cancelId: randomUUID() } }),
-      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(unnamed.token), payload: { actionId: randomUUID(), expectedRevision: 0, kind: 'resign' } }),
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(unnamed.token), payload: { actionId: randomUUID(), gameId: randomUUID(), expectedRevision: 0, kind: 'resign' } }),
     ];
     for (const reply of await Promise.all(checks)) {
       assert.equal(reply.statusCode, 422);
@@ -187,15 +187,15 @@ test('captured Seat names stay unchanged by a rename, and waiting never reveals 
   } finally { await app.close(); cleanup(); }
 });
 
-test('renaming while waiting or finished keeps the board captured names while sign-in shows the new name', async () => {
+test('renaming between games keeps the board captured names while sign-in shows the new name', async () => {
   const { dir, db, cleanup } = isolated();
   const google = createTestGoogle();
   const app = createServer(db, Date.now, undefined, google.verifier);
   try {
-    const { white, black } = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
-    const resign = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: { actionId: randomUUID(), expectedRevision: 1, kind: 'resign' } });
+    const { white, black, game } = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
+    const resign = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(white.token), payload: { actionId: randomUUID(), gameId: game.id, expectedRevision: 1, kind: 'resign' } });
     assert.equal(resign.statusCode, 200, resign.body);
-    assert.equal(resign.json().game.state, 'finished');
+    assert.equal(resign.json().game.state, 'betweenGames');
     const rename = await putName(app, white.token, 'Ada New');
     assert.equal(rename.statusCode, 200);
     assert.equal(rename.json().player.name, 'Ada New');

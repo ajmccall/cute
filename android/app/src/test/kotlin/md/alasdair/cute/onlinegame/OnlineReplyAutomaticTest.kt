@@ -96,7 +96,8 @@ class OnlineReplyAutomaticTest {
             blackCaptures = emptyList(),
             legalMoves = emptyList(),
             pendingAutomatic = pendingAutomatic,
-            automaticOutcome = automaticOutcome
+            automaticOutcome = automaticOutcome,
+            match = openingMatch("match-1")
         )
     )
 

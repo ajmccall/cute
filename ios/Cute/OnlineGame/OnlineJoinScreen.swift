@@ -2,10 +2,15 @@ import SwiftUI
 
 struct OnlineJoinScreen: View {
     let access: OnlineAccess
-    @State private var showBoard = false
+    @State private var board: OnlineGame?
     @State private var started = false
-    @State private var startedGameID: String?
+    @State private var previousMatchID: String?
     @Environment(\.scenePhase) private var scenePhase
+
+    init(access: OnlineAccess, game: OnlineGame? = nil) {
+        self.access = access
+        _board = State(initialValue: game)
+    }
 
     var body: some View {
         Group {
@@ -14,20 +19,25 @@ struct OnlineJoinScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if case .signedOut = access.status {
                 EmptyView()
-            } else if showBoard, let game = access.signedInGame {
-                OnlineBoardScreen(game: game, access: access)
+            } else if let board {
+                OnlineBoardScreen(game: board) {
+                    previousMatchID = board.id
+                    started = false
+                    self.board = nil
+                }
+                .id(board.id)
             } else {
                 Form {
                     statusContent
                 }
                 .tint(.primary)
-                .navigationTitle("Join game")
+                .navigationTitle("Join match")
                 .task {
                     if !started {
-                        startedGameID = access.signedInGame?.id
+                        previousMatchID = access.signedInGame?.id ?? previousMatchID
                         started = true
+                        await join()
                     }
-                    await join()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
@@ -36,8 +46,8 @@ struct OnlineJoinScreen: View {
             }
         }
         .onChange(of: access.signedInGame?.id) { _, id in
-            guard let id, id != startedGameID, access.signedInGame != nil else { return }
-            showBoard = true
+            guard let id, id != previousMatchID, board == nil else { return }
+            board = access.signedInGame
         }
     }
 
@@ -64,15 +74,15 @@ struct OnlineJoinScreen: View {
                 Text("Checking join…")
             case .gone(let removal):
                 Text(OnlineEntryScreen.removalText(removal))
-                Button("Join game") { Task { await join() } }
+                Button("Join match") { Task { await join() } }
             }
         }
     }
 
     private func join() async {
         await access.join()
-        if let game = access.signedInGame, game.id != startedGameID {
-            showBoard = true
+        if let game = access.signedInGame, game.id != previousMatchID {
+            board = game
         }
     }
 

@@ -4,6 +4,37 @@ import Foundation
 /// voluntary double, the automatic decision and its resolution, and the final result. Stakes, sides, halves and
 /// awards are formatted as the pass-and-play board formats them.
 enum OnlineBoardText {
+    static func matchScore(_ match: OnlineMatch, seat: PieceColor, spoken: Bool) -> String {
+        let yours = BoardText.total(match[seat], spoken: spoken)
+        let opponent = BoardText.total(match[seat.opponent], spoken: spoken)
+        let target = match.target
+        if spoken {
+            let targetPoints = BoardText.points(target)
+            return String(localized: "You: \(yours). Opponent: \(opponent). First to \(targetPoints).")
+        }
+        return String(localized: "You \(yours) · Opponent \(opponent) · First to \(target)")
+    }
+
+    static func matchResult(_ result: OnlineMatch.Result, seat: PieceColor) -> String {
+        switch result {
+        case .targetReached(let winner):
+            guard let winner else { return String(localized: "Match drawn") }
+            return winner == seat ? String(localized: "You won the match") : String(localized: "You lost the match")
+        case .concession(let winner):
+            return winner == seat ? String(localized: "You won by concession") : String(localized: "You conceded the match")
+        }
+    }
+
+    static func readiness(for player: String, isReady: Bool) -> String {
+        if isReady { return String(localized: "\(player) ready") }
+        return String(localized: "\(player) not ready")
+    }
+
+    static func confirmResignation(stake: Int) -> String {
+        let points = BoardText.points(stake)
+        return String(localized: "Your opponent earns \(points).")
+    }
+
     static var automaticTitle: String { String(localized: "Automatic double") }
 
     /// The decision's question. The stake has not increased yet, so the current one is shown beside it.
@@ -62,8 +93,8 @@ enum OnlineBoardText {
         return String(localized: "You are \(side) · \(name)")
     }
 
-    /// The opponent's captured name and colour, above the board.
-    static func opponentIdentity(name: String, side: PieceColor) -> String {
+    /// A paired Player's captured name and current colour, above the board.
+    static func playerIdentity(name: String, side: PieceColor) -> String {
         let side = BoardText.side(side)
         return String(localized: "\(name) is \(side)")
     }
