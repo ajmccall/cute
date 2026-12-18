@@ -84,7 +84,7 @@ final class OnlineJoinUITests: XCTestCase {
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
         app.terminate(); app.launch(); app.staticTexts["Pass-and-play"].tap()
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
-        board.reveal([app.buttons["More"], app.buttons["Resign"], app.buttons["Agree draw"], app.buttons["Offer double"]])
+        board.reveal([app.buttons["More"], app.buttons["Resign"], app.buttons["Agree draw"], board.cube])
         try board.auditAccessibility()
     }
 
