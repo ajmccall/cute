@@ -25,6 +25,7 @@ struct MoreSheet<Settings: View, Match: View>: View {
     @State private var shown = false
     @State private var sheetHeight: CGFloat = 0
     @State private var screenHeight: CGFloat = 0
+    @State private var safeBottom: CGFloat = 0
     /// Whether the sheet fills the screen, as at the largest text sizes, where it has no top edge to rule.
     private var fillsScreen: Bool { sheetHeight >= screenHeight - 0.5 }
     @AccessibilityFocusState private var titleFocused: Bool
@@ -44,6 +45,7 @@ struct MoreSheet<Settings: View, Match: View>: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
             .simultaneousGesture(edgeSwipeBack)
             .containerBackground(.clear, for: .navigation)
             .navigationTitle(MoreText.title)
@@ -95,7 +97,9 @@ struct MoreSheet<Settings: View, Match: View>: View {
         }
         .padding(.horizontal, Theme.space3)
         .padding(.top, 14)
-        .padding(.bottom, Theme.space2)
+        // The lowest row ends 34 above the screen's edge on the reference phone, its home indicator's height; a phone
+        // without one keeps 20 under it.
+        .padding(.bottom, max(0, Theme.space5 - safeBottom))
         .background(alignment: .top) {
             Theme.white
                 .overlay(alignment: .top) {
@@ -262,7 +266,8 @@ struct AutomaticDoublesSwitch: View {
 }
 
 /// The design's switch: 56 × 32 and square, with a strong ink rule; on, an ink track with a paper knob at the right;
-/// off, a paper track with an ink knob at the left. ON or OFF is written beside it.
+/// off, an ink knob at the left on the sheet's white (the design's paper track there is read by the accessibility
+/// audit as faint text on white). ON or OFF is written beside it.
 private struct SquareSwitch: View {
     let isOn: Bool
     @Environment(\.isEnabled) private var isEnabled
@@ -275,7 +280,7 @@ private struct SquareSwitch: View {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 let shape = RoundedRectangle(cornerRadius: Theme.radiusSmall)
                 if isEnabled {
-                    shape.fill(isOn ? Theme.ink : Theme.paper)
+                    shape.fill(isOn ? Theme.ink : Theme.white)
                         .overlay(shape.strokeBorder(Theme.ink, lineWidth: Theme.ruleStrong))
                 } else {
                     shape.fill(Theme.paper)

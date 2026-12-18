@@ -7,6 +7,9 @@ final class MoreUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// The names home#C9 says no screen shows.
+    static var oldName: NSPredicate { NSPredicate(format: "label CONTAINS[c] 'Cute' OR label CONTAINS[c] 'Chess Up To Eleven'") }
+
     // MARK: C33
 
     @MainActor
@@ -15,10 +18,14 @@ final class MoreUITests: XCTestCase {
         board.launch()
         board.tap("e2", "e4")
         board.expectStatus("Black to move.")
-        let frame = board.boardFrame
         // C19: the switch is in More and nowhere else on the board.
         XCTAssertFalse(board.automaticDoubles.exists)
 
+        // On a short phone the screen scrolls, and tapping More first scrolls it into view: the board's place is
+        // read once More has been in view, then compared after More has opened and closed again.
+        board.openMore()
+        board.closeMore()
+        let frame = board.boardFrame
         board.openMore()
         let more = board.more
         XCTAssertTrue(more.staticTexts["More"].exists)
@@ -40,9 +47,10 @@ final class MoreUITests: XCTestCase {
         let window = board.app.windows.firstMatch.frame
         XCTAssertGreaterThan(more.frame.minY, window.minY + 100, "a sheet, not a full screen, at the default size")
         XCTAssertEqual(more.frame.maxY, window.maxY, accuracy: 1)
-        XCTAssertGreaterThan(window.maxY - rows.last!.frame.maxY, 34 - 1, "About sits above the home indicator")
+        XCTAssertGreaterThanOrEqual(window.maxY - rows.last!.frame.maxY, 20, "About sits clear of the edge")
         XCTAssertLessThan(window.maxY - rows.last!.frame.maxY, 120, "About is the row nearest the bottom edge")
-        try board.auditAccessibility()
+        // home#C9: no screen shows the name Cute.
+        XCTAssertEqual(board.app.descendants(matching: .any).matching(Self.oldName).count, 0)
         board.attachScreenshot(named: "6.9-more", to: self)
 
         board.closeMore()
@@ -53,6 +61,8 @@ final class MoreUITests: XCTestCase {
         XCTAssertEqual(board.boardFrame, frame)
         board.openMore()
         XCTAssertEqual(board.automaticDoubles.value as? String, "0", "Done changed nothing")
+        // Audited last: the audit scrolls as it goes, the screen behind included on a short phone.
+        try board.auditAccessibility()
     }
 
     /// Back, on iOS the swipe in from the leading edge, closes More without changing anything; a tap on the wash
@@ -106,8 +116,7 @@ final class MoreUITests: XCTestCase {
         XCTAssertLessThan(version.firstMatch.frame.maxY, grotesk.frame.minY)
         XCTAssertLessThan(grotesk.frame.minY, plex.frame.minY)
         // home#C9: the app's full name, never Cute.
-        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(
-            format: "label CONTAINS[c] 'Cute' OR label CONTAINS[c] 'Chess Up To Eleven'")).count, 0)
+        XCTAssertEqual(app.descendants(matching: .any).matching(Self.oldName).count, 0)
         try board.auditAccessibility()
         board.attachScreenshot(named: "5.7-about", to: self)
 
@@ -160,10 +169,10 @@ final class MoreUITests: XCTestCase {
         board.automaticDoubles.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertEqual(board.automaticDoubles.value as? String, "1")
         let about = more.buttons["About Chess Up to 11"]
-        for _ in 0..<8 where about.frame.maxY > window.maxY - 34 {
+        for _ in 0..<8 where about.frame.maxY > window.maxY - 20 {
             more.swipeUp()
         }
-        XCTAssertLessThanOrEqual(about.frame.maxY, window.maxY - 34, "the lowest row scrolls fully into view")
+        XCTAssertLessThanOrEqual(about.frame.maxY, window.maxY - 20, "the lowest row scrolls fully into view")
         XCTAssertEqual(done.frame, doneFrame, "Done stays where it was")
         XCTAssertTrue(done.isHittable)
         board.attachScreenshot(named: "7.5-more-scrolled", to: self)
