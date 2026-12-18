@@ -90,8 +90,8 @@ enum OnlineBoardText {
         return String(localized: "You are \(side) · \(name)")
     }
 
-    /// The opponent's captured name and colour, above the board.
-    static func opponentIdentity(name: String, side: PieceColor) -> String {
+    /// A paired Player's captured name and current colour, above the board.
+    static func playerIdentity(name: String, side: PieceColor) -> String {
         let side = BoardText.side(side)
         return String(localized: "\(name) is \(side)")
     }

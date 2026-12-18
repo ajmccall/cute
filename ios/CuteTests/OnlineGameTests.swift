@@ -79,6 +79,99 @@ import Testing
         #expect(!game.canResign)
     }
 
+    @Test func confirmingLeaveMatchAfterAPrivateAnswerSendsTheLatestRevisionAndRetriesItUnchanged() async throws {
+        // Black sees the same pending decision before and after White privately answers.
+        let updated = try fixtureResponse("automatic-opponent-read")
+        var before = try #require(JSONSerialization.jsonObject(with: updated) as? [String: Any])
+        var snapshot = try #require(before["game"] as? [String: Any])
+        snapshot["revision"] = 12
+        before["game"] = snapshot
+        let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: before))
+        let store = PendingTestStore()
+        let service = OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport)
+        let matchID = "00000000-0000-4000-8000-000000000201"
+        let game = OnlineGame(service: service, matchID: matchID, playerToken: "private-seat", pendingStore: store)
+        await game.refresh()
+        #expect(game.canLeaveMatch)
+        let displayed = try #require(game.reply?.game) // Leave match confirmation opens.
+        transport.body = updated
+        await game.refresh(polling: true)
+        #expect(game.reply?.game.revision == 13)
+        #expect(game.pendingAutomatic == displayed.pendingAutomatic)
+        #expect(game.position == displayed.position)
+
+        transport.failActions = true
+        await game.leaveMatch(displayed)
+        #expect(game.connection == .disconnected)
+        #expect(game.reply?.game.match.result == nil)
+        let firstBody = try #require(transport.requests.last(where: { $0.httpMethod == "POST" })?.httpBody)
+        let first = try JSONDecoder().decode(OnlineAction.self, from: firstBody)
+        #expect(first.kind == "leaveMatch")
+        #expect(first.gameId == displayed.id)
+        #expect(first.expectedRevision == 13)
+
+        // The identical request recovers the concession without a game result or private answer.
+        snapshot["revision"] = 14
+        snapshot["state"] = "matchOver"
+        snapshot["pendingAutomatic"] = NSNull()
+        var match = try #require(snapshot["match"] as? [String: Any])
+        match["result"] = ["winner": "white", "reason": "concession"]
+        snapshot["match"] = match
+        transport.failActions = false
+        transport.body = try JSONSerialization.data(withJSONObject: ["game": snapshot, "seat": "black", "acceptedRevision": 14])
+        let reopened = OnlineGame(service: service, matchID: matchID, playerToken: "private-seat", pendingStore: store)
+        await reopened.refresh()
+        let sentBodies = transport.requests.filter { $0.httpMethod == "POST" }.compactMap(\.httpBody)
+        #expect(sentBodies == [firstBody, firstBody])
+        #expect(reopened.reply?.game.state == .matchOver)
+        #expect(reopened.reply?.game.match.result != nil)
+        #expect(reopened.reply?.game.result == nil)
+        #expect(reopened.pendingAutomatic == nil)
+        #expect(reopened.automaticOutcome == nil)
+        #expect(reopened.position == displayed.position)
+    }
+
+    @Test func confirmingLeaveMatchAfterTheNextGameStartsDoesNotConcedeIt() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("next-game-ready"))
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport),
+                              matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: PendingTestStore())
+        await game.refresh()
+        let finished = try #require(game.reply?.game) // Leave match confirmation opens while Ada waits for Grace.
+        #expect(finished.state == .betweenGames)
+        #expect(game.canLeaveMatch)
+        var reply = try #require(JSONSerialization.jsonObject(with: fixtureResponse("next-game-started")) as? [String: Any])
+        var next = try #require(reply["game"] as? [String: Any])
+        next["seat"] = "black" // Ada's view after Grace is ready and the seats swap.
+        reply["game"] = next
+        transport.body = try JSONSerialization.data(withJSONObject: reply)
+        await game.refresh(polling: true)
+        #expect(game.reply?.game.id != finished.id)
+        #expect(game.reply?.game.state == .playing)
+        #expect(game.canLeaveMatch)
+
+        await game.leaveMatch(finished)
+        #expect(!transport.requests.contains { $0.httpMethod == "POST" })
+        #expect(game.reply?.game.state == .playing)
+        #expect(game.actionRejected)
+    }
+
+    @Test func confirmingLeaveMatchAfterTheOpponentConcedesDoesNotSubmit() async throws {
+        let transport = OnlineGameTestTransport(body: try fixtureResponse("next-game-started"))
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport),
+                              matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: PendingTestStore())
+        await game.refresh()
+        let displayed = try #require(game.reply?.game)
+        #expect(game.canLeaveMatch)
+        transport.body = try fixtureResponse("lookup-match-over")
+        await game.refresh(polling: true)
+        #expect(game.reply?.game.id == displayed.id)
+        #expect(game.reply?.game.match.result == .concession(winner: .white))
+        #expect(!game.canLeaveMatch)
+
+        await game.leaveMatch(displayed)
+        #expect(!transport.requests.contains { $0.httpMethod == "POST" })
+    }
+
     @Test func resetIsDistinguishedFromAnUnavailableConnection() async throws {
         let transport = OnlineGameTestTransport(body: try playingReply())
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: PendingTestStore())

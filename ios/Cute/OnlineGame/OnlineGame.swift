@@ -116,9 +116,16 @@ enum OnlineAutomaticAnswer: String, Sendable {
         await submitAction(action)
     }
 
-    func leaveMatch(_ game: OnlineSnapshot) async {
-        guard canLeaveMatch else { return }
-        await submitDisplayedAction("leaveMatch", game: game)
+    func leaveMatch(_ displayedGame: OnlineSnapshot) async {
+        await waitForRefresh()
+        guard !Task.isCancelled, canLeaveMatch, let currentGame = reply?.game else { return }
+        guard currentGame.id == displayedGame.id else {
+            actionRejected = true
+            return
+        }
+        // A poll may advance the revision without changing the displayed decision. Bind only the first send;
+        // recovery must keep the exact action saved by submitAction.
+        await submitAction(makeAction("leaveMatch", game: currentGame))
     }
 
     private func makeAction(_ kind: String, game: OnlineSnapshot) -> OnlineAction {
@@ -129,7 +136,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private func submitDisplayedAction(_ kind: String, game: OnlineSnapshot) async {
         await waitForRefresh()
         // If a poll overtook the tap or confirmation, report a rejected action instead of applying it to
-        // a different board. Unlike readiness and automatic answers these intents are tied to the revision.
+        // a different board. These game actions are tied to the displayed revision.
         guard connection == .current else { return }
         guard reply?.game.revision == game.revision, reply?.game.id == game.id else {
             actionRejected = true

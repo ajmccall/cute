@@ -193,10 +193,12 @@ struct OnlineBoardScreen: View {
 
     private func playerColours(_ reply: OnlineGameReply) -> some View {
         VStack(spacing: 4) {
-            Text("You are \(BoardText.side(reply.seat))")
-                .accessibilityIdentifier("onlineOwnColour")
+            if let name = reply.game.names.name(for: reply.seat) {
+                Text(OnlineBoardText.playerIdentity(name: name, side: reply.seat))
+                    .accessibilityIdentifier("onlineOwnColour")
+            }
             if let name = reply.game.names.opponentName(of: reply.seat) {
-                Text(OnlineBoardText.opponentIdentity(name: name, side: reply.seat.opponent))
+                Text(OnlineBoardText.playerIdentity(name: name, side: reply.seat.opponent))
                     .accessibilityIdentifier("opponentIdentity")
             }
         }

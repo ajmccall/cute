@@ -23,7 +23,7 @@ final class OnlineMatchUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Waiting for your opponent"].exists)
         XCTAssertEqual(app.staticTexts["onlineMatchScore"].label,
                        "You: half a point. Opponent: 4 and a half points. First to 15 points.")
-        XCTAssertEqual(app.staticTexts["onlineOwnColour"].label, "You are White")
+        XCTAssertEqual(app.staticTexts["onlineOwnColour"].label, "Ada is White")
         XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Grace is Black")
         XCTAssertFalse(app.buttons["Next game"].exists)
         XCTAssertFalse(app.buttons["Resign game"].exists)
@@ -35,6 +35,88 @@ final class OnlineMatchUITests: XCTestCase {
         try resume(app)
         XCTAssertTrue(app.staticTexts["Ada ready"].waitForExistence(timeout: 10))
         try app.performAccessibilityAudit()
+    }
+
+    @MainActor func testLargestTextNextGameStartsAndResignConfirmationCanBeCancelled() throws {
+        var finished = try fixtureGame("next-game-ready")
+        finished["seat"] = "black" // Grace sees Ada already ready, and can start the next game.
+        let board = try launchLargestMatch(game: finished, script: [
+            "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(fixtureReply("next-game-started")),
+        ])
+        let app = board.app
+        let ready = app.staticTexts["Ada ready"]
+        let next = app.buttons["Next game"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        board.reveal([ready, next])
+        attach("online-game-C44-largest-next-game")
+        try board.auditAccessibility()
+        board.reveal([next]); next.tap()
+        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
+        XCTAssertFalse(next.exists)
+        XCTAssertEqual(app.staticTexts["onlineOwnColour"].label, "Grace is White")
+
+        let resign = app.buttons["Resign game"]
+        board.reveal([resign]); resign.tap()
+        let alert = app.alerts["Resign this game?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        attach("online-game-C46-largest-resign-confirmation")
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].exists)
+    }
+
+    @MainActor func testLargestTextLeaveMatchCanBeCancelledAndConfirmed() throws {
+        var game = try fixtureGame("next-game-started")
+        game["seat"] = "black" // Ada can leave even though Grace has the turn.
+        let board = try launchLargestMatch(game: game, script: [
+            "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(fixtureReply("leave-match")),
+        ])
+        let app = board.app
+        let leave = app.buttons["Leave match"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 10))
+        board.reveal([leave])
+        attach("online-game-C47-largest-leave-match")
+        try board.auditAccessibility()
+        board.reveal([leave]); leave.tap()
+        let alert = app.alerts["Leave this match?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        attach("online-game-C47-largest-leave-confirmation")
+        let message = alert.staticTexts["You will lose the match. No points are awarded for an unfinished game."]
+        XCTAssertTrue(message.exists)
+        let initialTop = message.frame.minY
+        let start = alert.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.43))
+        let end = alert.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.27))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        attach("online-game-C47-largest-leave-confirmation-scrolled")
+        XCTAssertLessThan(message.frame.minY, initialTop, "The warning scrolls without hiding the controls")
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["White to move"].exists)
+        board.reveal([leave]); leave.tap()
+        alert.buttons["Confirm"].tap()
+        board.expectText("onlineMatchResult", "You conceded the match")
+        XCTAssertFalse(leave.exists)
+    }
+
+    @MainActor func testLargestTextJoinAnotherMatchEntersTheQueue() throws {
+        var waiting = try fixtureGame("join-waiting")
+        waiting["id"] = UUID().uuidString
+        var match = try XCTUnwrap(waiting["match"] as? [String: Any])
+        match["id"] = UUID().uuidString
+        waiting["match"] = match
+        let board = try launchLargestMatch(game: fixtureGame("lookup-match-over"), script: [
+            "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
+            "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(["seat": "white", "game": waiting]),
+        ])
+        let app = board.app
+        let result = app.staticTexts["onlineMatchResult"]
+        let another = app.buttons["Join another match"]
+        XCTAssertTrue(another.waitForExistence(timeout: 10))
+        board.reveal([result, another])
+        attach("online-game-C48-largest-join-another-match")
+        try board.auditAccessibility()
+        board.reveal([another]); another.tap()
+        XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["onlineMatchScore"].exists)
+        XCTAssertFalse(app.staticTexts["onlineOwnColour"].exists)
     }
 
     /// Only authentication setup/fault injection are controlled by the runner; all match changes go through
@@ -72,7 +154,7 @@ final class OnlineMatchUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Stake: 1 point"].exists)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         let adaWasWhite = first.seat == "black"
-        XCTAssertEqual(app.staticTexts["onlineOwnColour"].label, adaWasWhite ? "You are White" : "You are Black")
+        XCTAssertEqual(app.staticTexts["onlineOwnColour"].label, adaWasWhite ? "Ada is White" : "Ada is Black")
         try BoardRobot().auditAccessibility()
         attach("online-game-C41-C42-real-opening")
 
@@ -126,7 +208,7 @@ final class OnlineMatchUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Stake: 1 point"].exists)
         XCTAssertEqual(app.staticTexts["opponentIdentity"].label, adaWasWhite ? "Grace is White" : "Grace is Black")
         let ownColour = app.staticTexts["onlineOwnColour"]
-        XCTAssertEqual(ownColour.label, adaWasWhite ? "You are Black" : "You are White")
+        XCTAssertEqual(ownColour.label, adaWasWhite ? "Ada is Black" : "Ada is White")
         XCTAssertEqual(app.staticTexts["onlineMatchScore"].label, adaWasWhite ? score("0 points", "1 point") : score("1 point", "0 points"))
         let bottom = app.buttons[adaWasWhite ? "square-a8" : "square-a1"]
         let top = app.buttons[adaWasWhite ? "square-a1" : "square-a8"]
@@ -189,11 +271,27 @@ final class OnlineMatchUITests: XCTestCase {
         attach("online-game-C43-C48-real-target-reached")
     }
 
-    private func fixtureGame(_ name: String) throws -> [String: Any] {
+    private func fixtureReply(_ name: String) throws -> [String: Any] {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let response = try XCTUnwrap(fixture["response"] as? [String: Any])
-        return try XCTUnwrap(response["game"] as? [String: Any])
+        return try XCTUnwrap(fixture["response"] as? [String: Any])
+    }
+
+    private func fixtureGame(_ name: String) throws -> [String: Any] {
+        try XCTUnwrap(fixtureReply(name)["game"] as? [String: Any])
+    }
+
+    @MainActor private func launchLargestMatch(game: [String: Any], script: [String: String]) throws -> BoardRobot {
+        let board = BoardRobot()
+        let app = board.app
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launchEnvironment = script
+        app.launchEnvironment["CUTE_UITEST_GAME_FILE"] = board.gameFile
+        app.launchEnvironment["CUTE_UITEST_ONLINE_ACCOUNT"] = UUID().uuidString
+        app.launchEnvironment["CUTE_UITEST_ONLINE_REPLY"] = try json(["game": game])
+        app.launch()
+        try resume(app)
+        return board
     }
 
     @MainActor private func resume(_ app: XCUIApplication) throws {
