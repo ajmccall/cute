@@ -150,7 +150,7 @@ internal fun GameScreenLayout(
             promotion()
         }
     }
-    val heading = bandHeading(above.text, above.prompt, above.promptOf)
+    val heading = Modifier.bandHeading(above.text, above.prompt, above.promptOf)
     val aboveTemplates = above.templates.map { text ->
         @Composable { BandAboveContent(text, footer = { above.footer(false) }) }
     }

@@ -64,11 +64,11 @@ internal class BandAboveText(
  * C36); [promptOf] is what the prompt is about, and a new one moves focus again.
  */
 @Composable
-internal fun bandHeading(text: BandAboveText, prompt: String?, promptOf: Any): Modifier {
+internal fun Modifier.bandHeading(text: BandAboveText, prompt: String?, promptOf: Any): Modifier {
     val focus = remember { FocusRequester() }
     val key = promptOf.takeIf { prompt != null }
     LaunchedEffect(key) { if (key != null) focus.requestFocus() }
-    return Modifier
+    return this
         .focusRequester(focus)
         .focusInPlace()
         .testTag("status")
