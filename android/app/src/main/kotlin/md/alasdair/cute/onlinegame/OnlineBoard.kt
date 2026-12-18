@@ -16,7 +16,9 @@ import md.alasdair.cute.localgame.data.materialAdvantage
 
 /**
  * Displays a confirmed server position and submits only an intent, never a speculative board,
- * with the pass-and-play board's status, captures and promotion choice.
+ * with the pass-and-play board's status, captures and promotion choice. The opponent's strip
+ * above the board names them by their captured name and colour, and yours below it names you
+ * as You (online-game#C32).
  */
 @Composable
 fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> Unit) {
@@ -32,8 +34,9 @@ fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> 
     val moves = game.legalMoves.filter { it.from == selection }
     val advantage = position.materialAdvantage()
     Column {
-        CapturesLine(game.captures, advantage, seat.opponent)
         if (status != null) GameStatus(status, award = game.award)
+        OpponentStripName(seat.opponent, game.names.of(seat.opponent))
+        CapturesLine(game.captures, advantage, seat.opponent)
         ChessBoard(
             position = position,
             bottomSide = seat,
@@ -55,6 +58,7 @@ fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> 
             },
             modifier = Modifier.fillMaxWidth()
         )
+        YourStripName(seat)
         CapturesLine(game.captures, advantage, seat)
     }
     if (promotion.isNotEmpty()) {

@@ -162,7 +162,9 @@ class GameScreenLayoutTest {
         assertTrue("top to bottom", order.zipWithNext().all { (a, b) -> a.bottom <= b.top })
         board.status()
             .assert(isHeading())
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+            )
 
         board.tapText("Offer double")
         board.awaitStatus(
@@ -277,7 +279,8 @@ class GameScreenLayoutTest {
 
     private fun strip(side: String) = rule.onNodeWithTag("strip-$side")
 
-    private fun bounds(node: SemanticsNodeInteraction): Rect = node.fetchSemanticsNode().boundsInRoot
+    private fun bounds(node: SemanticsNodeInteraction): Rect =
+        node.fetchSemanticsNode().boundsInRoot
 
     companion object {
         /** White's pawn on b7 can promote. */

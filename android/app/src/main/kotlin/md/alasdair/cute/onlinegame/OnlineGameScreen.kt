@@ -23,7 +23,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import md.alasdair.cute.R
-import md.alasdair.cute.chess.Side
+import md.alasdair.cute.ui.components.BodyText
+import md.alasdair.cute.ui.components.CuteButton
+import md.alasdair.cute.ui.components.OutsideGameScreen
 
 /** The online board is refreshed only while this destination is foreground-visible. */
 @Composable
@@ -38,6 +40,31 @@ fun OnlineGameScreen(
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.refreshWhileVisible() }
     }
     var confirmingResignation by remember { mutableStateOf(false) }
+    val waiting = state.game?.takeIf { it.state == Snapshot.State.Waiting }
+    val waitingSeat = state.seat
+    if (waiting != null && waitingSeat != null) {
+        WaitingForOpponent(
+            waitingSeat,
+            waiting.names.of(waitingSeat),
+            state.connection,
+            onCancel,
+            viewModel::retry
+        )
+        return
+    }
+    val gone = when (state.connection) {
+        Connection.Expired -> R.string.online_expired
+        Connection.Cancelled -> R.string.online_cancelled
+        Connection.Removed -> R.string.online_game_removed
+        else -> null
+    }
+    if (gone != null) {
+        OutsideGameScreen(
+            headline = stringResource(R.string.online_play),
+            buttons = { CuteButton(stringResource(R.string.online_join_game), onJoinNew) }
+        ) { BodyText(stringResource(gone)) }
+        return
+    }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
         if (state.actionRejected) Text(stringResource(R.string.online_action_rejected))
         when (state.connection) {
@@ -58,18 +85,7 @@ fun OnlineGameScreen(
                 if (state.game != null) Text(stringResource(R.string.online_last_confirmed))
                 Button(onClick = viewModel::retry) { Text(stringResource(R.string.retry)) }
             }
-            Connection.Removed, Connection.Expired, Connection.Cancelled -> {
-                Text(
-                    stringResource(
-                        when (state.connection) {
-                            Connection.Expired -> R.string.online_expired
-                            Connection.Cancelled -> R.string.online_cancelled
-                            else -> R.string.online_game_removed
-                        }
-                    )
-                )
-                Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
-            }
+            Connection.Removed, Connection.Expired, Connection.Cancelled -> Unit
             Connection.SignedOut -> Text(stringResource(R.string.online_signed_out))
             Connection.Current -> Unit
         }
@@ -78,34 +94,8 @@ fun OnlineGameScreen(
         if (game?.state == Snapshot.State.Finished && state.connection == Connection.Current) {
             Button(onClick = onJoinNew) { Text(stringResource(R.string.online_join_game)) }
         }
-        if (game?.state == Snapshot.State.Waiting) {
-            if (seat != null) {
-                game.names.of(seat)?.let { ownName ->
-                    Text(
-                        stringResource(
-                            R.string.online_waiting_identity,
-                            sideName(seat),
-                            ownName
-                        )
-                    )
-                }
-            }
-            Text(stringResource(R.string.online_waiting))
-            if (state.connection == Connection.Current) {
-                Button(onClick = onCancel) { Text(stringResource(R.string.online_cancel_waiting)) }
-            }
-        }
         val position = game?.position
         if (game != null && position != null && seat != null) {
-            game.names.of(seat.opponent)?.let { opponentName ->
-                Text(
-                    stringResource(
-                        R.string.online_opponent_identity,
-                        opponentName,
-                        sideName(seat.opponent)
-                    )
-                )
-            }
             OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
             val current = state.connection == Connection.Current
             val sideToMove = position.sideToMove
@@ -196,7 +186,3 @@ fun OnlineGameScreen(
         )
     }
 }
-
-@Composable
-private fun sideName(side: Side) =
-    stringResource(if (side == Side.White) R.string.side_white else R.string.side_black)

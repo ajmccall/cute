@@ -80,8 +80,6 @@ import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.localgame.data.MaterialAdvantage
 import md.alasdair.cute.ui.components.AnswerButton
 import md.alasdair.cute.ui.components.CapsLabel
-import md.alasdair.cute.ui.components.PrimaryButton
-import md.alasdair.cute.ui.components.SecondaryButton
 import md.alasdair.cute.ui.components.TallestOf
 import md.alasdair.cute.ui.theme.CuteTheme
 
@@ -769,26 +767,26 @@ private fun BandBelowContent(
     ) {
         when (below) {
             is BandBelow.Actions -> Row(row, horizontalArrangement = gap) {
-                SecondaryButton(
+                ActionButton(
                     stringResource(R.string.agree_draw),
                     actions.onAgreeDraw,
                     cell.weight(1f),
                     actionsEnabled
                 )
-                SecondaryButton(
+                ActionButton(
                     stringResource(R.string.resign),
                     actions.onResign,
                     cell.weight(1f),
                     actionsEnabled
                 )
                 // Today's doubling control, until the cube is the control (#185).
-                SecondaryButton(
+                ActionButton(
                     stringResource(R.string.offer_double),
                     actions.onOfferDouble,
                     cell.weight(1f),
                     actionsEnabled && below.canOfferDouble
                 )
-                SecondaryButton(stringResource(R.string.more), onMore, cell.weight(1f))
+                ActionButton(stringResource(R.string.more), onMore, cell.weight(1f))
             }
             is BandBelow.DoubleAnswers -> Row(row, horizontalArrangement = gap) {
                 AnswerButton(
@@ -822,39 +820,39 @@ private fun BandBelowContent(
                     enabled
                 )
             }
-            is BandBelow.CancelPromotion -> SecondaryButton(
+            is BandBelow.CancelPromotion -> ActionButton(
                 stringResource(R.string.promotion_cancel, below.square.name),
                 actions.onPromotionCancelled,
                 Modifier.fillMaxWidth()
             )
-            BandBelow.Retry -> PrimaryButton(
+            BandBelow.Retry -> NextStepButton(
                 stringResource(R.string.retry),
                 actions.onRetry,
                 Modifier.fillMaxWidth()
             )
             BandBelow.NextSteps -> Row(row, horizontalArrangement = gap) {
-                PrimaryButton(
+                NextStepButton(
                     stringResource(R.string.next_game),
                     actions.onNextGame,
                     cell.weight(1f),
                     actionsEnabled
                 )
-                SecondaryButton(
+                ActionButton(
                     stringResource(R.string.new_match),
                     actions.onNewMatch,
                     cell.weight(1f),
                     actionsEnabled
                 )
-                SecondaryButton(stringResource(R.string.more), onMore, cell.weight(1f))
+                ActionButton(stringResource(R.string.more), onMore, cell.weight(1f))
             }
             BandBelow.MatchOverSteps -> Row(row, horizontalArrangement = gap) {
-                PrimaryButton(
+                NextStepButton(
                     stringResource(R.string.new_match),
                     actions.onNewMatch,
                     cell.weight(1f),
                     actionsEnabled
                 )
-                SecondaryButton(stringResource(R.string.home), actions.onHome, cell.weight(1f))
+                ActionButton(stringResource(R.string.home), actions.onHome, cell.weight(1f))
             }
         }
     }
@@ -902,13 +900,13 @@ private fun ConfirmPanel(
             Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)
         ) {
-            PrimaryButton(
+            NextStepButton(
                 text.action,
                 actions.onConfirm,
                 Modifier.weight(1f).fillMaxHeight().testTag("confirm-action"),
                 minHeight = CuteTheme.sizes.tapMin
             )
-            SecondaryButton(
+            ActionButton(
                 stringResource(R.string.keep_playing),
                 actions.onCancel,
                 Modifier.weight(1f).fillMaxHeight().testTag("keep-playing")
@@ -996,13 +994,13 @@ private fun ReadFailure(state: LocalGameUiState, actions: BoardActions) {
         )
         state.confirmation?.let { ConfirmPanel(it, null, actions) }
         Spacer(Modifier.weight(1f))
-        PrimaryButton(
+        NextStepButton(
             stringResource(R.string.retry),
             actions.onRetry,
             Modifier.fillMaxWidth(),
             enabled = state.confirmation == null
         )
-        SecondaryButton(
+        ActionButton(
             stringResource(R.string.new_match),
             actions.onNewMatch,
             Modifier.fillMaxWidth(),

@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import md.alasdair.cute.R
 import md.alasdair.cute.ui.components.CapsLabel
-import md.alasdair.cute.ui.components.SecondaryButton
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /**
@@ -89,7 +88,7 @@ internal fun MoreSheet(
                     style = CuteTheme.type.decision,
                     color = colors.ink
                 )
-                SecondaryButton(stringResource(R.string.done), onDone, Modifier.width(96.dp))
+                ActionButton(stringResource(R.string.done), onDone, Modifier.width(96.dp))
             }
             Section(stringResource(R.string.settings)) {
                 SwitchRow(

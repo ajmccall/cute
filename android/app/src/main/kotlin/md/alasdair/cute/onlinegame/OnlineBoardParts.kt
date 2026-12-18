@@ -43,7 +43,6 @@ import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.localgame.data.MaterialAdvantage
 import md.alasdair.cute.localgame.points
 import md.alasdair.cute.localgame.pointsTotal
-import md.alasdair.cute.localgame.sideName
 import md.alasdair.cute.localgame.statusSentence
 import md.alasdair.cute.ui.theme.CuteTheme
 

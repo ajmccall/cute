@@ -3,7 +3,6 @@ package md.alasdair.cute.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -26,71 +25,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import md.alasdair.cute.ui.theme.CuteTheme
-
-/**
- * The one next step (design: Button, primary): `ink` fill and an `on-ink` label in `button`,
- * at least `button-h` high. Its label wraps rather than truncating.
- */
-@Composable
-fun PrimaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    minHeight: Dp = CuteTheme.sizes.buttonH
-) {
-    val colors = CuteTheme.colors
-    Box(
-        modifier
-            .heightIn(min = minHeight)
-            .background(if (enabled) colors.ink else colors.disabledInk, controlShape())
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = CuteTheme.spacing.space2, vertical = CuteTheme.spacing.space2),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            style = CuteTheme.type.button,
-            color = colors.onInk,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-/**
- * A game action or any other secondary choice (design: Button, secondary): a `rule` ink outline
- * and a label in `action`, at least the 48 dp touch target high. Paused ([enabled] false), it
- * keeps its place with a dashed `disabled-rule` border and a `disabled-ink` label.
- */
-@Composable
-fun SecondaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    minHeight: Dp = CuteTheme.sizes.tapMin
-) {
-    val colors = CuteTheme.colors
-    Box(
-        modifier
-            .heightIn(min = minHeight)
-            .outline(
-                color = if (enabled) colors.ink else colors.disabledRule,
-                width = CuteTheme.borders.rule,
-                dashed = !enabled
-            )
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = CuteTheme.spacing.space1, vertical = CuteTheme.spacing.space2),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            style = CuteTheme.type.action,
-            color = if (enabled) colors.ink else colors.disabledInk,
-            textAlign = TextAlign.Center
-        )
-    }
-}
 
 /**
  * An answer to what the game asks (design: AnswerButtons): an `ink` button at least `answer-h`
@@ -159,21 +93,14 @@ fun Modifier.outline(color: Color, width: Dp, dashed: Boolean = false): Modifier
 
 @Preview
 @Composable
-private fun ButtonsPreview() {
+private fun AnswerButtonPreview() {
     CuteTheme {
-        Column(
+        Row(
             Modifier.background(CuteTheme.colors.paper).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            PrimaryButton("Next game", {})
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton("Resign", {}, Modifier.weight(1f))
-                SecondaryButton("Agree draw", {}, Modifier.weight(1f), enabled = false)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AnswerButton("Take", "Play for 8 points", {}, Modifier.weight(1f))
-                AnswerButton("Decline", "Black wins 4 points", {}, Modifier.weight(1f))
-            }
+            AnswerButton("Take", "Play for 8 points", {}, Modifier.weight(1f))
+            AnswerButton("Decline", "Black wins 4 points", {}, Modifier.weight(1f))
         }
     }
 }

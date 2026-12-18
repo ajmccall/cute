@@ -1,40 +1,46 @@
 package md.alasdair.cute.onlinegame
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import md.alasdair.cute.DestinationWithUp
 import md.alasdair.cute.R
+import md.alasdair.cute.localgame.BoardStatus
+import md.alasdair.cute.localgame.statusSentence
 import md.alasdair.cute.onlinegame.data.PendingStep
 import md.alasdair.cute.onlinegame.data.PendingUi
 import md.alasdair.cute.onlinegame.data.SignedInGame
 import md.alasdair.cute.onlinegame.data.SignedOutReason
+import md.alasdair.cute.ui.components.Banner
+import md.alasdair.cute.ui.components.BodyText
+import md.alasdair.cute.ui.components.ButtonKind
+import md.alasdair.cute.ui.components.CuteButton
+import md.alasdair.cute.ui.components.OutsideGameScreen
+import md.alasdair.cute.ui.components.RuledBlock
 import md.alasdair.cute.ui.theme.CuteTheme
 
 @Composable
@@ -124,6 +130,11 @@ fun OnlineGameRoute(
     }
 }
 
+/**
+ * Online play (design: Screens outside a game). Its headline is the entry's name; what the
+ * Player's status says is the body, and the next step is the button at the bottom. Signing in,
+ * naming, Join, Joining and Resume all use this one screen.
+ */
 @Composable
 fun OnlineEntryScreen(
     state: OnlineEntryState,
@@ -136,54 +147,67 @@ fun OnlineEntryScreen(
     onUp: (() -> Unit)? = null
 ) {
     val content: @Composable () -> Unit = {
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                stringResource(R.string.online_play),
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall
+        val signIn = stringResource(R.string.online_sign_in)
+        val retry = stringResource(R.string.retry)
+        val resume = stringResource(R.string.online_resume)
+        val join = stringResource(R.string.online_join_game)
+        val joining = stringResource(R.string.online_join_checking)
+        val shown: EntryShown = when (state) {
+            OnlineEntryState.Checking -> EntryShown(R.string.online_checking)
+            is OnlineEntryState.SignedOut -> EntryShown(
+                when (state.reason) {
+                    SignedOutReason.Invalidated -> R.string.online_signed_out
+                    SignedOutReason.SignInFailed -> R.string.online_sign_in_failed
+                    null -> null
+                },
+                primary = { CuteButton(signIn, onSignIn) }
             )
-            when (state) {
-                OnlineEntryState.Checking -> Text(stringResource(R.string.online_checking))
-                is OnlineEntryState.SignedOut -> {
-                    when (state.reason) {
-                        SignedOutReason.Invalidated -> Text(
-                            stringResource(R.string.online_signed_out)
-                        )
-                        SignedOutReason.SignInFailed ->
-                            Text(stringResource(R.string.online_sign_in_failed))
-                        null -> Unit
-                    }
-                    Button(onClick = onSignIn) { Text(stringResource(R.string.online_sign_in)) }
+            OnlineEntryState.SigningIn -> EntryShown(
+                primary = {
+                    CuteButton(
+                        signIn,
+                        onSignIn,
+                        paused = true,
+                        status = stringResource(R.string.online_signing_in)
+                    )
                 }
-                OnlineEntryState.SigningIn -> Text(stringResource(R.string.online_signing_in))
-                OnlineEntryState.SignInUnreachable -> {
-                    Text(stringResource(R.string.online_service_unreachable))
-                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                }
-                is OnlineEntryState.ChoosingName -> if (!state.open) {
-                    Button(onClick = onSignIn) { Text(stringResource(R.string.online_sign_in)) }
-                } else {
-                    Text(stringResource(R.string.online_checking))
-                }
-                OnlineEntryState.UnreadableSignIn -> {
-                    Text(stringResource(R.string.online_sign_in_unreadable))
-                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                }
-                is OnlineEntryState.Joined -> Text(stringResource(R.string.online_join_checking))
-                is OnlineEntryState.Ready -> Button(onClick = onResume) {
-                    Text(stringResource(R.string.online_resume))
-                }
-                is OnlineEntryState.SignedIn -> SignedInEntry(
-                    state,
-                    onResume,
-                    onRetry,
-                    onJoin,
+            )
+            OnlineEntryState.SignInUnreachable -> EntryShown(
+                R.string.online_service_unreachable,
+                primary = { CuteButton(retry, onRetry) }
+            )
+            is OnlineEntryState.ChoosingName -> if (!state.open) {
+                EntryShown(primary = { CuteButton(signIn, onSignIn) })
+            } else {
+                EntryShown(R.string.online_checking)
+            }
+            OnlineEntryState.UnreadableSignIn -> EntryShown(
+                R.string.online_sign_in_unreadable,
+                primary = { CuteButton(retry, onRetry) }
+            )
+            is OnlineEntryState.Joined -> EntryShown(
+                primary = { CuteButton(join, {}, paused = true, status = joining) }
+            )
+            is OnlineEntryState.Ready -> EntryShown(primary = { CuteButton(resume, onResume) })
+            is OnlineEntryState.SignedIn -> signedIn(state, onResume, onRetry, onJoin)
+        }
+        OutsideGameScreen(
+            headline = stringResource(R.string.online_play),
+            buttons = { shown.primary?.invoke(this) }
+        ) {
+            shown.message?.let { BodyText(stringResource(it)) }
+            shown.notice?.let { Banner(stringResource(it)) }
+            shown.block?.invoke()
+            if (state is OnlineEntryState.SignedIn) {
+                CuteButton(
+                    stringResource(R.string.online_change_name),
                     onChangeName,
-                    onSignOut
+                    kind = ButtonKind.Secondary
+                )
+                CuteButton(
+                    stringResource(R.string.online_sign_out),
+                    onSignOut,
+                    kind = ButtonKind.Secondary
                 )
             }
         }
@@ -195,85 +219,122 @@ fun OnlineEntryScreen(
     }
 }
 
-@Composable
-private fun SignedInEntry(
+/**
+ * What the entry shows for one status: a body [message], a [notice] for a request that may not
+ * have arrived, a [block] about the Player's game, and the [primary] next step at the bottom.
+ */
+private class EntryShown(
+    @StringRes val message: Int? = null,
+    @StringRes val notice: Int? = null,
+    val block: (@Composable () -> Unit)? = null,
+    val primary: (@Composable ColumnScope.() -> Unit)? = null
+)
+
+private fun signedIn(
     state: OnlineEntryState.SignedIn,
     onResume: () -> Unit,
     onRetry: () -> Unit,
-    onJoin: () -> Unit,
-    onChangeName: () -> Unit,
-    onSignOut: () -> Unit
-) {
-    val pending = state.pending
-    if (pending != null) {
-        when (pending) {
-            is PendingUi.Join -> when (pending.step) {
-                PendingStep.Waiting -> Button(onClick = onResume) {
-                    Text(stringResource(R.string.online_resume))
+    onJoin: () -> Unit
+): EntryShown {
+    val retry: @Composable ColumnScope.() -> Unit = {
+        CuteButton(stringResource(R.string.retry), onRetry)
+    }
+    val join: @Composable ColumnScope.() -> Unit = {
+        CuteButton(stringResource(R.string.online_join_game), onJoin)
+    }
+    return when (val pending = state.pending) {
+        is PendingUi.Join -> when (pending.step) {
+            PendingStep.Waiting -> EntryShown(
+                primary = { CuteButton(stringResource(R.string.online_resume), onResume) }
+            )
+            PendingStep.Checking -> EntryShown(
+                primary = {
+                    CuteButton(
+                        stringResource(R.string.online_join_game),
+                        {},
+                        paused = true,
+                        status = stringResource(R.string.online_join_checking)
+                    )
                 }
-                PendingStep.Checking -> Text(stringResource(R.string.online_join_checking))
-                PendingStep.NoAnswer -> {
-                    Text(stringResource(R.string.online_service_unreachable))
-                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                }
-                PendingStep.NotSaved -> {
-                    Text(stringResource(R.string.online_sign_in_unreadable))
-                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                }
-            }
-            is PendingUi.Cancel -> when (pending.step) {
-                PendingStep.Checking -> Text(stringResource(R.string.online_cancel_checking))
-                PendingStep.Waiting, PendingStep.NoAnswer -> {
-                    Text(stringResource(R.string.online_cancel_unconfirmed))
-                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                }
-                PendingStep.NotSaved -> {
-                    Text(stringResource(R.string.online_sign_in_unreadable))
-                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-                }
-            }
+            )
+            PendingStep.NoAnswer -> EntryShown(
+                notice = R.string.online_service_unreachable,
+                primary = retry
+            )
+            PendingStep.NotSaved -> EntryShown(R.string.online_sign_in_unreadable, primary = retry)
         }
-    } else {
-        when (val game = state.game) {
-            SignedInGame.Checking -> Text(stringResource(R.string.online_checking))
-            SignedInGame.None -> Button(onClick = onJoin) {
-                Text(stringResource(R.string.online_join_game))
-            }
-            SignedInGame.Removed -> {
-                Text(stringResource(R.string.online_game_removed))
-                Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
-            }
-            SignedInGame.Expired -> {
-                Text(stringResource(R.string.online_expired))
-                Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
-            }
-            SignedInGame.Cancelled -> {
-                Text(stringResource(R.string.online_cancelled))
-                Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
-            }
-            SignedInGame.Unreachable -> {
-                Text(stringResource(R.string.online_service_unreachable))
-                Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-            }
-            is SignedInGame.Active -> {
-                if (game.snapshot.state == Snapshot.State.Waiting) {
-                    Text(stringResource(R.string.online_waiting))
-                } else if (game.snapshot.state == Snapshot.State.AwaitingAutomatic) {
-                    Text(stringResource(R.string.automatic_title))
-                } else {
-                    game.snapshot.status(game.seat)?.let { GameStatus(it, game.snapshot.award) }
+        is PendingUi.Cancel -> when (pending.step) {
+            PendingStep.Checking -> EntryShown(R.string.online_cancel_checking)
+            PendingStep.Waiting, PendingStep.NoAnswer -> EntryShown(
+                notice = R.string.online_cancel_unconfirmed,
+                primary = retry
+            )
+            PendingStep.NotSaved -> EntryShown(R.string.online_sign_in_unreadable, primary = retry)
+        }
+        null -> when (val game = state.game) {
+            SignedInGame.Checking -> EntryShown(R.string.online_checking)
+            SignedInGame.None -> EntryShown(primary = join)
+            SignedInGame.Removed -> EntryShown(R.string.online_game_removed, primary = join)
+            SignedInGame.Expired -> EntryShown(R.string.online_expired, primary = join)
+            SignedInGame.Cancelled -> EntryShown(R.string.online_cancelled, primary = join)
+            SignedInGame.Unreachable ->
+                EntryShown(R.string.online_service_unreachable, primary = retry)
+            is SignedInGame.Active -> EntryShown(
+                block = { ResumeBlock(game) },
+                primary = {
+                    CuteButton(stringResource(R.string.online_resume), onResume)
+                    if (game.snapshot.state == Snapshot.State.Finished) {
+                        CuteButton(
+                            stringResource(R.string.online_join_game),
+                            onJoin,
+                            kind = ButtonKind.Secondary
+                        )
+                    }
                 }
-                Button(onClick = onResume) { Text(stringResource(R.string.online_resume)) }
-                if (game.snapshot.state == Snapshot.State.Finished) {
-                    Button(onClick = onJoin) { Text(stringResource(R.string.online_join_game)) }
+            )
+        }
+    }
+}
+
+/** The Player's game, as Resume shows it: your colour and the game's status, between rules. */
+@Composable
+private fun ResumeBlock(game: SignedInGame.Active) {
+    RuledBlock {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SeatSwatch(game.seat, CuteTheme.sizes.cubeStrip)
+            Column(Modifier.weight(1f)) {
+                val snapshot = game.snapshot
+                when (snapshot.state) {
+                    Snapshot.State.Waiting -> SeatLine(stringResource(R.string.online_waiting))
+                    Snapshot.State.AwaitingAutomatic ->
+                        SeatLine(stringResource(R.string.automatic_title))
+                    else -> snapshot.status(game.seat)?.let { SeatLine(statusLine(it)) }
                 }
             }
         }
     }
-    Button(onClick = onChangeName) { Text(stringResource(R.string.online_change_name)) }
-    Button(onClick = onSignOut) { Text(stringResource(R.string.online_sign_out)) }
 }
 
+/** The game's status as the board words it, as one line of the Resume block. */
+@Composable
+private fun statusLine(status: BoardStatus): String {
+    val sentence = statusSentence(status)
+    val words = listOfNotNull(
+        sentence.side?.let { sideName(it) },
+        sentence.reason?.let { stringResource(it) },
+        sentence.points?.let { pluralStringResource(R.plurals.points, it, it) }
+    )
+    return stringResource(sentence.text, *words.toTypedArray())
+}
+
+/**
+ * Choose your name, or Change name (best effort from the design system: the name screen has no
+ * design yet). Material's text field, restyled from the tokens, carries the label and the
+ * naming rules; an error is announced as it appears and the entered text stays.
+ */
 @Composable
 fun OnlineNameScreen(
     state: OnlineNameState,
@@ -281,26 +342,64 @@ fun OnlineNameScreen(
     onSave: () -> Unit,
     onRetry: () -> Unit
 ) {
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    val colors = CuteTheme.colors
+    val editable = !state.saving && !state.done
+    OutsideGameScreen(
+        headline = stringResource(
+            if (state.firstSignIn) R.string.online_choose_name else R.string.online_change_name
+        ),
+        buttons = {
+            if (state.error == NameFieldError.Unreachable) {
+                CuteButton(stringResource(R.string.retry), onRetry)
+            }
+            CuteButton(
+                stringResource(R.string.online_save_name),
+                onSave,
+                kind = if (state.error == NameFieldError.Unreachable) {
+                    ButtonKind.Secondary
+                } else {
+                    ButtonKind.Primary
+                },
+                paused = !editable
+            )
+        }
     ) {
-        Text(
-            stringResource(
-                if (state.firstSignIn) R.string.online_choose_name else R.string.online_change_name
-            ),
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall
-        )
         OutlinedTextField(
             value = state.name,
             onValueChange = onNameChange,
             label = { Text(stringResource(R.string.online_name)) },
-            supportingText = { Text(stringResource(R.string.online_name_rules)) },
+            supportingText = {
+                Text(stringResource(R.string.online_name_rules), color = colors.inkSoft)
+            },
             isError = state.error != null,
-            enabled = !state.saving && !state.done,
+            enabled = editable,
             singleLine = true,
+            textStyle = CuteTheme.type.body,
+            shape = RoundedCornerShape(CuteTheme.radii.sm),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = colors.ink,
+                unfocusedTextColor = colors.ink,
+                disabledTextColor = colors.disabledInk,
+                errorTextColor = colors.ink,
+                focusedContainerColor = colors.white,
+                unfocusedContainerColor = colors.white,
+                disabledContainerColor = colors.white,
+                errorContainerColor = colors.white,
+                cursorColor = colors.ink,
+                errorCursorColor = colors.ink,
+                focusedBorderColor = colors.ink,
+                unfocusedBorderColor = colors.ink,
+                disabledBorderColor = colors.disabledRule,
+                errorBorderColor = colors.ink,
+                focusedLabelColor = colors.ink,
+                unfocusedLabelColor = colors.inkSoft,
+                disabledLabelColor = colors.disabledInk,
+                errorLabelColor = colors.ink,
+                focusedSupportingTextColor = colors.inkSoft,
+                unfocusedSupportingTextColor = colors.inkSoft,
+                disabledSupportingTextColor = colors.disabledInk,
+                errorSupportingTextColor = colors.inkSoft
+            ),
             modifier = Modifier.fillMaxWidth()
         )
         state.error?.let { error ->
@@ -312,14 +411,10 @@ fun OnlineNameScreen(
                         NameFieldError.Unreachable -> R.string.online_service_unreachable
                     }
                 ),
-                Modifier.testTag("nameError").semantics { liveRegion = LiveRegionMode.Assertive }
+                Modifier.testTag("nameError").semantics { liveRegion = LiveRegionMode.Assertive },
+                style = CuteTheme.type.body,
+                color = colors.ink
             )
-        }
-        Button(onClick = onSave, enabled = !state.saving && !state.done) {
-            Text(stringResource(R.string.online_save_name))
-        }
-        if (state.error == NameFieldError.Unreachable) {
-            Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
         }
     }
 }
@@ -330,6 +425,20 @@ private fun OnlineEntryPreview() {
     CuteTheme {
         OnlineEntryScreen(
             OnlineEntryState.SignedIn("Ada", SignedInGame.None)
+        )
+    }
+}
+
+@Preview(widthDp = 360, heightDp = 640)
+@Composable
+private fun OnlineJoiningPreview() {
+    CuteTheme {
+        OnlineEntryScreen(
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.None,
+                PendingUi.Join(PendingStep.Checking)
+            )
         )
     }
 }
