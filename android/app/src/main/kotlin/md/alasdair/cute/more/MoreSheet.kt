@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +37,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,7 +63,7 @@ import md.alasdair.cute.ui.theme.CuteTheme
  * (local-game#C34). When it doesn't fit, as at the largest text sizes, the sheet fills the
  * screen and scrolls.
  *
- * Screen readers start on the title. Done, Back and a tap on the wash call [onDone]; Back from
+ * Screen readers start on the title. Done and Back call [onDone], and nothing else; Back from
  * About, or from a font's licence, goes back one page instead.
  */
 @Composable
@@ -109,9 +107,9 @@ private fun SheetPage(
     Box(
         modifier
             .fillMaxSize()
+            // The wash is in the layer's own window, so a tap on it reaches nothing under it,
+            // and closes nothing: only Done and Back do (local-game#C33).
             .background(colors.paper.copy(alpha = 0.72f))
-            // The wash takes taps, so nothing under the sheet starts while it is open.
-            .pointerInput(onDone) { detectTapGestures { onDone() } }
             .statusBarsPadding(),
         contentAlignment = Alignment.BottomCenter
     ) {
@@ -122,8 +120,6 @@ private fun SheetPage(
                 .drawBehind {
                     drawRect(colors.ink, size = Size(size.width, 2.dp.toPx()))
                 }
-                // Taps between the rows stay in the sheet.
-                .pointerInput(Unit) { detectTapGestures {} }
                 .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(
