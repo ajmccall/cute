@@ -409,10 +409,13 @@ class OnlineGameScreenTest {
             "Home is where Decline was",
             bounds(rule.onNodeWithText("Home")).contains(at)
         )
-        fingers.tap(at + Offset(2f, 1f), first + Fingers.TAP_MILLIS + 120)
+        val second = first + Fingers.TAP_MILLIS + 120
+        fingers.tap(at + Offset(2f, 1f), second)
 
         rule.runOnIdle { assertEquals(listOf("decline"), calls.toList()) }
-        fingers.tap(at, fingers.now() + 400)
+        // A tap of its own, once a double-tap's time has passed since the ignored tap lifted,
+        // acts at once. Counted from that lift, not from now: the app can get here sooner.
+        fingers.tap(at, maxOf(fingers.now(), second + Fingers.TAP_MILLIS) + 400)
         rule.runOnIdle { assertEquals(listOf("decline", "home"), calls.toList()) }
     }
 
