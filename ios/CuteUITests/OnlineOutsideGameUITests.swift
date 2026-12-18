@@ -93,16 +93,16 @@ final class OnlineOutsideGameUITests: XCTestCase {
         attach("1.7-join-not-confirmed")
     }
 
-    /// Resume (1.4): a held seat shows your colour and the game's confirmed status, with Resume online game as the
-    /// primary button.
-    @MainActor func testResumeShowsTheConfirmedGameAboveResumeOnlineGame() throws {
+    /// Resume (1.4): a held seat shows your colour and captured name, with Resume online game as the primary button.
+    @MainActor func testResumeShowsYourSeatAboveResumeOnlineGame() throws {
         let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing")])])
         let screen = OutsideGame(app)
         let resume = app.buttons["Resume online game"]
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         XCTAssertTrue(screen.headline("Online play").exists)
         let held = app.descendants(matching: .any)["resumeGame"]
-        XCTAssertEqual(held.label, "You are White · Ada, White to move", "your seat and the confirmed status, read together")
+        XCTAssertEqual(held.label, "You are White · Ada", "your captured name and colour")
+        XCTAssertFalse(app.staticTexts["White to move"].exists, "turn text appears on the board only")
         XCTAssertLessThan(screen.headline("Online play").frame.maxY, held.frame.minY)
         XCTAssertEqual(resume.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
         XCTAssertLessThan(held.frame.maxY, resume.frame.minY)

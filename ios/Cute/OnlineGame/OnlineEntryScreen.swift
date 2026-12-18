@@ -137,43 +137,27 @@ struct OnlineEntryScreen: View {
     }
 }
 
-/// The held seat on Resume (design 1.4): your colour, your captured name and colour, and the game's confirmed
-/// status, read together as one element.
+/// The held seat on Resume (design 1.4): your colour beside your captured name and colour, read as one element.
 private struct ResumeBlock: View {
     let reply: OnlineGameReply
 
     var body: some View {
-        OutsideGameRuledBlock {
-            ColourSquare(side: reply.seat, size: Theme.cubeStrip)
-            VStack(alignment: .leading, spacing: Theme.space1) {
-                if let identity {
-                    Text(identity)
-                        .typeStyle(.label)
-                        .foregroundStyle(Theme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(identity)
-                }
-                Text(status)
-                    .typeStyle(.body)
+        if let identity {
+            OutsideGameRuledBlock {
+                ColourSquare(side: reply.seat, size: Theme.cubeStrip)
+                Text(identity)
+                    .typeStyle(.seat)
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("resumeGame")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("resumeGame")
     }
 
-    /// Your captured name and colour, as the waiting screen gives them.
+    /// Your captured name and colour, as the waiting screen gives them. The game's status is left to the board, so
+    /// turn and result text appear in one place only.
     private var identity: String? {
         reply.game.names.name(for: reply.seat).map { OnlineBoardText.waitingIdentity(side: reply.seat, name: $0) }
-    }
-
-    /// What the board would say: whose turn, the double or the result; while waiting or deciding, that state.
-    private var status: String {
-        if let status = reply.status { return BoardText.status(status) }
-        switch reply.game.state {
-        case .waiting: return String(localized: "Waiting for an opponent")
-        default: return OnlineBoardText.automaticTitle
-        }
     }
 }
