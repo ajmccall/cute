@@ -7,8 +7,10 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
@@ -57,18 +59,18 @@ class CapturesBoardTest {
 
         rule.onNodeWithText("Offer double").performScrollTo()
         board.tapText("Offer double")
-        board.awaitText("White, answer the double")
+        board.awaitText("Black doubles to 2.")
         captures("White").assertContentDescriptionEquals("Captured by White: 1 pawn")
         assertAtBottom("White")
 
         board.tapText("Decline")
-        board.awaitText("Black wins · Double declined")
+        board.awaitText("Black wins 1 point")
         captures("White").assertContentDescriptionEquals("Captured by White: 1 pawn")
         captures("Black").assertContentDescriptionEquals("Captured by Black: none")
         advantage("White").assertTextEquals("+1")
 
         board.relaunch()
-        board.awaitText("Black wins · Double declined")
+        board.awaitText("Black wins 1 point")
         captures("White").assertContentDescriptionEquals("Captured by White: 1 pawn")
         advantage("White").assertTextEquals("+1")
     }
@@ -122,9 +124,9 @@ class CapturesBoardTest {
         advantage("Black").assertTextEquals("+4")
         captures("White").assertContentDescriptionEquals("Captured by White: none")
         captures("Black").assertContentDescriptionEquals("Captured by Black: none")
-        board.tapText("Queen")
+        rule.onNodeWithContentDescription("Queen").performClick()
 
-        board.awaitText("Black to move · Check")
+        board.awaitStatus("Black to move. Check.")
         advantage("White").assertTextEquals("+4")
         advantage("White").assertContentDescriptionEquals("White ahead by 4 in material")
         advantage("Black").assertDoesNotExist()
@@ -150,8 +152,8 @@ class CapturesBoardTest {
         board.awaitText("White to move")
 
         board.tapText("Agree draw")
-        board.tapText("Confirm")
-        board.awaitText("Draw · Agreement")
+        board.confirm()
+        board.awaitText("Draw: ½ point each")
         captures("White").assertContentDescriptionEquals("Captured by White: 2 pawns")
         advantage("White").assertTextEquals("+1")
 
@@ -165,8 +167,8 @@ class CapturesBoardTest {
         board.relaunch()
         board.awaitText("White to move")
         board.tapText("Resign")
-        board.tapText("Confirm")
-        board.awaitText("Black wins the match, 15 to 2")
+        board.confirm()
+        board.awaitText("Black wins the match")
         captures("White").assertContentDescriptionEquals("Captured by White: 2 pawns")
         captures("Black").assertContentDescriptionEquals("Captured by Black: 1 knight")
         advantage("White").assertTextEquals("+1")

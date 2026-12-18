@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Converted from docs/design/system/assets/Pieces/black-king.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="100dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <path
+        android:pathData="M23 88 Q21 88 21 86 L21 81 Q21 78 24 78 L29 78 L32 70 C36 62 38 57 37 52 L31 52 Q29 50 31 48 L34 48 C26 42 24 30 34 26 C40 24 46 28 50 33 C54 28 60 24 66 26 C76 30 74 42 66 48 L69 48 Q71 50 69 52 L63 52 C62 57 64 62 68 70 L71 78 L76 78 Q79 78 79 81 L79 86 Q79 88 77 88 Z"
+        android:fillColor="#111111"
+        android:strokeColor="#111111"
+        android:strokeWidth="3.4"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M47 5 L53 5 L53 11 L59 11 L59 17 L53 17 L53 31 L47 31 L47 17 L41 17 L41 11 L47 11 Z"
+        android:fillColor="#111111"
+        android:strokeColor="#111111"
+        android:strokeWidth="3.4"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M33 50 L67 50"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M30 78 L70 78"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round" />
+</vector>

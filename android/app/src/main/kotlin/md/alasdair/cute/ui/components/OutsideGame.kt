@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import md.alasdair.cute.ui.theme.CuteTheme
@@ -129,15 +130,16 @@ fun Banner(title: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** The design's two buttons outside a game: the one next step, and a second choice under it. */
+/** The design's two buttons: the one next step, and a second choice or a game action. */
 enum class ButtonKind { Primary, Secondary }
 
 /**
- * A full-width button outside a game (design: Button), at least 52 high. [ButtonKind.Primary]
- * is ink with its label in `button`; [ButtonKind.Secondary] is an ink outline with its label in
- * `action`. A [paused] button keeps its place with a dashed border and its label in
- * `disabled-ink`, and carries the waiting [status] in `label` beside its label, such as
- * "Checking join…", which screen readers hear as its state.
+ * A button as wide as its place (design: Button), at least [minHeight] high: 52 outside a game,
+ * the 48 dp touch target for a game action in a row. [ButtonKind.Primary] is ink with its label
+ * in `button`; [ButtonKind.Secondary] is an ink outline with its label in `action`. A [paused]
+ * button keeps its place with a dashed border and its label in `disabled-ink`, and carries the
+ * waiting [status] in `label` beside its label, such as "Checking join…", which screen readers
+ * hear as its state. A narrow button in a row takes a smaller [horizontalPadding].
  */
 @Composable
 fun CuteButton(
@@ -146,7 +148,9 @@ fun CuteButton(
     modifier: Modifier = Modifier,
     kind: ButtonKind = ButtonKind.Primary,
     paused: Boolean = false,
-    status: String? = null
+    status: String? = null,
+    minHeight: Dp = CuteTheme.sizes.buttonH,
+    horizontalPadding: Dp = CuteTheme.spacing.space4
 ) {
     val colors = CuteTheme.colors
     val borders = CuteTheme.borders
@@ -181,14 +185,14 @@ fun CuteButton(
     FlowRow(
         modifier
             .fillMaxWidth()
-            .heightIn(min = CuteTheme.sizes.buttonH)
+            .heightIn(min = minHeight)
             .then(surface)
             .clickable(enabled = !paused, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 if (status != null) stateDescription = status
                 if (paused) disabled()
             }
-            .padding(horizontal = CuteTheme.spacing.space4, vertical = CuteTheme.spacing.space2),
+            .padding(horizontal = horizontalPadding, vertical = CuteTheme.spacing.space2),
         horizontalArrangement = Arrangement.spacedBy(
             CuteTheme.spacing.space2,
             Alignment.CenterHorizontally

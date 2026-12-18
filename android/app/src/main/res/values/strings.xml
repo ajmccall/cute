@@ -91,13 +91,10 @@
     <string name="decline">Decline</string>
     <string name="take_effect">Take: play for %1$s.</string>
     <string name="decline_effect">Decline: %1$s wins %2$s.</string>
-    <string name="decline_effect_match">Decline: %1$s wins %2$s and the match.</string>
     <string name="win_award">%1$s earns %2$s.</string>
     <string name="draw_award">Each player earns %1$s.</string>
     <!-- The status with its award, as a screen reader speaks it: the result, then the award. -->
     <string name="status_with_award">%1$s. %2$s</string>
-    <!-- The status with its award and the match result, as a screen reader speaks it. -->
-    <string name="status_with_match">%1$s. %2$s %3$s</string>
 
     <!-- Match totals: whole points use the points plural; a half is shown as ½. -->
     <string name="points_and_half">%1$d½ points</string>
@@ -112,8 +109,6 @@
     </plurals>
     <string name="total_half">½</string>
     <string name="total_half_spoken">a half</string>
-    <string name="match_score">White %1$s · Black %2$s · first to %3$s</string>
-    <string name="match_win">%1$s wins the match, %2$s to %3$s</string>
     <string name="match_draw">Match drawn, %1$s to %2$s</string>
 
     <!-- Each side's captures, as a screen reader speaks them: counts and kinds, such as
@@ -181,4 +176,72 @@
     <string name="online_cancel_checking">Checking cancellation…</string>
     <string name="online_cancel_unconfirmed">Cancellation is unconfirmed.</string>
     <string name="online_expired">Your waiting game expired.</string>
+
+    <!-- The Pass-and-play game screen (local-game, Interface text). -->
+    <string name="check">Check</string>
+    <string name="to_move">To move</string>
+    <string name="response">%1$s to answer</string>
+    <string name="doubled">%1$s doubles to %2$d.</string>
+    <string name="play_for">Play for %1$s</string>
+    <string name="decline_wins">%1$s wins %2$s</string>
+    <string name="decline_wins_match">%1$s wins %2$s and the match</string>
+    <string name="automatic_choose">%1$s, choose privately</string>
+    <string name="automatic_only_one">If only one of you continues, they win %1$s.</string>
+    <string name="automatic_continue_effect">Both continue: play for %1$s</string>
+    <string name="automatic_stop_effect">Both stop: draw, %1$s each</string>
+    <!-- A prompt, announced once as it arrives: the band above, then each answer with its
+         consequence. -->
+    <string name="prompt">%1$s. %2$s: %3$s. %4$s: %5$s.</string>
+    <string name="game_over">Game over</string>
+    <string name="win_points">%1$s wins %2$s</string>
+    <string name="draw_each">Draw: %1$s each</string>
+    <!-- A game finished in a save from before the cube, which has no point award. -->
+    <string name="win_plain">%1$s wins</string>
+    <string name="draw_plain">Draw</string>
+    <string name="ended_checkmate">Checkmate.</string>
+    <string name="ended_stalemate">Stalemate.</string>
+    <string name="ended_insufficient_material">Insufficient material.</string>
+    <string name="ended_resigned">%1$s resigned.</string>
+    <string name="ended_declined">%1$s declined the double.</string>
+    <string name="ended_agreed">Draw agreed.</string>
+    <string name="ended_one_stopped">Automatic double: %1$s continued, %2$s stopped.</string>
+    <string name="ended_both_stopped">Automatic double: you both stopped.</string>
+    <string name="reaches">%1$s reaches %2$s of 15.</string>
+    <string name="reaches_match">%1$s reaches %2$s.</string>
+    <string name="match_winner">%1$s wins the match</string>
+    <!-- The ledger: shown without units, read as one phrase with them. -->
+    <string name="ledger">Match to %1$d · White %2$s · Black %3$s</string>
+    <string name="ledger_spoken">Match to %1$s. White %2$s, Black %3$s.</string>
+    <string name="ledger_target">Match to</string>
+    <string name="in_check">In check</string>
+    <!-- The board's one summary for screen readers: the side at the bottom, the headline, then
+         the pieces, never the moves. -->
+    <string name="board_summary">Board, %1$s at the bottom. %2$s. %3$s.</string>
+    <string name="piece_on">%1$s on %2$s</string>
+    <string name="pieces_separator">"; "</string>
+    <string name="every_other_piece">every other piece on its starting square</string>
+    <string name="every_piece">Every piece on its starting square</string>
+    <!-- The cube's label by its place; the stake without point units. -->
+    <string name="cube_owned">Doubling cube at %1$d, on %2$s\'s side.</string>
+    <string name="cube_free">Doubling cube at %1$d, free.</string>
+    <string name="cube_offered">Doubling cube at %1$d, in the middle of the board, offered.</string>
+    <string name="cube_owned_automatic">Doubling cube at %1$d, on %2$s\'s side, about to double automatically.</string>
+    <string name="cube_free_automatic">Doubling cube at %1$d, free, about to double automatically.</string>
+    <string name="cube_final">Final stake %1$d, to %2$s.</string>
+    <string name="cube_final_draw">Final stake %1$d, shared: %2$s each.</string>
+    <string name="confirm_resign_consequence">%1$s wins %2$s and the game.</string>
+    <string name="confirm_resign_consequence_match">%1$s wins %2$s and the match.</string>
+    <string name="confirm_draw_consequence">You each get %1$s, half the stake of %2$d.</string>
+    <string name="confirm_replace_consequence">This match ends without a winner, and the score of White %1$s, Black %2$s is cleared.</string>
+    <string name="start_new_match">Start new match</string>
+    <string name="keep_playing">Keep playing</string>
+    <string name="more">More</string>
+    <string name="done">Done</string>
+    <!-- More's sections, until More is built in full (#186). -->
+    <string name="settings">Settings</string>
+    <string name="this_match">This match</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="home">Home</string>
+    <string name="promotion_cancel">Cancel: keep the pawn on %1$s</string>
 </resources>

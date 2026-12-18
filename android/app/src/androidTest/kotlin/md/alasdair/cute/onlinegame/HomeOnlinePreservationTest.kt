@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -204,7 +205,7 @@ class HomeOnlinePreservationTest {
     private fun visitLocal() {
         rule.onNodeWithText("Pass-and-play").performClick()
         await("Black to move")
-        rule.onNodeWithText("White 3 points · Black 5 points · first to 15 points").assertExists()
+        rule.onNodeWithTag("matchScore").assertTextEquals("Match to 15 · White 3 · Black 5")
         rule.onNodeWithTag("square-e4").assertContentDescriptionEquals("e4, White pawn")
         rule.onNodeWithContentDescription("Navigate up").performClick()
     }
@@ -336,8 +337,10 @@ class HomeOnlinePreservationTest {
         homeViaEntry()
         rule.onNodeWithText("Pass-and-play").performClick()
         await("Black to move")
-        rule.onNodeWithText("Automatic doubles").performScrollTo().performClick()
-        rule.onNodeWithText("Automatic doubles").performScrollTo().assertIsOn()
+        rule.onNodeWithText("More").performScrollTo().performClick()
+        rule.onNodeWithText("Automatic doubles").performClick()
+        rule.onNodeWithText("Automatic doubles").assertIsOn()
+        rule.onNodeWithText("Done").performClick()
         rule.onNodeWithContentDescription("Navigate up").performClick()
         openGame()
         await("Automatic double")

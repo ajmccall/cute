@@ -31,7 +31,7 @@ import md.alasdair.cute.ui.theme.CuteTheme
 
 @Composable
 fun CuteNavigation(
-    local: @Composable () -> Unit,
+    local: @Composable (home: () -> Unit) -> Unit,
     online: @Composable (resume: () -> Unit, chooseName: () -> Unit, up: () -> Unit) -> Unit,
     name: @Composable (done: () -> Unit) -> Unit,
     game: @Composable (backToEntry: () -> Unit) -> Unit
@@ -51,7 +51,12 @@ fun CuteNavigation(
                     onOnline = { backStack.add(OnlineEntry) }
                 )
             }
-            entry<LocalBoard> { DestinationWithUp({ backStack.removeLastOrNull() }, local) }
+            entry<LocalBoard> {
+                DestinationWithUp(
+                    { backStack.removeLastOrNull() },
+                    { local { while (backStack.size > 1) backStack.removeLastOrNull() } }
+                )
+            }
             entry<OnlineEntry> {
                 online(
                     { backStack.add(OnlineGame) },
