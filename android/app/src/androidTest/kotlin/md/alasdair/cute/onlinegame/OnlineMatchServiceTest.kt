@@ -85,7 +85,7 @@ class OnlineMatchServiceTest {
             ) as ServiceReply.Game
             await("You 0 points · Opponent 0 points · First to 15")
             val initial = lookup(client, first)
-            await("You are ${initial.seat}")
+            await("Ada is ${initial.seat}")
             await("Stake: 1 point")
             if (initial.seat == Side.Black) {
                 client.move(peer.playerToken, action(paired, "move").copy(from = "e2", to = "e4"))
@@ -120,7 +120,7 @@ class OnlineMatchServiceTest {
             val firstReady = lookup(client, first)
             assertEquals(true, firstReady.game.match.ready?.of(initial.seat))
             tap("Retry")
-            await("${initial.seat} ready")
+            await("Ada ready")
             await("Waiting for your opponent")
             transport.assertRetriedExactly()
             rule.onNodeWithText("Next game").assertDoesNotExist()
@@ -136,7 +136,7 @@ class OnlineMatchServiceTest {
             ) as ServiceReply.Game
             assertNotEquals(scored.game.id, advanced.game.id)
             assertEquals(scored.game.match.id, advanced.game.match.id)
-            await("You are ${initial.seat.opponent}")
+            await("Ada is ${initial.seat.opponent}")
             await("Grace is ${initial.seat}")
             await("You 0 points · Opponent 1 point · First to 15")
             await("Stake: 1 point")
@@ -214,7 +214,7 @@ class OnlineMatchServiceTest {
     private fun lookup(client: OnlineServiceClient, player: PlayerSignIn): ServiceReply.Game =
         client.lookup(player.playerToken) as ServiceReply.Game
 
-    private fun action(view: ServiceReply.Game, kind: String) = MoveAction(
+    private fun action(view: ServiceReply.Game, kind: String) = OnlineAction(
         UUID.randomUUID().toString(),
         view.game.revision,
         kind = kind,

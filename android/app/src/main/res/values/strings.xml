@@ -18,7 +18,6 @@
     <string name="online_service_unreachable">Couldn’t reach the online game service.</string>
     <string name="online_sign_in_unreadable">Couldn’t open your saved sign-in.</string>
     <string name="online_waiting_identity">You are %1$s · %2$s</string>
-    <string name="online_your_colour">You are %1$s</string>
     <string name="online_next_game">Next game</string>
     <string name="online_ready">%1$s ready</string>
     <string name="online_waiting_ready">Waiting for your opponent</string>
@@ -33,7 +32,7 @@
     <string name="online_resign_game">Resign game</string>
     <string name="online_confirm_resign_game">Resign this game? Your opponent earns %1$s.</string>
     <string name="online_match_score">You %1$s · Opponent %2$s · First to %3$d</string>
-    <string name="online_opponent_identity">%1$s is %2$s</string>
+    <string name="online_player_identity">%1$s is %2$s</string>
     <string name="home_title">Cute</string>
     <string name="home_subtitle">Chess Up To Eleven</string>
     <string name="home_local">Pass-and-play</string>

@@ -41,7 +41,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     val uiState = state.asStateFlow()
     private var generation = 0L
     private var refreshSequence = 0L
-    private var pending: MoveAction? = online.pendingAction
+    private var pending: OnlineAction? = online.pendingAction
 
     init {
         if (pending != null) sendPending()
@@ -151,7 +151,7 @@ class OnlineGameViewModel @AssistedInject constructor(
             return
         }
         pending =
-            MoveAction(
+            OnlineAction(
                 UUID.randomUUID().toString(),
                 game.revision,
                 move.from.name,
@@ -210,7 +210,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         ) {
             return
         }
-        pending = MoveAction(
+        pending = OnlineAction(
             actionId = UUID.randomUUID().toString(),
             expectedRevision = game.revision,
             kind = "answerAutomatic",
@@ -264,7 +264,7 @@ class OnlineGameViewModel @AssistedInject constructor(
 
     private fun submitAction(kind: String, game: Snapshot) {
         pending =
-            MoveAction(UUID.randomUUID().toString(), game.revision, kind = kind, gameId = game.id)
+            OnlineAction(UUID.randomUUID().toString(), game.revision, kind = kind, gameId = game.id)
         state.update { it.copy(actionRejected = false) }
         generation++
         sendPending()

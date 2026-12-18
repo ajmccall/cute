@@ -105,7 +105,7 @@ class HomeOnlinePreservationTest {
             .bufferedReader().use { it.readText() }
     ).getJSONObject("response")
 
-    private fun launch(pendingAction: MoveAction? = null, pendingJoin: Boolean = false) {
+    private fun launch(pendingAction: OnlineAction? = null, pendingJoin: Boolean = false) {
         board.enableAccessibilityChecks()
         board.saveWithCaptures(
             "4k3/8/8/8/4P3/8/8/4K2R b K - 0 1",

@@ -4,7 +4,7 @@ import java.io.File
 import org.json.JSONObject
 
 /** The last submitted, unresolved action, usable only under [playerKey]. */
-data class SavedPendingAction(val playerKey: String, val action: MoveAction)
+data class SavedPendingAction(val playerKey: String, val action: OnlineAction)
 
 interface PendingActionStore {
     /** Throws for an unreadable record; only a confirmed absence returns null. */
@@ -48,7 +48,7 @@ class SecurePendingActionStore(file: File, alias: String) :
         )
         return SavedPendingAction(
             json.getString("playerKey"),
-            MoveAction(
+            OnlineAction(
                 json.getString("actionId"),
                 json.getLong("expectedRevision"),
                 json.getString("from"),

@@ -21,7 +21,7 @@ class PendingActionStoreTest {
         try {
             val store = SecurePendingActionStore(file, name)
             assertNull(store.load())
-            val action = MoveAction(
+            val action = OnlineAction(
                 "saved-action",
                 3,
                 "e2",

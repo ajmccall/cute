@@ -62,7 +62,7 @@ class OnlineAutomaticAnswersTest {
         game.answerAutomatic(true)
         advanceUntilIdle()
 
-        assertEquals(emptyList<MoveAction>(), phone.service.acts.map { it.action })
+        assertEquals(emptyList<OnlineAction>(), phone.service.acts.map { it.action })
     }
 
     @Test
@@ -77,7 +77,7 @@ class OnlineAutomaticAnswersTest {
             game.answerDouble(false)
             advanceUntilIdle()
 
-            assertEquals(emptyList<MoveAction>(), phone.service.acts.map { it.action })
+            assertEquals(emptyList<OnlineAction>(), phone.service.acts.map { it.action })
         }
 
     @Test
@@ -159,7 +159,7 @@ class OnlineAutomaticAnswersTest {
         game = game.copy(pendingAutomatic = game.pendingAutomatic?.copy(yourAnswer = answer))
     )
 
-    private fun answerAction() = MoveAction(
+    private fun answerAction() = OnlineAction(
         "saved-answer",
         REVISION,
         kind = "answerAutomatic",

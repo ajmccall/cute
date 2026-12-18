@@ -110,7 +110,7 @@ class OnlineServiceClient(
         CancelReply.Other(ServiceReply.Uncertain)
     }
 
-    fun move(playerToken: String, action: MoveAction): ServiceReply {
+    fun move(playerToken: String, action: OnlineAction): ServiceReply {
         val body = JSONObject()
             .put("actionId", action.actionId)
             .put("gameId", action.gameId)
@@ -268,7 +268,7 @@ sealed interface NameReply {
     data object Uncertain : NameReply
 }
 
-data class MoveAction(
+data class OnlineAction(
     val actionId: String,
     val expectedRevision: Long,
     val from: String = "",
