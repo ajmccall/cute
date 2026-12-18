@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cute online game API",
-    "version": "3.0.0",
-    "description": "HTTPS only. All responses are no-store. Online play pairs Players for one first-to-15 match. /v1 preserves the existing routes; wire contract version 3 adds match state to game snapshots and binds each action to a game ID. Authenticate with the Player bearer token from POST /v1/sessions."
+    "version": "4.0.0",
+    "description": "HTTPS only. All responses are no-store. Online play pairs Players for one first-to-15 match. /v1 preserves the existing routes; wire contract version 4 adds draw offers, seat-specific private queued moves and the awaitingDraw state to match snapshots and actions. Authenticate with the Player bearer token from POST /v1/sessions."
   },
   "servers": [
     {
@@ -227,7 +227,7 @@
     "/v1/me/game/actions": {
       "post": {
         "summary": "Submit or retry a game or match action",
-        "description": "Authenticate and check this Player’s accepted action receipt before testing gameId or expectedRevision. An identical retry returns the original acceptedRevision and that match’s latest game and seat, possibly after a swap. The same actionId with changed content returns actionIdReused. A new action must name the current game and expected revision. answerAutomatic matches the live decisionId instead of the revision; nextGame is eligible once per Player for this finished game and the other Player’s readiness alone does not stale it. Both ready starts one new game with swapped seats. leaveMatch concedes an active paired match without awarding an unfinished game or revealing a private automatic answer. Retry the identical request after an uncertain response.",
+        "description": "Authenticate and check this Player’s accepted action receipt before testing gameId or expectedRevision. An identical retry returns the original acceptedRevision and that match’s latest game and seat, possibly after a swap. The same actionId with changed content returns actionIdReused. A new action must name the current game and expected revision. answerAutomatic matches the live decisionId instead of the revision; nextGame is eligible once per Player for this finished game and the other Player’s readiness alone does not stale it. Both ready starts one new game with swapped seats. leaveMatch concedes an active paired match without awarding an unfinished game or revealing a private automatic answer. Retry the identical request after an uncertain response. Draw offers: offerDraw opens an offer only for the seat on move in playing, at most once that turn; pendingDraw shows {offerer, responder} to both seats while state is awaitingDraw. Only the offerer may queue one legal move with queueMove (from/to and promotion when required); the private queue commits with its receipt without advancing the shared revision, and queuedMove and the offerer’s legalMoves are seat-specific so the responder’s reads, replies and retries never change or disclose whether a move is queued. Only the responder may acceptDraw or declineDraw, including from a view read before the queue committed since the revision is unchanged. acceptDraw ends the game as agreedDraw on the unchanged board and awards half the stake to each. declineDraw plays the offerer’s queued move once, with ordinary endings and automatic-double checks, or leaves the offerer on move without the offer available again that turn. A queue request after decline is 409 staleRevision when its revision is stale, otherwise 422 actionNotAllowed, and never plays as an ordinary move. leaveMatch during awaitingDraw concedes without playing or showing any queued move.",
         "requestBody": {
           "required": true,
           "content": {
@@ -751,7 +751,7 @@
       "Game": {
         "type": "object",
         "additionalProperties": false,
-        "description": "Current game and match for the authenticated Player. seat, names and match colour keys use the current game’s seats; the same two Players keep their captured names and points as seats swap.",
+        "description": "Current game and match for the authenticated Player. seat, names and match colour keys use the current game’s seats; the same two Players keep their captured names and points as seats swap. pendingDraw is shared; queuedMove is the requesting Player’s own confirmed queued move and is always null for the opponent, who must not learn whether one exists. During awaitingDraw legalMoves lists the offerer’s legal destinations until a move is queued and is empty for the responder.",
         "properties": {
           "id": {
             "type": "string",
@@ -773,10 +773,11 @@
               "playing",
               "awaitingDouble",
               "awaitingAutomatic",
+              "awaitingDraw",
               "betweenGames",
               "matchOver"
             ],
-            "description": "betweenGames retains a finished game until both Players are ready; matchOver retains the last board with no further game or match actions."
+            "description": "awaitingDraw keeps the committed position while only the offerer may queue one private move and only the responder may accept or decline. betweenGames retains a finished game until both Players are ready; matchOver retains the last board with no further game or match actions."
           },
           "fen": {
             "type": [
@@ -870,6 +871,42 @@
               {
                 "type": "null"
               }
+            ],
+            "description": "The live voluntary double while state is awaitingDouble, otherwise null. The current stake is the old stake until Take commits."
+          },
+          "pendingDraw": {
+            "description": "The open draw offer while state is awaitingDraw, otherwise null. Both seats see the same offerer and responder; it never records whether a move is queued.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "offerer": {
+                    "$ref": "#/components/schemas/Color"
+                  },
+                  "responder": {
+                    "$ref": "#/components/schemas/Color"
+                  }
+                },
+                "required": [
+                  "offerer",
+                  "responder"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queuedMove": {
+            "description": "The requesting Player’s own confirmed queued move while awaitingDraw, otherwise null. It is always null for the responder, so an opponent cannot learn the move or whether one is queued from any read, action reply or retry. It commits privately without advancing the shared revision.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Move"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "result": {
@@ -898,7 +935,8 @@
                       "resignation",
                       "doubleDeclined",
                       "opponentStopped",
-                      "bothStopped"
+                      "bothStopped",
+                      "agreedDraw"
                     ]
                   },
                   "awardHalfPoints": {
@@ -935,7 +973,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Move"
-            }
+            },
+            "description": "Moves for the requesting seat only: its own moves when it has the turn in playing, or the offerer’s legal destinations in awaitingDraw before a queued move is confirmed; otherwise []. Promotion options are separate moves."
+          },
+          "offerDrawAvailable": {
+            "type": "boolean",
+            "description": "True only when the requesting Player may submit offerDraw now: state playing, that seat is on move, and it has not already offered this turn. After a decline without a queued move the offerer remains on move with this false until the turn ends."
           },
           "pendingAutomatic": {
             "description": "The live automatic decision while state is awaitingAutomatic, otherwise null. yourAnswer is the requesting seat’s committed answer, never the opponent’s.",
@@ -1112,8 +1155,11 @@
           "stake",
           "nextDoubler",
           "pendingDouble",
+          "pendingDraw",
+          "queuedMove",
           "result",
           "legalMoves",
+          "offerDrawAvailable",
           "pendingAutomatic",
           "automaticOutcome",
           "names",
@@ -1136,6 +1182,52 @@
               },
               "kind": {
                 "const": "move"
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^[a-h][1-8]$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[a-h][1-8]$"
+              },
+              "promotion": {
+                "type": "string",
+                "enum": [
+                  "queen",
+                  "rook",
+                  "bishop",
+                  "knight"
+                ]
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind",
+              "from",
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "queueMove"
               },
               "from": {
                 "type": "string",
@@ -1236,6 +1328,87 @@
               },
               "kind": {
                 "const": "decline"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "offerDraw"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "acceptDraw"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "declineDraw"
               },
               "gameId": {
                 "type": "string",

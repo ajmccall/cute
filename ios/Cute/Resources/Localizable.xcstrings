@@ -713,6 +713,76 @@
           }
         }
       }
+    },
+    "Agreed draw": {
+      "extractionState": "manual"
+    },
+    "Offer draw": {
+      "extractionState": "manual"
+    },
+    "Accept draw": {
+      "extractionState": "manual"
+    },
+    "Decline draw": {
+      "extractionState": "manual"
+    },
+    "%@ offered a draw.": {
+      "extractionState": "manual"
+    },
+    "Waiting for your opponent to answer the draw offer.": {
+      "extractionState": "manual"
+    },
+    "Draw declined.": {
+      "extractionState": "manual"
+    },
+    "Draw declined. Your move wasn’t played.": {
+      "extractionState": "manual"
+    },
+    "Queue move": {
+      "extractionState": "manual"
+    },
+    "Queue this move?": {
+      "extractionState": "manual"
+    },
+    "It will play if your opponent declines the draw. You can’t change it after queuing.": {
+      "extractionState": "manual"
+    },
+    "%@ to %@, promote to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ to %2$@, promote to %3$@"
+          }
+        }
+      }
+    },
+    "%@ to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ to %2$@"
+          }
+        }
+      }
+    },
+    "Move queued: %@.": {
+      "extractionState": "manual"
+    },
+    "queen": {
+      "extractionState": "manual"
+    },
+    "rook": {
+      "extractionState": "manual"
+    },
+    "bishop": {
+      "extractionState": "manual"
+    },
+    "knight": {
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

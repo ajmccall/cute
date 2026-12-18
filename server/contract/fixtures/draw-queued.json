@@ -1,0 +1,63 @@
+{
+  "description": "White confirms one private queued move: its receipt keeps the shared revision so the responder’s view is unchanged, and only the offerer sees queuedMove.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000403",
+      "expectedRevision": 2,
+      "kind": "queueMove",
+      "from": "g1",
+      "to": "f3"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "acceptedRevision": 2,
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 2,
+      "seat": "white",
+      "state": "awaitingDraw",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "pendingDraw": {
+        "offerer": "white",
+        "responder": "black"
+      },
+      "queuedMove": {
+        "from": "g1",
+        "to": "f3"
+      },
+      "result": null,
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 0
+        },
+        "ready": null,
+        "result": null
+      }
+    }
+  }
+}

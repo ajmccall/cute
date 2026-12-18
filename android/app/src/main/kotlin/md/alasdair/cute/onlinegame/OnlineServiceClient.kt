@@ -116,7 +116,7 @@ class OnlineServiceClient(
             .put("gameId", action.gameId)
             .put("expectedRevision", action.expectedRevision)
             .put("kind", action.kind)
-        if (action.kind == "move") {
+        if (action.kind == "move" || action.kind == "queueMove") {
             body.put("from", action.from).put("to", action.to)
             if (action.promotion != null) body.put("promotion", action.promotion)
         }
@@ -164,18 +164,7 @@ class OnlineServiceClient(
                 if (game.isNull("nextDoubler")) null else game.getString("nextDoubler"),
                 captureList(game, "white"),
                 captureList(game, "black"),
-                (0 until moves.length()).map {
-                    val move = moves.getJSONObject(it)
-                    WireMove(
-                        move.getString("from"),
-                        move.getString("to"),
-                        if (move.isNull("promotion") || !move.has("promotion")) {
-                            null
-                        } else {
-                            move.getString("promotion")
-                        }
-                    )
-                },
+                (0 until moves.length()).map { wireMove(moves.getJSONObject(it)) },
                 names = WireNames(
                     if (names.isNull("white")) null else names.getString("white"),
                     if (names.isNull("black")) null else names.getString("black")
@@ -183,6 +172,11 @@ class OnlineServiceClient(
                 pendingDouble = game.optJSONObject("pendingDouble")?.let {
                     WireDouble(it.getString("offerer"), it.getString("responder"))
                 },
+                pendingDraw = game.optJSONObject("pendingDraw")?.let {
+                    WireDraw(it.getString("offerer"), it.getString("responder"))
+                },
+                queuedMove = game.optJSONObject("queuedMove")?.let(::wireMove),
+                offerDrawAvailable = game.getBoolean("offerDrawAvailable"),
                 result = game.optJSONObject("result")?.let {
                     val awards = it.getJSONObject("awardHalfPoints")
                     WireResult(
@@ -215,6 +209,16 @@ class OnlineServiceClient(
             if (json.has("acceptedRevision")) json.getLong("acceptedRevision") else null
         )
     }
+
+    private fun wireMove(json: JSONObject) = WireMove(
+        json.getString("from"),
+        json.getString("to"),
+        if (!json.has("promotion") || json.isNull("promotion")) {
+            null
+        } else {
+            json.getString("promotion")
+        }
+    )
 
     private fun match(json: JSONObject): OnlineMatch {
         val score = json.getJSONObject("scoreHalfPoints")

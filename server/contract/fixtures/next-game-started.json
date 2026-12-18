@@ -29,6 +29,8 @@
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
+      "pendingDraw": null,
+      "queuedMove": null,
       "result": null,
       "legalMoves": [
         {
@@ -112,6 +114,7 @@
           "to": "h3"
         }
       ],
+      "offerDrawAvailable": true,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {

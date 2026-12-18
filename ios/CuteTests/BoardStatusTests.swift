@@ -102,7 +102,8 @@ import Testing
                                result: GameResult? = nil) -> OnlineSnapshot {
         OnlineSnapshot(id: "game-example", match: .init(id: "match-example", target: 15, white: 0, black: 0,
                                                        readiness: nil, result: nil), revision: 3, seat: .white, state: state, position: position, inCheck: inCheck,
-                       captures: .empty, stake: 1, nextDoubler: nil, pendingDouble: pendingDouble, result: result,
+                       captures: .empty, stake: 1, nextDoubler: nil, pendingDouble: pendingDouble,
+                       pendingDraw: nil, queuedMove: nil, offerDrawAvailable: false, result: result,
                        award: nil, legalMoves: [], pendingAutomatic: nil, automaticOutcome: nil,
                        names: .init(white: "Ada", black: "Grace"))
     }
