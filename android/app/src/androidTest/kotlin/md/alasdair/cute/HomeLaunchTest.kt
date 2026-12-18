@@ -5,7 +5,9 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -103,7 +105,7 @@ class HomeLaunchTest {
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         rule.onNodeWithText("Pass-and-play").assertExists()
-        rule.onNodeWithText("Chess Up To Eleven").assertExists()
+        rule.onNode(isHeading() and hasContentDescription("Chess Up to 11")).assertExists()
     }
 
     @Test
@@ -178,20 +180,18 @@ class HomeLaunchTest {
 
     @Test
     fun freshLaunchShowsBothModeChoices() {
-        rule.onNodeWithText("Cute").assertExists()
-        rule.onNodeWithText("Chess Up To Eleven").assertExists()
+        val lockup = rule.onNode(isHeading() and hasContentDescription("Chess Up to 11"))
+        lockup.assertExists()
         rule.onNodeWithText("Pass-and-play").assertExists()
         rule.onNodeWithText("Two players on one phone. Play a match to 15 points.").assertExists()
         rule.onNodeWithText("Online play").assertExists()
         rule.onNodeWithText("Two players on separate phones using the same Wi-Fi.").assertExists()
-        val title = rule.onNodeWithText("Cute").getBoundsInRoot()
-        val subtitle = rule.onNodeWithText("Chess Up To Eleven").getBoundsInRoot()
+        val title = lockup.getBoundsInRoot()
         val local = rule.onNodeWithText("Pass-and-play")
         val online = rule.onNodeWithText("Online play")
         local.assertHasClickAction()
         online.assertHasClickAction()
-        assertTrue(title.top < subtitle.top)
-        assertTrue(subtitle.top < local.getBoundsInRoot().top)
+        assertTrue(title.bottom < local.getBoundsInRoot().top)
         assertTrue(local.getBoundsInRoot().top < online.getBoundsInRoot().top)
     }
 }

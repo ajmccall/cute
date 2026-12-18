@@ -2,3 +2,5 @@
 gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+# The bundled font licences are kept verbatim, trailing spaces included.
+app/src/main/res/raw/*_license.txt -whitespace

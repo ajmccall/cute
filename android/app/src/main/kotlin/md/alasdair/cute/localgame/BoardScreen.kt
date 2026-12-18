@@ -56,7 +56,6 @@ import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.localgame.data.MaterialAdvantage
 import md.alasdair.cute.ui.theme.CuteTheme
-import md.alasdair.cute.ui.theme.LocalBoardColors
 
 /** The pass-and-play board destination. */
 @Composable
@@ -489,11 +488,11 @@ internal fun CapturesLine(captures: Captures, advantage: MaterialAdvantage?, sid
  */
 @Composable
 private fun CapturedKind(piece: Piece, count: Int) {
-    val colors = LocalBoardColors.current
+    val colors = CuteTheme.colors
     val glyphSize = MaterialTheme.typography.titleLarge.fontSize
     Row(
         Modifier
-            .background(colors.lightSquare, MaterialTheme.shapes.small)
+            .background(colors.boardLight, MaterialTheme.shapes.small)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -502,7 +501,7 @@ private fun CapturedKind(piece: Piece, count: Int) {
             Text(
                 stringResource(R.string.captures_count, count),
                 style = MaterialTheme.typography.bodyMedium,
-                color = colors.pieceInk
+                color = colors.ink
             )
         }
     }

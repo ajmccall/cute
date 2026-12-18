@@ -220,7 +220,7 @@ class LargeTextTest {
  * locks the rotation when asked. Afterwards it puts back the font scale it found (or none, if
  * none was set) and frees the rotation, even when a step fails.
  */
-private class DisplaySettings(private val fontScale: Float) : ExternalResource() {
+internal class DisplaySettings(private val fontScale: Float) : ExternalResource() {
     private val automation: UiAutomation get() =
         InstrumentationRegistry.getInstrumentation().uiAutomation
     private var previousFontScale: String? = null
