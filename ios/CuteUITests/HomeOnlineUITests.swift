@@ -103,7 +103,7 @@ final class HomeOnlineUITests: XCTestCase {
         attach("home-C1-C4-C5-online-game-C12-\(state)")
         back(app, swipe: true)
         XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["Cute"].exists, "Board Back goes one level, not directly Home")
+        XCTAssertFalse(Home(app).lockup.exists, "Board Back goes one level, not directly Home")
         back(app)
         expectHome(app)
         app.staticTexts["Pass-and-play"].tap()
@@ -272,7 +272,7 @@ final class HomeOnlineUITests: XCTestCase {
     }
 
     @MainActor private func expectHome(_ app: XCUIApplication) {
-        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
+        XCTAssertTrue(Home(app).lockup.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Pass-and-play"].exists)
         XCTAssertTrue(app.staticTexts["Online play"].exists)
         XCTAssertFalse(app.buttons["Resume online game"].exists)
