@@ -110,16 +110,18 @@ struct BoardScreen: View {
             centreCube: game.cube.flatMap { $0.place == .centre ? $0 : nil },
             promotion: promotion, interactive: confirmation == nil, tap: game.tap)
         .frame(width: width, height: width)
-        .overlay(alignment: .top) {
-            // 104 below the board's top edge, or higher, or scrolling within the board, as the text size needs.
-            ViewThatFits(in: .vertical) {
-                confirmationDialog.padding(.top, 104)
-                confirmationDialog.padding(.top, Theme.space2)
-                ScrollView { confirmationDialog }
+        .overlay {
+            if confirmation != nil {
+                // 104 below the board's top edge, or higher, or scrolling within the board, as the text size needs:
+                // one layout at every size, so the confirmation's text stays the same text as it grows.
+                GeometryReader { space in
+                    ScrollView {
+                        ConfirmationPlacement(boardHeight: space.size.height) { confirmationDialog }
+                            .padding(.horizontal, Theme.space6)
+                    }
                     .scrollBounceBehavior(.basedOnSize)
-                    .padding(.vertical, Theme.space2)
+                }
             }
-            .padding(.horizontal, Theme.space6)
         }
     }
 
@@ -339,5 +341,28 @@ private struct MoreSheet: View {
             }
         }
         .tint(Theme.ink)
+    }
+}
+
+/// Places the confirmation 104 below the board's top edge, as the design does, or higher when that would take it past
+/// the board's bottom, and no higher than 8 below the top; taller than the board, it runs on and the board scrolls it.
+private struct ConfirmationPlacement: Layout {
+    let boardHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        let height = subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)).height ?? 0
+        return CGSize(width: width, height: max(boardHeight, top(for: height) + height + 8))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let dialog = subviews.first else { return }
+        let height = dialog.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        dialog.place(at: CGPoint(x: bounds.minX, y: bounds.minY + top(for: height)),
+                     proposal: ProposedViewSize(width: bounds.width, height: height))
+    }
+
+    private func top(for height: CGFloat) -> CGFloat {
+        min(104, max(8, boardHeight - height - 8))
     }
 }

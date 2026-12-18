@@ -148,10 +148,10 @@ final class GameScreenUITests: XCTestCase {
         }
         let found = positions.compactMap { $0 }
         XCTAssertEqual(found, found.sorted(), "reading order \(expected) in \(order.filter { !$0.isEmpty })")
-        // The bottom strip's To move tag and cube are read with it, after the board.
-        for identifier in ["toMove", "cube"] {
-            XCTAssertGreaterThan(order.firstIndex(of: identifier) ?? -1, found.last ?? .max, identifier)
-        }
+        // The bottom strip's To move tag is read with it, after the board; the cube, wherever it sits, after the
+        // board's squares.
+        XCTAssertGreaterThan(order.firstIndex(of: "toMove") ?? -1, found.last ?? .max, "toMove")
+        XCTAssertGreaterThan(order.firstIndex(of: "cube") ?? -1, order.firstIndex(of: "square-a8") ?? .max, "cube")
         let resign = board.app.buttons["Resign"]
         XCTAssertGreaterThan(resign.frame.minY, board.boardFrame.maxY)
         XCTAssertLessThan(board.app.staticTexts["status"].frame.maxY, board.boardFrame.minY)

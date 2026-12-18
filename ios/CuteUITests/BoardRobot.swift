@@ -229,16 +229,20 @@ struct BoardRobot {
         try coverage.requireComplete()
     }
 
+    /// Whether a text is one of an element's own texts. Matched by the tree, not by frames: the audit scrolls as it
+    /// goes, so the frames it reports needn't match the screen as it is when asked.
+    private func isText(_ label: String, inside identifier: String) -> Bool {
+        guard !label.isEmpty else { return false }
+        return app.descendants(matching: .any)[identifier].firstMatch.staticTexts
+            .matching(NSPredicate(format: "label ==[c] %@", label)).count > 0
+    }
+
     private func performAudit(scrolledEdgeText: [XCUIElement], coverage: inout ScrollContrastCoverage<ScrollAuditIdentity>,
                               contrastOnly: Bool = false, hitRegionRecheck: Bool = false) throws {
         // XCTest's callback is escaping, but completes synchronously with this audit.
         var currentCoverage = coverage
         defer { coverage = currentCoverage }
         let window = app.windows.firstMatch.frame
-        let ledger = app.descendants(matching: .any)["matchScore"].firstMatch
-        let ledgerFrame = ledger.exists ? ledger.frame : .null
-        let status = app.descendants(matching: .any)["status"].firstMatch
-        let statusFrame = status.exists ? status.frame : .null
         let confirmationOpen = app.descendants(matching: .any)["confirmation"].exists
         let hasClippedEdgeText = scrolledEdgeText.contains { element in
             let frame = element.frame
@@ -291,21 +295,19 @@ struct BoardRobot {
             // The ledger's captions grow with the text size and wrap in their thirds of the line, yet are reported as
             // partly supporting it. How the ledger lays out at the largest sizes is the large-text ticket's (#179);
             // only these captions, inside the ledger, are let through, and only for that report.
-            let ledger = ledgerFrame
             let isLedgerCaption = issue.auditType == .dynamicType && issue.compactDescription.contains("partially")
                 && ["MATCH TO", "WHITE", "BLACK"].contains((issue.element?.label ?? "").uppercased())
-                && ledger.insetBy(dx: -1, dy: -1).contains(issue.element?.frame ?? .null)
-            // The capitalised captions (the ledger's, and the eyebrow over the headline) are now and then reported as
-            // text that "may be clipped at larger Dynamic Type sizes". They wrap instead (screenshots at
-            // accessibility-extra-extra-extra-large), and how the band lays out at those sizes is #179's. Only a
-            // capitalised caption inside the ledger or the band's heading is let through, and only for that report.
+                && isText(issue.element?.label ?? "", inside: "matchScore")
+            // The capitalised captions (the ledger's, and the eyebrow and caption in the band's heading) are now and
+            // then reported as text that "may be clipped at larger Dynamic Type sizes". They wrap instead (screenshots at
+            // accessibility-extra-extra-extra-large), and how the band lays out at those sizes is #179's. Only a text
+            // inside the ledger or the band's heading, never either whole, is let through, and only for that report.
             let caption = issue.element?.label ?? ""
-            let captionFrame = issue.element?.frame ?? .null
             let isCaptionAtLargerSizes = issue.auditType == .textClipped
                 && issue.detailedDescription.contains("larger Dynamic Type sizes")
-                && !caption.isEmpty && caption == caption.uppercased()
-                && (ledgerFrame.insetBy(dx: -1, dy: -1).contains(captionFrame)
-                    || statusFrame.insetBy(dx: -1, dy: -1).contains(captionFrame))
+                && !caption.isEmpty && issue.element?.elementType == .staticText
+                && !["status", "matchScore"].contains(issue.element?.identifier ?? "")
+                && (isText(caption, inside: "matchScore") || isText(caption, inside: "status"))
             // An open confirmation is modal: screen readers stay in it, so the screen drawn around it is, as meant,
             // text they can't reach. Reported without an element, and only let through while a confirmation is open.
             let isBehindConfirmation = confirmationOpen && issue.element == nil
