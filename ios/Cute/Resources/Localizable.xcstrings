@@ -1,10 +1,13 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Cute": {
+    "Chess Up to 11": {
       "extractionState": "manual"
     },
-    "Chess Up To Eleven": {
+    "Home": {
+      "extractionState": "manual"
+    },
+    "Choose how to play": {
       "extractionState": "manual"
     },
     "Pass-and-play": {
