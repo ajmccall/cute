@@ -1,12 +1,15 @@
 package md.alasdair.cute.localgame
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -29,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.DpSize
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -82,17 +86,25 @@ class BoardHarness(private val rule: BoardRule) {
             "$white\n$black\n"
     )
 
-    fun launch() {
+    /**
+     * Opens the board on the whole screen, or in a [viewport] of that size, as the space a
+     * smaller phone leaves under its status bar and the nav bar, from the root's top-left.
+     */
+    fun launch(viewport: DpSize? = null) {
         rule.setContent {
             CuteTheme {
                 CompositionLocalProvider(LocalHapticFeedback provides recorder) {
-                    key(launches) {
-                        BoardRoute(
-                            remember {
-                                LocalGameViewModel(FileGameRepository(gameFile, Dispatchers.IO))
-                            },
-                            onHome = { homeTaps++ }
-                        )
+                    Box(if (viewport == null) Modifier else Modifier.requiredSize(viewport)) {
+                        key(launches) {
+                            BoardRoute(
+                                remember {
+                                    LocalGameViewModel(
+                                        FileGameRepository(gameFile, Dispatchers.IO)
+                                    )
+                                },
+                                onHome = { homeTaps++ }
+                            )
+                        }
                     }
                 }
             }

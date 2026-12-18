@@ -46,6 +46,7 @@ import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MaterialAdvantage
 import md.alasdair.cute.ui.components.CapsLabel
+import md.alasdair.cute.ui.components.TallestOf
 import md.alasdair.cute.ui.components.tapGuarded
 import md.alasdair.cute.ui.theme.CuteTheme
 
@@ -88,7 +89,10 @@ internal fun GameColumn(
  * [captures]d and its material [advantage] when it leads, the [tag] when it has one, and the
  * cube's place, whose last 40 belong to the cube, empty or not. Screen readers hear the name as
  * [nameSpoken]. A [longName], such as an online opponent's, wraps onto the strip's next line
- * rather than being cut short; otherwise the captures give way first.
+ * rather than being cut short; otherwise the captures give way first. In [twoLines], at the
+ * largest text sizes, the captures and the tag go on a second line, kept whether or not they're
+ * shown, so the first capture or a tag can't move the board or the game actions (design:
+ * Largest text sizes).
  */
 @Composable
 internal fun GameStrip(
@@ -100,60 +104,110 @@ internal fun GameStrip(
     cube: (@Composable (Dp) -> Unit)?,
     modifier: Modifier = Modifier,
     nameSpoken: String = name,
-    longName: Boolean = false
+    longName: Boolean = false,
+    twoLines: Boolean = false
 ) {
     val colors = CuteTheme.colors
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = CuteTheme.sizes.stripH)
-            .padding(horizontal = CuteTheme.spacing.space3)
-            .testTag("strip-${side.name}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)
-    ) {
+    val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
+    val swatch: @Composable () -> Unit = {
         Box(
             Modifier
                 .size(10.dp)
                 .background(if (side == Side.White) colors.white else colors.ink)
                 .border(CuteTheme.borders.ruleStrong, colors.ink)
         )
+    }
+    val nameText: @Composable (Modifier) -> Unit = { nameModifier ->
+        Text(
+            name.uppercase(LocalConfiguration.current.locales[0]),
+            nameModifier.semantics { contentDescription = nameSpoken },
+            style = CuteTheme.type.label,
+            color = colors.ink
+        )
+    }
+    val captured: @Composable (Modifier, Modifier) -> Unit = { rowModifier, piecesModifier ->
         Row(
-            Modifier.weight(1f),
+            rowModifier,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                name.uppercase(LocalConfiguration.current.locales[0]),
-                (if (longName) Modifier.weight(1f, fill = false) else Modifier)
-                    .semantics { contentDescription = nameSpoken },
-                style = CuteTheme.type.label,
-                color = colors.ink
-            )
-            Row(
-                if (longName) Modifier else Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CapturedPieces(
-                    captures,
-                    side,
-                    if (longName) Modifier else Modifier.weight(1f, fill = false)
-                )
-                advantage?.takeIf { it.side == side }?.let { Advantage(it) }
-            }
+            CapturedPieces(captures, side, piecesModifier)
+            advantage?.takeIf { it.side == side }?.let { Advantage(it) }
         }
-        tag?.let {
-            CapsLabel(
-                it,
-                Modifier.background(colors.ink).padding(horizontal = 7.dp, vertical = 3.dp),
-                color = colors.onInk
-            )
-        }
+    }
+    val cubePlace: @Composable () -> Unit = {
         Box(Modifier.size(CuteTheme.sizes.cubeStrip), contentAlignment = Alignment.Center) {
             cube?.invoke(CuteTheme.sizes.cubeStrip)
         }
     }
+    val strip = modifier
+        .fillMaxWidth()
+        .padding(horizontal = CuteTheme.spacing.space3)
+        .testTag("strip-${side.name}")
+    if (twoLines) {
+        Column(strip) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = CuteTheme.sizes.stripH),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = gap
+            ) {
+                swatch()
+                nameText(Modifier.weight(1f))
+                cubePlace()
+            }
+            TallestOf(
+                templates = listOf { StripTag(TAG_TEMPLATE) },
+                modifier = Modifier.heightIn(min = STRIP_SECOND_LINE)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = gap
+                ) {
+                    captured(Modifier.weight(1f), Modifier.weight(1f, fill = false))
+                    tag?.let { StripTag(it) }
+                }
+            }
+        }
+        return
+    }
+    Row(
+        strip.heightIn(min = CuteTheme.sizes.stripH),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = gap
+    ) {
+        swatch()
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = gap
+        ) {
+            nameText(if (longName) Modifier.weight(1f, fill = false) else Modifier)
+            captured(
+                if (longName) Modifier else Modifier.weight(1f),
+                if (longName) Modifier else Modifier.weight(1f, fill = false)
+            )
+        }
+        tag?.let { StripTag(it) }
+        cubePlace()
+    }
+}
+
+/** The strip's second line at the largest text sizes (design: Largest text sizes). */
+private val STRIP_SECOND_LINE = 40.dp
+
+/** Any one-line tag: the second line keeps a tag's height whether or not one is shown. */
+private const val TAG_TEMPLATE = "M"
+
+/** A strip's tag, such as To move (design: PlayerStrip, tag). */
+@Composable
+private fun StripTag(text: String) {
+    val colors = CuteTheme.colors
+    CapsLabel(
+        text,
+        Modifier.background(colors.ink).padding(horizontal = 7.dp, vertical = 3.dp),
+        color = colors.onInk
+    )
 }
 
 /**
