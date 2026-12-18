@@ -197,6 +197,24 @@ test('automatic double and match progression fixtures match the live API for bot
   } finally { await ctx.close(); }
 });
 
+test('draw offer, private queue, answers and late-request fixtures match the live API for both Players', async () => {
+  const ctx = await matchedWhiteContext();
+  try {
+    for (const name of ['draw-offer-wrong-seat', 'draw-offered', 'draw-queued', 'draw-queue-by-responder', 'draw-recipient-read', 'draw-declined', 'draw-queue-too-late', 'draw-offered-by-black', 'draw-queued-by-black', 'draw-accepted']) {
+      await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+    }
+  } finally { await ctx.close(); }
+});
+
+test('draw concession fixture matches the live API after an open offer and private queue', async () => {
+  const ctx = await matchedWhiteContext();
+  try {
+    for (const name of ['draw-offered', 'draw-queued', 'draw-concession']) {
+      await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+    }
+  } finally { await ctx.close(); }
+});
+
 test('cancellation and removed-game lookup fixtures match the live API', async () => {
   for (let attempt = 0; attempt < 40; attempt++) {
     const ctx = await context();

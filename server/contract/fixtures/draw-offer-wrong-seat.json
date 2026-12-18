@@ -1,0 +1,18 @@
+{
+  "description": "Only the seat on move may offer a draw; the other seat is refused without changing the game.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "black",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000401",
+      "expectedRevision": 1,
+      "kind": "offerDraw"
+    }
+  },
+  "status": 422,
+  "response": {
+    "error": "actionNotAllowed"
+  }
+}
