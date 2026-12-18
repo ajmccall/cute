@@ -128,7 +128,9 @@ final class MatchUITests: XCTestCase {
         board.launch(seedFile: Self.savedGame(stake: 2, nextDoubler: "black", white: 13, black: 9))
         board.app.buttons["Resign"].tap()
         board.confirm()
-        board.app.buttons["Home"].tap()
+        // The band below's Home, not the system Back, which is named Home too.
+        board.app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Home", "BackButton"))
+            .firstMatch.tap()
         XCTAssertTrue(Home(board.app).lockup.waitForExistence(timeout: 10))
         board.app.staticTexts["Pass-and-play"].tap()
         board.expectStatus("Game over. White wins the match. Black resigned. White reaches 15.")
@@ -161,7 +163,8 @@ final class MatchUITests: XCTestCase {
     @MainActor
     private func expectNewMatchAndHomeAlone(_ board: BoardRobot) throws {
         XCTAssertTrue(board.app.buttons["New match"].waitForExistence(timeout: 5))
-        XCTAssertTrue(board.app.buttons["Home"].exists)
+        XCTAssertEqual(board.app.buttons.matching(NSPredicate(format: "label == %@", "Home")).count, 2,
+                       "Home in the band below, beside the system Back")
         for action in ["Next game", "Resign", "Agree draw", "Offer double", "Take", "Decline", "More"] {
             XCTAssertFalse(board.app.buttons[action].exists, action)
         }

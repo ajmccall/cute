@@ -28,7 +28,7 @@ final class GameScreenUITests: XCTestCase {
         board.tap("e7")
         expectSamePlace("selection")
         board.tap("e8")
-        board.expectStatus("Promote pawn")
+        board.expectStatus("Promote pawn.")
         expectSamePlace("promotion")
         board.app.buttons["Cancel: keep the pawn on e7"].tap()
 
@@ -135,7 +135,11 @@ final class GameScreenUITests: XCTestCase {
         let board = BoardRobot()
         board.launch(seedFile: MatchUITests.savedGame(white: 9, black: 11))
         board.expectStatus("Black to move.")
-        let order = board.app.descendants(matching: .any).allElementsBoundByIndex.map(\.identifier)
+        // One snapshot of the whole tree, in the order screen readers walk it.
+        func identifiers(_ snapshot: any XCUIElementSnapshot) -> [String] {
+            [snapshot.identifier] + snapshot.children.flatMap(identifiers)
+        }
+        let order = identifiers(try board.app.snapshot())
         let expected = ["status", "matchScore", "strip-white", "boardSummary", "square-h1", "square-a8",
                         "strip-black"]
         let positions = expected.map { order.firstIndex(of: $0) }

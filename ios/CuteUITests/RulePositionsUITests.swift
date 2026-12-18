@@ -62,7 +62,7 @@ final class RulePositionsUITests: XCTestCase {
         board.tap("e7", "e8")
         let picker = board.app.descendants(matching: .any)["promotion"]
         XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        board.expectStatus("Promote pawn")
+        board.expectStatus("Promote pawn.")
         for name in ["Queen", "Rook", "Bishop", "Knight"] {
             XCTAssertTrue(picker.buttons[name].exists, name)
         }

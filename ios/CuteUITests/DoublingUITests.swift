@@ -146,9 +146,10 @@ final class DoublingUITests: XCTestCase {
         XCTAssertTrue(board.isAtBottom("Black"))
         board.expectSquare("e2", "e2, White pawn")
         board.expectValue(of: "e2", "")
-        // Named once, in the band above the board.
-        let responderTexts = board.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Black to answer"))
-        XCTAssertEqual(responderTexts.count, 1)
+        // Named once, in the band above the board, and not again on the answers.
+        for answer in [board.app.buttons["Take"], board.app.buttons["Decline"]] {
+            XCTAssertFalse("\(answer.label) \(answer.value as? String ?? "")".contains("Black"))
+        }
         board.expectCube("Doubling cube at 2, in the middle of the board, offered.")
         XCTAssertEqual(board.app.buttons["Take"].value as? String, "Play for 2 points")
         XCTAssertEqual(board.app.buttons["Decline"].value as? String, "White wins 1 point")

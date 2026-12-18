@@ -51,13 +51,14 @@ private struct BandAboveText: View {
                             .frame(width: 10, height: 10)
                             .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.rule))
                     }
-                    Text(eyebrow).typeStyle(.label)
+                    // Labelled as written, not as shown in capitals, as the strips' names are.
+                    Text(eyebrow).typeStyle(.label).accessibilityLabel(eyebrow)
                 }
             }
             VStack(alignment: .leading, spacing: Theme.space1) {
                 Text(content.headline).typeStyle(.status)
                 if let caption = content.caption {
-                    Text(caption).typeStyle(.label).foregroundStyle(Theme.inkMuted)
+                    Text(caption).typeStyle(.label).foregroundStyle(Theme.inkMuted).accessibilityLabel(caption)
                 }
                 if let reason = content.reason {
                     Text(reason).typeStyle(.bodySmall).foregroundStyle(Theme.inkSoft)
@@ -215,7 +216,7 @@ struct ConfirmDialog: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(eyebrow).typeStyle(.label)
+            Text(eyebrow).typeStyle(.label).accessibilityLabel(eyebrow)
             Text(question)
                 .typeStyle(.decision)
                 .accessibilityAddTraits(.isHeader)

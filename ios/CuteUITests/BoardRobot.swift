@@ -235,7 +235,10 @@ struct BoardRobot {
         var currentCoverage = coverage
         defer { coverage = currentCoverage }
         let window = app.windows.firstMatch.frame
-        let ledgerFrame = app.descendants(matching: .any)["matchScore"].firstMatch.frame
+        let ledger = app.descendants(matching: .any)["matchScore"].firstMatch
+        let ledgerFrame = ledger.exists ? ledger.frame : .null
+        let status = app.descendants(matching: .any)["status"].firstMatch
+        let statusFrame = status.exists ? status.frame : .null
         let confirmationOpen = app.descendants(matching: .any)["confirmation"].exists
         let hasClippedEdgeText = scrolledEdgeText.contains { element in
             let frame = element.frame
@@ -292,11 +295,22 @@ struct BoardRobot {
             let isLedgerCaption = issue.auditType == .dynamicType && issue.compactDescription.contains("partially")
                 && ["MATCH TO", "WHITE", "BLACK"].contains((issue.element?.label ?? "").uppercased())
                 && ledger.insetBy(dx: -1, dy: -1).contains(issue.element?.frame ?? .null)
+            // The capitalised captions (the ledger's, and the eyebrow over the headline) are now and then reported as
+            // text that "may be clipped at larger Dynamic Type sizes". They wrap instead (screenshots at
+            // accessibility-extra-extra-extra-large), and how the band lays out at those sizes is #179's. Only a
+            // capitalised caption inside the ledger or the band's heading is let through, and only for that report.
+            let caption = issue.element?.label ?? ""
+            let captionFrame = issue.element?.frame ?? .null
+            let isCaptionAtLargerSizes = issue.auditType == .textClipped
+                && issue.detailedDescription.contains("larger Dynamic Type sizes")
+                && !caption.isEmpty && caption == caption.uppercased()
+                && (ledgerFrame.insetBy(dx: -1, dy: -1).contains(captionFrame)
+                    || statusFrame.insetBy(dx: -1, dy: -1).contains(captionFrame))
             // An open confirmation is modal: screen readers stay in it, so the screen drawn around it is, as meant,
             // text they can't reach. Reported without an element, and only let through while a confirmation is open.
             let isBehindConfirmation = confirmationOpen && issue.element == nil
                 && issue.compactDescription.contains("Potentially inaccessible text")
-            let ignored = isUnnamedScrollClipping || isLedgerCaption || isBehindConfirmation || isSpokenHalfPoint || isSpokenLead || isSystemBackHitArea || isGameAction && (
+            let ignored = isUnnamedScrollClipping || isLedgerCaption || isCaptionAtLargerSizes || isBehindConfirmation || isSpokenHalfPoint || isSpokenLead || isSystemBackHitArea || isGameAction && (
                 (issue.auditType == .dynamicType && issue.compactDescription.contains("partially"))
                 || (issue.auditType == .contrast && issue.element?.isEnabled == false))
             if ignored { return true }
@@ -310,7 +324,7 @@ struct BoardRobot {
                     return true
                 }
             }
-            print("Accessibility audit issue: \(issue.compactDescription) on \(issue.element?.debugDescription ?? "no element")")
+            print("Accessibility audit issue: \(issue.compactDescription) [\(issue.detailedDescription)] on \(issue.element?.debugDescription ?? "no element")")
             return false
         }
         if sawUnresolvedHitArea {
