@@ -1,0 +1,99 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Cute
+
+/// The tap safeguard without delay (local-game#C32; docs/design/handoff.md, Input timing): which taps act. Times are
+/// seconds, places points in the window.
+@Suite struct TapSafeguardTests {
+    private let whitesAnswers = TapRules.Controls()
+    private let blacksAnswers = TapRules.Controls()
+    private let continuePoint = CGPoint(x: 100, y: 760)
+
+    private func tap(_ began: TimeInterval, _ ended: TimeInterval, at location: CGPoint) -> TapRules.Touch {
+        TapRules.Touch(began: began, ended: ended, location: location)
+    }
+
+    /// White's answers shown at 1 s and Continue tapped, lifting at 2 s; then Black's answers in their place at once.
+    private func afterWhiteAnswers() -> TapRules {
+        var rules = TapRules()
+        rules.appeared(whitesAnswers, at: 1)
+        let acted = rules.tap(on: whitesAnswers, by: tap(1.92, 2, at: continuePoint))
+        #expect(acted)
+        rules.went(whitesAnswers)
+        rules.appeared(blacksAnswers, at: 2.016)
+        return rules
+    }
+
+    @Test func theSecondTapOfADoubleTapOnControlsThatHaveGoneIsIgnored() {
+        var rules = afterWhiteAnswers()
+        let acted = rules.tap(on: blacksAnswers, by: tap(2.12, 2.2, at: CGPoint(x: 110, y: 765)))
+        #expect(!acted)
+    }
+
+    @Test(arguments: [
+        // Black's own first tap, on Stop, beside where White tapped Continue.
+        (CGPoint(x: 287, y: 760), 2.2, true),
+        // 24 points from White's tap and 360 ms after it, the edges of a double-tap: still its second tap.
+        (CGPoint(x: 124, y: 760), 2.2, false),
+        (CGPoint(x: 100, y: 760), 2.36, false),
+        // Just beyond them.
+        (CGPoint(x: 125, y: 760), 2.2, true),
+        // Black's own first tap on Continue, after a double-tap's 360 ms.
+        (CGPoint(x: 100, y: 760), 2.4, true),
+    ])
+    func onlyATapWithin360msAnd24PointsIsTheSecondTap(location: CGPoint, ended: TimeInterval, acts: Bool) {
+        var rules = afterWhiteAnswers()
+        let acted = rules.tap(on: blacksAnswers, by: tap(ended - 0.08, ended, at: location))
+        #expect(acted == acts)
+    }
+
+    @Test func aDoubleTapOnControlsThatStayActsTwice() {
+        var rules = TapRules()
+        rules.appeared(whitesAnswers, at: 1)
+        let first = rules.tap(on: whitesAnswers, by: tap(1.92, 2, at: continuePoint))
+        let second = rules.tap(on: whitesAnswers, by: tap(2.12, 2.2, at: continuePoint))
+        #expect(first && second)
+    }
+
+    @Test func aTouchAlreadyDownWhenTheControlsAppearedDoesNotActOnThem() {
+        var rules = TapRules()
+        rules.appeared(blacksAnswers, at: 2)
+        let held = rules.tap(on: blacksAnswers, by: tap(1.5, 2.5, at: continuePoint))
+        let fresh = rules.tap(on: blacksAnswers, by: tap(2.6, 2.7, at: continuePoint))
+        #expect(!held)
+        #expect(fresh)
+    }
+
+    @Test func aScreenReaderActivationActsWhenever() {
+        var rules = afterWhiteAnswers()
+        let acted = rules.tap(on: blacksAnswers, by: nil)
+        #expect(acted)
+    }
+
+    @Test func aFirstTapOnANewScreenActsAtOnce() {
+        var rules = TapRules()
+        rules.appeared(whitesAnswers, at: 1)
+        let acted = rules.tap(on: whitesAnswers, by: tap(1.01, 1.05, at: continuePoint))
+        #expect(acted)
+    }
+
+    @Test func aControlThatStaysIgnoresOnlyTheSecondTapAfterControlsThatWent() {
+        var rules = afterWhiteAnswers()
+        // A square under where the gone control was: the double-tap's second tap is ignored, a later tap acts.
+        let second = rules.tap(on: nil, by: tap(2.1, 2.15, at: continuePoint))
+        let later = rules.tap(on: nil, by: tap(2.5, 2.55, at: continuePoint))
+        #expect(!second)
+        #expect(later)
+    }
+
+    @Test func aTapOnAControlThatStaysIsNotTheFirstTapOfADoubleTap() {
+        var rules = TapRules()
+        let promotion = TapRules.Controls()
+        // A tap on a square opens the promotion choice under the finger: the square stays, so the choice acts.
+        let square = rules.tap(on: nil, by: tap(3, 3.05, at: continuePoint))
+        rules.appeared(promotion, at: 3.06)
+        let choice = rules.tap(on: promotion, by: tap(3.2, 3.25, at: continuePoint))
+        #expect(square && choice)
+    }
+}

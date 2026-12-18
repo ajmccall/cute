@@ -22,7 +22,7 @@ extension BandAboveContent {
 
 extension LocalGame {
     /// The band below's one row: the game actions, or what replaces them (local-game#C31).
-    enum BandBelow: Equatable {
+    enum BandBelow: Hashable {
         /// Whether the row is the actions while playing, which sit just under the strip; every other row sits at the
         /// bottom of the band.
         var isActions: Bool {

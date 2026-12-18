@@ -166,6 +166,27 @@ import Testing
         #expect(game.prompt == whitePrompt?.replacingOccurrences(of: "White,", with: "Black,"))
     }
 
+    @Test func blacksAutomaticPromptIsTheSameWhicheverAnswerWhiteGave() throws {
+        var pending = try saved("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -")
+        pending.automaticPending = true
+        pending.openingMilestoneUsed = true
+        let continueStorage = try TemporaryStorage(), stopStorage = try TemporaryStorage()
+        let afterContinue = try open(pending, in: continueStorage)
+        let afterStop = try open(pending, in: stopStorage)
+
+        afterContinue.answerAutomatic(continuePlaying: true)
+        afterStop.answerAutomatic(continuePlaying: false)
+
+        #expect(afterContinue.bandAbove.spoken
+            == "Black, choose privately. Automatic double. If only one of you continues, they win 1 point.")
+        #expect(afterContinue.bandAbove == afterStop.bandAbove)
+        #expect(afterContinue.bandBelow == afterStop.bandBelow)
+        #expect(afterContinue.prompt == afterStop.prompt)
+        #expect(afterContinue.cube == afterStop.cube)
+        #expect(afterContinue.sideAtBottom == .black && afterStop.sideAtBottom == .black)
+        #expect(afterContinue.boardSummary == afterStop.boardSummary)
+    }
+
     // MARK: C6 place, C31
 
     @Test func theCubeIsFreeWithTheSideToMoveThenWithTheTaker() throws {
