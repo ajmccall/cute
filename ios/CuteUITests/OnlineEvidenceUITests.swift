@@ -1,7 +1,8 @@
 import XCTest
 
 /// Online board evidence through the real screens with the contract's snapshots. Scrolled, the board's status sits
-/// under the bar's named Back (home#C12), so those audits check its contrast once revealed (`BoardRobot`).
+/// under the bar's named Back (home#C12), and your strip below the board can push the actions to the screen's edge,
+/// so those audits check the contrast of text cut by an edge once it is revealed (`BoardRobot`).
 final class OnlineEvidenceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -118,7 +119,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["advantage"].label, "White ahead by 9 in material")
         XCTAssertEqual(app.staticTexts["captures-white"].label, "Captured by White: none")
         XCTAssertGreaterThan(app.buttons["square-a8"].frame.midY, app.buttons["square-a1"].frame.midY)
-        try app.performAccessibilityAudit()
+        try BoardRobot().auditAccessibility()
     }
 
     @MainActor func testCubeEligibilityInCheckAtCapAndWrongSeat() throws {
