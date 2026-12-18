@@ -203,8 +203,8 @@ private struct BackTitle: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: Controller, context: Context) {}
 
     final class Controller: UIViewController {
-        private let title_: String
-        init(title: String) { title_ = title; super.init(nibName: nil, bundle: nil) }
+        private let backTitle: String
+        init(title: String) { backTitle = title; super.init(nibName: nil, bundle: nil) }
         required init?(coder: NSCoder) { fatalError("Not used") }
 
         override func viewWillAppear(_ animated: Bool) {
@@ -212,7 +212,7 @@ private struct BackTitle: UIViewControllerRepresentable {
             var screen: UIViewController? = self
             while let current = screen, !(current.parent is UINavigationController) { screen = current.parent }
             screen?.navigationItem.backButtonDisplayMode = .default
-            screen?.navigationItem.backButtonTitle = title_
+            screen?.navigationItem.backButtonTitle = backTitle
         }
     }
 }

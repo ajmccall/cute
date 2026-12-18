@@ -69,6 +69,11 @@ struct DesignFoundationTests {
         }
     }
 
+    /// home#C9, the label under the icon.
+    @Test func nameUnderTheIconIsUpTo11() {
+        #expect(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String == "Up to 11")
+    }
+
     private func hex(_ colour: UIColor) -> Int {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         colour.getRed(&r, green: &g, blue: &b, alpha: &a)
