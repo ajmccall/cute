@@ -11,11 +11,15 @@ struct BoardRobot {
     /// Where the app notes each haptic it gives in this scenario, one line each.
     let hapticsFile = NSTemporaryDirectory() + "uitest-haptics-\(UUID().uuidString).log"
 
+    /// Where the app notes each announcement it makes on the game screen in this scenario, one line each.
+    let announcementsFile = NSTemporaryDirectory() + "uitest-announcements-\(UUID().uuidString).log"
+
     /// Launches the app on this scenario's game, optionally seeding a position or a whole saved file,
     /// or failing one store operation.
     func launch(seed fen: String? = nil, seedFile: String? = nil, fault: String? = nil) {
         app.terminate()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": gameFile, "CUTE_UITEST_HAPTICS_FILE": hapticsFile]
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": gameFile, "CUTE_UITEST_HAPTICS_FILE": hapticsFile,
+                                 "CUTE_UITEST_ANNOUNCEMENTS_FILE": announcementsFile]
         if let fen { app.launchEnvironment["CUTE_UITEST_SEED_FEN"] = fen }
         if let seedFile { app.launchEnvironment["CUTE_UITEST_SEED_FILE"] = seedFile }
         if let fault { app.launchEnvironment["CUTE_UITEST_FAULT"] = fault }
@@ -70,6 +74,21 @@ struct BoardRobot {
     }
 
     /// The open confirmation, over the board.
+    /// What the game screen has announced to screen readers in this scenario so far, in order.
+    var announcements: [String] {
+        ((try? String(contentsOfFile: announcementsFile, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+
+    /// Waits until the game screen has announced this exactly once, then checks it isn't said again for a while.
+    func expectAnnouncedOnce(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        expectEventually(1, "announcements of \"\(expected)\" in \(announcements)", file: file, line: line) {
+            announcements.filter { $0 == expected }.count
+        }
+        Thread.sleep(forTimeInterval: 2.5)
+        XCTAssertEqual(announcements.filter { $0 == expected }.count, 1, "announced again: \(announcements)",
+                       file: file, line: line)
+    }
+
     var confirmation: XCUIElement { app.descendants(matching: .any)["confirmation"] }
 
     /// Confirms the open confirmation with its action button: Resign, Agree draw or Start new match.

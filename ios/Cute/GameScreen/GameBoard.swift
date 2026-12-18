@@ -17,6 +17,8 @@ struct GameBoard: View {
     let selection: Square?
     let destinations: Set<Square>
     let checked: Square?
+    /// Where a move that hasn't been confirmed goes, marked as not confirmed (online only).
+    var notConfirmed: Square? = nil
     let locked: Bool
     let summary: String
     let centreCube: CubeDisplay?
@@ -96,7 +98,7 @@ struct GameBoard: View {
                         SquareCell(
                             square: square, piece: position[square], side: side,
                             isSelected: selection == square, isDestination: destinations.contains(square),
-                            isChecked: checked == square,
+                            isChecked: checked == square, isNotConfirmed: notConfirmed == square,
                             rankLabel: columnIndex == 0 ? "\(square.rank + 1)" : nil,
                             fileLabel: rowIndex == 7 ? String(square.coordinate.prefix(1)) : nil
                         ) {
@@ -152,6 +154,7 @@ private struct SquareCell: View {
     let isSelected: Bool
     let isDestination: Bool
     let isChecked: Bool
+    let isNotConfirmed: Bool
     let rankLabel: String?
     let fileLabel: String?
     let action: () -> Void
@@ -168,6 +171,11 @@ private struct SquareCell: View {
                 }
                 if isSelected {
                     Rectangle().strokeBorder(Theme.ink, lineWidth: 3)
+                }
+                if isNotConfirmed {
+                    // Board marks: a 2 dashed ink square, inset 3.
+                    Rectangle().strokeBorder(Theme.ink, style: StrokeStyle(lineWidth: Theme.ruleStrong, dash: [4, 3]))
+                        .padding(3)
                 }
                 if isDestination {
                     if piece == nil {
@@ -212,6 +220,7 @@ private struct SquareCell: View {
         if isSelected { return Text("Selected") }
         if isDestination { return Text("Legal destination") }
         if isChecked { return Text(BoardText.inCheck) }
+        if isNotConfirmed { return Text("Not confirmed") }
         return Text(verbatim: "")
     }
 }

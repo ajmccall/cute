@@ -161,7 +161,8 @@ struct OnlineBoardScreen: View {
         return GameBoard(
             position: position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
-            checked: game.checkedKing, locked: game.isBoardLocked || confirmingResignation,
+            checked: game.checkedKing, notConfirmed: game.unconfirmedMove,
+            locked: game.isBoardLocked || confirmingResignation,
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
             promotion: promotion, interactive: !confirmingResignation,
