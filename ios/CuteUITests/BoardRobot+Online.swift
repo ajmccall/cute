@@ -20,6 +20,7 @@ extension BoardRobot {
                       environment: [String: String] = [:]) throws {
         app.terminate()
         var launch = ["CUTE_UITEST_GAME_FILE": gameFile, "CUTE_UITEST_HAPTICS_FILE": hapticsFile,
+                      "CUTE_UITEST_ANNOUNCEMENTS_FILE": announcementsFile,
                       "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
                       "CUTE_UITEST_ONLINE_REPLY": try Self.json(["game": game])]
         if let action {
@@ -40,6 +41,8 @@ extension BoardRobot {
     }
 
     var resign: XCUIElement { app.buttons["Resign"] }
+    /// The connection chip at the end of the nav bar: Connected, Checking… or Offline.
+    var connectionChip: XCUIElement { app.descendants(matching: .any)["connectionChip"] }
     var moreButton: XCUIElement { app.buttons["More"] }
 
     private static func json(_ object: [String: Any]) throws -> String {

@@ -25,6 +25,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private(set) var cancelled = false
     private(set) var selection: Square?
     private(set) var actionRejected = false
+    /// Where the move being sent goes, while it is.
+    private var submittedDestination: Square?
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
     /// The take this phone saw commit, shown under the turn headline until the next move. Like Pass-and-play's, it
@@ -71,6 +73,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
         await submitAction(OnlineAction(actionId: UUID().uuidString, expectedRevision: revision,
                                         kind: "answerAutomatic", from: nil, to: nil, promotion: nil,
                                         decisionId: decision.decisionId, answer: answer.rawValue))
+    }
+
+    /// The square of a move this phone has sent and the service hasn't yet confirmed, marked as not confirmed on the
+    /// board, which still shows the last confirmed position (online-game#C38).
+    var unconfirmedMove: Square? {
+        connection == .unconfirmed ? submittedDestination : nil
     }
 
     /// Resign is live only on your turn while nothing waits, a promotion choice included.
@@ -305,8 +313,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private func submitAction(_ action: OnlineAction) async {
         actionRejected = false
         busy = true
+        submittedDestination = action.kind == "move" ? action.to.flatMap { Square($0) } : nil
         let generation = lifecycleGeneration
-        defer { busy = false }
+        defer {
+            busy = false
+            submittedDestination = nil
+        }
         do {
             try pendingStore.save(action)
             connection = .unconfirmed

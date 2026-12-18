@@ -1,0 +1,103 @@
+import XCTest
+
+/// The tap safeguard on the online board (online-game#C40 citing local-game#C32): a finger already down when a control
+/// appears under it, as a double arriving from the other phone, doesn't act when it lifts, and the second tap of a
+/// double-tap on a control that has gone doesn't act on what lies under it. Taps act at once.
+final class OnlineTapSafeguardUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    /// White's double, waiting for Black's answer.
+    private static var offeredByWhite: [String: Any] { [
+        "revision": 2, "state": "awaitingDouble", "legalMoves": [[String: String]](),
+        "pendingDouble": ["offerer": "white", "responder": "black"],
+    ] }
+
+    @MainActor func testAFingerDownWhereTakeArrivesDoesNotTakeWhenItLifts() throws {
+        let board = BoardRobot()
+        // Where Take lies once the double has arrived: the band below keeps its place in every state.
+        try board.launchOnline(BoardRobot.onlineGame(seat: "black", Self.offeredByWhite))
+        board.expectStatus("White doubles to 2.")
+        try XCTSkipIf(StackedScreen(board).isShortPhone, "stacked, Take lies below the first screen")
+        let take = Fingers.centre(of: board.app.buttons["Take"])
+
+        let taken = try BoardRobot.onlineGame(seat: "black", [
+            "revision": 3, "stake": 2, "nextDoubler": "black", "legalMoves": [[String: String]](),
+        ])
+        try board.launchOnline(BoardRobot.onlineGame(seat: "black"), action: taken,
+                               poll: BoardRobot.onlineGame(seat: "black", Self.offeredByWhite))
+        board.expectStatus("White to move.")
+        // The finger rests where Take will be while White's double arrives with the next check of the game.
+        try Fingers.play([Fingers.Touch(point: take, up: 5)])
+
+        board.expectStatus("White doubles to 2.")
+        Thread.sleep(forTimeInterval: 1)
+        board.expectStatus("White doubles to 2.")
+        XCTAssertTrue(board.app.buttons["Take"].exists)
+        // A tap of Black's own takes at once.
+        board.app.buttons["Take"].tap()
+        board.expectStatus("White to move. You took 2.")
+    }
+
+    @MainActor func testAFingerDownOnResignWhenYourTurnArrivesDoesNotResignWhenItLifts() throws {
+        let board = BoardRobot()
+        let yourTurn = try BoardRobot.onlineGame([
+            "revision": 3, "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
+        ])
+        try board.launchOnline(BoardRobot.onlineGame([
+            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            "legalMoves": [[String: String]](),
+        ]), poll: yourTurn)
+        board.expectStatus("Black to move.")
+        board.reveal([board.resign])
+        XCTAssertFalse(board.resign.isEnabled)
+        // The finger rests on the paused Resign while Black's move arrives and Resign goes live under it.
+        try Fingers.play([Fingers.Touch(point: Fingers.centre(of: board.resign), up: 5)])
+
+        board.expectStatus("Your move.")
+        XCTAssertTrue(board.resign.isEnabled)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(board.confirmation.exists, "lifting the finger asked to resign")
+        // A tap of its own acts at once.
+        board.resign.tap()
+        XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
+    }
+
+    @MainActor func testTheSecondTapOfADoubleTapOnKeepPlayingDoesNotSelectThePieceUnderIt() throws {
+        let board = BoardRobot()
+        try board.launchOnline(BoardRobot.onlineGame(["fen": "4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+                                                      "legalMoves": [["from": "e1", "to": "d1"]]]))
+        board.expectStatus("Your move.")
+        try XCTSkipIf(StackedScreen(board).isShortPhone, "stacked, Resign lies below the first screen")
+        // Squares aren't read while the confirmation is open over them, so the board's squares are measured first.
+        let a8 = board.square("a8").frame, h1 = board.square("h1").frame
+        board.resign.tap()
+        XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
+        let keepPlaying = Fingers.centre(of: board.confirmation.buttons["Keep playing"])
+        let file = Int((keepPlaying.x - a8.minX) / a8.width), rank = 7 - Int((keepPlaying.y - a8.minY) / a8.height)
+        XCTAssertLessThan(keepPlaying.x, h1.maxX)
+        let under = "\(Array("abcdefgh")[file])\(rank + 1)"
+        try XCTSkipIf(rank == 0 || rank == 7, "Keep playing lies over a back rank")
+
+        // The same screen with White's queen on the square under Keep playing.
+        var ranks = ["4k3", "8", "8", "8", "8", "8", "8", "4K3"]
+        ranks[7 - rank] = (file > 0 ? "\(file)" : "") + "Q" + (file < 7 ? "\(7 - file)" : "")
+        try board.launchOnline(BoardRobot.onlineGame(["fen": ranks.joined(separator: "/") + " w - - 0 1",
+                                                      "legalMoves": [["from": under, "to": "a1"]]]))
+        board.expectSquare(under, "\(under), White queen")
+        board.resign.tap()
+        XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
+
+        // A person's double-tap on Keep playing: the second tap lands on the queen once the confirmation has gone.
+        try Fingers.tap(at: keepPlaying)
+        try Fingers.tap(at: CGPoint(x: keepPlaying.x + 3, y: keepPlaying.y + 2))
+
+        XCTAssertTrue(board.confirmation.waitForNonExistence(timeout: BoardRobot.settleTimeout))
+        Thread.sleep(forTimeInterval: 1)
+        board.expectValue(of: under, "")
+        // A tap of its own selects at once.
+        board.square(under).tap()
+        board.expectValue(of: under, "Selected")
+    }
+}

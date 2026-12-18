@@ -169,11 +169,20 @@ extension View {
                 var announcement = AttributedString(prompt)
                 announcement.accessibilitySpeechAnnouncementPriority = .high
                 AccessibilityNotification.Announcement(announcement).post()
+                noteAnnouncement(prompt)
             } else {
                 AccessibilityNotification.Announcement(spoken).post()
+                noteAnnouncement(spoken)
             }
         }
     }
+}
+
+/// Debug builds note each announcement for UI tests (`UITestHarness`), which can't hear VoiceOver.
+private func noteAnnouncement(_ text: String) {
+    #if DEBUG
+    UITestHarness.noteAnnouncement(text)
+    #endif
 }
 
 /// Places the confirmation 104 below the board's top edge, as the design does, or higher when that would take it past

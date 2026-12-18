@@ -11,6 +11,7 @@ struct OnlineBoardScreen: View {
     @AccessibilityFocusState private var moreFocused: Bool
     @AccessibilityFocusState private var headlineFocused: Bool
     @State private var cubeArena = CubeArena()
+    @State private var safeguard = TapSafeguard()
 
     /// Waiting for an opponent, and a game this phone has no confirmed state for, are screens outside a game.
     private var showsBoard: Bool {
@@ -29,6 +30,7 @@ struct OnlineBoardScreen: View {
                 boardContent
             }
         }
+        .tapSafeguard(safeguard)
         .background(Theme.paper)
         .navigationTitle(showsBoard ? String(localized: "Online play") : "")
         .navigationBarTitleDisplayMode(.inline)
@@ -100,7 +102,11 @@ struct OnlineBoardScreen: View {
             } board: { width in
                 board(position: position, seat: reply.seat)
                     .frame(width: width, height: width)
-                    .confirmationOver(confirmingResignation) { resignDialog(seat: reply.seat, stake: reply.game.stake) }
+                    .confirmationOver(confirmingResignation) {
+                        SafeguardedControls(safeguard, key: confirmingResignation) { guarded in
+                            resignDialog(seat: reply.seat, stake: reply.game.stake, guarded)
+                        }
+                    }
             } below: {
                 bandBelow
             } actions: {
@@ -146,35 +152,37 @@ struct OnlineBoardScreen: View {
 
     private func board(position: Position, seat: PieceColor) -> some View {
         let promotion = game.promotionTarget.map { target in
-            GameBoard.Promotion(target: target, color: seat) { kind in
+            GameBoard.Promotion(target: target, color: seat, choose: safeguard.screened { kind in
                 if let action = game.preparePromotion(kind) {
                     Task { await game.submitPreparedPromotion(action) }
                 }
-            }
+            })
         }
         return GameBoard(
             position: position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
-            checked: game.checkedKing, locked: game.isBoardLocked || confirmingResignation,
+            checked: game.checkedKing, notConfirmed: game.unconfirmedMove,
+            locked: game.isBoardLocked || confirmingResignation,
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
-            promotion: promotion, interactive: !confirmingResignation
-        ) { square in
-            if game.destinations.contains(square) {
-                Task { await game.move(to: square) }
-            } else {
-                game.tap(square)
-            }
-        }
+            promotion: promotion, interactive: !confirmingResignation,
+            tap: safeguard.screened { square in
+                if game.destinations.contains(square) {
+                    Task { await game.move(to: square) }
+                } else {
+                    game.tap(square)
+                }
+            })
     }
 
-    private func resignDialog(seat: PieceColor, stake: Int) -> some View {
-        let close = { confirmingResignation = false }
+    private func resignDialog(seat: PieceColor, stake: Int, _ guarded: TapGuard) -> some View {
+        let close = guarded { confirmingResignation = false }
         let consequence = BoardText.resignConsequence(winner: seat.opponent, stake: stake, endsMatch: false)
         return ConfirmDialog(eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(seat),
                              consequence: consequence, spokenConsequence: consequence,
                              actionLabel: BoardText.resignEyebrow,
-                             action: { close(); Task { await game.resign() } }, keepPlaying: close)
+                             action: guarded { confirmingResignation = false; Task { await game.resign() } },
+                             keepPlaying: close)
     }
 
     // MARK: Band below
@@ -194,12 +202,19 @@ struct OnlineBoardScreen: View {
 
     /// Resign and More, side by side, or stacked below the board at the largest text sizes, full width one under the
     /// other (local-game#C35).
+    /// Resign is a new control whenever it goes live or pauses, so a finger already on it then doesn't act when it
+    /// lifts (local-game#C32); More stays live and stays the same control.
     private var actionsRow: some View {
-        BandButtons {
-            Button(BoardText.resignEyebrow) { confirmingResignation = true }
-                .disabled(!game.canResign || confirmingResignation)
-            Button(MoreText.title) { showMore($showingMore, true) }
-                .accessibilityFocused($moreFocused)
+        let resignLive = game.canResign && !confirmingResignation
+        return BandButtons {
+            SafeguardedControls(safeguard, key: resignLive) { guarded in
+                Button(BoardText.resignEyebrow, action: guarded { confirmingResignation = true })
+                    .disabled(!resignLive)
+            }
+            SafeguardedControls(safeguard, key: 0) { guarded in
+                Button(MoreText.title, action: guarded { showMore($showingMore, true) })
+                    .accessibilityFocused($moreFocused)
+            }
         }
         .buttonStyle(.gameAction)
     }
@@ -227,37 +242,45 @@ struct OnlineBoardScreen: View {
         }
     }
 
-    @ViewBuilder private var answerRow: some View {
-        switch game.answerRow {
+    /// What comes to you is a new set of controls whenever it changes, so a finger already down where it appears, or
+    /// the second tap of a double-tap on what was there before, doesn't act on it (local-game#C32).
+    private var answerRow: some View {
+        SafeguardedControls(safeguard, key: game.answerRow) { guarded in
+            answers(game.answerRow, guarded)
+        }
+    }
+
+    @ViewBuilder private func answers(_ row: OnlineGame.AnswerRow, _ guarded: TapGuard) -> some View {
+        switch row {
         case .none:
             EmptyView()
         case let .doubleAnswers(take, decline):
             BandButtons {
-                AnswerButton(answer: take) { Task { await game.answerDouble(take: true) } }
-                AnswerButton(answer: decline) { Task { await game.answerDouble(take: false) } }
+                AnswerButton(answer: take, action: guarded { Task { await game.answerDouble(take: true) } })
+                AnswerButton(answer: decline, action: guarded { Task { await game.answerDouble(take: false) } })
             }
             .disabled(!game.canAnswerDouble || confirmingResignation)
         case let .automaticAnswers(continuing, stop):
             BandButtons {
-                AnswerButton(answer: continuing) { Task { await game.answerAutomatic(.continuePlay) } }
-                AnswerButton(answer: stop) { Task { await game.answerAutomatic(.stop) } }
+                AnswerButton(answer: continuing, action: guarded { Task { await game.answerAutomatic(.continuePlay) } })
+                AnswerButton(answer: stop, action: guarded { Task { await game.answerAutomatic(.stop) } })
             }
             .disabled(!game.canAnswerAutomatic)
         case let .cancelPromotion(square):
             BandButtons {
-                Button(BoardText.promotionCancel(keeping: square), action: game.cancelPromotion)
+                Button(BoardText.promotionCancel(keeping: square), action: guarded(game.cancelPromotion))
                     .buttonStyle(.gameAction)
             }
         case .retry:
             BandButtons {
-                Button(BoardText.retry) { Task { await game.refresh() } }
+                Button(BoardText.retry, action: guarded { Task { await game.refresh() } })
                     .buttonStyle(.primaryAction)
             }
         case .nextSteps:
             BandButtons {
-                Button(OnlineBoardText.joinAnother) { joiningFreshGame = true }
+                Button(OnlineBoardText.joinAnother, action: guarded { joiningFreshGame = true })
                     .buttonStyle(.primaryAction)
-                Button(OnlineBoardText.home) { goHome() }
+                Button(OnlineBoardText.home, action: guarded { goHome() })
                     .buttonStyle(.secondaryAction)
             }
         }

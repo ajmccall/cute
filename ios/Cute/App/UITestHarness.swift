@@ -17,11 +17,23 @@ struct UITestHarness {
     /// An absolute path where the app notes each haptic it gives, one line each, for the scenario to count.
     static let hapticsFileKey = "CUTE_UITEST_HAPTICS_FILE"
 
+    /// An absolute path where the app notes each announcement the game screen makes, one line each.
+    static let announcementsFileKey = "CUTE_UITEST_ANNOUNCEMENTS_FILE"
+
     /// Notes a haptic in the scenario's haptics file, when it names one.
     static func noteHaptic() {
-        guard let path = ProcessInfo.processInfo.environment[hapticsFileKey] else { return }
+        note("light", inFileNamedBy: hapticsFileKey)
+    }
+
+    /// Notes an announcement in the scenario's announcements file, when it names one.
+    static func noteAnnouncement(_ text: String) {
+        note(text.replacingOccurrences(of: "\n", with: " "), inFileNamedBy: announcementsFileKey)
+    }
+
+    private static func note(_ text: String, inFileNamedBy key: String) {
+        guard let path = ProcessInfo.processInfo.environment[key] else { return }
         let url = URL(filePath: path)
-        let line = Data("light\n".utf8)
+        let line = Data((text + "\n").utf8)
         if let handle = try? FileHandle(forWritingTo: url) {
             defer { try? handle.close() }
             _ = try? handle.seekToEnd()

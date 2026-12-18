@@ -233,6 +233,47 @@ import Testing
         #expect(!game.canResign)
     }
 
+    // MARK: An unconfirmed move (online-game#C38)
+
+    @Test func anUnconfirmedMoveIsMarkedOnItsSquareAndNeverShownAsPlayed() async throws {
+        let (game, service) = try await boardAndService(action: [
+            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            "legalMoves": [[String: String]](),
+        ])
+        service.holdingActions = true
+        game.tap(Square("e2")!)
+        let move = Task { await game.move(to: Square("e4")!) }
+        await service.actionArrived()
+        #expect(game.connection == .unconfirmed)
+        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.reply?.game.position?[Square("e2")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.reply?.game.position?[Square("e4")!] == nil)
+        service.releaseAction()
+        await move.value
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.reply?.game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+    }
+
+    @Test func offlineTheMoveIsNoLongerMarked() async throws {
+        let (game, service) = try await boardAndService()
+        service.failing = true
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.connection == .disconnected)
+        #expect(game.unconfirmedMove == nil)
+    }
+
+    @Test func aDoubleWaitingForConfirmationMarksNoSquare() async throws {
+        let (game, service) = try await boardAndService()
+        service.holdingActions = true
+        let offer = Task { await game.offerDouble() }
+        await service.actionArrived()
+        #expect(game.connection == .unconfirmed)
+        #expect(game.unconfirmedMove == nil)
+        service.releaseAction()
+        await offer.value
+    }
+
     // MARK: A rejected action (online-game#C38)
 
     @Test func aRejectedMoveSaysActionNotAppliedWithThePositionAsItWas() async throws {
@@ -301,11 +342,33 @@ private final class ScreenFixtureBundle: NSObject {}
     var actionGame: [String: Any]?
     var failing = false
     var rejecting = false
+    /// Actions wait for `releaseAction()` before they're answered.
+    var holdingActions = false
+    private var held: CheckedContinuation<Void, Never>?
+    private var arrival: CheckedContinuation<Void, Never>?
 
     init(game: [String: Any]) { self.game = game }
 
+    /// Returns once a held action has reached the service.
+    func actionArrived() async {
+        if held != nil { return }
+        await withCheckedContinuation { arrival = $0 }
+    }
+
+    func releaseAction() {
+        held?.resume()
+        held = nil
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if failing { throw URLError(.notConnectedToInternet) }
+        if holdingActions, request.httpMethod == "POST" {
+            await withCheckedContinuation { continuation in
+                held = continuation
+                arrival?.resume()
+                arrival = nil
+            }
+        }
         let seat = game["seat"] as? String ?? "white"
         let body: [String: Any]
         var status = 200

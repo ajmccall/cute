@@ -18,6 +18,8 @@ extension UITestHarness {
         static let pollReplyKey = "CUTE_UITEST_ONLINE_POLL_REPLY"
         /// With `replyKey`, "1"/"removed"/"expired"/"cancelled": the service says the game is gone.
         static let gameRemovedKey = "CUTE_UITEST_ONLINE_GAME_REMOVED"
+        /// "rejected": the service refuses every action as stale; "offline": every action fails as if offline.
+        static let actionResultKey = "CUTE_UITEST_ONLINE_ACTION_RESULT"
         /// With `moveReplyKey`, "1": the reply to an action takes eight seconds.
         static let holdActionKey = "CUTE_UITEST_HOLD_ACTION"
         /// "1": any authenticated route confirms the saved sign-in is invalid.
@@ -62,7 +64,7 @@ extension UITestHarness {
                         Self.seedSignInKey, Self.seedNameKey, Self.googleResultKey, Self.sessionReplyKey,
                         Self.sessionStatusKey, Self.joinStatusKey, Self.joinReplyKey, Self.getFailKey,
                         Self.signOutFailKey, Self.joinSaveFailKey, Self.nameStatusKey,
-                        Self.cancelKey, "CUTE_UITEST_HOLD_JOIN", "CUTE_UITEST_JOIN_RETRY_SUCCEEDS"]
+                        Self.cancelKey, Self.actionResultKey, "CUTE_UITEST_HOLD_JOIN", "CUTE_UITEST_JOIN_RETRY_SUCCEEDS"]
             return keys.contains { environment[$0] != nil }
         }
 
@@ -332,8 +334,12 @@ final class OnlineUITestTransport: OnlineTransport {
     }
 
     private func action(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        if environment[UITestHarness.Online.getFailKey] == "1" {
+        if environment[UITestHarness.Online.getFailKey] == "1"
+            || environment[UITestHarness.Online.actionResultKey] == "offline" {
             throw URLError(.notConnectedToInternet)
+        }
+        if environment[UITestHarness.Online.actionResultKey] == "rejected" {
+            return error(request, status: 409, code: "staleRevision")
         }
         if removal != nil {
             return error(request, status: 410, code: removalCode())
