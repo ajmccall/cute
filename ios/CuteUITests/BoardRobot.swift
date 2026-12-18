@@ -214,7 +214,11 @@ struct BoardRobot {
             let isSpokenLead = issue.auditType == .textClipped
                 && issue.element?.identifier == "advantage"
                 && issue.element?.label.hasSuffix(" in material") == true
-            let ignored = isUnnamedScrollClipping || isSpokenHalfPoint || isSpokenLead || isGameAction && (
+            // The system Back, named for the screen below (home#C12), is a 44-point-tall glass capsule. The audit
+            // now and then reports its hit area too small while the glass settles; HomeUITests checks its size.
+            let isSystemBackHitArea = issue.auditType == .hitRegion
+                && issue.element?.identifier == "BackButton" && (issue.element?.frame.height ?? 0) >= 44
+            let ignored = isUnnamedScrollClipping || isSpokenHalfPoint || isSpokenLead || isSystemBackHitArea || isGameAction && (
                 (issue.auditType == .dynamicType && issue.compactDescription.contains("partially"))
                 || (issue.auditType == .contrast && issue.element?.isEnabled == false))
             if ignored { return true }

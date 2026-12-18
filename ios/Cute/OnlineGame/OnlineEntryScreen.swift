@@ -16,7 +16,6 @@ struct OnlineEntryScreen: View {
         }
         .tint(.primary)
         .navigationTitle("Online play")
-        .namedOnBack("Online play")
         .navigationDestination(isPresented: $showingName) { OnlineNameScreen(access: access) }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }

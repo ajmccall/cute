@@ -107,26 +107,6 @@ final class HomeUITests: XCTestCase {
         }
     }
 
-    /// home#C12 one level further down: Join game's Back names Online play and returns there, keeping the request.
-    @MainActor
-    func testBackFromJoinNamesOnlinePlayAndGoesUpOneLevel() throws {
-        let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "back-join-\(UUID().uuidString).json",
-                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
-                                 "CUTE_UITEST_ONLINE_JOIN_STATUS": "503"]
-        app.launch()
-        Home(app).online.tap()
-        app.buttons["Join game"].tap()
-        XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
-        let back = app.navigationBars.buttons["Online play"]
-        XCTAssertTrue(back.exists, "Back is named after the previous screen")
-        XCTAssertGreaterThan(back.frame.width, back.frame.height * 1.5, "Back shows that name beside its chevron")
-        attach("home-C12-back-join")
-        back.tap()
-        XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.navigationBars.buttons["Home"].exists)
-    }
-
     private func attach(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)

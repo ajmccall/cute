@@ -38,11 +38,12 @@ struct BoardScreen: View {
                         playSurface
                     }
                 }
-                .padding(.vertical)
+                .padding(.top, Theme.space2)
+                .padding(.bottom)
             }
             .scrollBounceBehavior(.basedOnSize)
-            // Text scrolls no closer to the bar than this, clear of the named Back's glass shadow, until the
-            // redesigned board (its band above) replaces this layout.
+            // Half the top margin sits outside the scroll, so text scrolls no closer to the bar than this,
+            // out of the named Back's glass, while the board rests where it did. The redesigned board replaces this.
             .padding(.top, Theme.space2)
         }
         .clipped()
