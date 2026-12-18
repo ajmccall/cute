@@ -79,7 +79,7 @@ class OnlineScreensOutsideAGameTest {
         val model = onlineGameViewModel(
             transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) }
         )
-        rule.setContent { SmallPhone(fontScale) { OnlineGameScreen(model) } }
+        rule.setContent { SmallPhone(fontScale) { OnlineGameScreen(model, onHome = {}) } }
     }
 
     private fun entry(state: OnlineEntryState) {

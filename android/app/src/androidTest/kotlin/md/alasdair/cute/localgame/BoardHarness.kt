@@ -97,7 +97,7 @@ class BoardHarness(private val rule: BoardRule) {
                     Box(if (viewport == null) Modifier else Modifier.requiredSize(viewport)) {
                         key(launches) {
                             BoardRoute(
-                                remember {
+                                viewModel = remember {
                                     LocalGameViewModel(
                                         FileGameRepository(gameFile, Dispatchers.IO)
                                     )

@@ -44,12 +44,13 @@ import md.alasdair.cute.ui.theme.CuteTheme
  * A screen outside a game (design: Screens outside a game, 12.2): one [headline] in `status`,
  * 8 below the nav bar at x 16; the [body] 8 below it, its paragraphs 12 apart; and the
  * [buttons] at the bottom, 10 apart. The whole column scrolls when it doesn't fit, as at the
- * largest text sizes: nothing is pinned.
+ * largest text sizes: nothing is pinned. [headlineModifier] goes on the headline.
  */
 @Composable
 fun OutsideGameScreen(
     headline: String,
     modifier: Modifier = Modifier,
+    headlineModifier: Modifier = Modifier,
     buttons: @Composable ColumnScope.() -> Unit = {},
     body: @Composable ColumnScope.() -> Unit = {}
 ) {
@@ -65,7 +66,7 @@ fun OutsideGameScreen(
             ) {
                 Text(
                     headline,
-                    Modifier.fillMaxWidth().semantics { heading() },
+                    headlineModifier.fillMaxWidth().semantics { heading() },
                     style = CuteTheme.type.status,
                     color = CuteTheme.colors.ink
                 )

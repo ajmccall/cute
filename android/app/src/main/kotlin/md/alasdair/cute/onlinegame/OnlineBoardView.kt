@@ -34,6 +34,20 @@ data class OnlineBoardView(
     /** The squares of the move this phone sent that isn't confirmed: marked, never played. */
     val unconfirmed: Set<Square> = emptySet()
 ) {
+    /**
+     * This screen while the resign confirmation is open: the game actions, the cube, the answers
+     * and the board pause, as they do while a decision waits; the same as [of] with confirming.
+     */
+    fun whileConfirming(): OnlineBoardView = copy(
+        cube = if (cube.state == CubeState.Live) cube.copy(state = CubeState.Held) else cube,
+        cubeAnswers = false,
+        resignLive = false,
+        answers = null,
+        answersLive = false,
+        canMove = false,
+        locked = true
+    )
+
     companion object {
         /**
          * The screen for [state] with a [promotion] pending on that square, or while the resign
@@ -51,10 +65,10 @@ data class OnlineBoardView(
             val current = state.connection == Connection.Current && !confirming
             val playing = game.state == Snapshot.State.Playing
             val yourTurn = playing && position.sideToMove == seat
+            // Your move now: current, your turn, and no promotion choice open.
+            val yourMoveNow = current && yourTurn && promotion == null
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
-            val mayDouble = current &&
-                yourTurn &&
-                promotion == null &&
+            val mayDouble = yourMoveNow &&
                 !game.atMaximumStake &&
                 (game.nextDoubler == null || game.nextDoubler == seat)
             val answers = answersOf(game, seat, state.connection, promotion)
@@ -72,13 +86,13 @@ data class OnlineBoardView(
                 opponentTag = StripTag.ToMove.takeIf {
                     playing && position.sideToMove == seat.opponent
                 },
-                resignLive = current && yourTurn && promotion == null,
+                resignLive = yourMoveNow,
                 answers = answers,
                 answersLive = when (answers) {
                     OnlineAnswers.Retry, is OnlineAnswers.CancelPromotion -> true
                     else -> current
                 },
-                canMove = current && yourTurn && promotion == null,
+                canMove = yourMoveNow,
                 locked = offer != null ||
                     game.state == Snapshot.State.AwaitingAutomatic ||
                     promotion != null ||

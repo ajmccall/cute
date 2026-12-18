@@ -7,13 +7,10 @@ import androidx.compose.ui.res.stringResource
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.game.BandAboveText
 import md.alasdair.cute.game.ConfirmText
-import md.alasdair.cute.game.CubePlace
-import md.alasdair.cute.game.CubeState
-import md.alasdair.cute.game.CubeView
 import md.alasdair.cute.game.Spoken
 import md.alasdair.cute.game.bareTotal
-import md.alasdair.cute.game.lowerFirst
 import md.alasdair.cute.game.plain
 import md.alasdair.cute.game.points
 import md.alasdair.cute.game.pointsTotal
@@ -25,28 +22,6 @@ import md.alasdair.cute.localgame.data.MatchScore
  * The game screen's words: what each band, the cube and the board say for a GameScreen, as
  * shown and as screen readers hear them (local-game, Interface text).
  */
-
-/** The band above the board as shown, and as a screen reader reads it. */
-internal class BandAboveText(
-    val eyebrow: String?,
-    val signal: Boolean,
-    val headline: Spoken,
-    val caption: String?,
-    val reason: Spoken?,
-    val took: String? = null
-) {
-    /** Eyebrow, headline and caption or reason, then any take, as one phrase. */
-    val spoken: String get() = listOfNotNull(
-        eyebrow,
-        headline.spoken.removeSuffix("."),
-        caption,
-        reason?.spoken?.removeSuffix("."),
-        took
-    ).joinToString(". ", postfix = ".")
-
-    /** The headline as the board's summary names it. */
-    val summaryHeadline: String get() = headline.spoken.removeSuffix(".")
-}
 
 /** The ledger as shown, and read as one phrase with units. */
 internal class LedgerText(
@@ -119,14 +94,16 @@ internal fun bandAboveText(screen: GameScreen, game: GameRecord): BandAboveText 
         eyebrow = eyebrow,
         signal = above.eyebrow is Eyebrow.ToAnswer || above.eyebrow is Eyebrow.ChoosePrivately,
         headline = headlineText(above.headline),
-        caption = if (line == BandLine.Check) stringResource(R.string.check) else null,
+        captions = listOfNotNull(
+            stringResource(R.string.check).takeIf { line == BandLine.Check },
+            above.took?.let { stringResource(R.string.took, sideName(it.taker), it.stake) }
+        ),
         reason = when (line) {
             is BandLine.OnlyOneWins ->
                 plain(stringResource(R.string.automatic_only_one, points(line.stake)))
             is BandLine.Reason -> reasonText(line, game)
             else -> null
-        },
-        took = above.took?.let { stringResource(R.string.took, sideName(it.taker), it.stake) }
+        }
     )
 }
 
@@ -191,38 +168,6 @@ internal fun reasonText(line: BandLine.Reason, game: GameRecord): Spoken {
     )
 }
 
-/**
- * The prompt a doubling decision announces once as it arrives (`prompt`): the band above, then
- * each answer with its consequence; null while no decision waits.
- */
-@Composable
-internal fun promptText(screen: GameScreen, above: BandAboveText): String? {
-    val band = above.spoken.removeSuffix(".")
-    return when (val below = screen.below) {
-        is BandBelow.DoubleAnswers -> stringResource(
-            R.string.prompt,
-            band,
-            stringResource(R.string.take),
-            lowerFirst(stringResource(R.string.play_for, points(below.stake * 2))),
-            stringResource(R.string.decline),
-            declineConsequence(below)
-        )
-        is BandBelow.AutomaticAnswers -> stringResource(
-            R.string.prompt,
-            band,
-            stringResource(R.string.automatic_continue),
-            lowerFirst(
-                stringResource(R.string.automatic_continue_effect, points(below.stake * 2))
-            ),
-            stringResource(R.string.automatic_stop),
-            lowerFirst(
-                stringResource(R.string.automatic_stop_effect, pointsTotal(below.stake).spoken)
-            )
-        )
-        else -> null
-    }
-}
-
 @Composable
 internal fun ledgerText(score: MatchScore): LedgerText {
     val white = bareTotal(score.whiteHalves)
@@ -238,25 +183,4 @@ internal fun ledgerText(score: MatchScore): LedgerText {
             pointsTotal(score.blackHalves).spoken
         )
     )
-}
-
-/** The cube's label by its place (`cube`, `cubeFree`, `cubeOffered`, `cubeFinal`). */
-@Composable
-internal fun cubeLabel(cube: CubeView): String {
-    val automatic = cube.state == CubeState.Automatic
-    return when (val place = cube.place) {
-        is CubePlace.Free -> stringResource(
-            if (automatic) R.string.cube_free_automatic else R.string.cube_free,
-            cube.stake
-        )
-        is CubePlace.Owned -> stringResource(
-            if (automatic) R.string.cube_owned_automatic else R.string.cube_owned,
-            cube.stake,
-            sideName(place.side)
-        )
-        CubePlace.Centre -> stringResource(R.string.cube_offered, cube.stake)
-        is CubePlace.Final -> place.winner?.let {
-            stringResource(R.string.cube_final, cube.stake, sideName(it))
-        } ?: stringResource(R.string.cube_final_draw, cube.stake, pointsTotal(cube.stake).spoken)
-    }
 }

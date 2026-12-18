@@ -107,7 +107,7 @@ class OnlineOutsideAGameLargeTextTest {
         val model = onlineGameViewModel(
             transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) }
         )
-        rule.setContent { SmallPhone(fontScale = null) { OnlineGameScreen(model) } }
+        rule.setContent { SmallPhone(fontScale = null) { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5_000) {
             rule.onAllNodes(hasText("Cancel waiting") and isEnabled()).fetchSemanticsNodes()
                 .isNotEmpty()

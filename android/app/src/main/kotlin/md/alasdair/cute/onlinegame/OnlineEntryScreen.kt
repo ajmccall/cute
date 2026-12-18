@@ -97,9 +97,9 @@ fun OnlineNameRoute(onDone: () -> Unit, viewModel: OnlineNameViewModel = hiltVie
 
 @Composable
 fun OnlineGameRoute(
+    onHome: () -> Unit,
     viewModel: OnlineGameSeatViewModel = hiltViewModel(),
-    onSignedOut: () -> Unit = {},
-    onHome: () -> Unit = {}
+    onSignedOut: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current

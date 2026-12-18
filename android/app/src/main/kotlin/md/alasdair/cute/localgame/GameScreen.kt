@@ -27,6 +27,12 @@ data class GameScreen(
     /** Whether the board is locked: during either kind of doubling decision and promotion. */
     val locked: Boolean
 ) {
+    /**
+     * Whether More can be open: while playing and between games, but not while a decision, a
+     * promotion or a failed save waits, nor once the match is over (local-game#C31).
+     */
+    val moreAvailable: Boolean get() = below is BandBelow.Actions || below == BandBelow.NextSteps
+
     companion object {
         /** The screen for [state], or null without a game, as after a failed read. */
         fun of(state: LocalGameUiState): GameScreen? {

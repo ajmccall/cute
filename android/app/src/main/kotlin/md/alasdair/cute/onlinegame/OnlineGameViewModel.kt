@@ -384,7 +384,10 @@ data class OnlineGameState(
      * move (online-game#C10). Not saved: a phone that didn't see the take doesn't show it.
      */
     val took: Took? = null
-)
+) {
+    /** Whether there is a board to show: a confirmed position and this phone's Seat. */
+    val hasBoard: Boolean get() = game?.position != null && seat != null
+}
 
 enum class Connection {
     Checking,

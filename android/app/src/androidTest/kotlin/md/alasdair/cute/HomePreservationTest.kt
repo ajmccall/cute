@@ -39,11 +39,12 @@ class HomePreservationTest {
                 CuteNavigation(
                     local = {
                         BoardRoute(
-                            remember {
+                            viewModel = remember {
                                 LocalGameViewModel(
                                     FileGameRepository(board.gameFile, Dispatchers.IO)
                                 )
-                            }
+                            },
+                            onHome = {}
                         )
                     },
                     online = { _, _, up ->

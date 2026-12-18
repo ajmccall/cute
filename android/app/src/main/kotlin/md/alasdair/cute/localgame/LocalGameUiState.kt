@@ -39,6 +39,12 @@ data class LocalGameUiState(
 
     val sideToMove: Side get() = game?.position?.sideToMove ?: Side.White
 
+    /** Whether the game actions act: the save lets them and no confirmation is open. */
+    val actionsEnabled: Boolean get() = saveStatus.enablesGameActions && confirmation == null
+
+    /** Whether the cube acts: as the game actions do, and not during promotion. */
+    val cubeEnabled: Boolean get() = actionsEnabled && promotion == null
+
     /**
      * The side whose pieces are drawn at the bottom: the side to move, or, while a double
      * awaits an answer, the side that must answer it. The chess turn doesn't change.

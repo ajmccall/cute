@@ -315,6 +315,31 @@ class OnlineBoardViewTest {
     }
 
     @Test
+    fun `the screen while confirming is the open screen with everything paused`() {
+        val games = listOf(
+            snapshot(),
+            snapshot(position = BLACK_TO_MOVE, stake = 2, nextDoubler = Side.Black),
+            offered(stake = 4),
+            finished(GameResult(Side.White, EndReason.Resignation)),
+            snapshot(
+                state = Snapshot.State.AwaitingAutomatic,
+                pendingAutomatic = PendingAutomatic("decision", 2, 4, null)
+            )
+        )
+        for (game in games) {
+            for (seat in Side.entries) {
+                for (connection in listOf(Connection.Current, Connection.Disconnected)) {
+                    val state = state(game, seat, connection)
+                    assertEquals(
+                        OnlineBoardView.of(state, confirming = true),
+                        OnlineBoardView.of(state)?.whileConfirming()
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun `the chip says Connected, Checking or Offline, and nothing once the game is gone`() {
         assertEquals(ConnectionChipState.Connected, Connection.Current.chip())
         assertEquals(ConnectionChipState.Checking, Connection.Checking.chip())

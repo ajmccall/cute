@@ -123,7 +123,9 @@ class ConnectionChipTest {
         }
         val model = onlineGameViewModel(transport = transport)
         rule.setContent {
-            CuteTheme { DestinationWithUp(onUp = {}, content = { OnlineGameScreen(model) }) }
+            CuteTheme {
+                DestinationWithUp(onUp = {}, content = { OnlineGameScreen(model, onHome = {}) })
+            }
         }
         if (awaitBoard) board.awaitStatus("Your move.")
     }

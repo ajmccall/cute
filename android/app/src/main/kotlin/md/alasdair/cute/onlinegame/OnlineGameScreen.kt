@@ -23,9 +23,9 @@ import md.alasdair.cute.ui.components.TopBarActions
 @Composable
 fun OnlineGameScreen(
     viewModel: OnlineGameViewModel,
+    onHome: () -> Unit,
     onCancel: () -> Unit = {},
-    onJoinNew: () -> Unit = {},
-    onHome: () -> Unit = {}
+    onJoinNew: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -58,7 +58,7 @@ fun OnlineGameScreen(
         ) { BodyText(stringResource(gone)) }
         return
     }
-    if (OnlineBoardView.of(state) == null) {
+    if (!state.hasBoard) {
         NoBoard(state.connection, viewModel::retry)
         return
     }
