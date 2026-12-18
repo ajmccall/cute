@@ -60,7 +60,7 @@ class AutomaticDoublesTest {
         game.onAutomaticAnswer(true)
         assertEquals(4, game.state.game!!.cube.stake)
         assertEquals(Side.Black, game.state.game!!.cube.nextDoubler)
-        assertTrue(game.state.canOfferDouble)
+        assertTrue(game.state.cubeLive)
     }
 
     @Test
@@ -106,7 +106,7 @@ class AutomaticDoublesTest {
             }
             assertEquals(64, game.state.game!!.cube.stake)
             assertEquals(Side.Black, game.state.game!!.cube.nextDoubler)
-            assertFalse(game.state.canOfferDouble)
+            assertFalse(game.state.cubeLive)
             assertEquals(game.state.game, isolated.launch().state.game)
         }
     }

@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.BoardHarness
@@ -198,6 +200,7 @@ class OnlineScreensOutsideAGameTest {
         rule.onNodeWithText("Join game").assertDoesNotExist()
     }
 
+    /** Resume words the game as the board does, naming this phone's player as You (C32). */
     @Test fun resumeShowsTheGameAndResumeOnlineGameAsTheNextStep() {
         val playing = Snapshot(
             "game", 1, Snapshot.State.Playing, positionFromFen(START), false, 1, null,
@@ -206,8 +209,28 @@ class OnlineScreensOutsideAGameTest {
         entry(OnlineEntryState.SignedIn("Ada", SignedInGame.Active(playing, Side.White)))
 
         rule.onNode(isHeading() and hasText("Online play")).assertIsDisplayed()
-        rule.onNodeWithText("White to move", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Your move").assertIsDisplayed()
+        rule.onNodeWithText("White", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Resume online game").assertIsButton().performClick()
+    }
+
+    @Test fun resumeNamesTheOpponentByColourAndTheResultFromYourSeat() {
+        val offered = Snapshot(
+            "game", 2, Snapshot.State.AwaitingDouble, positionFromFen(START), false, 1, null,
+            Captures.None, emptyList(), pendingDouble = PendingDouble(Side.White, Side.Black)
+        )
+        entry(OnlineEntryState.SignedIn("Ada", SignedInGame.Active(offered, Side.Black)))
+        rule.onNodeWithText("White doubles to 2.").assertIsDisplayed()
+    }
+
+    @Test fun resumeShowsAFinishedGameAsYouWin() {
+        val won = Snapshot(
+            "game", 3, Snapshot.State.Finished, positionFromFen(START), false, 2, null,
+            Captures.None, emptyList(), result = GameResult(Side.Black, EndReason.Resignation)
+        )
+        entry(OnlineEntryState.SignedIn("Ada", SignedInGame.Active(won, Side.Black)))
+        rule.onNodeWithText("You win 2 points").assertIsDisplayed()
+        rule.onNodeWithText("Black", substring = true).assertDoesNotExist()
     }
 
     @Test fun nameScreenHasItsHeadlineALabelledFieldTheRulesAndAnAnnouncedError() {

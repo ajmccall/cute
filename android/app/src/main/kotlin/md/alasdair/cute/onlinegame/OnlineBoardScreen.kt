@@ -533,14 +533,15 @@ private fun aboveText(above: OnlineAbove, seat: Side): AboveText {
             OnlineEyebrow.GameOver -> stringResource(R.string.game_over)
             null -> null
         },
-        headline = headlineText(above.headline),
+        headline = onlineHeadlineText(above.headline),
         captions = captions,
         reason = reason
     )
 }
 
+/** The band above's headline, as shown and as read (online-game, Interface text). */
 @Composable
-private fun headlineText(headline: OnlineHeadline): Spoken = when (headline) {
+internal fun onlineHeadlineText(headline: OnlineHeadline): Spoken = when (headline) {
     OnlineHeadline.YourMove -> plain(stringResource(R.string.your_move))
     is OnlineHeadline.ToMove -> plain(stringResource(R.string.turn, sideName(headline.side)))
     is OnlineHeadline.Doubles ->
