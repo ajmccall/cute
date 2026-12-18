@@ -6,11 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import java.util.Locale
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /**
@@ -25,7 +25,7 @@ fun CapsLabel(
     color: Color = CuteTheme.colors.ink
 ) {
     Text(
-        text.uppercase(Locale.getDefault()),
+        text.uppercase(LocalConfiguration.current.locales[0]),
         modifier.semantics { contentDescription = text },
         style = style,
         color = color
