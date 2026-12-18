@@ -1,13 +1,19 @@
 package md.alasdair.cute.onlinegame
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -17,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -30,6 +37,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import md.alasdair.cute.R
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.pointsTotal
 import md.alasdair.cute.localgame.rightToOffer
@@ -51,11 +60,34 @@ fun OnlineGameScreen(
     val current = state.connection == Connection.Current
     val canResign = game?.state == Snapshot.State.Playing && game.position?.sideToMove == seat
     val canLeave = game?.canLeaveMatch == true
+    val drawDeclined = game != null &&
+        seat != null &&
+        game.state == Snapshot.State.Playing &&
+        game.position?.sideToMove == seat &&
+        !game.offerDrawAvailable
     var confirmation by remember(game?.id, current, canResign, canLeave) {
         mutableStateOf<OnlineConfirmation?>(null)
     }
+    var queueCandidate by remember(game?.id, game?.state, game?.revision) {
+        mutableStateOf<Move?>(null)
+    }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
         if (state.actionRejected) Text(stringResource(R.string.online_action_rejected))
+        if (state.queueMoveTooLate) {
+            Text(
+                stringResource(R.string.online_queue_move_too_late),
+                Modifier.testTag("drawNotice").semantics {
+                    liveRegion = LiveRegionMode.Polite
+                }
+            )
+        } else if (drawDeclined) {
+            Text(
+                stringResource(R.string.online_draw_declined),
+                Modifier.testTag("drawNotice").semantics {
+                    liveRegion = LiveRegionMode.Polite
+                }
+            )
+        }
         when (state.connection) {
             Connection.Checking -> {
                 Text(stringResource(R.string.online_checking))
@@ -114,7 +146,13 @@ fun OnlineGameScreen(
                 game.match.result?.let { OnlineMatchResult(it, seat) }
                 OnlinePlayerIdentity(game.names, seat.opponent)
             }
-            OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
+            OnlineBoard(game, seat, state.connection == Connection.Current) { move ->
+                if (game.state == Snapshot.State.AwaitingDraw) {
+                    queueCandidate = move
+                } else {
+                    viewModel.move(move)
+                }
+            }
             val sideToMove = position.sideToMove
             // A pending automatic decision shows the current stake in its own panel, and neither
             // seat may offer, so the board advertises neither a stake nor a right to offer.
@@ -135,6 +173,17 @@ fun OnlineGameScreen(
             game.pendingAutomatic?.takeIf { game.state == Snapshot.State.AwaitingAutomatic }
                 ?.let { decision ->
                     AutomaticDecision(decision, current, viewModel::answerAutomatic)
+                }
+            game.pendingDraw?.takeIf { game.state == Snapshot.State.AwaitingDraw }
+                ?.let { offer ->
+                    DrawOfferSurface(
+                        offer,
+                        game,
+                        seat,
+                        current,
+                        viewModel::acceptDraw,
+                        viewModel::declineDraw
+                    )
                 }
             val offer = game.pendingDouble?.takeIf {
                 game.state == Snapshot.State.AwaitingDouble
@@ -174,6 +223,16 @@ fun OnlineGameScreen(
                     enabled = current,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) { Text(stringResource(R.string.online_resign_game)) }
+            }
+            if (game.state == Snapshot.State.Playing &&
+                sideToMove == seat &&
+                game.offerDrawAvailable
+            ) {
+                OutlinedButton(
+                    onClick = viewModel::offerDraw,
+                    enabled = current,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.online_offer_draw)) }
             }
             if (game.state == Snapshot.State.Playing &&
                 sideToMove == seat &&
@@ -236,7 +295,114 @@ fun OnlineGameScreen(
             }
         )
     }
+    val candidate = queueCandidate
+    if (candidate != null && game != null) {
+        AlertDialog(
+            onDismissRequest = { queueCandidate = null },
+            title = { Text(stringResource(R.string.online_confirm_queue_move)) },
+            text = { Text(moveText(candidate)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        queueCandidate = null
+                        viewModel.queueMove(candidate)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.online_queue_move)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { queueCandidate = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
 }
+
+@Composable
+private fun DrawOfferSurface(
+    offer: PendingDraw,
+    game: Snapshot,
+    seat: Side,
+    current: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit
+) {
+    val isOfferer = seat == offer.offerer
+    val waiting = stringResource(R.string.online_draw_waiting)
+    val offered = stringResource(R.string.online_draw_offered, sideName(offer.offerer))
+    val half = pointsTotal(game.stake)
+    val awardShown = stringResource(R.string.draw_award, half.shown)
+    val awardSpoken = stringResource(R.string.draw_award, half.spoken)
+    val queued = game.queuedMove?.takeIf {
+        isOfferer && game.state == Snapshot.State.AwaitingDraw
+    }
+    val queuedText = queued?.let { stringResource(R.string.online_queued_move, moveText(it)) }
+    val spoken = if (isOfferer) {
+        listOfNotNull(waiting, queuedText).joinToString(" ")
+    } else {
+        "$offered $awardSpoken"
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.testTag("drawOffer").semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = spoken
+                }
+            ) {
+                if (isOfferer) {
+                    Text(waiting, style = MaterialTheme.typography.titleMedium)
+                    if (queuedText != null) Text(queuedText)
+                } else {
+                    Text(offered, style = MaterialTheme.typography.titleMedium)
+                    Text(awardShown)
+                }
+            }
+            if (!isOfferer) {
+                OutlinedButton(
+                    onClick = onAccept,
+                    enabled = current,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.online_accept_draw)) }
+                OutlinedButton(
+                    onClick = onDecline,
+                    enabled = current,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text(stringResource(R.string.online_decline_draw)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun moveText(move: Move): String {
+    val from = move.from.name
+    val to = move.to.name
+    val promotion = move.promotion
+    return if (promotion == null) {
+        stringResource(R.string.move_to, from, to)
+    } else {
+        stringResource(R.string.move_to_promotion, from, to, pieceName(promotion))
+    }
+}
+
+@Composable
+private fun pieceName(type: PieceType): String = stringResource(
+    when (type) {
+        PieceType.Queen -> R.string.queen
+        PieceType.Rook -> R.string.rook
+        PieceType.Bishop -> R.string.bishop
+        PieceType.Knight -> R.string.knight
+        PieceType.Pawn -> R.string.white_pawn
+        PieceType.King -> R.string.white_king
+    }
+)
 
 private enum class OnlineConfirmation { ResignGame, LeaveMatch }
 

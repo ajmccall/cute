@@ -95,6 +95,7 @@ enum class EndReason(val decisive: Boolean) {
     Stalemate(decisive = false),
     InsufficientMaterial(decisive = false),
     Agreement(decisive = false),
+    AgreedDraw(decisive = false),
     BothStopped(decisive = false)
 }
 

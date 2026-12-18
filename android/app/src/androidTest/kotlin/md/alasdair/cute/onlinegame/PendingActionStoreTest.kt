@@ -14,6 +14,43 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PendingActionStoreTest {
     @Test
+    fun drawActionsSurviveReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "draw-action-test-${UUID.randomUUID()}"
+        val file = context.noBackupFilesDir.resolve(name)
+        try {
+            val store = SecurePendingActionStore(file, name)
+            val actions = listOf(
+                OnlineAction("offer", 2, kind = "offerDraw", gameId = "game-1"),
+                OnlineAction(
+                    "queue",
+                    2,
+                    "a7",
+                    "a8",
+                    "knight",
+                    "queueMove",
+                    gameId = "game-1"
+                ),
+                OnlineAction("accept", 2, kind = "acceptDraw", gameId = "game-1"),
+                OnlineAction("decline", 2, kind = "declineDraw", gameId = "game-1")
+            )
+            for (action in actions) {
+                val saved = SavedPendingAction("player-key-a", action)
+                store.save(saved)
+                assertEquals(saved, SecurePendingActionStore(file, name).load())
+                store.clear(saved)
+                assertNull(store.load())
+            }
+        } finally {
+            file.delete()
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(name)
+            }
+        }
+    }
+
+    @Test
     fun unresolvedActionSurvivesReopenAndNeverCrossesPlayersOrDiscardsDamage() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "action-test-${UUID.randomUUID()}"

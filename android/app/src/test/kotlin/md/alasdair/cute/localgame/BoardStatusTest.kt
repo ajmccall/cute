@@ -45,6 +45,8 @@ class BoardStatusTest {
                 StatusSentence(R.string.draw, reason = R.string.reason_insufficient_material),
             finished(null, EndReason.Agreement) to
                 StatusSentence(R.string.draw, reason = R.string.reason_agreement),
+            finished(null, EndReason.AgreedDraw) to
+                StatusSentence(R.string.draw, reason = R.string.reason_agreed_draw),
             finished(null, EndReason.BothStopped) to
                 StatusSentence(R.string.draw, reason = R.string.reason_both_stopped)
         )
