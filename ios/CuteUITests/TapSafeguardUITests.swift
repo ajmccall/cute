@@ -99,6 +99,7 @@ final class TapSafeguardUITests: XCTestCase {
         let board = whitesPrompt()
         let place = [board.app.buttons["Continue"].frame, board.app.buttons["Stop"].frame,
                      board.app.descendants(matching: .any)["board"].frame]
+        board.attachScreenshot(named: "local-game-C22-white-privately", to: self)
         board.app.buttons[answer].tap()
         board.expectStatus(choosing("Black"))
         // The board's wash and any travel of the cube have long finished.
