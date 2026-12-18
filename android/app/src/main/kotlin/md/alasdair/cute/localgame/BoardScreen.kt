@@ -3,7 +3,6 @@ package md.alasdair.cute.localgame
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,10 +49,12 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -78,6 +79,7 @@ import md.alasdair.cute.ui.components.AnswerButton
 import md.alasdair.cute.ui.components.CapsLabel
 import md.alasdair.cute.ui.components.TallestOf
 import md.alasdair.cute.ui.components.TapSafeguarded
+import md.alasdair.cute.ui.components.focusInPlace
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /** The Pass-and-play board destination. [onHome] goes Home, as Back does. */
@@ -224,136 +226,176 @@ private fun GameLayout(
             )
         }
     }
+    val ledger = ledgerText(game.matchScore)
+    val heading = Modifier
+        .focusRequester(focus)
+        .focusInPlace()
+        .testTag("status")
+        .clearAndSetSemantics {
+            this.text = AnnotatedString(above.headline.shown)
+            contentDescription = prompt ?: above.spoken
+            heading()
+            liveRegion = LiveRegionMode.Polite
+        }
+    val strip: @Composable (Side, Boolean, Modifier) -> Unit = { side, twoLines, modifier ->
+        PlayerStrip(
+            side = side,
+            game = game,
+            screen = screen,
+            cube = cubeControl.takeIf { cubeOn(side) },
+            twoLines = twoLines,
+            modifier = modifier.zIndex(if (cubeDragging && cubeOn(side)) 1f else 0f)
+        )
+    }
+    var frameTop by remember { mutableIntStateOf(0) }
+    val frame: @Composable () -> Unit = {
+        BoardFrame(
+            Modifier
+                .zIndex(if (cubeDragging && cubeOn(null)) 1f else 0f)
+                .onPlaced {
+                    frameTop = it.positionInParent().y.roundToInt()
+                    targets.frame = it
+                }
+        ) {
+            ChessBoard(
+                position = game.position,
+                bottomSide = bottom,
+                selection = state.selection,
+                destinations = state.destinations,
+                enabled = game.canPlay &&
+                    state.saveStatus.enablesGameActions &&
+                    state.confirmation == null,
+                onSquareTapped = actions.onSquareTapped,
+                modifier = Modifier.fillMaxSize(),
+                check = screen.check,
+                locked = screen.locked || state.confirmation != null,
+                summary = boardSummary(bottom, above.summaryHeadline, game.position)
+            )
+            if (cubeOn(null)) {
+                Box(Modifier.align(Alignment.Center)) {
+                    cubeControl(CuteTheme.sizes.cubeCentre)
+                }
+            }
+            state.promotion?.let { move ->
+                PromotionPicker(move.to, game.position.sideToMove, bottom, actions)
+            }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewport = maxHeight
-        var frameTop by remember { mutableIntStateOf(0) }
-        Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            GameColumn(viewport, Modifier.onPlaced { travel.content = it }) {
-                BandAbove(
-                    above,
-                    spoken = prompt ?: above.spoken,
-                    ledger = ledgerText(game.matchScore),
-                    focus = focus
-                )
-                PlayerStrip(
-                    side = bottom.opponent,
-                    game = game,
-                    screen = screen,
-                    cube = cubeControl.takeIf { cubeOn(bottom.opponent) },
-                    modifier = Modifier
-                        .zIndex(if (cubeDragging && cubeOn(bottom.opponent)) 1f else 0f)
-                        .padding(bottom = CuteTheme.spacing.space1)
-                        .onPlaced { targets.top = it }
-                )
-                BoardFrame(
-                    Modifier
-                        .zIndex(if (cubeDragging && cubeOn(null)) 1f else 0f)
-                        .onPlaced {
-                            frameTop = it.positionInParent().y.roundToInt()
-                            targets.frame = it
-                        }
-                ) {
-                    ChessBoard(
-                        position = game.position,
-                        bottomSide = bottom,
-                        selection = state.selection,
-                        destinations = state.destinations,
-                        enabled = game.canPlay &&
-                            state.saveStatus.enablesGameActions &&
-                            state.confirmation == null,
-                        onSquareTapped = actions.onSquareTapped,
-                        modifier = Modifier.fillMaxSize(),
-                        check = screen.check,
-                        locked = screen.locked || state.confirmation != null,
-                        summary = boardSummary(bottom, above.summaryHeadline, game.position)
-                    )
-                    if (cubeOn(null)) {
-                        Box(Modifier.align(Alignment.Center)) {
-                            cubeControl(CuteTheme.sizes.cubeCentre)
-                        }
+        val columns = actionsNeedColumn(
+            listOf(R.string.agree_draw, R.string.resign, R.string.more).map { stringResource(it) },
+            maxWidth
+        )
+        StackWhenTight(
+            viewport,
+            columns,
+            bands = listOf(
+                { TallestOf(bandAboveTemplates(ledger)) {} },
+                { TallestOf(bandBelowTemplates()) {} }
+            )
+        ) { stacked ->
+            Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                val topStrip = Modifier
+                    .padding(bottom = CuteTheme.spacing.space1)
+                    .onPlaced { targets.top = it }
+                val bottomStrip = Modifier
+                    .padding(top = CuteTheme.spacing.space1)
+                    .onPlaced { targets.bottom = it }
+                if (stacked) {
+                    // The band above sits below the actions, and is still read first (C36).
+                    Column(
+                        Modifier
+                            .onPlaced { travel.content = it }
+                            .semantics { isTraversalGroup = true }
+                    ) {
+                        strip(bottom.opponent, columns, topStrip)
+                        frame()
+                        strip(bottom, columns, bottomStrip)
+                        StackedActions(screen.below, columns, state, actions, onMore, moreFocus)
+                        BandAboveContent(
+                            above,
+                            ledger,
+                            Modifier.semantics {
+                                isTraversalGroup = true
+                                traversalIndex = -1f
+                            },
+                            heading = heading,
+                            stacked = true,
+                            ledgerRows = columns
+                        )
+                        StackedAnswers(screen.below, screen.above.eyebrow, columns, state, actions)
                     }
-                    state.promotion?.let { move ->
-                        PromotionPicker(move.to, game.position.sideToMove, bottom, actions)
+                } else {
+                    GameColumn(viewport, Modifier.onPlaced { travel.content = it }) {
+                        TallestOf(templates = bandAboveTemplates(ledger)) {
+                            BandAboveContent(above, ledger, heading = heading)
+                        }
+                        strip(bottom.opponent, false, topStrip)
+                        frame()
+                        strip(bottom, false, bottomStrip)
+                        BandBelow(
+                            screen.below,
+                            screen.above.eyebrow,
+                            state,
+                            actions,
+                            onMore,
+                            moreFocus
+                        )
                     }
                 }
-                PlayerStrip(
-                    side = bottom,
-                    game = game,
-                    screen = screen,
-                    cube = cubeControl.takeIf { cubeOn(bottom) },
-                    modifier = Modifier
-                        .zIndex(if (cubeDragging && cubeOn(bottom)) 1f else 0f)
-                        .padding(top = CuteTheme.spacing.space1)
-                        .onPlaced { targets.bottom = it }
-                )
-                BandBelow(screen.below, screen.above.eyebrow, state, actions, onMore, moreFocus)
-            }
-            travel.InTransit()
-            state.confirmation?.let { confirmation ->
-                ConfirmPanel(
-                    confirmation,
-                    game,
-                    actions,
-                    Modifier
-                        .offset { IntOffset(0, frameTop + 104.dp.roundToPx()) }
-                        .padding(horizontal = CuteTheme.spacing.space6)
-                )
+                travel.InTransit()
+                state.confirmation?.let { confirmation ->
+                    ConfirmPanel(
+                        confirmation,
+                        game,
+                        actions,
+                        Modifier
+                            .offset { IntOffset(0, frameTop + 104.dp.roundToPx()) }
+                            .padding(horizontal = CuteTheme.spacing.space6)
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * What's happening (design: GameScreen, above): an eyebrow, the headline in `status` with a
- * caption or reason line, then the one-line ledger, bottom-aligned 8 above the top strip, as
- * tall as the tallest state it holds. Screen readers read the band as one heading, announced as
- * it changes, then the ledger.
- */
-@Composable
-private fun BandAbove(
-    text: BandAboveText,
-    spoken: String,
-    ledger: LedgerText,
-    focus: FocusRequester
-) {
-    TallestOf(templates = bandAboveTemplates(ledger)) {
-        BandAboveContent(
-            text,
-            ledger,
-            Modifier
-                .focusRequester(focus)
-                .focusable()
-                .testTag("status")
-                .clearAndSetSemantics {
-                    this.text = AnnotatedString(text.headline.shown)
-                    contentDescription = spoken
-                    heading()
-                    liveRegion = LiveRegionMode.Polite
-                }
-        )
-    }
-}
-
-/**
- * The band above's content, the heading's [modifier] on the eyebrow, headline and line, not on
- * the ledger, which screen readers read after it.
+ * The band above's content (design: GameScreen, above): an eyebrow, the headline in `status`
+ * with a caption or reason line, then the one-line ledger, bottom-aligned 8 above the top strip.
+ * The [heading] modifier goes on the eyebrow, headline and line, which screen readers read as
+ * one heading, announced as it changes, and not on the ledger, which they read after it.
+ * [stacked] below the game actions (C35), it starts at the top, with the ledger in [ledgerRows]
+ * at the largest text sizes.
  */
 @Composable
 private fun BandAboveContent(
     text: BandAboveText,
     ledger: LedgerText,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    heading: Modifier = Modifier,
+    stacked: Boolean = false,
+    ledgerRows: Boolean = false
 ) {
     val colors = CuteTheme.colors
+    val spacing = CuteTheme.spacing
     Column(
-        Modifier.fillMaxSize().padding(
-            start = CuteTheme.spacing.space3,
-            end = CuteTheme.spacing.space3,
-            bottom = CuteTheme.spacing.space2
-        ),
-        verticalArrangement = Arrangement.Bottom
+        if (stacked) {
+            modifier.fillMaxWidth().padding(
+                start = spacing.space3,
+                end = spacing.space3,
+                top = spacing.space4
+            )
+        } else {
+            modifier.fillMaxSize().padding(
+                start = spacing.space3,
+                end = spacing.space3,
+                bottom = spacing.space2
+            )
+        },
+        verticalArrangement = if (stacked) Arrangement.Top else Arrangement.Bottom
     ) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(heading, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             text.eyebrow?.let { eyebrow ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -388,7 +430,7 @@ private fun BandAboveContent(
                 }
             }
         }
-        Ledger(ledger, Modifier.padding(top = CuteTheme.spacing.space2))
+        Ledger(ledger, Modifier.padding(top = CuteTheme.spacing.space2), rows = ledgerRows)
     }
 }
 
@@ -444,37 +486,57 @@ private fun bandAboveTemplates(ledger: LedgerText): List<@Composable () -> Unit>
     return templates.map { text -> { BandAboveContent(text, ledger, Modifier) } }
 }
 
-/** The ledger (design: Ledger): MATCH TO 15 · WHITE 9 · BLACK 11, read as one phrase. */
+/**
+ * The ledger (design: Ledger): MATCH TO 15 · WHITE 9 · BLACK 11, read as one phrase; as [rows],
+ * one under another with each value at the end, at the largest text sizes (design: 10.3).
+ */
 @Composable
-private fun Ledger(ledger: LedgerText, modifier: Modifier = Modifier) {
+private fun Ledger(ledger: LedgerText, modifier: Modifier = Modifier, rows: Boolean = false) {
     val colors = CuteTheme.colors
     val strong = CuteTheme.borders.ruleStrong
     val hairline = CuteTheme.borders.hairline
-    Row(
-        modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .heightIn(min = 32.dp)
-            .drawBehind {
-                drawRect(colors.ink, size = Size(size.width, strong.toPx()))
-                drawRect(
-                    colors.ink,
-                    topLeft = Offset(0f, size.height - hairline.toPx()),
-                    size = Size(size.width, hairline.toPx())
-                )
+    val ruled = modifier
+        .fillMaxWidth()
+        .heightIn(min = 32.dp)
+        .drawBehind {
+            drawRect(colors.ink, size = Size(size.width, strong.toPx()))
+            drawRect(
+                colors.ink,
+                topLeft = Offset(0f, size.height - hairline.toPx()),
+                size = Size(size.width, hairline.toPx())
+            )
+        }
+        .testTag("matchScore")
+        .clearAndSetSemantics {
+            text = AnnotatedString(ledger.shown)
+            contentDescription = ledger.spoken
+        }
+    val cells = listOf(
+        stringResource(R.string.ledger_target) to MatchScore.TARGET.toString(),
+        sideName(Side.White) to ledger.white.shown,
+        sideName(Side.Black) to ledger.black.shown
+    )
+    if (rows) {
+        Column(ruled.padding(vertical = CuteTheme.spacing.space2)) {
+            cells.forEach { (caption, value) ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CapsLabel(
+                        caption,
+                        Modifier.weight(1f),
+                        style = CuteTheme.type.labelSm,
+                        color = colors.inkMuted
+                    )
+                    Text(value, style = CuteTheme.type.number, color = colors.ink, softWrap = false)
+                }
             }
-            .testTag("matchScore")
-            .clearAndSetSemantics {
-                text = AnnotatedString(ledger.shown)
-                contentDescription = ledger.spoken
-            },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val cells = listOf(
-            stringResource(R.string.ledger_target) to MatchScore.TARGET.toString(),
-            sideName(Side.White) to ledger.white.shown,
-            sideName(Side.Black) to ledger.black.shown
-        )
+        }
+        return
+    }
+    Row(ruled.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
         cells.forEachIndexed { index, (caption, value) ->
             if (index > 0) {
                 Box(
@@ -500,14 +562,21 @@ private fun Ledger(ledger: LedgerText, modifier: Modifier = Modifier) {
     }
 }
 
-/** A player strip (design: PlayerStrip), with the To move tag on the side to move's strip. */
+/**
+ * A player strip (design: PlayerStrip): the colour, its name, its captures and material lead,
+ * the To move tag on the side to move's strip, and the cube's place, whose last 40 belong to the
+ * cube, empty or not. In [twoLines], at the largest text sizes, the captures and the tag go on a
+ * second line, kept whether or not they're shown, so the first capture or the tag can't move
+ * the board or the game actions (design: Largest text sizes).
+ */
 @Composable
 private fun PlayerStrip(
     side: Side,
     game: GameRecord,
     screen: GameScreen,
     cube: (@Composable (Dp) -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    twoLines: Boolean = false
 ) = GameStrip(
     side = side,
     name = sideName(side),
@@ -515,7 +584,8 @@ private fun PlayerStrip(
     advantage = game.materialAdvantage,
     tag = stringResource(R.string.to_move).takeIf { screen.toMove == side },
     cube = cube,
-    modifier = modifier
+    modifier = modifier,
+    twoLines = twoLines
 )
 
 /** The promotion choice on the board, over the promotion file of [square]. */
@@ -538,17 +608,7 @@ private fun BandBelow(
     onMore: () -> Unit,
     moreFocus: FocusRequester
 ) {
-    val templates: List<@Composable () -> Unit> = listOf(
-        BandBelow.Actions,
-        BandBelow.DoubleAnswers(Side.Black, stake = 32, declineEndsMatch = true),
-        BandBelow.AutomaticAnswers(stake = 32),
-        BandBelow.NextSteps,
-        BandBelow.MatchOverSteps,
-        BandBelow.Retry
-    ).map { template ->
-        { BandBelowContent(template, BoardActions(), onMore = {}) }
-    }
-    TallestOf(templates) {
+    TallestOf(bandBelowTemplates()) {
         key(below, eyebrow) {
             BandBelowContent(
                 below,
@@ -562,6 +622,18 @@ private fun BandBelow(
     }
 }
 
+/** The tallest things the band below ever holds, at this width and text size. */
+private fun bandBelowTemplates(): List<@Composable () -> Unit> = listOf(
+    BandBelow.Actions,
+    BandBelow.DoubleAnswers(Side.Black, stake = 32, declineEndsMatch = true),
+    BandBelow.AutomaticAnswers(stake = 32),
+    BandBelow.NextSteps,
+    BandBelow.MatchOverSteps,
+    BandBelow.Retry
+).map { template ->
+    { BandBelowContent(template, BoardActions(), onMore = {}) }
+}
+
 @Composable
 private fun BandBelowContent(
     below: BandBelow,
@@ -571,15 +643,9 @@ private fun BandBelowContent(
     actionsEnabled: Boolean = enabled,
     moreFocus: FocusRequester? = null
 ) {
-    // More takes focus back when the sheet closes (C33).
-    val more = if (moreFocus == null) {
-        Modifier
-    } else {
-        Modifier.focusRequester(moreFocus).focusable()
+    val more: @Composable (Modifier) -> Unit = { modifier ->
+        MoreButton(onMore, modifier, moreFocus)
     }
-    val row = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
-    val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
-    val cell = Modifier.fillMaxHeight()
     Box(
         Modifier.fillMaxSize().padding(
             start = CuteTheme.spacing.space3,
@@ -593,91 +659,233 @@ private fun BandBelowContent(
             Alignment.BottomStart
         }
     ) {
-        when (below) {
-            BandBelow.Actions -> Row(row, horizontalArrangement = gap) {
-                ActionButton(
-                    stringResource(R.string.agree_draw),
-                    actions.onAgreeDraw,
-                    cell.weight(1f),
-                    actionsEnabled
-                )
-                ActionButton(
-                    stringResource(R.string.resign),
-                    actions.onResign,
-                    cell.weight(1f),
-                    actionsEnabled
-                )
-                ActionButton(stringResource(R.string.more), onMore, cell.weight(1f).then(more))
+        ButtonGroup(
+            columns = false,
+            buttons = if (below is BandBelow.Actions) {
+                gameActions(actions, actionsEnabled, more)
+            } else {
+                answers(below, actions, enabled, actionsEnabled, more)
             }
-            is BandBelow.DoubleAnswers -> Row(row, horizontalArrangement = gap) {
-                AnswerButton(
-                    stringResource(R.string.take),
-                    stringResource(R.string.play_for, points(below.stake * 2)),
-                    actions.onTake,
-                    cell.weight(1f),
-                    enabled
-                )
-                AnswerButton(
-                    stringResource(R.string.decline),
-                    declineConsequence(below),
-                    actions.onDecline,
-                    cell.weight(1f),
-                    enabled
-                )
-            }
-            is BandBelow.AutomaticAnswers -> Row(row, horizontalArrangement = gap) {
-                AnswerButton(
-                    stringResource(R.string.automatic_continue),
-                    stringResource(R.string.automatic_continue_effect, points(below.stake * 2)),
-                    { actions.onAutomaticAnswer(true) },
-                    cell.weight(1f),
-                    enabled
-                )
-                AnswerButton(
-                    stringResource(R.string.automatic_stop),
-                    stringResource(R.string.automatic_stop_effect, pointsTotal(below.stake).shown),
-                    { actions.onAutomaticAnswer(false) },
-                    cell.weight(1f),
-                    enabled
-                )
-            }
-            is BandBelow.CancelPromotion -> ActionButton(
-                stringResource(R.string.promotion_cancel, below.square.name),
-                actions.onPromotionCancelled,
-                Modifier.fillMaxWidth()
-            )
-            BandBelow.Retry -> NextStepButton(
-                stringResource(R.string.retry),
-                actions.onRetry,
-                Modifier.fillMaxWidth()
-            )
-            BandBelow.NextSteps -> Row(row, horizontalArrangement = gap) {
-                NextStepButton(
-                    stringResource(R.string.next_game),
-                    actions.onNextGame,
-                    cell.weight(1f),
-                    actionsEnabled
-                )
-                ActionButton(
-                    stringResource(R.string.new_match),
-                    actions.onNewMatch,
-                    cell.weight(1f),
-                    actionsEnabled
-                )
-                ActionButton(stringResource(R.string.more), onMore, cell.weight(1f).then(more))
-            }
-            BandBelow.MatchOverSteps -> Row(row, horizontalArrangement = gap) {
-                NextStepButton(
-                    stringResource(R.string.new_match),
-                    actions.onNewMatch,
-                    cell.weight(1f),
-                    actionsEnabled
-                )
-                ActionButton(stringResource(R.string.home), actions.onHome, cell.weight(1f))
-            }
-        }
+        )
     }
 }
+
+/**
+ * The game actions, [stacked] below the board (C35): Agree draw, Resign and More, as [columns]
+ * of full-width buttons or one row, right under your strip, never moving and never replaced.
+ * While anything else is in hand, Agree draw and Resign pause in place; More keeps its place
+ * but isn't shown while a decision, a promotion or a failed save waits, or once the match is
+ * over (C31).
+ */
+@Composable
+private fun StackedActions(
+    below: BandBelow,
+    columns: Boolean,
+    state: LocalGameUiState,
+    actions: BoardActions,
+    onMore: () -> Unit,
+    moreFocus: FocusRequester
+) {
+    val playing = below is BandBelow.Actions
+    val moreShown = playing || below == BandBelow.NextSteps
+    val minHeight = if (columns) CuteTheme.sizes.buttonH else CuteTheme.sizes.tapMin
+    key(below) {
+        val more: @Composable (Modifier) -> Unit = { modifier ->
+            if (moreShown) {
+                MoreButton(onMore, modifier, moreFocus, minHeight)
+            } else if (columns) {
+                TallestOf(listOf { MoreButton({}, minHeight = minHeight) }, modifier) {}
+            } else {
+                Box(modifier)
+            }
+        }
+        ButtonGroup(
+            columns,
+            gameActions(
+                actions,
+                enabled = playing &&
+                    state.saveStatus.enablesGameActions &&
+                    state.confirmation == null,
+                more = more,
+                minHeight = minHeight
+            ),
+            Modifier.padding(
+                start = CuteTheme.spacing.space3,
+                end = CuteTheme.spacing.space3,
+                top = CuteTheme.spacing.space2
+            )
+        )
+    }
+}
+
+/**
+ * What comes to you, [stacked] after the band above (C35): the answers, Cancel, Retry or the
+ * next steps, as [columns] of full-width buttons or one row; nothing while playing. As in the
+ * one row, each [below] and [eyebrow] gets new controls (C32).
+ */
+@Composable
+private fun StackedAnswers(
+    below: BandBelow,
+    eyebrow: Eyebrow?,
+    columns: Boolean,
+    state: LocalGameUiState,
+    actions: BoardActions
+) {
+    if (below is BandBelow.Actions) return
+    key(below, eyebrow) {
+        ButtonGroup(
+            columns,
+            answers(
+                below,
+                actions,
+                enabled = state.saveStatus.enablesGameActions,
+                actionsEnabled = state.saveStatus.enablesGameActions && state.confirmation == null
+            ),
+            Modifier.padding(
+                start = CuteTheme.spacing.space3,
+                end = CuteTheme.spacing.space3,
+                top = CuteTheme.spacing.space4,
+                bottom = CuteTheme.spacing.space4
+            )
+        )
+    }
+}
+
+/** Agree draw, Resign, then [more], paused unless [enabled]. */
+private fun gameActions(
+    actions: BoardActions,
+    enabled: Boolean,
+    more: @Composable (Modifier) -> Unit,
+    minHeight: Dp? = null
+): List<@Composable (Modifier) -> Unit> = listOf(
+    { modifier ->
+        ActionButton(
+            stringResource(R.string.agree_draw),
+            actions.onAgreeDraw,
+            modifier,
+            enabled,
+            minHeight ?: CuteTheme.sizes.tapMin
+        )
+    },
+    { modifier ->
+        ActionButton(
+            stringResource(R.string.resign),
+            actions.onResign,
+            modifier,
+            enabled,
+            minHeight ?: CuteTheme.sizes.tapMin
+        )
+    },
+    more
+)
+
+/**
+ * What replaces the game actions for [below]: Take and Decline, Continue and Stop, Cancel,
+ * Retry, or the next steps after a game, with [more] beside Next game and New match when given.
+ */
+private fun answers(
+    below: BandBelow,
+    actions: BoardActions,
+    enabled: Boolean,
+    actionsEnabled: Boolean,
+    more: (@Composable (Modifier) -> Unit)? = null
+): List<@Composable (Modifier) -> Unit> = when (below) {
+    BandBelow.Actions -> emptyList()
+    is BandBelow.DoubleAnswers -> listOf(
+        { modifier ->
+            AnswerButton(
+                stringResource(R.string.take),
+                stringResource(R.string.play_for, points(below.stake * 2)),
+                actions.onTake,
+                modifier,
+                enabled
+            )
+        },
+        { modifier ->
+            AnswerButton(
+                stringResource(R.string.decline),
+                declineConsequence(below),
+                actions.onDecline,
+                modifier,
+                enabled
+            )
+        }
+    )
+    is BandBelow.AutomaticAnswers -> listOf(
+        { modifier ->
+            AnswerButton(
+                stringResource(R.string.automatic_continue),
+                stringResource(R.string.automatic_continue_effect, points(below.stake * 2)),
+                { actions.onAutomaticAnswer(true) },
+                modifier,
+                enabled
+            )
+        },
+        { modifier ->
+            AnswerButton(
+                stringResource(R.string.automatic_stop),
+                stringResource(R.string.automatic_stop_effect, pointsTotal(below.stake).shown),
+                { actions.onAutomaticAnswer(false) },
+                modifier,
+                enabled
+            )
+        }
+    )
+    is BandBelow.CancelPromotion -> listOf { modifier ->
+        ActionButton(
+            stringResource(R.string.promotion_cancel, below.square.name),
+            actions.onPromotionCancelled,
+            modifier
+        )
+    }
+    BandBelow.Retry -> listOf { modifier ->
+        NextStepButton(stringResource(R.string.retry), actions.onRetry, modifier)
+    }
+    BandBelow.NextSteps -> listOfNotNull(
+        { modifier: Modifier ->
+            NextStepButton(
+                stringResource(R.string.next_game),
+                actions.onNextGame,
+                modifier,
+                actionsEnabled
+            )
+        },
+        { modifier: Modifier ->
+            ActionButton(
+                stringResource(R.string.new_match),
+                actions.onNewMatch,
+                modifier,
+                actionsEnabled
+            )
+        },
+        more
+    )
+    BandBelow.MatchOverSteps -> listOf(
+        { modifier ->
+            NextStepButton(
+                stringResource(R.string.new_match),
+                actions.onNewMatch,
+                modifier,
+                actionsEnabled
+            )
+        },
+        { modifier -> ActionButton(stringResource(R.string.home), actions.onHome, modifier) }
+    )
+}
+
+/** More, which takes focus back, where it is, when the sheet closes (C33). */
+@Composable
+private fun MoreButton(
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester? = null,
+    minHeight: Dp = CuteTheme.sizes.tapMin
+) = ActionButton(
+    stringResource(R.string.more),
+    onMore,
+    if (focus == null) modifier else modifier.focusRequester(focus).focusInPlace(),
+    minHeight = minHeight
+)
 
 /**
  * What the cube does now (local-game, The cube as the control): offer while it is live on its
@@ -901,6 +1109,26 @@ private fun ConfirmBoardScreenPreview() {
                 saveStatus = SaveStatus.Idle,
                 game = GameRecord.New,
                 confirmation = Confirmation.Replace
+            ),
+            actions = BoardActions()
+        )
+    }
+}
+
+/** Stacked below the board (C35): a double to answer at 200% on a 360 × 640 phone. */
+@Preview(widthDp = 360, heightDp = 536, fontScale = 2f)
+@Composable
+private fun StackedBoardScreenPreview() {
+    CuteTheme {
+        BoardScreen(
+            state = LocalGameUiState(
+                saveStatus = SaveStatus.Idle,
+                game = GameRecord(
+                    Position.Opening,
+                    result = null,
+                    cube = DoublingCube(stake = 4, nextDoubler = Side.White, pending = true),
+                    matchScore = MatchScore(18, 22)
+                )
             ),
             actions = BoardActions()
         )
