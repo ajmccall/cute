@@ -1,13 +1,12 @@
 package md.alasdair.cute.onlinegame
 
 import md.alasdair.cute.chess.EndReason
-import md.alasdair.cute.chess.Piece
-import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.localgame.CubePlace
-import md.alasdair.cute.localgame.CubeState
-import md.alasdair.cute.localgame.CubeView
+import md.alasdair.cute.chess.kingSquare
+import md.alasdair.cute.game.CubePlace
+import md.alasdair.cute.game.CubeState
+import md.alasdair.cute.game.CubeView
 
 /**
  * What the online game screen says on this phone (online-game, Screens and surfaces): the band
@@ -35,6 +34,20 @@ data class OnlineBoardView(
     /** The squares of the move this phone sent that isn't confirmed: marked, never played. */
     val unconfirmed: Set<Square> = emptySet()
 ) {
+    /**
+     * This screen while the resign confirmation is open: the game actions, the cube, the answers
+     * and the board pause, as they do while a decision waits; the same as [of] with confirming.
+     */
+    fun whileConfirming(): OnlineBoardView = copy(
+        cube = if (cube.state == CubeState.Live) cube.copy(state = CubeState.Held) else cube,
+        cubeAnswers = false,
+        resignLive = false,
+        answers = null,
+        answersLive = false,
+        canMove = false,
+        locked = true
+    )
+
     companion object {
         /**
          * The screen for [state] with a [promotion] pending on that square, or while the resign
@@ -52,10 +65,10 @@ data class OnlineBoardView(
             val current = state.connection == Connection.Current && !confirming
             val playing = game.state == Snapshot.State.Playing
             val yourTurn = playing && position.sideToMove == seat
+            // Your move now: current, your turn, and no promotion choice open.
+            val yourMoveNow = current && yourTurn && promotion == null
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
-            val mayDouble = current &&
-                yourTurn &&
-                promotion == null &&
+            val mayDouble = yourMoveNow &&
                 !game.atMaximumStake &&
                 (game.nextDoubler == null || game.nextDoubler == seat)
             val answers = answersOf(game, seat, state.connection, promotion)
@@ -73,13 +86,13 @@ data class OnlineBoardView(
                 opponentTag = StripTag.ToMove.takeIf {
                     playing && position.sideToMove == seat.opponent
                 },
-                resignLive = current && yourTurn && promotion == null,
+                resignLive = yourMoveNow,
                 answers = answers,
                 answersLive = when (answers) {
                     OnlineAnswers.Retry, is OnlineAnswers.CancelPromotion -> true
                     else -> current
                 },
-                canMove = current && yourTurn && promotion == null,
+                canMove = yourMoveNow,
                 locked = offer != null ||
                     game.state == Snapshot.State.AwaitingAutomatic ||
                     promotion != null ||
@@ -116,18 +129,24 @@ data class OnlineBoardView(
             promotion: Square?
         ): OnlineAbove {
             val lastConfirmed = OnlineEyebrow.LastConfirmed
-            // A rejected action is said over the position as it was while play goes on; what
-            // now comes to you, a double, an automatic double or the result, outranks it.
-            val rejected = state.actionRejected && game.state == Snapshot.State.Playing
+            // A rejected action is said over the position as it was. While play goes on it is
+            // the headline; when the refresh lands on something that comes to you, a double,
+            // an automatic double or the result, it is said under that one's headline, so
+            // neither is lost (online-game#C38).
+            val rejected = state.actionRejected
             return when {
                 state.connection == Connection.Disconnected ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Disconnected)
                 state.connection == Connection.ActionPending ->
                     OnlineAbove(headline = OnlineHeadline.CheckingAction)
-                rejected -> OnlineAbove(headline = OnlineHeadline.Rejected)
+                rejected && game.state == Snapshot.State.Playing ->
+                    OnlineAbove(headline = OnlineHeadline.Rejected)
                 state.connection == Connection.Checking ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Checking)
                 promotion != null -> OnlineAbove(headline = OnlineHeadline.PromotePawn)
+                rejected -> game.aboveFor(seat, state).let { above ->
+                    above.copy(lines = listOf(OnlineLine.Rejected) + above.lines)
+                }
                 else -> game.aboveFor(seat, state)
             }
         }
@@ -234,9 +253,7 @@ data class OnlineBoardView(
                 Snapshot.State.Finished -> result?.reason == EndReason.Checkmate
                 else -> inCheck == true
             }
-            if (!marked) return null
-            val king = Piece(position.sideToMove, PieceType.King)
-            return position.board.entries.firstOrNull { it.value == king }?.key
+            return position.kingSquare().takeIf { marked }
         }
     }
 }
@@ -303,6 +320,12 @@ sealed interface OnlineHeadline {
 sealed interface OnlineLine {
     /** `check`: the caption under the turn. */
     data object Check : OnlineLine
+
+    /**
+     * `rejectedAction`, under the headline of a double, an automatic double or a result that
+     * the refresh after a rejection landed on.
+     */
+    data object Rejected : OnlineLine
 
     /** `youDoubled`: the offerer's caption, at the next [stake]. */
     data class YouDoubled(val stake: Int) : OnlineLine

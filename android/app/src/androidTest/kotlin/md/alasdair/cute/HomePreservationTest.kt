@@ -39,11 +39,12 @@ class HomePreservationTest {
                 CuteNavigation(
                     local = {
                         BoardRoute(
-                            remember {
+                            viewModel = remember {
                                 LocalGameViewModel(
                                     FileGameRepository(board.gameFile, Dispatchers.IO)
                                 )
-                            }
+                            },
+                            onHome = {}
                         )
                     },
                     online = { _, _, up ->
@@ -60,15 +61,22 @@ class HomePreservationTest {
         rule.onNodeWithText(text).performScrollTo().performClick()
     }
 
+    /** The system's edge-swipe Back, the gesture itself, from the board to Home. */
     private fun nativeBack() {
         nativeBackGesture()
         board.awaitText("Pass-and-play")
     }
 
+    /** Back through the activity's dispatcher, where the gesture isn't what's under test. */
+    private fun back() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        board.awaitText("Pass-and-play")
+    }
+
     private fun visitOtherMode() {
         choose("Online play")
-        rule.onNodeWithText("Sign in with Google").assertExists()
-        nativeBack()
+        board.awaitText("Sign in with Google")
+        back()
         choose("Pass-and-play")
     }
 

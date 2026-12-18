@@ -1,0 +1,188 @@
+package md.alasdair.cute.onlinegame
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import md.alasdair.cute.R
+import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.game.BandAboveText
+import md.alasdair.cute.game.Spoken
+import md.alasdair.cute.game.plain
+import md.alasdair.cute.game.points
+import md.alasdair.cute.game.pointsTotal
+import md.alasdair.cute.game.sideName
+
+/*
+ * The online board's words: what the band above and the strips say for an OnlineBoardView,
+ * from this phone's point of view, as shown and as screen readers hear them (online-game,
+ * Interface text).
+ */
+
+/** The band above for [above] on [seat]'s phone, as shown and as read. */
+@Composable
+internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
+    val opponent = sideName(seat.opponent)
+    val captions = mutableListOf<String>()
+    var reason: Spoken? = null
+    above.lines.forEach { line ->
+        when (line) {
+            OnlineLine.Check -> captions += stringResource(R.string.check)
+            OnlineLine.Rejected -> captions += stringResource(R.string.online_action_rejected)
+            is OnlineLine.YouDoubled ->
+                captions += stringResource(R.string.online_you_doubled, line.stake)
+            is OnlineLine.YouTook ->
+                captions +=
+                    stringResource(R.string.online_you_took, line.stake)
+            is OnlineLine.Took ->
+                captions += stringResource(R.string.took, sideName(line.side), line.stake)
+            OnlineLine.BothContinued -> captions += stringResource(R.string.online_both_continued)
+            is OnlineLine.YouChose ->
+                captions += stringResource(R.string.online_you_chose, onlineChoiceName(line.answer))
+            is OnlineLine.OnlyOneWins ->
+                reason = plain(stringResource(R.string.automatic_only_one, points(line.stake)))
+            is OnlineLine.Reason -> reason = plain(onlineReasonText(line, opponent))
+        }
+    }
+    return BandAboveText(
+        eyebrow = when (above.eyebrow) {
+            OnlineEyebrow.LastConfirmed -> stringResource(R.string.online_last_confirmed)
+            OnlineEyebrow.ChoiceIsPrivate -> stringResource(R.string.online_choice_private)
+            OnlineEyebrow.GameOver -> stringResource(R.string.game_over)
+            null -> null
+        },
+        signal = false,
+        headline = onlineHeadlineText(above.headline),
+        captions = captions,
+        reason = reason
+    )
+}
+
+/** The band above's headline, as shown and as read (online-game, Interface text). */
+@Composable
+internal fun onlineHeadlineText(headline: OnlineHeadline): Spoken = when (headline) {
+    OnlineHeadline.YourMove -> plain(stringResource(R.string.your_move))
+    is OnlineHeadline.ToMove -> plain(stringResource(R.string.turn, sideName(headline.side)))
+    is OnlineHeadline.Doubles ->
+        plain(stringResource(R.string.doubled, sideName(headline.offerer), headline.stake))
+    is OnlineHeadline.WaitingFor ->
+        plain(stringResource(R.string.online_waiting_for, sideName(headline.side)))
+    OnlineHeadline.AutomaticDouble -> plain(stringResource(R.string.automatic_title))
+    is OnlineHeadline.YouWin -> plain(
+        stringResource(R.string.online_you_win, points(headline.stake))
+    )
+    is OnlineHeadline.Wins ->
+        plain(stringResource(R.string.win_points, sideName(headline.side), points(headline.stake)))
+    is OnlineHeadline.Draw -> {
+        val each = pointsTotal(headline.stake)
+        Spoken(
+            stringResource(R.string.draw_each, each.shown),
+            stringResource(R.string.draw_each, each.spoken)
+        )
+    }
+    OnlineHeadline.Checking -> plain(stringResource(R.string.online_checking))
+    OnlineHeadline.CheckingAction -> plain(stringResource(R.string.online_action_checking))
+    OnlineHeadline.Disconnected -> plain(stringResource(R.string.online_disconnected))
+    OnlineHeadline.Rejected -> plain(stringResource(R.string.online_action_rejected))
+    OnlineHeadline.PromotePawn -> plain(stringResource(R.string.promotion))
+}
+
+/** The reason line on the finished board, naming the [opponent] by colour and you as you. */
+@Composable
+private fun onlineReasonText(line: OnlineLine.Reason, opponent: String): String =
+    when (line.reason) {
+        EndReason.Checkmate -> stringResource(R.string.ended_checkmate)
+        EndReason.Stalemate -> stringResource(R.string.ended_stalemate)
+        EndReason.InsufficientMaterial -> stringResource(R.string.ended_insufficient_material)
+        EndReason.Agreement -> stringResource(R.string.ended_agreed)
+        EndReason.Resignation -> if (line.byYou) {
+            stringResource(R.string.online_you_resigned)
+        } else {
+            stringResource(R.string.ended_resigned, opponent)
+        }
+        EndReason.DoubleDeclined -> if (line.byYou) {
+            stringResource(R.string.online_you_declined)
+        } else {
+            stringResource(R.string.online_declined_yours, opponent)
+        }
+        EndReason.OpponentStopped -> if (line.byYou) {
+            stringResource(R.string.online_you_stopped, opponent)
+        } else {
+            stringResource(R.string.online_you_continued, opponent)
+        }
+        EndReason.BothStopped -> stringResource(R.string.ended_both_stopped)
+    }
+
+@Composable
+private fun onlineChoiceName(answer: AutomaticAnswer) = stringResource(
+    when (answer) {
+        AutomaticAnswer.Continue -> R.string.automatic_continue
+        AutomaticAnswer.Stop -> R.string.automatic_stop
+    }
+)
+
+/** A strip's tag, as shown and read. */
+@Composable
+internal fun onlineTagText(tag: StripTag) = stringResource(
+    when (tag) {
+        StripTag.YourMove -> R.string.your_move
+        StripTag.ToMove -> R.string.to_move
+        StripTag.NotConfirmed -> R.string.online_not_confirmed
+        StripTag.Paused -> R.string.online_paused
+    }
+)
+
+/**
+ * The tallest things the band above ever holds, at this width and text size: a turn in check
+ * after a take, the offerer waiting, an automatic double before and after answering, the
+ * longest results, each prompt and result with a rejected action said under it, and the
+ * connection and action headlines.
+ */
+@Composable
+internal fun onlineAboveTemplates(): List<BandAboveText> {
+    val templates = listOf(
+        OnlineAbove(
+            headline = OnlineHeadline.ToMove(Side.Black),
+            lines = listOf(
+                OnlineLine.Check,
+                OnlineLine.Took(Side.Black, 64),
+                OnlineLine.BothContinued
+            )
+        ),
+        OnlineAbove(
+            headline = OnlineHeadline.Doubles(Side.Black, 64),
+            lines = listOf(OnlineLine.Rejected)
+        ),
+        OnlineAbove(
+            headline = OnlineHeadline.WaitingFor(Side.Black),
+            lines = listOf(OnlineLine.YouDoubled(64))
+        ),
+        OnlineAbove(
+            OnlineEyebrow.ChoiceIsPrivate,
+            OnlineHeadline.AutomaticDouble,
+            listOf(OnlineLine.Rejected, OnlineLine.OnlyOneWins(32))
+        ),
+        OnlineAbove(
+            OnlineEyebrow.ChoiceIsPrivate,
+            OnlineHeadline.WaitingFor(Side.Black),
+            listOf(
+                OnlineLine.YouChose(AutomaticAnswer.Continue),
+                OnlineLine.OnlyOneWins(32)
+            )
+        ),
+        OnlineAbove(
+            OnlineEyebrow.GameOver,
+            OnlineHeadline.Wins(Side.Black, 32),
+            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
+        ),
+        OnlineAbove(
+            OnlineEyebrow.GameOver,
+            OnlineHeadline.Draw(32),
+            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.BothStopped, byYou = false))
+        ),
+        OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
+        OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
+        OnlineAbove(headline = OnlineHeadline.CheckingAction),
+        OnlineAbove(headline = OnlineHeadline.Rejected)
+    )
+    return templates.map { onlineAboveText(it, Side.White) }
+}

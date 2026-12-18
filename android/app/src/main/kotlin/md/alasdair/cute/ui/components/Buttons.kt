@@ -1,13 +1,15 @@
 package md.alasdair.cute.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,18 +21,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /**
- * An answer to what the game asks (design: AnswerButtons): an `ink` button at least `answer-h`
- * high, its [label] in `button` at 18 and its [consequence] under it in `consequence`, `on-ink`
- * at 78%. Neither answer is primary; each is one button for screen readers. On a
- * [TapSafeguarded] screen its taps are guarded.
+ * An answer to what the game asks (design: AnswerButtons): Material's [Button] restyled from the
+ * tokens, `ink` and at least `answer-h` high, its [label] in `button` at 18 and its
+ * [consequence] under it in `consequence`, `on-ink` at 78%. Neither answer is primary; each is
+ * one button for screen readers. On a [TapSafeguarded] screen its taps are guarded.
  */
 @Composable
 fun AnswerButton(
@@ -41,33 +43,49 @@ fun AnswerButton(
     enabled: Boolean = true
 ) {
     val colors = CuteTheme.colors
-    Column(
-        modifier
-            .heightIn(min = CuteTheme.sizes.answerH)
-            .background(if (enabled) colors.ink else colors.disabledInk, controlShape())
-            .tapGuarded()
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = CuteTheme.spacing.space2),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+    Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = CuteTheme.sizes.answerH).tapGuarded(),
+        enabled = enabled,
+        shape = MaterialTheme.shapes.small,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = colors.ink,
+            contentColor = colors.onInk,
+            disabledContainerColor = colors.disabledInk,
+            disabledContentColor = colors.onInk
+        ),
+        elevation = null,
+        contentPadding = PaddingValues(
+            horizontal = ANSWER_PADDING,
+            vertical = CuteTheme.spacing.space2
+        )
     ) {
-        Text(
-            label,
-            style = CuteTheme.type.answer,
-            color = colors.onInk,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            consequence,
-            style = CuteTheme.type.consequence,
-            color = colors.onInk.copy(alpha = 0.78f),
-            textAlign = TextAlign.Center
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+        ) {
+            Text(
+                label,
+                style = CuteTheme.type.answer,
+                color = colors.onInk,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                consequence,
+                style = CuteTheme.type.consequence,
+                color = colors.onInk.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
-@Composable
-private fun controlShape() = RoundedCornerShape(CuteTheme.radii.sm)
+/** An answer button's padding at each side: narrow, so two fit a row on a small phone. */
+private val ANSWER_PADDING = 6.dp
+
+/** The design's dash, for a paused control or an unconfirmed square: 4 on, 3 off. */
+fun Density.designDash(): PathEffect =
+    PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
 
 /** A rectangular outline drawn inside the bounds, solid or dashed (design: paused). */
 @Composable
@@ -81,14 +99,7 @@ fun Modifier.outline(color: Color, width: Dp, dashed: Boolean = false): Modifier
             topLeft = Offset(stroke / 2, stroke / 2),
             size = Size(size.width - stroke, size.height - stroke),
             cornerRadius = CornerRadius(radius.toPx()),
-            style = Stroke(
-                width = stroke,
-                pathEffect = if (dashed) {
-                    PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
-                } else {
-                    null
-                }
-            )
+            style = Stroke(width = stroke, pathEffect = if (dashed) designDash() else null)
         )
     }
 }
@@ -98,8 +109,8 @@ fun Modifier.outline(color: Color, width: Dp, dashed: Boolean = false): Modifier
 private fun AnswerButtonPreview() {
     CuteTheme {
         Row(
-            Modifier.background(CuteTheme.colors.paper).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.background(CuteTheme.colors.paper).padding(CuteTheme.spacing.space3),
+            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)
         ) {
             AnswerButton("Take", "Play for 8 points", {}, Modifier.weight(1f))
             AnswerButton("Decline", "Black wins 4 points", {}, Modifier.weight(1f))

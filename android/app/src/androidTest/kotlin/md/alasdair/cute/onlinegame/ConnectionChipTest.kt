@@ -9,7 +9,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -40,6 +42,7 @@ class ConnectionChipTest {
     private val board = BoardHarness(rule)
 
     @Volatile private var failing = false
+
     private val reply = CountDownLatch(1)
 
     @Before fun enableAccessibilityChecks() = board.enableAccessibilityChecks()
@@ -88,7 +91,24 @@ class ConnectionChipTest {
         board.awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
     }
 
-    private fun launch() {
+    /**
+     * The chip is on the board and Waiting for opponent only: not on the screen that has no
+     * board to show, once the game couldn't be confirmed.
+     */
+    @Test
+    fun c38_aScreenWithNoBoardHasNoChip() {
+        failing = true
+        launch(awaitBoard = false)
+        board.awaitText("Couldn’t confirm the latest game state.")
+        rule.onNodeWithTag("connection").assertDoesNotExist()
+
+        failing = false
+        rule.onNodeWithText("Retry").performClick()
+        board.awaitStatus("Your move.")
+        chip("Connected")
+    }
+
+    private fun launch(awaitBoard: Boolean = true) {
         val game = JSONObject(
             InstrumentationRegistry.getInstrumentation().context.assets
                 .open("lookup-playing.json").bufferedReader().use { it.readText() }
@@ -103,9 +123,11 @@ class ConnectionChipTest {
         }
         val model = onlineGameViewModel(transport = transport)
         rule.setContent {
-            CuteTheme { DestinationWithUp(onUp = {}, content = { OnlineGameScreen(model) }) }
+            CuteTheme {
+                DestinationWithUp(onUp = {}, content = { OnlineGameScreen(model, onHome = {}) })
+            }
         }
-        board.awaitStatus("Your move.")
+        if (awaitBoard) board.awaitStatus("Your move.")
     }
 
     private fun chip(word: String) {

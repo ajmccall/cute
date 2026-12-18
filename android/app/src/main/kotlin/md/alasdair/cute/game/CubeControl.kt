@@ -1,4 +1,4 @@
-package md.alasdair.cute.localgame
+package md.alasdair.cute.game
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.ui.components.TapSafeguard
 import md.alasdair.cute.ui.components.outline
 import md.alasdair.cute.ui.theme.CuteTheme
 
@@ -239,13 +240,13 @@ private fun Modifier.touchArea(drawn: Dp, touch: Dp): Modifier = layout { measur
 
 /** Whether a tap coming down at [downAt] follows one lifted at [lastTapUp] closely enough. */
 private fun isSecondTap(lastTapUp: Long?, downAt: Long): Boolean =
-    lastTapUp != null && downAt - lastTapUp in 0..DOUBLE_TAP_MILLIS
+    lastTapUp != null && downAt - lastTapUp in 0..TapSafeguard.DOUBLE_TAP_MILLIS
+
+/** A cube let go this near a strip counts as let go on it (design: The cube, Gestures). */
+internal val CUBE_DROP_MARGIN = 24.dp
 
 /** A drag starts once the finger has moved this far (design: Input timing). */
 private val DRAG_START = 6.dp
-
-/** The second tap of a double-tap lands within this time of the first one's lift. */
-private const val DOUBLE_TAP_MILLIS = 360L
 
 /** A cube let go elsewhere returns to its place over this time. */
 private const val RETURN_MILLIS = 200
@@ -255,8 +256,8 @@ private const val RETURN_MILLIS = 200
 private fun CubeControlPreview() {
     CuteTheme {
         Row(
-            Modifier.background(CuteTheme.colors.paper).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            Modifier.background(CuteTheme.colors.paper).padding(CuteTheme.spacing.space3),
+            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4)
         ) {
             CubeControl(
                 CubeView(1, CubePlace.Free(Side.White), CubeState.Live),

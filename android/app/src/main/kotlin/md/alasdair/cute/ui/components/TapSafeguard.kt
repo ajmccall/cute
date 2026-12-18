@@ -89,7 +89,10 @@ class TapSafeguard internal constructor() {
     }
 
     companion object {
-        /** A second tap comes down within this time of the first one's lift. */
+        /**
+         * A second tap comes down within this time of the first one's lift (design: Input
+         * timing). The cube's double-tap uses the same time.
+         */
         const val DOUBLE_TAP_MILLIS = 360L
 
         /** And within this distance of it. */

@@ -94,7 +94,9 @@ class OnlineBoardTest {
         var cancelled = false
         val model =
             modelFor(ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) })
-        rule.setContent { CuteTheme { OnlineGameScreen(model, onCancel = { cancelled = true }) } }
+        rule.setContent {
+            CuteTheme { OnlineGameScreen(model, onCancel = { cancelled = true }, onHome = {}) }
+        }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Cancel waiting"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -110,7 +112,7 @@ class OnlineBoardTest {
                 HttpResponse(410, "{\"error\":\"gameExpired\"}")
             }
         )
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Your waiting game expired."))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -142,7 +144,7 @@ class OnlineBoardTest {
             repository.matchmake()
         }
         val model = OnlineGameViewModel("game-example", repository)
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) { model.uiState.value.connection == Connection.Disconnected }
         board.status().assertTextEquals("Couldn’t confirm the latest game state.")
             .assert(hasContentDescription("Last confirmed position", substring = true))
@@ -173,7 +175,7 @@ class OnlineBoardTest {
         }
         try {
             val model = modelFor(transport)
-            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+            rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
             assertTrue(started.await(5, TimeUnit.SECONDS))
             rule.runOnUiThread { model.retry() }
             rule.waitUntil(5000) { model.uiState.value.connection == Connection.Removed }
@@ -202,7 +204,7 @@ class OnlineBoardTest {
             }
             HttpResponse(200, fixture.toString())
         }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Your move"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -236,7 +238,7 @@ class OnlineBoardTest {
         }
         try {
             val model = modelFor(transport)
-            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+            rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
             rule.waitUntil(5000) {
                 rule.onAllNodes(androidx.compose.ui.test.hasText("Your move"))
                     .fetchSemanticsNodes().isNotEmpty()
@@ -272,7 +274,7 @@ class OnlineBoardTest {
                 }
                 HttpResponse(200, fixture.toString())
             }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(hasTestTag("status") and hasContentDescription("Your move. Check."))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -292,7 +294,7 @@ class OnlineBoardTest {
         val transport = ServiceTransport { _, _, _, _ ->
             HttpResponse(200, fixture.toString())
         }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         awaitHeadline("Your move")
         board.cube().assertContentDescriptionEquals("Doubling cube at 64, free.")
         board.assertCubeAction("Offer double", present = false)
@@ -315,7 +317,7 @@ class OnlineBoardTest {
         val transport = ServiceTransport { _, _, _, _ ->
             HttpResponse(200, fixture.toString())
         }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         awaitHeadline("Draw: ½ point each")
         board.status().assertContentDescriptionEquals(
             "Game over. Draw: half a point each. Insufficient material."
@@ -345,7 +347,7 @@ class OnlineBoardTest {
                 }
                 HttpResponse(200, fixture.toString())
             }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         awaitHeadline("White doubles to 2.")
         rule.onNodeWithText("Play for 2 points").assertExists()
         rule.onNodeWithText("Lose 1 point").assertExists()
@@ -373,7 +375,7 @@ class OnlineBoardTest {
                 HttpResponse(200, fixture.toString())
             }
         var model by mutableStateOf(modelFor(transport))
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
                 hasTestTag("status") and
@@ -412,7 +414,11 @@ class OnlineBoardTest {
         }
         var joinAnother = false
         rule.setContent {
-            CuteTheme { OnlineGameScreen(modelFor(transport), onJoinNew = { joinAnother = true }) }
+            CuteTheme {
+                OnlineGameScreen(modelFor(transport), onJoinNew = {
+                    joinAnother = true
+                }, onHome = {})
+            }
         }
         awaitHeadline("Draw: ½ point each")
         board.status().assertContentDescriptionEquals(
@@ -444,7 +450,7 @@ class OnlineBoardTest {
         val transport = ServiceTransport { _, _, _, _ ->
             HttpResponse(200, fixture.toString())
         }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         awaitHeadline("Black wins 1 point")
         board.status().assertContentDescriptionEquals("Game over. Black wins 1 point. Checkmate.")
         // The cube shows the final stake on the winner's strip, and can no longer be offered.
@@ -469,7 +475,7 @@ class OnlineBoardTest {
                 }
                 HttpResponse(200, fixture.toString())
             }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Your move"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -494,7 +500,9 @@ class OnlineBoardTest {
         }
         rule.setContent {
             CuteTheme {
-                OnlineGameScreen(modelFor(transport), onJoinNew = { joinRequested = true })
+                OnlineGameScreen(modelFor(transport), onJoinNew = {
+                    joinRequested = true
+                }, onHome = {})
             }
         }
         rule.waitUntil(5000) {
@@ -511,7 +519,7 @@ class OnlineBoardTest {
         fixture.getJSONObject("game").put("seat", "black")
             .put("names", JSONObject().put("white", JSONObject.NULL).put("black", "Grace"))
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(hasText("You are Black · Grace")).fetchSemanticsNodes().isNotEmpty()
         }
@@ -524,7 +532,7 @@ class OnlineBoardTest {
     fun whiteSeesItsCapturedNameAndColourWhileWaitingForAnOpponent() {
         val fixture = fixtureResponse("lookup-waiting.json")
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(hasText("Waiting for an opponent"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -538,7 +546,7 @@ class OnlineBoardTest {
     fun boardShowsTheOpponentsCapturedNameAndColourInPlayAndAfterTheFinish() {
         val fixture = fixtureResponse("lookup-playing.json")
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(hasContentDescription("Grace is Black")).fetchSemanticsNodes()
                 .isNotEmpty()
@@ -577,7 +585,7 @@ class OnlineBoardTest {
         }
         try {
             val model = modelFor(transport)
-            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+            rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
             rule.waitUntil(5000) { reads.get() >= 2 }
             board.status().assertTextEquals("Your move")
             rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
@@ -613,7 +621,7 @@ class OnlineBoardTest {
                 }
             }
         val model = modelFor(transport)
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("Your move")
@@ -672,7 +680,7 @@ class OnlineBoardTest {
             transport = transport,
             actions = actions
         )
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("Your move")
@@ -720,7 +728,7 @@ class OnlineBoardTest {
         var model by mutableStateOf(
             onlineGameViewModel(signIns, transport, actions = actions)
         )
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("Your move")
@@ -777,7 +785,7 @@ class OnlineBoardTest {
             transport = transport,
             actions = actions
         )
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("Your move")
@@ -885,7 +893,7 @@ class OnlineBoardTest {
         )
         runBlocking { repository.load() }
         val model = OnlineGameViewModel("game-example", repository)
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Retry"))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -922,7 +930,7 @@ class OnlineBoardTest {
                 }
             }
         val model = modelFor(transport)
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("Your move")
@@ -963,7 +971,7 @@ class OnlineBoardTest {
                 }
             }
         val model = modelFor(transport)
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(
                 androidx.compose.ui.test.hasText("Your move")
@@ -1003,7 +1011,7 @@ class OnlineBoardTest {
             HttpResponse(200, fixture.getJSONObject("response").toString())
         }
         val model = modelFor(transport)
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) { reads.get() >= 1 }
         rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
         val stoppedAt = reads.get()
@@ -1038,7 +1046,7 @@ class OnlineBoardTest {
             }
         try {
             val model = modelFor(transport)
-            rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+            rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
             rule.waitUntil(5000) { reads.get() >= 2 }
             board.status().assertTextEquals("Your move")
             rule.waitUntil(5000) { refreshStarted.count == 0L }
@@ -1229,5 +1237,5 @@ private fun OnlineBoard(game: Snapshot, seat: Side, current: Boolean, onMove: (M
             seat = seat,
             connection = if (current) Connection.Current else Connection.Disconnected
         ),
-        OnlineActions(onMove = onMove)
+        OnlineActions(onMove = onMove, onHome = {})
     )
