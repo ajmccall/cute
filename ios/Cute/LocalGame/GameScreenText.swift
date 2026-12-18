@@ -202,6 +202,23 @@ extension BoardText {
             : String(localized: "Doubling cube at \(stake), \(whereItIs).")
     }
 
+    /// "Double-tap, or drag it onto the board, to double to {next stake}.": the cube's hint while live.
+    static func cubeHint(nextStake: Int) -> String {
+        String(localized: "Double-tap, or drag it onto the board, to double to \(nextStake).")
+    }
+
+    /// The cube's hint while its player answers an offer.
+    static func cubeAnswerHint(offerer: PieceColor) -> String {
+        let offerer = side(offerer)
+        return String(localized: "Double-tap the cube, or drag it to your strip, to take. Drag it back to \(offerer) to decline.")
+    }
+
+    /// "{taker} took {stake}": the caption under the turn headline after a take, until the next move.
+    static func took(_ taker: PieceColor, stake: Int) -> String {
+        let taker = side(taker)
+        return String(localized: "\(taker) took \(stake)")
+    }
+
     /// "Final stake {stake}, to {winner}." or "Final stake {stake}, shared: {half stake} each.", the share spoken.
     static func cubeFinal(stake: Int, winner: PieceColor?) -> String {
         guard let winner else {

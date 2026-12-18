@@ -14,6 +14,23 @@ struct UITestHarness {
     /// Comma-separated `Fault` raw values, such as "read,write": those store operations fail for this launch.
     static let faultKey = "CUTE_UITEST_FAULT"
 
+    /// An absolute path where the app notes each haptic it gives, one line each, for the scenario to count.
+    static let hapticsFileKey = "CUTE_UITEST_HAPTICS_FILE"
+
+    /// Notes a haptic in the scenario's haptics file, when it names one.
+    static func noteHaptic() {
+        guard let path = ProcessInfo.processInfo.environment[hapticsFileKey] else { return }
+        let url = URL(filePath: path)
+        let line = Data("light\n".utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: line)
+        } else {
+            try? line.write(to: url)
+        }
+    }
+
     enum Fault: String {
         case read, write
     }

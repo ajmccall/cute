@@ -146,7 +146,7 @@ final class HomeUITests: XCTestCase {
     func testVoluntaryDoubleStaysPendingAcrossNativeBackOtherModeAndRelaunch() throws {
         let board = BoardRobot()
         board.launch(seedFile: DoublingUITests.savedGame("4k2r/8/8/8/8/8/4P3/R3K3 w - -", stake: 2, nextDoubler: "white"))
-        board.offerDouble.tap()
+        board.doubleTapCube()
         back(board.app, swipe: true)
         expectHome(board.app)
         board.app.staticTexts["Online play"].tap()
@@ -305,7 +305,7 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Pass-and-play"].waitForExistence(timeout: 10))
         app.staticTexts["Pass-and-play"].tap()
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
-        board.reveal([app.buttons["More"], app.buttons["Resign"], app.buttons["Agree draw"], app.buttons["Offer double"]])
+        board.reveal([app.buttons["More"], app.buttons["Resign"], app.buttons["Agree draw"]])
         try board.auditAccessibility()
     }
 

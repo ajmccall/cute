@@ -30,7 +30,7 @@ final class PortraitPlayUITests: XCTestCase {
 
         XCUIDevice.shared.orientation = .landscapeRight
         assertPortrait(board.app)
-        board.offerDouble.tap()
+        board.doubleTapCube()
         board.expectStatus("White to answer. Black doubles to 2.")
         XCTAssertTrue(board.isAtBottom("White"))
         XCTAssertEqual(board.square("e4").label, "e4, White pawn")
@@ -38,7 +38,7 @@ final class PortraitPlayUITests: XCTestCase {
         board.attachScreenshot(named: "local-game-C18-response", to: self)
 
         board.app.buttons["Take"].tap()
-        board.expectStatus("Black to move.")
+        board.expectStatus("Black to move. White took 2.")
         XCTAssertTrue(board.isAtBottom("Black"))
         assertPortrait(board.app)
         board.tap("e7", "e5")

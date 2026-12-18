@@ -20,6 +20,8 @@ struct GameBoard: View {
     let locked: Bool
     let summary: String
     let centreCube: CubeDisplay?
+    /// Does what the cube asks; true when it was done.
+    var performCube: (CubeAction) -> Bool = { _ in false }
     let promotion: Promotion?
     /// Whether squares take taps now; false while something sits over the board.
     let interactive: Bool
@@ -60,9 +62,7 @@ struct GameBoard: View {
                         .transition(.opacity.animation(.linear(duration: 0.15)))
                 }
                 if let centreCube {
-                    CubeView(stake: centreCube.stake, state: centreCube.state, size: Theme.cubeCentre)
-                        .accessibilityLabel(centreCube.label)
-                        .accessibilityIdentifier("cube")
+                    CubeControl(cube: centreCube, size: Theme.cubeCentre, perform: performCube)
                         .accessibilitySortPriority(1)
                         .position(x: width / 2, y: width / 2)
                 }

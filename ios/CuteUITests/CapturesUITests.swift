@@ -33,7 +33,7 @@ final class CapturesUITests: XCTestCase {
         board.attachScreenshot(named: "local-game-C16-C17", to: self)
 
         // Black offers: the board faces White, the responder, and the captures turn with it.
-        board.offerDouble.tap()
+        board.doubleTapCube()
         board.expectStatus("White to answer. Black doubles to 2.")
         XCTAssertTrue(board.isAtBottom("White"))
         XCTAssertTrue(board.capturesAreBelowTheBoard("White"))
@@ -46,7 +46,7 @@ final class CapturesUITests: XCTestCase {
 
         // Taken: Black, the offerer, moves again, and the queen's recapture evens the material.
         board.app.buttons["Take"].tap()
-        board.expectStatus("Black to move.")
+        board.expectStatus("Black to move. White took 2.")
         board.tap("d8", "d5")
         board.expectCaptures("Black", "Captured by Black: 1 pawn")
         XCTAssertFalse(board.advantage.exists)

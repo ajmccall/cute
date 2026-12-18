@@ -32,7 +32,7 @@ import Testing
         #expect(game.bandAbove == BandAboveContent(headline: "Black to move", caption: "Check",
                                                    spoken: "Black to move. Check."))
         #expect(game.checkedKing == Square("e8"))
-        #expect(game.bandBelow == .actions(canOfferDouble: true))
+        #expect(game.bandBelow == .actions)
         #expect(game.prompt == nil)
         #expect(!game.isBoardLocked)
     }
@@ -138,7 +138,8 @@ import Testing
             + "Decline: Black wins 4 points and the match.")
         #expect(game.isBoardLocked)
         #expect(game.cube == CubeDisplay(stake: 8, place: .centre, state: .offered,
-                                         label: "Doubling cube at 8, in the middle of the board, offered."))
+                                         label: "Doubling cube at 8, in the middle of the board, offered.",
+                                         control: .answer(responder: .white, offerer: .black)))
     }
 
     @Test func anAutomaticDoubleAsksEachPlayerPrivatelyTheSameWay() throws {
@@ -172,11 +173,51 @@ import Testing
         let game = try open(saved(), in: storage)
 
         #expect(game.cube == CubeDisplay(stake: 1, place: .strip(.white), state: .live,
-                                         label: "Doubling cube at 1, free."))
+                                         label: "Doubling cube at 1, free.", control: .double))
         game.offerDouble()
         game.takeDouble()
         #expect(game.cube == CubeDisplay(stake: 2, place: .strip(.black), state: .held,
                                          label: "Doubling cube at 2, on Black's side."))
+    }
+
+    // MARK: C8
+
+    @Test func afterATakeTheTakerIsNamedUnderTheTurnHeadlineUntilTheNextMove() throws {
+        let storage = try TemporaryStorage()
+        let game = try open(saved("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -"), in: storage)
+        game.offerDouble()
+        game.takeDouble()
+
+        #expect(game.bandAbove == BandAboveContent(headline: "Black to move", caption: "White took 2",
+                                                   spoken: "Black to move. White took 2."))
+        game.tap(Square("e7")!)
+        game.tap(Square("e5")!)
+        #expect(game.bandAbove == BandAboveContent(headline: "White to move", spoken: "White to move."))
+    }
+
+    @Test func aTakeInCheckIsReadAfterTheCheck() throws {
+        let storage = try TemporaryStorage()
+        // 1. e4 f5 2. Qh5+: Black, in check, doubles and White takes.
+        let game = try open(saved("rnbqkbnr/ppppp1pp/8/5p1Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq -", stake: 2,
+                                  nextDoubler: .black), in: storage)
+        game.offerDouble()
+        game.takeDouble()
+
+        #expect(game.bandAbove == BandAboveContent(headline: "Black to move", caption: "Check\nWhite took 4",
+                                                   spoken: "Black to move. Check. White took 4."))
+    }
+
+    @Test func aDeclineOrANewGameNamesNoTaker() throws {
+        let storage = try TemporaryStorage()
+        let game = try open(saved(), in: storage)
+        game.offerDouble()
+        game.takeDouble()
+        game.newMatch()
+        #expect(game.bandAbove.caption == nil)
+
+        game.offerDouble()
+        game.declineDouble()
+        #expect(game.bandAbove.caption == nil)
     }
 
     @Test func promotionReplacesTheRowWithCancelKeepingThePawn() throws {

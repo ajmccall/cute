@@ -8,11 +8,14 @@ struct BoardRobot {
     /// The scenario's own current-game file, kept across relaunches within the scenario.
     let gameFile = "uitest-\(UUID().uuidString).json"
 
+    /// Where the app notes each haptic it gives in this scenario, one line each.
+    let hapticsFile = NSTemporaryDirectory() + "uitest-haptics-\(UUID().uuidString).log"
+
     /// Launches the app on this scenario's game, optionally seeding a position or a whole saved file,
     /// or failing one store operation.
     func launch(seed fen: String? = nil, seedFile: String? = nil, fault: String? = nil) {
         app.terminate()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": gameFile]
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": gameFile, "CUTE_UITEST_HAPTICS_FILE": hapticsFile]
         if let fen { app.launchEnvironment["CUTE_UITEST_SEED_FEN"] = fen }
         if let seedFile { app.launchEnvironment["CUTE_UITEST_SEED_FILE"] = seedFile }
         if let fault { app.launchEnvironment["CUTE_UITEST_FAULT"] = fault }
@@ -24,10 +27,47 @@ struct BoardRobot {
         app.buttons["square-\(coordinate)"]
     }
 
-    var offerDouble: XCUIElement { app.buttons["Offer double"] }
-
-    /// The doubling cube, wherever it sits.
+    /// The doubling cube, wherever it sits: a button, enabled while it is live.
     var cube: XCUIElement { app.descendants(matching: .any)["cube"] }
+
+    /// A colour's strip, by its name: "White" or "Black".
+    func strip(_ color: String) -> XCUIElement {
+        app.staticTexts["strip-\(color.lowercased())"]
+    }
+
+    /// Offers a double, or takes one, by double-tapping the cube.
+    func doubleTapCube() {
+        cube.doubleTap()
+    }
+
+    /// Drags the cube from where it sits and lets go over the middle of the target.
+    func dragCube(to target: XCUIElement) {
+        dragCube(to: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+    }
+
+    func dragCube(to target: XCUICoordinate) {
+        cube.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: target, withVelocity: .default, thenHoldForDuration: 0.1)
+    }
+
+    /// Whether the cube sits at the end of this colour's strip, on the strip's line.
+    func cubeIsOnStrip(of color: String) -> Bool {
+        let cube = cube.frame, strip = strip(color).frame
+        return abs(cube.midY - strip.midY) < 12 && cube.minX > strip.maxX
+    }
+
+    /// Whether the cube sits in the middle of the board.
+    var cubeIsInTheMiddleOfTheBoard: Bool {
+        let board = app.descendants(matching: .any)["board"].frame
+        return abs(cube.frame.midX - board.midX) < 1 && abs(cube.frame.midY - board.midY) < 1
+    }
+
+    /// Waits until the app has given this many light haptics in the scenario.
+    func expectHaptics(_ expected: Int, file: StaticString = #filePath, line: UInt = #line) {
+        expectEventually(expected, "haptics", file: file, line: line) {
+            ((try? String(contentsOfFile: hapticsFile, encoding: .utf8)) ?? "").split(separator: "\n").count
+        }
+    }
 
     /// The open confirmation, over the board.
     var confirmation: XCUIElement { app.descendants(matching: .any)["confirmation"] }
@@ -265,8 +305,8 @@ struct BoardRobot {
             // Stock bordered buttons are reported as "partially" supporting Dynamic Type, though their labels
             // grow and wrap up to the largest accessibility size (checked by screenshot at
             // accessibility-extra-extra-extra-large).
-            // A game action dimmed because it can't be used now, such as Offer double for a side not entitled
-            // to it, keeps the stock disabled look; WCAG 1.4.3 sets no contrast for inactive controls.
+            // A game action dimmed because it can't be used now, such as Resign while a confirmation is open, keeps
+            // the stock disabled look; WCAG 1.4.3 sets no contrast for inactive controls.
             // A half is shown as ½ and spoken in words, "half a point" or "and a half" (local-game Interface text);
             // the audit measures the longer spoken label against the shown text and reports it clipped. Only a
             // label that is, from start to end, one of the spoken forms with a half in it is ignored
@@ -418,7 +458,7 @@ struct BoardRobot {
     }
 
     static let gameActions: Set<String> = [
-        "New match", "Next game", "Resign", "Agree draw", "Offer double", "Take", "Decline", "Continue", "Stop",
+        "New match", "Next game", "Resign", "Agree draw", "Take", "Decline", "Continue", "Stop",
         "More", "Home", "Retry", "Keep playing", "Start new match",
     ]
     /// Whether the label is one of the game's own buttons, which keep their look and wrap rather than taking the stock

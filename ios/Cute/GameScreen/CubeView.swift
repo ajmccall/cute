@@ -2,12 +2,14 @@ import SwiftUI
 
 /// The doubling cube as the design draws it (components/Cube): a square in its stake's heat with the numeral and six
 /// ticks, one filled per double, so the stake reads without colour. Its state shows without colour too: held flat with
-/// a solid border, live on a raised ink edge, offered dashed with a paper halo, an automatic double with a second ring.
-/// One accessibility element; the place that shows it gives it its label.
+/// a solid border, live on a raised ink edge, offered dashed with a paper halo (and raised for the player answering),
+/// an automatic double with a second ring. One accessibility element; `CubeControl` gives it its label and actions.
 struct CubeView: View {
     let stake: Int
     let state: CubeDisplay.State
     let size: CGFloat
+    /// Stands on its raised edge: its player can use it now.
+    var raised = false
 
     /// The doubling level: 0 at 1, 6 at 64.
     private var level: Int { min(6, max(0, Int(log2(Double(max(stake, 1))).rounded()))) }
@@ -33,7 +35,7 @@ struct CubeView: View {
                 : StrokeStyle(lineWidth: Theme.ruleStrong))
         }
         .background(alignment: .bottom) {
-            if state == .live {
+            if raised {
                 // The raised edge it stands on.
                 shape.fill(Theme.ink).offset(y: Theme.cubeRaise)
             }

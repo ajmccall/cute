@@ -1,3 +1,5 @@
+import Foundation
+
 /// What the band above the board says (docs/design GameScreen): an eyebrow, the headline, and a caption or reason line
 /// when needed. Either mode derives it from its game; the band draws it.
 nonisolated struct BandAboveContent: Equatable, Sendable {
@@ -47,9 +49,57 @@ nonisolated struct CubeDisplay: Equatable, Sendable {
         case automatic
     }
 
+    /// What the cube lets the player holding the phone do with it now (local-game, The cube as the control).
+    enum Control: Equatable, Sendable {
+        /// Nothing: every gesture and activation leaves it where it is.
+        case none
+        /// Live on its player's move: a double-tap, or a drag let go over the board, doubles.
+        case double
+        /// Offered, live for the responder: a double-tap, or a drag let go on the responder's strip, takes; a drag
+        /// let go on the offerer's strip declines.
+        case answer(responder: PieceColor, offerer: PieceColor)
+    }
+
     let stake: Int
     let place: Place
     let state: State
     /// The cube's screen-reader label.
     let label: String
+    var control: Control = .none
+
+    /// The screen-reader actions, in order: Offer double while live on its player's move, Take and Decline while
+    /// answering.
+    var actions: [CubeAction] {
+        switch control {
+        case .none: []
+        case .double: [.double]
+        case .answer: [.take, .decline]
+        }
+    }
+
+    /// What activating the cube does, the same as a double-tap: offer while live, take while answering.
+    var activation: CubeAction? { actions.first }
+
+    /// The screen-reader hint while the cube can be used.
+    @MainActor var hint: String? {
+        switch control {
+        case .none: nil
+        case .double: BoardText.cubeHint(nextStake: stake * 2)
+        case let .answer(_, offerer): BoardText.cubeAnswerHint(offerer: offerer)
+        }
+    }
+}
+
+/// What the cube does when a gesture or a screen-reader action on it acts.
+nonisolated enum CubeAction: Equatable, Sendable {
+    case double, take, decline
+
+    /// The screen-reader action's name.
+    var name: String {
+        switch self {
+        case .double: String(localized: "Offer double")
+        case .take: String(localized: "Take")
+        case .decline: String(localized: "Decline")
+        }
+    }
 }

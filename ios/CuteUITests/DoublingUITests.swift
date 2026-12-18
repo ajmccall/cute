@@ -1,6 +1,7 @@
 import XCTest
 
-/// The doubling cube on the running board: local-game C6 to C9, and C5 for a failed offer save.
+/// The doubling cube on the running board, the only doubling control: local-game C6 to C9 and C26 to C29, and C5
+/// for a failed offer save.
 final class DoublingUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -15,24 +16,133 @@ final class DoublingUITests: XCTestCase {
         return #"{"version": 2, "position": "\#(fen)", "result": \#(result), "stake": \#(stake), "nextDoubler": \#(doubler), "doublePending": \#(pending)}"#
     }
 
-    // MARK: C6
+    // MARK: C6, C26, C27, C28, C29
 
     @MainActor
-    func testAFreshGameShowsOnePointAndEitherPlayerCanOffer() throws {
+    func testAFreshMatchHasAFreeLiveCubeOnWhitesStripAsTheOnlyDoublingControl() throws {
         let board = BoardRobot()
         board.launch()
 
         board.expectStatus("White to move.")
         board.expectCube("Doubling cube at 1, free.")
-        XCTAssertTrue(board.offerDouble.isEnabled)
+        XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
+        XCTAssertTrue(board.isAtBottom("White"))
+        XCTAssertEqual(board.cube.elementType, .button)
+        XCTAssertTrue(board.cube.isEnabled)
+        XCTAssertFalse(board.app.buttons["Offer double"].exists)
+        // The cube's touch area is the platform's minimum, though it is drawn smaller.
+        XCTAssertEqual(board.cube.frame.size, CGSize(width: 44, height: 44))
         try board.auditAccessibility()
-        board.attachScreenshot(named: "local-game-C6", to: self)
+        board.attachScreenshot(named: "local-game-C6-C26", to: self)
 
-        // Black, on the next turn, can offer too.
+        // A single tap does nothing.
+        board.cube.tap()
+        Thread.sleep(forTimeInterval: 0.5)
+        board.expectStatus("White to move.")
+        board.expectCube("Doubling cube at 1, free.")
+
+        // Let go on its own strip, or off the board: it goes back and nothing happens.
+        board.dragCube(to: board.strip("White"))
+        board.expectStatus("White to move.")
+        XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
+        board.dragCube(to: board.app.staticTexts["status"])
+        board.expectStatus("White to move.")
+        XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
+        board.expectHaptics(0)
+
+        // A double-tap doubles at once, with one light haptic.
+        board.doubleTapCube()
+        try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
+        board.expectHaptics(1)
+        XCTAssertTrue(board.cubeIsInTheMiddleOfTheBoard)
+        XCTAssertTrue(board.cube.isEnabled)
+        try board.auditAccessibility()
+        board.attachScreenshot(named: "local-game-C7-C26-C28", to: self)
+
+        // A double-tap on the centre cube takes, with one light haptic.
+        board.doubleTapCube()
+        board.expectStatus("White to move. Black took 2.")
+        board.expectHaptics(2)
+        XCTAssertTrue(board.isAtBottom("White"))
+        board.expectCube("Doubling cube at 2, on Black's side.")
+        XCTAssertTrue(board.cubeIsOnStrip(of: "Black"))
+        XCTAssertFalse(board.cube.isEnabled)
+        try board.auditAccessibility()
+        board.attachScreenshot(named: "local-game-C8-C28", to: self)
+
+        // Held for White: nothing it does acts.
+        board.doubleTapCube()
+        board.dragCube(to: board.square("e4"))
+        board.expectStatus("White to move. Black took 2.")
+        board.expectHaptics(2)
+
+        // The caption lasts until the next move; then the cube is live on Black's turn.
         board.tap("e2", "e4")
         board.expectStatus("Black to move.")
-        board.expectCube("Doubling cube at 1, free.")
-        XCTAssertTrue(board.offerDouble.isEnabled)
+        XCTAssertTrue(board.cubeIsOnStrip(of: "Black"))
+        XCTAssertTrue(board.cube.isEnabled)
+        board.doubleTapCube()
+        board.expectStatus("White to answer. Black doubles to 4.")
+        board.expectHaptics(3)
+    }
+
+    @MainActor
+    func testDraggingALiveCubeOntoTheBoardDoubles() throws {
+        let board = BoardRobot()
+        board.launch()
+
+        board.dragCube(to: board.square("d5"))
+        try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
+        board.expectHaptics(1)
+    }
+
+    @MainActor
+    func testDraggingTheOfferedCubeToTheRespondersStripTakes() throws {
+        let board = BoardRobot()
+        board.launch()
+        board.doubleTapCube()
+        board.expectStatus("Black to answer. White doubles to 2.")
+
+        // Let go back over the board: nothing happens.
+        board.dragCube(to: board.square("b6"))
+        board.expectStatus("Black to answer. White doubles to 2.")
+        XCTAssertTrue(board.cubeIsInTheMiddleOfTheBoard)
+        board.expectHaptics(1)
+
+        board.dragCube(to: board.strip("Black"))
+        board.expectStatus("White to move. Black took 2.")
+        board.expectCube("Doubling cube at 2, on Black's side.")
+        board.expectHaptics(2)
+    }
+
+    @MainActor
+    func testDraggingTheOfferedCubeBackToTheOfferersStripDeclines() throws {
+        let board = BoardRobot()
+        board.launch()
+        board.doubleTapCube()
+        board.expectStatus("Black to answer. White doubles to 2.")
+
+        board.dragCube(to: board.strip("White"))
+        board.expectStatus("Game over. White wins 1 point. Black declined the double. White reaches 1 of 15.")
+        board.expectCube("Final stake 1, to White.")
+        board.expectHaptics(2)
+        try board.auditAccessibility()
+        board.attachScreenshot(named: "local-game-C9-C26-decline-by-drag", to: self)
+    }
+
+    @MainActor
+    func testTheAnswerButtonsGiveNoHaptic() throws {
+        let board = BoardRobot()
+        board.launch()
+        board.doubleTapCube()
+        board.expectStatus("Black to answer. White doubles to 2.")
+        board.app.buttons["Take"].tap()
+        board.expectStatus("White to move. Black took 2.")
+
+        board.launch(seedFile: Self.savedGame(Self.afterE4, stake: 1, nextDoubler: nil, pending: true))
+        board.app.buttons["Decline"].tap()
+        board.expectStatus("Game over. Black wins 1 point. White declined the double. Black reaches 1 of 15.")
+        board.expectHaptics(1)
     }
 
     @MainActor
@@ -44,38 +154,42 @@ final class DoublingUITests: XCTestCase {
         board.expectSquare("e4", "e4, White pawn")
         XCTAssertTrue(board.isAtBottom("Black"))
         board.expectCube("Doubling cube at 1, free.")
-        XCTAssertTrue(board.offerDouble.isEnabled)
+        XCTAssertTrue(board.cubeIsOnStrip(of: "Black"))
+        XCTAssertTrue(board.cube.isEnabled)
         try board.auditAccessibility()
     }
 
     @MainActor
-    func testAnOfferIsAllowedInCheckButNeverAtSixtyFourPoints() throws {
+    func testTheCubeIsLiveInCheckButNeverAtSixtyFourPoints() throws {
         let board = BoardRobot()
         board.launch(seed: "R3k3/8/8/8/8/8/8/4K3 b - -")
         board.expectStatus("Black to move. Check.")
-        XCTAssertTrue(board.offerDouble.isEnabled)
+        XCTAssertTrue(board.cube.isEnabled)
 
         board.launch(seedFile: Self.savedGame(Self.afterE4, stake: 64, nextDoubler: "black"))
         board.expectCube("Doubling cube at 64, on Black's side.")
-        XCTAssertFalse(board.offerDouble.isEnabled)
+        XCTAssertTrue(board.cubeIsOnStrip(of: "Black"))
+        XCTAssertFalse(board.cube.isEnabled)
         try board.auditAccessibility()
-        board.attachScreenshot(named: "local-game-C6-maximum", to: self)
-        board.offerDouble.tap()
-        XCTAssertFalse(board.confirmation.waitForExistence(timeout: 1))
+        board.attachScreenshot(named: "local-game-C6-C28-maximum", to: self)
+        board.doubleTapCube()
+        board.dragCube(to: board.square("d5"))
+        Thread.sleep(forTimeInterval: 0.5)
         board.expectStatus("Black to move.")
         XCTAssertFalse(board.app.buttons["Take"].exists)
+        board.expectHaptics(0)
     }
 
     // MARK: C7
 
     @MainActor
-    func testOfferDoubleMakesTheOfferAtOnceAndTheResponderAnswersEvenAfterReopening() throws {
+    func testTheOfferIsMadeAtOnceAndTheResponderAnswersEvenAfterReopening() throws {
         let board = BoardRobot()
         board.launch()
         board.tap("e2")
 
-        // One tap makes the offer: no confirmation, and the selection is cleared.
-        board.offerDouble.tap()
+        // The double is made at once: no confirmation, and the selection is cleared.
+        board.doubleTapCube()
         XCTAssertFalse(board.confirmation.waitForExistence(timeout: 1))
         try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
         try board.auditAccessibility()
@@ -90,6 +204,7 @@ final class DoublingUITests: XCTestCase {
 
         board.launch()
         try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
+        XCTAssertTrue(board.cube.isEnabled)
     }
 
     @MainActor
@@ -111,8 +226,8 @@ final class DoublingUITests: XCTestCase {
         board.launch()
         board.expectStatus("White to move.")
 
-        board.reveal([board.offerDouble])
-        board.offerDouble.tap()
+        board.reveal([board.cube])
+        board.doubleTapCube()
         try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
         // Reopening restores the decision.
         board.launch()
@@ -133,7 +248,7 @@ final class DoublingUITests: XCTestCase {
         try board.auditAccessibility(scrolledEdgeText: checkedEdgeText)
         board.app.buttons[taking ? "Take" : "Decline"].tap()
         if taking {
-            board.expectStatus("White to move.")
+            board.expectStatus("White to move. Black took 2.")
             board.expectCube("Doubling cube at 2, on Black's side.")
         } else {
             board.expectStatus("Game over. White wins 1 point. Black declined the double. White reaches 1 of 15.")
@@ -164,15 +279,15 @@ final class DoublingUITests: XCTestCase {
     func testTakingReturnsTheBoardToTheOffererAtTwiceTheStakeAndOnlyTheTakerMayRedouble() throws {
         let board = BoardRobot()
         board.launch(seed: Self.afterE4)
-        board.offerDouble.tap()
+        board.doubleTapCube()
         board.expectStatus("White to answer. Black doubles to 2.")
         XCTAssertTrue(board.isAtBottom("White"))
 
         board.app.buttons["Take"].tap()
-        board.expectStatus("Black to move.")
+        board.expectStatus("Black to move. White took 2.")
         XCTAssertTrue(board.isAtBottom("Black"))
         board.expectCube("Doubling cube at 2, on White's side.")
-        XCTAssertFalse(board.offerDouble.isEnabled)
+        XCTAssertFalse(board.cube.isEnabled)
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C8", to: self)
 
@@ -180,9 +295,9 @@ final class DoublingUITests: XCTestCase {
         board.tap("e7", "e5")
         board.expectStatus("White to move.")
         board.expectSquare("e5", "e5, Black pawn")
-        XCTAssertTrue(board.offerDouble.isEnabled)
+        XCTAssertTrue(board.cube.isEnabled)
 
-        board.offerDouble.tap()
+        board.doubleTapCube()
         board.expectStatus("Black to answer. White doubles to 4.")
         XCTAssertEqual(board.app.buttons["Take"].value as? String, "Play for 4 points")
         XCTAssertEqual(board.app.buttons["Decline"].value as? String, "White wins 2 points")
@@ -194,7 +309,7 @@ final class DoublingUITests: XCTestCase {
     func testDecliningEndsTheGameWithTheOffererWinningTheOldStake() throws {
         let board = BoardRobot()
         board.launch()
-        board.offerDouble.tap()
+        board.doubleTapCube()
         board.expectStatus("Black to answer. White doubles to 2.")
 
         board.app.buttons["Decline"].tap()
@@ -202,7 +317,7 @@ final class DoublingUITests: XCTestCase {
         board.expectCube("Final stake 1, to White.")
         board.expectSquare("e2", "e2, White pawn")
         XCTAssertFalse(board.app.buttons["Resign"].exists)
-        XCTAssertFalse(board.offerDouble.exists)
+        XCTAssertFalse(board.cube.isEnabled)
         board.tap("e2")
         board.expectValue(of: "e2", "")
         try board.auditAccessibility()
@@ -251,7 +366,6 @@ final class DoublingUITests: XCTestCase {
 
         board.expectStatus("Game over. Black wins. White resigned.")
         XCTAssertFalse(board.cube.exists)
-        XCTAssertFalse(board.offerDouble.exists)
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C9-before-cube", to: self)
     }
@@ -262,10 +376,13 @@ final class DoublingUITests: XCTestCase {
     func testAnOfferOrAnswerThatCannotBeSavedKeepsTheLastSavedGame() throws {
         let board = BoardRobot()
         board.launch(fault: "write")
-        board.offerDouble.tap()
+        board.doubleTapCube()
         board.expectStatus("Change not saved.")
         XCTAssertTrue(board.isAtBottom("White"))
         board.expectCube("Doubling cube at 1, free.")
+        // Nothing was doubled, so no haptic, and the cube waits for Retry.
+        board.expectHaptics(0)
+        XCTAssertFalse(board.cube.isEnabled)
         XCTAssertFalse(board.app.buttons["Take"].exists)
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C5-offer", to: self)
@@ -285,7 +402,7 @@ final class DoublingUITests: XCTestCase {
         board.launch()
         board.expectStatus("White to answer. Black doubles to 2.")
         board.app.buttons["Take"].tap()
-        board.expectStatus("Black to move.")
+        board.expectStatus("Black to move. White took 2.")
         board.expectCube("Doubling cube at 2, on White's side.")
     }
 }
