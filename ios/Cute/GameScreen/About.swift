@@ -28,6 +28,24 @@ enum About {
              file: "IBMPlexMono-OFL"),
     ]
 
+    /// A licence file's text with each hard-wrapped paragraph run on into one line, to wrap to the screen. Blank
+    /// lines, rules of dashes, and headings (lines with no lower-case letter) keep their own lines.
+    static func runOn(_ text: String) -> String {
+        func standsAlone(_ line: Substring) -> Bool {
+            line.isEmpty || line.allSatisfy { $0 == "-" } || !line.contains(where: \.isLowercase)
+        }
+        var result = ""
+        var previous: Substring?
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if let previous {
+                result += standsAlone(previous) || standsAlone(line) ? "\n" : " "
+            }
+            result += line
+            previous = line
+        }
+        return result
+    }
+
     /// "Version {version} ({build})", from the app's Info.plist.
     static func version(info: [String: Any]? = Bundle.main.infoDictionary) -> String {
         let version = info?["CFBundleShortVersionString"] as? String ?? ""
@@ -83,7 +101,7 @@ struct FontLicenceScreen: View {
 
     var body: some View {
         ScrollView {
-            Text(font.fullText ?? font.licence)
+            Text(font.fullText.map(About.runOn) ?? font.licence)
                 .typeStyle(.bodySmall)
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)

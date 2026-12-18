@@ -28,4 +28,31 @@ struct AboutTests {
             #expect(text.contains("SIL OPEN FONT LICENSE Version 1.1"))
         }
     }
+
+    /// The licence files are hard-wrapped at about 70 characters; shown, each paragraph runs on and wraps to the
+    /// screen, while headings and rules keep their own lines.
+    @Test func licenceTextRunsEachParagraphOnAndKeepsHeadingsAndRules() {
+        let file = """
+            ----------
+            SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+            ----------
+
+            PREAMBLE
+            The goals of the Open Font License (OFL) are to stimulate worldwide
+            development of collaborative font projects.
+
+            1) Neither the Font Software nor any of its individual components,
+            in Original or Modified Versions, may be sold by itself.
+            """
+        #expect(About.runOn(file) == """
+            ----------
+            SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+            ----------
+
+            PREAMBLE
+            The goals of the Open Font License (OFL) are to stimulate worldwide development of collaborative font projects.
+
+            1) Neither the Font Software nor any of its individual components, in Original or Modified Versions, may be sold by itself.
+            """)
+    }
 }

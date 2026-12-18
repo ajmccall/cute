@@ -23,6 +23,10 @@ struct MoreSheet<Settings: View, Match: View>: View {
     }
 
     @State private var shown = false
+    @State private var sheetHeight: CGFloat = 0
+    @State private var screenHeight: CGFloat = 0
+    /// Whether the sheet fills the screen, as at the largest text sizes, where it has no top edge to rule.
+    private var fillsScreen: Bool { sheetHeight >= screenHeight - 0.5 }
     @AccessibilityFocusState private var titleFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -35,9 +39,11 @@ struct MoreSheet<Settings: View, Match: View>: View {
                     .accessibilityHidden(true)
                 if shown {
                     BottomSheetPlacement { panel }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetHeight = $0 }
                         .transition(.move(edge: .bottom))
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
             .simultaneousGesture(edgeSwipeBack)
             .containerBackground(.clear, for: .navigation)
             .navigationTitle(MoreText.title)
@@ -92,7 +98,9 @@ struct MoreSheet<Settings: View, Match: View>: View {
         .padding(.bottom, Theme.space2)
         .background(alignment: .top) {
             Theme.white
-                .overlay(alignment: .top) { Rectangle().fill(Theme.ink).frame(height: Theme.ruleStrong) }
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Theme.ink).frame(height: Theme.ruleStrong).opacity(fillsScreen ? 0 : 1)
+                }
                 .ignoresSafeArea()
         }
         .accessibilityElement(children: .contain)
