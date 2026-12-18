@@ -122,6 +122,9 @@ struct OnlineBoardScreen: View {
             }
             .padding(.vertical)
         }
+        // Text scrolls no closer to the bar than this, clear of the named Back's glass shadow, until the
+        // redesigned online board replaces this layout.
+        .padding(.top, Theme.space2)
         .navigationDestination(isPresented: $joiningFreshGame) { OnlineJoinScreen(access: access) }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
