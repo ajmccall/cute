@@ -19,7 +19,9 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
         XCTAssertFalse(app.staticTexts["Grace is Black"].exists, "A waiting snapshot exposes no prospective opponent")
         try app.performAccessibilityAudit()
-        app.buttons["Cancel waiting"].tap()
+        let cancel = app.buttons["Cancel waiting"]
+        XCTAssertTrue(cancel.wait(for: \.isEnabled, toEqual: true, timeout: 10), "Cancel waiting is live once the game is current")
+        cancel.tap()
         XCTAssertTrue(app.staticTexts["Your waiting game was cancelled."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Join game"].exists)
         try app.performAccessibilityAudit()

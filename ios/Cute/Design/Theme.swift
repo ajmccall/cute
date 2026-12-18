@@ -103,6 +103,10 @@ nonisolated struct TypeStyle: Sendable {
     static let label = TypeStyle(.mono, 12, 1.2, 600, tracking: 0.06, .caption1, uppercase: true)
     static let labelSmall = TypeStyle(.mono, 11, 1.2, 600, tracking: 0.06, .caption2, uppercase: true)
     static let number = TypeStyle(.mono, 17, 1.1, 600, .headline)
+    /// `status` at 24, the title of the white notice outside a game (design system Banner).
+    static let noticeTitle = TypeStyle(.display, 24, 1.1, 700, tracking: -0.01, .largeTitle)
+    /// The seat line on Waiting for an opponent (design 1.6): 22 / 700, growing as Title 2 does.
+    static let seat = TypeStyle(.display, 22, 1.2, 700, .title2)
     /// The cube's numeral: 0.4 × the cube's side, following the cube rather than the text size.
     static func cube(side: CGFloat) -> TypeStyle {
         TypeStyle(.mono, side * 0.4, 0.9, 600, tracking: -0.02, .body, scales: false)
