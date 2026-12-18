@@ -15,8 +15,9 @@ import md.alasdair.cute.ui.components.OutsideGameScreen
 import md.alasdair.cute.ui.components.TopBarActions
 
 /**
- * The online game destination: waiting for an opponent, the board, or why there is neither,
- * with the connection chip at the end of the nav bar while there is a game. The board is
+ * The online game destination: waiting for an opponent, the board, or why there is neither.
+ * The connection chip is at the end of the nav bar on the board and while waiting, the
+ * surfaces the schema gives it (online-game, Screens and surfaces), and on no other. The board is
  * refreshed only while this destination is foreground-visible.
  */
 @Composable
@@ -31,11 +32,10 @@ fun OnlineGameScreen(
     LaunchedEffect(viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.refreshWhileVisible() }
     }
-    // The connection chip, at the end of the nav bar, while there is a game to be current.
-    state.connection.chip()?.let { chip -> TopBarActions { ConnectionChip(chip) } }
     val waiting = state.game?.takeIf { it.state == Snapshot.State.Waiting }
     val waitingSeat = state.seat
     if (waiting != null && waitingSeat != null) {
+        ConnectionChipInBar(state.connection)
         WaitingForOpponent(
             waitingSeat,
             waiting.names.of(waitingSeat),
@@ -62,6 +62,7 @@ fun OnlineGameScreen(
         NoBoard(state.connection, viewModel::retry)
         return
     }
+    ConnectionChipInBar(state.connection)
     OnlineBoardScreen(
         state,
         OnlineActions(
@@ -98,4 +99,10 @@ private fun NoBoard(connection: Connection, onRetry: () -> Unit) {
             else -> BodyText(stringResource(R.string.online_checking))
         }
     }
+}
+
+/** The connection chip at the end of the nav bar, while there is a game to be current. */
+@Composable
+private fun ConnectionChipInBar(connection: Connection) {
+    connection.chip()?.let { chip -> TopBarActions { ConnectionChip(chip) } }
 }
