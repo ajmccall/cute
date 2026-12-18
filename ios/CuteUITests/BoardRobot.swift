@@ -235,8 +235,8 @@ struct BoardRobot {
             let scrollBounds = scrollView.frame.intersection(window)
             let bar = app.navigationBars.firstMatch
             let top = max(scrollBounds.minY, bar.exists ? bar.frame.maxY : scrollBounds.minY)
-            // The scroll view may fill the whole window, including underneath native chrome.
-            let bottom = min(scrollBounds.maxY, window.maxY - 34)
+            // The scroll view may fill the whole window, including underneath native chrome and the home indicator.
+            let bottom = min(scrollBounds.maxY, window.maxY - homeIndicatorHeight)
             let viewport = CGRect(x: scrollBounds.minX, y: top, width: scrollBounds.width, height: bottom - top)
             let frames = elements.map(\.frame)
             if frames.allSatisfy({ !$0.isEmpty && viewport.contains($0) }) { return }
@@ -245,7 +245,7 @@ struct BoardRobot {
                 ? min(viewport.minY - bounds.minY, viewport.height / 2)
                 : max(viewport.maxY - bounds.maxY, -viewport.height / 2)
             let start = app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: viewport.midX, dy: viewport.midY))
+                .withOffset(CGVector(dx: Self.scrollX(in: viewport), dy: viewport.midY))
             // Compensate for the recognizer's initial movement threshold without overshooting
             // a small correction and clipping the next control at the opposite viewport edge.
             let drag = distance < 0 ? distance - 12 : distance + 12
@@ -253,6 +253,14 @@ struct BoardRobot {
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         XCTFail("Could not bring the complete group into view", file: file, line: line)
+    }
+
+    /// The bottom safe area: the home indicator's height, or nothing on a phone with a Home button. Read from the
+    /// runner's own window on the same screen.
+    var homeIndicatorHeight: CGFloat {
+        let window = app.windows.firstMatch.frame
+        return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first { $0.frame == window }?.safeAreaInsets.bottom ?? 34
     }
 
     /// The initial audit still checks every audit type. Contrast at a cropped scroll node is
@@ -290,14 +298,6 @@ struct BoardRobot {
             print("Covered deferred contrast \(identity): frame=\(checked.frame)")
         }
         try coverage.requireComplete()
-    }
-
-    /// Whether a text is one of an element's own texts. Matched by the tree, not by frames: the audit scrolls as it
-    /// goes, so the frames it reports needn't match the screen as it is when asked.
-    private func isText(_ label: String, inside identifier: String) -> Bool {
-        guard !label.isEmpty else { return false }
-        return app.descendants(matching: .any)[identifier].firstMatch.staticTexts
-            .matching(NSPredicate(format: "label ==[c] %@", label)).count > 0
     }
 
     private func performAudit(scrolledEdgeText: [XCUIElement], coverage: inout ScrollContrastCoverage<ScrollAuditIdentity>,
@@ -356,27 +356,11 @@ struct BoardRobot {
             // now and then reports its hit area too small while the glass settles; HomeUITests checks its size.
             let isSystemBackHitArea = issue.auditType == .hitRegion
                 && issue.element?.identifier == "BackButton" && (issue.element?.frame.height ?? 0) >= 44
-            // The ledger's captions grow with the text size and wrap in their thirds of the line, yet are reported as
-            // partly supporting it. How the ledger lays out at the largest sizes is the large-text ticket's (#179);
-            // only these captions, inside the ledger, are let through, and only for that report.
-            let isLedgerCaption = issue.auditType == .dynamicType && issue.compactDescription.contains("partially")
-                && ["MATCH TO", "WHITE", "BLACK"].contains((issue.element?.label ?? "").uppercased())
-                && isText(issue.element?.label ?? "", inside: "matchScore")
-            // The capitalised captions (the ledger's, and the eyebrow and caption in the band's heading) are now and
-            // then reported as text that "may be clipped at larger Dynamic Type sizes". They wrap instead (screenshots at
-            // accessibility-extra-extra-extra-large), and how the band lays out at those sizes is #179's. Only a text
-            // inside the ledger or the band's heading, never either whole, is let through, and only for that report.
-            let caption = issue.element?.label ?? ""
-            let isCaptionAtLargerSizes = issue.auditType == .textClipped
-                && issue.detailedDescription.contains("larger Dynamic Type sizes")
-                && !caption.isEmpty && issue.element?.elementType == .staticText
-                && !["status", "matchScore"].contains(issue.element?.identifier ?? "")
-                && (isText(caption, inside: "matchScore") || isText(caption, inside: "status"))
             // An open confirmation or More sheet is modal: screen readers stay in it, so the screen drawn around it is,
             // as meant, text they can't reach. Reported without an element, and only let through while one is open.
             let isBehindConfirmation = confirmationOpen && issue.element == nil
                 && issue.compactDescription.contains("Potentially inaccessible text")
-            let ignored = isUnnamedScrollClipping || isLedgerCaption || isCaptionAtLargerSizes || isBehindConfirmation || isSpokenHalfPoint || isSpokenLead || isSystemBackHitArea || isGameAction && (
+            let ignored = isUnnamedScrollClipping || isBehindConfirmation || isSpokenHalfPoint || isSpokenLead || isSystemBackHitArea || isGameAction && (
                 (issue.auditType == .dynamicType && issue.compactDescription.contains("partially"))
                 || (issue.auditType == .contrast && issue.element?.isEnabled == false))
             if ignored { return true }
@@ -469,12 +453,18 @@ struct BoardRobot {
                 ? min(viewport.minY - frame.minY, viewport.height / 2)
                 : max(viewport.maxY - frame.maxY, -viewport.height / 2)
             let start = app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: viewport.midX, dy: viewport.midY))
+                .withOffset(CGVector(dx: Self.scrollX(in: viewport), dy: viewport.midY))
             let drag = distance < 0 ? distance - 12 : distance + 12
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: drag)),
                         withVelocity: .slow, thenHoldForDuration: 0.1)
         }
         throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.budgetExhausted
+    }
+
+    /// Where a scrolling drag starts across the viewport: clear of its middle, where the stacked screen's board can
+    /// hold the offered cube, which a drag would move instead.
+    static func scrollX(in viewport: CGRect) -> CGFloat {
+        viewport.minX + viewport.width * 0.15
     }
 
     static let gameActions: Set<String> = [

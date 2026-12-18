@@ -160,6 +160,20 @@ import Testing
         #expect(CubeDisplay.Control.none.drop(at: CGPoint(x: 195, y: 518), on: targets) == nil)
     }
 
+    /// When the screen first stacks (local-game#C35), the arrangement round the board it replaces reports its places
+    /// last as it goes; they mustn't stand for the stacked screen's.
+    @Test func eachArrangementOfTheScreenKeepsItsOwnPlacesToLetGo() {
+        let arena = CubeArena()
+        arena.place(.strip(.white), at: CGRect(x: 0, y: 114, width: 375, height: 48), stacked: true)
+        arena.place(.strip(.white), at: CGRect(x: 0, y: 0, width: 375, height: 48), stacked: false)
+        arena.place(.board, at: CGRect(x: 0, y: 166, width: 375, height: 375), stacked: true)
+
+        let offered = CubeDisplay.Control.answer(responder: .black, offerer: .white)
+        #expect(offered.drop(at: CGPoint(x: 78, y: 138), on: arena.targets(stacked: true)) == .decline)
+        #expect(offered.drop(at: CGPoint(x: 78, y: 138), on: arena.targets(stacked: false)) == nil)
+        #expect(arena.targets(stacked: false).board.isNull)
+    }
+
     // MARK: C27
 
     @Test(arguments: [(CubeAction.double, "Offer double"), (.take, "Take"), (.decline, "Decline")])

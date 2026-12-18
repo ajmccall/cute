@@ -19,6 +19,8 @@ final class TapSafeguardUITests: XCTestCase {
         board.toggleAutomaticDoubles()
         board.tap("e2", "e4")
         board.expectStatus(choosing("White"))
+        // Fingers touch points on the screen: on a stacked screen (local-game#C35) the choices lie below the first one.
+        board.reveal([board.app.buttons["Continue"], board.app.buttons["Stop"]])
         return board
     }
 
@@ -68,9 +70,18 @@ final class TapSafeguardUITests: XCTestCase {
         let agreeDraw = board.app.buttons["Agree draw"].frame
         board.doubleTapCube()
         board.expectStatus("Black to answer. White doubles to 2.")
-        // Where Take and, once it has gone, Agree draw both lie.
-        let both = board.app.buttons["Take"].frame.intersection(agreeDraw)
-        XCTAssertFalse(both.isNull, "Take and Agree draw share no place")
+        let both: CGRect
+        if board.app.buttons["Agree draw"].exists {
+            // Stacked below the board (local-game#C35), Agree draw stays where it was, paused, and Take lies below the
+            // band above, where nothing takes its place.
+            board.reveal([board.app.buttons["Take"]])
+            both = board.app.buttons["Take"].frame
+            XCTAssertFalse(both.intersects(board.app.buttons["Agree draw"].frame), "Take where Agree draw is")
+        } else {
+            // Where Take and, once it has gone, Agree draw both lie.
+            both = board.app.buttons["Take"].frame.intersection(agreeDraw)
+            XCTAssertFalse(both.isNull, "Take and Agree draw share no place")
+        }
 
         try Fingers.tap(at: CGPoint(x: both.midX, y: both.midY))
         try Fingers.tap(at: CGPoint(x: both.midX + 3, y: both.midY + 2))

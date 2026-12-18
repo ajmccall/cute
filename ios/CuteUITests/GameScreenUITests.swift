@@ -22,6 +22,8 @@ final class GameScreenUITests: XCTestCase {
         XCTAssertEqual(frame.width, frame.height, accuracy: 0.5)
         XCTAssertEqual(frame.width, board.app.windows.firstMatch.frame.width, accuracy: 0.5)
         func expectSamePlace(_ state: String, file: StaticString = #filePath, line: UInt = #line) {
+            // A tap on a control below the first screen scrolls to it, as a person would, on a short phone.
+            StackedScreen(board).scrollToTop()
             XCTAssertEqual(board.boardFrame, frame, state, file: file, line: line)
         }
 
@@ -35,7 +37,7 @@ final class GameScreenUITests: XCTestCase {
         board.app.buttons["Resign"].tap()
         XCTAssertTrue(board.confirmation.waitForExistence(timeout: 5))
         // The confirmation is modal, so the board isn't read while it is open: it lies over the board instead.
-        XCTAssertTrue(frame.contains(board.confirmation.frame), "confirmation over the board")
+        XCTAssertTrue(board.boardFrame.contains(board.confirmation.frame), "confirmation over the board")
         board.keepPlaying()
         expectSamePlace("after the confirmation")
 
@@ -74,11 +76,13 @@ final class GameScreenUITests: XCTestCase {
         board.app.buttons["Continue"].tap()
         board.app.buttons["Stop"].tap()
         board.expectStatus("Game over. White wins 1 point. Automatic double: White continued, Black stopped. White reaches 1 of 15.")
+        StackedScreen(board).scrollToTop()
         XCTAssertEqual(board.boardFrame, frame, "game over")
 
         board.launch(fault: "write")
         board.app.buttons["Next game"].tap()
         board.expectStatus("Change not saved.")
+        StackedScreen(board).scrollToTop()
         XCTAssertEqual(board.boardFrame, frame, "save failure")
     }
 
@@ -88,6 +92,8 @@ final class GameScreenUITests: XCTestCase {
     func testTheBandBelowHoldsOneRowForEachState() throws {
         let board = BoardRobot()
         board.launch()
+        // Stacked below the board, the actions stay and the answers follow the band above (StackedLayoutUITests).
+        try XCTSkipIf(StackedScreen(board).isShortPhone, "a short phone stacks the bands below the board")
         let actions = ["Agree draw", "Resign", "More"]
         expectOneRow(board, actions)
         try board.auditAccessibility()
@@ -134,6 +140,8 @@ final class GameScreenUITests: XCTestCase {
     func testScreenReadersReadTheBandAboveTheStripsAndBoardThenTheRow() throws {
         let board = BoardRobot()
         board.launch(seedFile: MatchUITests.savedGame(white: 9, black: 11))
+        // Stacked below the board, the band above is still read first (StackedLayoutUITests).
+        try XCTSkipIf(StackedScreen(board).isShortPhone, "a short phone stacks the bands below the board")
         board.expectStatus("Black to move.")
         // One snapshot of the whole tree, in the order screen readers walk it.
         func identifiers(_ snapshot: any XCUIElementSnapshot) -> [String] {
@@ -184,6 +192,8 @@ final class GameScreenUITests: XCTestCase {
         board.expectStatus("Black to move. Check.")
         board.expectValue(of: "e8", "In check")
         board.expectValue(of: "e1", "")
+        // Stacked on a short phone (local-game#C35), the headline lies across the first screen's edge until scrolled.
+        board.reveal([board.app.staticTexts["status"]])
         try board.auditAccessibility()
         board.attachScreenshot(named: "local-game-C38", to: self)
 

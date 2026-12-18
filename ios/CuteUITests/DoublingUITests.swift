@@ -228,10 +228,10 @@ final class DoublingUITests: XCTestCase {
 
         board.reveal([board.cube])
         board.doubleTapCube()
-        try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
+        try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board, stacked: true)
         // Reopening restores the decision.
         board.launch()
-        try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board)
+        try expectBlackToAnswerAnOfferFromWhiteAtOnePoint(board, stacked: true)
         let checkedEdgeText = [
             board.app.staticTexts["status"], board.app.staticTexts["matchScore"],
             board.app.staticTexts["captures-white"], board.app.staticTexts["captures-black"],
@@ -256,7 +256,8 @@ final class DoublingUITests: XCTestCase {
     }
 
     @MainActor
-    private func expectBlackToAnswerAnOfferFromWhiteAtOnePoint(_ board: BoardRobot) throws {
+    private func expectBlackToAnswerAnOfferFromWhiteAtOnePoint(_ board: BoardRobot, stacked: Bool? = nil) throws {
+        let stacked = stacked ?? StackedScreen(board).isShortPhone
         board.expectStatus("Black to answer. White doubles to 2.")
         XCTAssertTrue(board.isAtBottom("Black"))
         board.expectSquare("e2", "e2, White pawn")
@@ -268,7 +269,12 @@ final class DoublingUITests: XCTestCase {
         board.expectCube("Doubling cube at 2, in the middle of the board, offered.")
         XCTAssertEqual(board.app.buttons["Take"].value as? String, "Play for 2 points")
         XCTAssertEqual(board.app.buttons["Decline"].value as? String, "White wins 1 point")
-        for action in ["New match", "Next game", "Resign", "Agree draw", "Offer double", "More"] {
+        // Stacked below the board, Agree draw and Resign stay where they are, paused (local-game#C35); otherwise the
+        // answers replace them (local-game#C31).
+        for action in stacked ? ["Resign", "Agree draw"] : [] {
+            XCTAssertFalse(board.app.buttons[action].isEnabled, action)
+        }
+        for action in ["New match", "Next game", "Offer double", "More"] + (stacked ? [] : ["Resign", "Agree draw"]) {
             XCTAssertFalse(board.app.buttons[action].exists, action)
         }
     }
@@ -316,7 +322,12 @@ final class DoublingUITests: XCTestCase {
         board.expectStatus("Game over. White wins 1 point. Black declined the double. White reaches 1 of 15.")
         board.expectCube("Final stake 1, to White.")
         board.expectSquare("e2", "e2, White pawn")
-        XCTAssertFalse(board.app.buttons["Resign"].exists)
+        // Stacked below the board on a short phone, the game actions stay, paused (local-game#C35).
+        if StackedScreen(board).isShortPhone {
+            XCTAssertFalse(board.app.buttons["Resign"].isEnabled)
+        } else {
+            XCTAssertFalse(board.app.buttons["Resign"].exists)
+        }
         XCTAssertFalse(board.cube.isEnabled)
         board.tap("e2")
         board.expectValue(of: "e2", "")

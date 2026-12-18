@@ -115,3 +115,22 @@ struct ButtonRow: Layout {
         return subviews.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0
     }
 }
+
+/// A row of buttons in the band below the board: side by side in a `ButtonRow`, and, when the bands stack below the
+/// board (local-game#C35), full width one under the other at accessibility text sizes, where side by side they would
+/// wrap word by word.
+struct BandButtons<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.stacksBands) private var stacked
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if stacked && dynamicTypeSize.isAccessibilitySize {
+            // Each as tall as its own label needs.
+            VStack(spacing: Theme.space2) { content }
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            ButtonRow { content }
+        }
+    }
+}
