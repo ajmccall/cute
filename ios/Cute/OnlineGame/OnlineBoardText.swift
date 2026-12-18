@@ -62,9 +62,18 @@ enum OnlineBoardText {
         return String(localized: "You are \(side) · \(name)")
     }
 
-    /// The opponent's captured name and colour, above the board.
+    /// The opponent's captured name and colour, on their strip above the board.
     static func opponentIdentity(name: String, side: PieceColor) -> String {
         let side = BoardText.side(side)
         return String(localized: "\(name) is \(side)")
+    }
+
+    /// This phone's player on their own strip, below the board.
+    static var you: String { String(localized: "You") }
+
+    /// Your strip as a screen reader announces it: "You, White".
+    static func youSpoken(side: PieceColor) -> String {
+        let side = BoardText.side(side)
+        return String(localized: "You, \(side)")
     }
 }

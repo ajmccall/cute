@@ -7,17 +7,64 @@ struct OnlineBoardScreen: View {
     @State private var joiningFreshGame = false
     @State private var confirmingResignation = false
 
+    /// Waiting for an opponent, and a game this phone has no confirmed state for, are screens outside a game.
+    private var showsBoard: Bool {
+        access.signedOutNotice == nil && game.reply != nil && game.reply?.game.state != .waiting
+    }
+
     var body: some View {
         Group {
             if let notice = access.signedOutNotice {
                 SignedOutMessage(notice: notice)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let reply = game.reply, reply.game.state == .waiting {
+                OnlineWaitingScreen(game: game, reply: reply)
+            } else if game.reply == nil {
+                noGameContent
             } else {
                 boardContent
             }
         }
-        .navigationTitle("Online play")
+        .navigationTitle(showsBoard ? String(localized: "Online play") : "")
         .navigationBarTitleDisplayMode(.inline)
+        .namedOnBack("Online play")
+        .navigationDestination(isPresented: $joiningFreshGame) { OnlineJoinScreen(access: access) }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await game.refreshWhileVisible()
+        }
+    }
+
+    /// No confirmed game to show: still checking, or it couldn't be confirmed, or the service says it's gone.
+    private var noGameContent: some View {
+        OutsideGameScreen(String(localized: "Online play")) {
+            switch game.connection {
+            case .checking, .unconfirmed:
+                OutsideGameParagraph(String(localized: "Checking game…"))
+            case .disconnected:
+                OutsideGameParagraph(String(localized: "Couldn’t confirm the latest game state."))
+            case .unavailable:
+                OutsideGameParagraph(removalText)
+            case .current:
+                EmptyView()
+            }
+        } buttons: {
+            switch game.connection {
+            case .disconnected:
+                Button("Retry") { Task { await game.refresh() } }
+                    .primaryButton()
+            case .unavailable:
+                Button("Join game") { joiningFreshGame = true }
+                    .primaryButton()
+            case .checking, .unconfirmed, .current:
+                EmptyView()
+            }
+        }
+    }
+
+    private var removalText: String {
+        if game.cancelled { return String(localized: "Your waiting game was cancelled.") }
+        if game.expired { return String(localized: "Your waiting game expired.") }
+        return String(localized: "This game is no longer available.")
     }
 
     private var boardContent: some View {
@@ -26,20 +73,6 @@ struct OnlineBoardScreen: View {
                 connectionStatus
                 if game.actionRejected { Text("Action not applied.") }
                 if let reply = game.reply {
-                    if reply.game.state == .waiting {
-                        Text("Waiting for an opponent")
-                            .font(.title2.weight(.semibold))
-                            .accessibilityAddTraits(.isHeader)
-                        if let name = reply.game.names.name(for: reply.seat) {
-                            Text(OnlineBoardText.waitingIdentity(side: reply.seat, name: name))
-                                .font(.body)
-                                .accessibilityIdentifier("waitingIdentity")
-                        }
-                        if game.connection == .current {
-                            Button("Cancel waiting") { Task { await game.cancelWaiting() } }
-                                .buttonStyle(.bordered).tint(.primary)
-                        }
-                    }
                     // A pending automatic decision shows both stakes in its own panel, and neither seat may offer.
                     if reply.game.state != .awaitingAutomatic {
                         Text(BoardText.stake(reply.game.stake))
@@ -86,11 +119,8 @@ struct OnlineBoardScreen: View {
                         AutomaticDecisionPanel(decision: decision, canAnswer: game.canAnswerAutomatic,
                                                answer: { answer in Task { await game.answerAutomatic(answer) } })
                     }
-                    if snapshot.state != .waiting, let opponentName = snapshot.names.opponentName(of: reply.seat) {
-                        Text(OnlineBoardText.opponentIdentity(name: opponentName, side: reply.seat.opponent))
-                            .font(.headline)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("opponentIdentity")
+                    if let opponentName = snapshot.names.opponentName(of: reply.seat) {
+                        OnlineStripName.opponent(name: opponentName, side: reply.seat.opponent)
                     }
                     let lead = MaterialLead(in: position)
                     CapturesView(side: reply.seat.opponent, captures: snapshot.captures, lead: lead)
@@ -100,6 +130,7 @@ struct OnlineBoardScreen: View {
                             Task { await game.move(to: square) }
                         } else { game.tap(square) }
                     }
+                    OnlineStripName.you(side: reply.seat)
                     CapturesView(side: reply.seat, captures: snapshot.captures, lead: lead)
                     // While the decision is pending no other game action is possible; its resolution stays
                     // readable beside the resumed or final board, without an acknowledgement.
@@ -121,11 +152,9 @@ struct OnlineBoardScreen: View {
             }
             .padding(.vertical)
         }
-        .navigationDestination(isPresented: $joiningFreshGame) { OnlineJoinScreen(access: access) }
-        .task(id: scenePhase) {
-            guard scenePhase == .active else { return }
-            await game.refreshWhileVisible()
-        }
+        // Text scrolled up to the bar doesn't fade under the named Back's glass (home#C12), so what is still in
+        // view keeps its contrast. #180 replaces this layout.
+        .scrollEdgeEffectHidden(true, for: .top)
         .alert(BoardText.confirmResign(game.position?.sideToMove ?? .white), isPresented: $confirmingResignation) {
             Button("Confirm", role: .destructive) { Task { await game.resign() } }
             Button("Cancel", role: .cancel) { }
