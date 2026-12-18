@@ -2,17 +2,13 @@ package md.alasdair.cute.onlinegame
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,14 +16,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -36,13 +36,18 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
@@ -53,8 +58,12 @@ import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.ActionButton
 import md.alasdair.cute.localgame.BoardFrame
+import md.alasdair.cute.localgame.ButtonGroup
+import md.alasdair.cute.localgame.CONFIRM_BELOW_FRAME_TOP
 import md.alasdair.cute.localgame.CUBE_DROP_MARGIN
 import md.alasdair.cute.localgame.ChessBoard
+import md.alasdair.cute.localgame.ConfirmPanel
+import md.alasdair.cute.localgame.ConfirmText
 import md.alasdair.cute.localgame.CubeControl
 import md.alasdair.cute.localgame.CubeControls
 import md.alasdair.cute.localgame.CubePlace
@@ -66,6 +75,8 @@ import md.alasdair.cute.localgame.GameStrip
 import md.alasdair.cute.localgame.NextStepButton
 import md.alasdair.cute.localgame.PromotionChoice
 import md.alasdair.cute.localgame.Spoken
+import md.alasdair.cute.localgame.StackWhenTight
+import md.alasdair.cute.localgame.actionsNeedColumn
 import md.alasdair.cute.localgame.boardSummary
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.materialAdvantage
@@ -78,6 +89,8 @@ import md.alasdair.cute.localgame.strip
 import md.alasdair.cute.ui.components.AnswerButton
 import md.alasdair.cute.ui.components.CapsLabel
 import md.alasdair.cute.ui.components.TallestOf
+import md.alasdair.cute.ui.components.TapSafeguarded
+import md.alasdair.cute.ui.components.focusInPlace
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /** What the online board's controls do; the screen decides when each is live. */
@@ -86,8 +99,8 @@ class OnlineActions(
     val onOfferDouble: () -> Unit = {},
     val onAnswerDouble: (take: Boolean) -> Unit = {},
     val onAnswerAutomatic: (continuePlay: Boolean) -> Unit = {},
+    /** Resigns, once the confirmation over the board has asked first. */
     val onResign: () -> Unit = {},
-    val onMore: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onJoinAnother: () -> Unit = {},
     val onHome: () -> Unit = {}
@@ -98,8 +111,11 @@ class OnlineActions(
  * phone's point of view: the band above, the opponent's strip, the board in its frame, your
  * strip, and the band below with the actions row, Resign and More, over the answer row, where
  * everything that comes to you appears. Each band is as tall as the tallest thing it ever
- * holds, so the board keeps its place in every state. The cube is the doubling control. A move
- * is only an intent: the board shows the confirmed position until the service confirms it.
+ * holds, so the board keeps its place in every state; when the bands can't fit round the
+ * full-width board, both stack below it (local-game#C35). The cube is the doubling control. A
+ * move is only an intent: the board shows the confirmed position until the service confirms
+ * it. Resign asks first over the board; More opens as a sheet. The screen has its own tap
+ * safeguard (local-game#C32).
  */
 @Composable
 fun OnlineBoardScreen(
@@ -107,6 +123,11 @@ fun OnlineBoardScreen(
     actions: OnlineActions,
     modifier: Modifier = Modifier
 ) {
+    TapSafeguarded { guard -> OnlineBoardContent(state, actions, modifier.then(guard)) }
+}
+
+@Composable
+private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, modifier: Modifier) {
     val game = state.game ?: return
     val seat = state.seat ?: return
     val position = game.position ?: return
@@ -116,9 +137,21 @@ fun OnlineBoardScreen(
         mutableStateOf<List<Move>>(emptyList())
     }
     val promoting = promotion.firstOrNull()
-    // Back cancels the promotion choice, as Cancel does, before it leaves the board.
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
+    var moreClosed by remember { mutableIntStateOf(0) }
+    val moreFocus = remember { FocusRequester() }
+    // The confirmation stays open only while Resign could act on it.
+    val canResign = OnlineBoardView.of(state, promoting?.from)?.resignLive == true
+    LaunchedEffect(canResign) { if (!canResign) confirming = false }
+    // Back cancels the promotion choice, as Cancel does, and closes the confirmation, as Keep
+    // playing does, before it leaves the board.
     BackHandler(enabled = promoting != null) { promotion = emptyList() }
-    val view = OnlineBoardView.of(state, promoting?.from) ?: return
+    BackHandler(enabled = confirming) { confirming = false }
+    // Closing More with Done or Back returns focus to More (local-game#C33).
+    LaunchedEffect(moreClosed) { if (moreClosed > 0) moreFocus.requestFocus() }
+    val confirmOpen = confirming && canResign
+    val view = OnlineBoardView.of(state, promoting?.from, confirmOpen) ?: return
     val above = aboveText(view.above, seat)
     val prompt = promptText(view, above)
     val focus = remember { FocusRequester() }
@@ -149,93 +182,205 @@ fun OnlineBoardScreen(
             onLetGo = travel::letGo
         )
     }
+    val heading = Modifier
+        .focusRequester(focus)
+        .focusInPlace()
+        .testTag("status")
+        .clearAndSetSemantics {
+            this.text = AnnotatedString(above.headline.shown)
+            contentDescription = prompt ?: above.spoken
+            heading()
+            liveRegion = LiveRegionMode.Polite
+        }
     val moves = game.legalMoves.filter { it.from == selection }
     val advantage = position.materialAdvantage()
     val opponent = seat.opponent
     val opponentName = game.names.of(opponent)
         ?.let { stringResource(R.string.online_opponent_identity, it, sideName(opponent)) }
         ?: sideName(opponent)
-    BoxWithConstraints(modifier.fillMaxSize().background(CuteTheme.colors.paper)) {
-        val viewport = maxHeight
-        Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            GameColumn(viewport, Modifier.onPlaced { travel.content = it }) {
-                BandAbove(above, spoken = prompt ?: above.spoken, focus = focus)
-                GameStrip(
-                    side = opponent,
-                    name = opponentName,
-                    captures = game.captures,
-                    advantage = advantage,
-                    tag = view.opponentTag?.let { tagText(it) },
-                    cube = cubeControl.takeIf { cubeOn(opponent) },
-                    modifier = Modifier
-                        .zIndex(if (cubeDragging && cubeOn(opponent)) 1f else 0f)
-                        .padding(bottom = CuteTheme.spacing.space1)
-                        .onPlaced { targets.top = it },
-                    longName = true
-                )
-                BoardFrame(
-                    Modifier
-                        .zIndex(if (cubeDragging && cubeOn(null)) 1f else 0f)
-                        .onPlaced { targets.frame = it }
-                ) {
-                    ChessBoard(
-                        position = position,
-                        bottomSide = seat,
-                        selection = selection,
-                        destinations = moves.map { it.to }.toSet(),
-                        enabled = view.canMove,
-                        onSquareTapped = { square ->
-                            val chosen = moves.filter { it.to == square }
-                            if (chosen.isNotEmpty()) {
-                                selection = null
-                                if (chosen.any { it.promotion != null }) {
-                                    promotion = chosen.filter { it.promotion != null }
-                                } else {
-                                    actions.onMove(chosen.first())
-                                }
-                            } else {
-                                selection = square.takeIf { from ->
-                                    game.legalMoves.any { it.from == from }
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        check = view.check,
-                        locked = view.locked,
-                        summary = boardSummary(seat, above.headline.spoken, position)
-                    )
-                    if (cubeOn(null)) {
-                        Box(Modifier.align(Alignment.Center)) {
-                            cubeControl(CuteTheme.sizes.cubeCentre)
-                        }
-                    }
-                    if (promoting != null) {
-                        PromotionChoice(promoting.to, seat, seat) { type ->
-                            val move = promotion.firstOrNull { it.promotion == type }
-                            promotion = emptyList()
-                            move?.let(actions.onMove)
-                        }
-                    }
+    val you = stringResource(R.string.online_you)
+    val youSpoken = stringResource(R.string.online_you_spoken, sideName(seat))
+    val strip: @Composable (Side, Boolean, Modifier) -> Unit = { side, twoLines, stripModifier ->
+        val yours = side == seat
+        GameStrip(
+            side = side,
+            name = if (yours) you else opponentName,
+            captures = game.captures,
+            advantage = advantage,
+            tag = (if (yours) view.yourTag else view.opponentTag)?.let { tagText(it) },
+            cube = cubeControl.takeIf { cubeOn(side) },
+            modifier = stripModifier.zIndex(if (cubeDragging && cubeOn(side)) 1f else 0f),
+            nameSpoken = if (yours) youSpoken else opponentName,
+            longName = !yours,
+            twoLines = twoLines
+        )
+    }
+    var frameTop by remember { mutableIntStateOf(0) }
+    val frame: @Composable () -> Unit = {
+        BoardFrame(
+            Modifier
+                .zIndex(if (cubeDragging && cubeOn(null)) 1f else 0f)
+                .onPlaced {
+                    frameTop = it.positionInParent().y.roundToInt()
+                    targets.frame = it
                 }
-                GameStrip(
-                    side = seat,
-                    name = stringResource(R.string.online_you),
-                    nameSpoken = stringResource(R.string.online_you_spoken, sideName(seat)),
-                    captures = game.captures,
-                    advantage = advantage,
-                    tag = view.yourTag?.let { tagText(it) },
-                    cube = cubeControl.takeIf { cubeOn(seat) },
-                    modifier = Modifier
-                        .zIndex(if (cubeDragging && cubeOn(seat)) 1f else 0f)
-                        .padding(top = CuteTheme.spacing.space1)
-                        .onPlaced { targets.bottom = it }
-                )
-                BandBelow(view, actions, onCancelPromotion = { promotion = emptyList() })
+        ) {
+            ChessBoard(
+                position = position,
+                bottomSide = seat,
+                selection = selection,
+                destinations = moves.map { it.to }.toSet(),
+                enabled = view.canMove,
+                onSquareTapped = { square ->
+                    val chosen = moves.filter { it.to == square }
+                    if (chosen.isNotEmpty()) {
+                        selection = null
+                        if (chosen.any { it.promotion != null }) {
+                            promotion = chosen.filter { it.promotion != null }
+                        } else {
+                            actions.onMove(chosen.first())
+                        }
+                    } else {
+                        selection = square.takeIf { from ->
+                            game.legalMoves.any { it.from == from }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+                check = view.check,
+                locked = view.locked,
+                summary = boardSummary(seat, above.headline.spoken, position),
+                unconfirmed = view.unconfirmed
+            )
+            if (cubeOn(null)) {
+                Box(Modifier.align(Alignment.Center)) {
+                    cubeControl(CuteTheme.sizes.cubeCentre)
+                }
             }
-            travel.InTransit()
+            if (promoting != null) {
+                PromotionChoice(promoting.to, seat, seat) { type ->
+                    val move = promotion.firstOrNull { it.promotion == type }
+                    promotion = emptyList()
+                    move?.let(actions.onMove)
+                }
+            }
         }
     }
+    val onCancelPromotion = { promotion = emptyList() }
+    val onResign = { confirming = true }
+    val onMore = { moreOpen = true }
+    val spacing = CuteTheme.spacing
+    BoxWithConstraints(modifier.fillMaxSize().background(CuteTheme.colors.paper)) {
+        val viewport = maxHeight
+        // The largest-text layout (two-line strips, full-width actions) starts where
+        // pass-and-play's three game actions no longer fit one row, so both modes switch at the
+        // same text size: Resign and More alone would still fit at 200%.
+        val columns = actionsNeedColumn(
+            listOf(R.string.agree_draw, R.string.resign, R.string.more).map { stringResource(it) },
+            maxWidth
+        )
+        StackWhenTight(
+            viewport,
+            columns,
+            bands = listOf({ TallestOf(aboveTemplates()) {} }, { BandBelowTemplate() })
+        ) { stacked ->
+            Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                val topStrip = Modifier
+                    .padding(bottom = spacing.space1)
+                    .onPlaced { targets.top = it }
+                val bottomStrip = Modifier
+                    .padding(top = spacing.space1)
+                    .onPlaced { targets.bottom = it }
+                if (stacked) {
+                    // The band above sits below the actions row, and is still read first.
+                    Column(
+                        Modifier
+                            .onPlaced { travel.content = it }
+                            .semantics { isTraversalGroup = true }
+                    ) {
+                        strip(opponent, columns, topStrip)
+                        frame()
+                        strip(seat, columns, bottomStrip)
+                        ActionsRow(
+                            view,
+                            columns,
+                            onResign,
+                            onMore,
+                            moreFocus,
+                            Modifier.padding(
+                                start = spacing.space3,
+                                end = spacing.space3,
+                                top = spacing.space2
+                            )
+                        )
+                        BandAboveContent(
+                            above,
+                            Modifier.semantics {
+                                isTraversalGroup = true
+                                traversalIndex = -1f
+                            },
+                            heading = heading,
+                            stacked = true
+                        )
+                        AnswerRow(
+                            view,
+                            columns,
+                            actions,
+                            onCancelPromotion,
+                            Modifier.padding(
+                                start = spacing.space3,
+                                end = spacing.space3,
+                                top = spacing.space4,
+                                bottom = spacing.space4
+                            )
+                        )
+                    }
+                } else {
+                    GameColumn(viewport, Modifier.onPlaced { travel.content = it }) {
+                        TallestOf(aboveTemplates()) { BandAboveContent(above, heading = heading) }
+                        strip(opponent, false, topStrip)
+                        frame()
+                        strip(seat, false, bottomStrip)
+                        BandBelow(view, actions, onCancelPromotion, onResign, onMore, moreFocus)
+                    }
+                }
+                travel.InTransit()
+                if (confirmOpen) {
+                    ConfirmPanel(
+                        resignText(seat, game.stake),
+                        onConfirm = {
+                            confirming = false
+                            actions.onResign()
+                        },
+                        onCancel = { confirming = false },
+                        Modifier
+                            .offset {
+                                IntOffset(0, frameTop + CONFIRM_BELOW_FRAME_TOP.roundToPx())
+                            }
+                            .padding(horizontal = spacing.space6)
+                    )
+                }
+            }
+        }
+    }
+    if (moreOpen) {
+        OnlineMoreSheet(
+            onDone = {
+                moreOpen = false
+                moreClosed++
+            }
+        )
+    }
 }
+
+/** The resign confirmation (`confirmResign`) for [seat] at [stake]. */
+@Composable
+private fun resignText(seat: Side, stake: Int) = ConfirmText(
+    stringResource(R.string.resign),
+    stringResource(R.string.confirm_resign, sideName(seat)),
+    stringResource(R.string.confirm_resign_consequence, sideName(seat.opponent), points(stake)),
+    stringResource(R.string.resign)
+)
 
 /** The band above the board as shown, and as a screen reader reads it. */
 private class AboveText(
@@ -244,49 +389,48 @@ private class AboveText(
     val captions: List<String>,
     val reason: Spoken?
 ) {
-    /** Eyebrow, headline, captions and reason line, as one phrase. */
+    /**
+     * Eyebrow, headline, captions and reason line, as one phrase, each ending in a full stop
+     * unless it ends in an ellipsis.
+     */
     val spoken: String get() = (
         listOfNotNull(eyebrow, headline.spoken.removeSuffix(".")) +
             captions + listOfNotNull(reason?.spoken?.removeSuffix("."))
-        ).joinToString(". ", postfix = ".")
+        ).joinToString(" ") { if (it.endsWith("…")) it else "$it." }
 }
 
 /**
  * What's happening (design: GameScreen, above): an eyebrow, the headline in `status`, its
- * captions and reason line, bottom-aligned 8 above the opponent's strip and as tall as the
- * tallest state it holds. Screen readers read it as one heading, announced as it changes.
+ * captions and reason line, bottom-aligned 8 above the opponent's strip. The [heading] modifier
+ * goes on all of it, which screen readers read as one heading, announced as it changes.
+ * [stacked] below the actions row (local-game#C35), it starts at the top at its own height.
  */
 @Composable
-private fun BandAbove(text: AboveText, spoken: String, focus: FocusRequester) {
-    TallestOf(templates = aboveTemplates()) {
-        BandAboveContent(
-            text,
-            Modifier
-                .focusRequester(focus)
-                .focusable()
-                .testTag("status")
-                .clearAndSetSemantics {
-                    this.text = AnnotatedString(text.headline.shown)
-                    contentDescription = spoken
-                    heading()
-                    liveRegion = LiveRegionMode.Polite
-                }
-        )
-    }
-}
-
-@Composable
-private fun BandAboveContent(text: AboveText, modifier: Modifier = Modifier) {
+private fun BandAboveContent(
+    text: AboveText,
+    modifier: Modifier = Modifier,
+    heading: Modifier = Modifier,
+    stacked: Boolean = false
+) {
     val colors = CuteTheme.colors
+    val spacing = CuteTheme.spacing
     Column(
-        Modifier.fillMaxSize().padding(
-            start = CuteTheme.spacing.space3,
-            end = CuteTheme.spacing.space3,
-            bottom = CuteTheme.spacing.space2
-        ),
-        verticalArrangement = Arrangement.Bottom
+        if (stacked) {
+            modifier.fillMaxWidth().padding(
+                start = spacing.space3,
+                end = spacing.space3,
+                top = spacing.space4
+            )
+        } else {
+            modifier.fillMaxSize().padding(
+                start = spacing.space3,
+                end = spacing.space3,
+                bottom = spacing.space2
+            )
+        },
+        verticalArrangement = if (stacked) Arrangement.Top else Arrangement.Bottom
     ) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(heading, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             text.eyebrow?.let { CapsLabel(it) }
             Column {
                 Text(text.headline.shown, style = CuteTheme.type.status, color = colors.ink)
@@ -308,8 +452,8 @@ private fun BandAboveContent(text: AboveText, modifier: Modifier = Modifier) {
 
 /**
  * The tallest things the band above ever holds, at this width and text size: a turn in check
- * after a take, the offerer waiting, an answered automatic double, the longest result, and the
- * longest connection headline under its eyebrow.
+ * after a take, the offerer waiting, an automatic double before and after answering, the
+ * longest results, and the connection and action headlines.
  */
 @Composable
 private fun aboveTemplates(): List<@Composable () -> Unit> {
@@ -322,9 +466,15 @@ private fun aboveTemplates(): List<@Composable () -> Unit> {
                 OnlineLine.BothContinued
             )
         ),
+        OnlineAbove(headline = OnlineHeadline.Doubles(Side.Black, 64)),
         OnlineAbove(
             headline = OnlineHeadline.WaitingFor(Side.Black),
             lines = listOf(OnlineLine.YouDoubled(64))
+        ),
+        OnlineAbove(
+            OnlineEyebrow.ChoiceIsPrivate,
+            OnlineHeadline.AutomaticDouble,
+            listOf(OnlineLine.OnlyOneWins(32))
         ),
         OnlineAbove(
             OnlineEyebrow.ChoiceIsPrivate,
@@ -339,7 +489,15 @@ private fun aboveTemplates(): List<@Composable () -> Unit> {
             OnlineHeadline.Wins(Side.Black, 32),
             listOf(OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
         ),
-        OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected)
+        OnlineAbove(
+            OnlineEyebrow.GameOver,
+            OnlineHeadline.Draw(32),
+            listOf(OnlineLine.Reason(EndReason.BothStopped, byYou = false))
+        ),
+        OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
+        OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
+        OnlineAbove(headline = OnlineHeadline.CheckingAction),
+        OnlineAbove(headline = OnlineHeadline.Rejected)
     )
     val texts = templates.map { aboveText(it, Side.White) }
     return texts.map { text -> { BandAboveContent(text) } }
@@ -494,107 +652,198 @@ private fun promptText(view: OnlineBoardView, above: AboveText): String? {
 private fun BandBelow(
     view: OnlineBoardView,
     actions: OnlineActions,
-    onCancelPromotion: () -> Unit
+    onCancelPromotion: () -> Unit,
+    onResign: () -> Unit,
+    onMore: () -> Unit,
+    moreFocus: FocusRequester
 ) {
-    val row = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
-    val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
+    BandBelowLayout(
+        actionsRow = { ActionsRow(view, false, onResign, onMore, moreFocus) },
+        answers = { AnswerRow(view, false, actions, onCancelPromotion) }
+    )
+}
+
+/** The band below as tall as it ever is, measured to decide the stacked layout. */
+@Composable
+private fun BandBelowTemplate() = BandBelowLayout(
+    actionsRow = {
+        ButtonGroup(
+            false,
+            listOf(
+                { modifier -> ActionButton(stringResource(R.string.resign), {}, modifier) },
+                { modifier -> ActionButton(stringResource(R.string.more), {}, modifier) }
+            )
+        )
+    },
+    answers = {}
+)
+
+@Composable
+private fun BandBelowLayout(actionsRow: @Composable () -> Unit, answers: @Composable () -> Unit) {
+    val spacing = CuteTheme.spacing
     Column(
         Modifier.fillMaxWidth().padding(
-            start = CuteTheme.spacing.space3,
-            end = CuteTheme.spacing.space3,
-            top = CuteTheme.spacing.space2,
-            bottom = CuteTheme.spacing.space2
+            start = spacing.space3,
+            end = spacing.space3,
+            top = spacing.space2,
+            bottom = spacing.space2
         ),
-        verticalArrangement = gap
+        verticalArrangement = Arrangement.spacedBy(spacing.space2)
     ) {
-        Row(row.testTag("actions"), horizontalArrangement = gap) {
-            ActionButton(
-                stringResource(R.string.resign),
-                actions.onResign,
-                Modifier.weight(1f).fillMaxHeight(),
-                enabled = view.resignLive
-            )
-            ActionButton(
-                stringResource(R.string.more),
-                actions.onMore,
-                Modifier.weight(1f).fillMaxHeight()
-            )
-        }
+        actionsRow()
         val templates: List<@Composable () -> Unit> = listOf(
             OnlineAnswers.Double(32),
             OnlineAnswers.Automatic(32, 64),
             OnlineAnswers.Retry,
             OnlineAnswers.CancelPromotion(Square.of("a7")),
             OnlineAnswers.NextSteps
-        ).map { template -> { AnswerRow(template, true, OnlineActions(), {}) } }
+        ).map { template ->
+            { ButtonGroup(false, answerButtons(template, true, OnlineActions(), {})) }
+        }
         TallestOf(templates, Modifier.testTag("answers")) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                view.answers?.let { AnswerRow(it, view.answersLive, actions, onCancelPromotion) }
-            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) { answers() }
         }
     }
 }
 
+/**
+ * The actions row (online-game#C36): Resign, live only on your turn while nothing waits and
+ * otherwise paused in place, and More, always live; as [columns] of full-width buttons at the
+ * largest text sizes. Resign becomes a new control whenever it changes, so a touch already on
+ * it can't act on it (local-game#C32). More takes focus back, where it is, when the sheet
+ * closes.
+ */
+@Composable
+private fun ActionsRow(
+    view: OnlineBoardView,
+    columns: Boolean,
+    onResign: () -> Unit,
+    onMore: () -> Unit,
+    moreFocus: FocusRequester,
+    modifier: Modifier = Modifier
+) {
+    val minHeight = if (columns) CuteTheme.sizes.buttonH else CuteTheme.sizes.tapMin
+    ButtonGroup(
+        columns,
+        listOf(
+            { buttonModifier ->
+                key(view.resignLive) {
+                    ActionButton(
+                        stringResource(R.string.resign),
+                        onResign,
+                        buttonModifier,
+                        enabled = view.resignLive,
+                        minHeight = minHeight
+                    )
+                }
+            },
+            { buttonModifier ->
+                ActionButton(
+                    stringResource(R.string.more),
+                    onMore,
+                    buttonModifier.focusRequester(moreFocus).focusInPlace(),
+                    minHeight = minHeight
+                )
+            }
+        ),
+        modifier.testTag("actions")
+    )
+}
+
+/**
+ * The answer row (online-game#C36): what comes to you, as [columns] or one row, or nothing.
+ * What it holds for each prompt are new controls, never the last ones reused, so a touch on
+ * one can't act on the next (local-game#C32).
+ */
 @Composable
 private fun AnswerRow(
+    view: OnlineBoardView,
+    columns: Boolean,
+    actions: OnlineActions,
+    onCancelPromotion: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val answers = view.answers ?: return
+    key(answers, view.answersLive) {
+        ButtonGroup(
+            columns,
+            answerButtons(answers, view.answersLive, actions, onCancelPromotion),
+            modifier
+        )
+    }
+}
+
+/**
+ * The buttons for [answers]: Take and Decline, Continue and Stop, each with its consequence;
+ * Retry; Cancel during promotion; or Join another game and Home on the finished board.
+ */
+private fun answerButtons(
     answers: OnlineAnswers,
     live: Boolean,
     actions: OnlineActions,
     onCancelPromotion: () -> Unit
-) {
-    val row = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
-    val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
-    val cell = Modifier.fillMaxHeight()
-    when (answers) {
-        is OnlineAnswers.Double -> Row(row, horizontalArrangement = gap) {
+): List<@Composable (Modifier) -> Unit> = when (answers) {
+    is OnlineAnswers.Double -> listOf(
+        { modifier ->
             AnswerButton(
                 stringResource(R.string.take),
                 stringResource(R.string.play_for, points(answers.stake * 2)),
                 { actions.onAnswerDouble(true) },
-                cell.weight(1f),
+                modifier,
                 live
             )
+        },
+        { modifier ->
             AnswerButton(
                 stringResource(R.string.decline),
                 stringResource(R.string.online_lose, points(answers.stake)),
                 { actions.onAnswerDouble(false) },
-                cell.weight(1f),
+                modifier,
                 live
             )
         }
-        is OnlineAnswers.Automatic -> Row(row, horizontalArrangement = gap) {
+    )
+    is OnlineAnswers.Automatic -> listOf(
+        { modifier ->
             AnswerButton(
                 stringResource(R.string.automatic_continue),
                 stringResource(R.string.automatic_continue_effect, points(answers.proposed)),
                 { actions.onAnswerAutomatic(true) },
-                cell.weight(1f),
+                modifier,
                 live
             )
+        },
+        { modifier ->
             AnswerButton(
                 stringResource(R.string.automatic_stop),
                 stringResource(R.string.automatic_stop_effect, pointsTotal(answers.stake).shown),
                 { actions.onAnswerAutomatic(false) },
-                cell.weight(1f),
+                modifier,
                 live
             )
         }
-        OnlineAnswers.Retry ->
-            NextStepButton(stringResource(R.string.retry), actions.onRetry, Modifier.fillMaxWidth())
-        is OnlineAnswers.CancelPromotion -> ActionButton(
+    )
+    OnlineAnswers.Retry -> listOf { modifier ->
+        NextStepButton(stringResource(R.string.retry), actions.onRetry, modifier)
+    }
+    is OnlineAnswers.CancelPromotion -> listOf { modifier ->
+        ActionButton(
             stringResource(R.string.promotion_cancel, answers.square.name),
             onCancelPromotion,
-            Modifier.fillMaxWidth()
+            modifier
         )
-        OnlineAnswers.NextSteps -> Row(row, horizontalArrangement = gap) {
+    }
+    OnlineAnswers.NextSteps -> listOf(
+        { modifier ->
             NextStepButton(
                 stringResource(R.string.online_join_another),
                 actions.onJoinAnother,
-                cell.weight(1f),
+                modifier,
                 live
             )
-            ActionButton(stringResource(R.string.home), actions.onHome, cell.weight(1f))
-        }
-    }
+        },
+        { modifier -> ActionButton(stringResource(R.string.home), actions.onHome, modifier) }
+    )
 }
 
 /**

@@ -31,18 +31,25 @@ data class OnlineBoardView(
     /** Whether the board is dimmed: while a decision waits and during promotion. */
     val locked: Boolean,
     /** The king marked in check while the game is played, or the mated king on the result. */
-    val check: Square?
+    val check: Square?,
+    /** The squares of the move this phone sent that isn't confirmed: marked, never played. */
+    val unconfirmed: Set<Square> = emptySet()
 ) {
     companion object {
         /**
-         * The screen for [state] with a [promotion] pending on that square, or null without a
-         * confirmed position and Seat to show.
+         * The screen for [state] with a [promotion] pending on that square, or while the resign
+         * confirmation is open, [confirming]; null without a confirmed position and Seat to
+         * show. Either one pauses the game actions and the cube, as a decision does.
          */
-        fun of(state: OnlineGameState, promotion: Square? = null): OnlineBoardView? {
+        fun of(
+            state: OnlineGameState,
+            promotion: Square? = null,
+            confirming: Boolean = false
+        ): OnlineBoardView? {
             val game = state.game ?: return null
             val seat = state.seat ?: return null
             val position = game.position ?: return null
-            val current = state.connection == Connection.Current
+            val current = state.connection == Connection.Current && !confirming
             val playing = game.state == Snapshot.State.Playing
             val yourTurn = playing && position.sideToMove == seat
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
@@ -52,6 +59,7 @@ data class OnlineBoardView(
                 !game.atMaximumStake &&
                 (game.nextDoubler == null || game.nextDoubler == seat)
             val answers = answersOf(game, seat, state.connection, promotion)
+                .takeUnless { confirming }
             return OnlineBoardView(
                 above = aboveOf(state, game, seat, promotion),
                 cube = game.cubeView(seat, mayDouble),
@@ -74,8 +82,10 @@ data class OnlineBoardView(
                 canMove = current && yourTurn && promotion == null,
                 locked = offer != null ||
                     game.state == Snapshot.State.AwaitingAutomatic ||
-                    promotion != null,
-                check = game.checkedKing()
+                    promotion != null ||
+                    confirming,
+                check = game.checkedKing(),
+                unconfirmed = state.unconfirmedMove?.let { setOf(it.from, it.to) }.orEmpty()
             )
         }
 
@@ -106,14 +116,17 @@ data class OnlineBoardView(
             promotion: Square?
         ): OnlineAbove {
             val lastConfirmed = OnlineEyebrow.LastConfirmed
+            // A rejected action is said over the position as it was while play goes on; what
+            // now comes to you, a double, an automatic double or the result, outranks it.
+            val rejected = state.actionRejected && game.state == Snapshot.State.Playing
             return when {
                 state.connection == Connection.Disconnected ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Disconnected)
                 state.connection == Connection.ActionPending ->
-                    OnlineAbove(lastConfirmed, OnlineHeadline.CheckingAction)
+                    OnlineAbove(headline = OnlineHeadline.CheckingAction)
+                rejected -> OnlineAbove(headline = OnlineHeadline.Rejected)
                 state.connection == Connection.Checking ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Checking)
-                state.actionRejected -> OnlineAbove(headline = OnlineHeadline.Rejected)
                 promotion != null -> OnlineAbove(headline = OnlineHeadline.PromotePawn)
                 else -> game.aboveFor(seat, state)
             }
@@ -334,4 +347,15 @@ sealed interface OnlineAnswers {
 
     /** Join another game and Home, on the finished board. */
     data object NextSteps : OnlineAnswers
+}
+
+/** What the connection chip says (online-game, Connection chip): the word carries the state. */
+enum class ConnectionChipState { Connected, Checking, Offline }
+
+/** The connection chip for this connection, or none once there is no game to be current. */
+fun Connection.chip(): ConnectionChipState? = when (this) {
+    Connection.Current -> ConnectionChipState.Connected
+    Connection.Checking, Connection.ActionPending -> ConnectionChipState.Checking
+    Connection.Disconnected -> ConnectionChipState.Offline
+    Connection.Removed, Connection.Expired, Connection.Cancelled, Connection.SignedOut -> null
 }
