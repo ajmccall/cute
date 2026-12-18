@@ -20,6 +20,7 @@
     <string name="online_waiting_identity">You are %1$s · %2$s</string>
     <string name="online_next_game">Next game</string>
     <string name="online_ready">%1$s ready</string>
+    <string name="online_not_ready">%1$s not ready</string>
     <string name="online_waiting_ready">Waiting for your opponent</string>
     <string name="online_join_another_match">Join another match</string>
     <string name="online_match_win">You won the match</string>

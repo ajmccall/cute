@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -113,21 +114,32 @@ class OnlineMatchServiceTest {
             transport.assertRetriedExactly()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
             rule.onNodeWithText("Join another match").assertDoesNotExist()
+            assertVisible("Ada not ready", "Grace not ready")
 
             transport.arm("nextGame")
             tap("Next game")
             await("Retry")
             val firstReady = lookup(client, first)
             assertEquals(true, firstReady.game.match.ready?.of(initial.seat))
+            assertVisible("Ada not ready", "Grace not ready")
+            rule.onNodeWithText("Next game").assertIsNotEnabled()
             tap("Retry")
-            await("Ada ready")
-            await("Waiting for your opponent")
+            assertVisible("Ada ready", "Grace not ready", "Waiting for your opponent")
             transport.assertRetriedExactly()
             rule.onNodeWithText("Next game").assertDoesNotExist()
+
+            rule.runOnIdle { repository = phone(peer) }
+            openEntry()
+            tap("Resume online match")
+            assertVisible("Ada ready", "Grace not ready", "Next game")
+            rule.onNodeWithText("Waiting for your opponent").assertDoesNotExist()
+            rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+
             rule.runOnIdle { repository = phone(first) }
             openEntry()
             tap("Resume online match")
-            await("Waiting for your opponent")
+            assertVisible("Ada ready", "Grace not ready", "Waiting for your opponent")
+            rule.onNodeWithText("Next game").assertDoesNotExist()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
 
             val advanced = client.move(
@@ -202,6 +214,13 @@ class OnlineMatchServiceTest {
 
     private fun await(text: String) {
         rule.waitUntil(15_000) { rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun assertVisible(vararg labels: String) {
+        for (label in labels) {
+            await(label)
+            rule.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        }
     }
 
     private fun tap(text: String, scroll: Boolean = true) {

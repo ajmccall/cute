@@ -250,8 +250,13 @@ private fun OnlineMatchReadiness(
 ) {
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         for (side in listOf(seat, seat.opponent)) {
-            if (ready.of(side)) {
-                names.of(side)?.let { name -> Text(stringResource(R.string.online_ready, name)) }
+            names.of(side)?.let { name ->
+                val label = if (ready.of(side)) {
+                    R.string.online_ready
+                } else {
+                    R.string.online_not_ready
+                }
+                Text(stringResource(label, name))
             }
         }
         if (ready.of(seat)) Text(stringResource(R.string.online_waiting_ready))

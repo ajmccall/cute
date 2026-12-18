@@ -354,15 +354,23 @@ class OnlineBoardTest {
             if (method == "POST") lookup.set(fixtureResponse("next-game-ready.json"))
             HttpResponse(200, lookup.get().toString())
         }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport)) } }
+        val model = onlineGameViewModel(
+            signIns = MemorySignInStore(signedInPlayer(name = "Ada Lovelace")),
+            transport = transport
+        )
+        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(hasText("Next game")).fetchSemanticsNodes().isNotEmpty()
         }
+        rule.onNodeWithText("Ada not ready").assertExists()
+        rule.onNodeWithText("Grace not ready").assertExists()
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         rule.onNodeWithText("Next game").performScrollTo().performClick()
         rule.waitUntil(5000) {
             rule.onAllNodes(hasText("Ada ready")).fetchSemanticsNodes().isNotEmpty()
         }
+        rule.onNodeWithText("Ada not ready").assertDoesNotExist()
+        rule.onNodeWithText("Grace not ready").assertExists()
         rule.onNodeWithText("Waiting for your opponent").assertExists()
         rule.onNodeWithText("Next game").assertDoesNotExist()
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
@@ -375,6 +383,7 @@ class OnlineBoardTest {
         rule.onNodeWithText("You 1 point · Opponent 0 points · First to 15").assertExists()
         rule.onNodeWithText("Stake: 1 point").assertExists()
         rule.onNodeWithText("Ada ready").assertDoesNotExist()
+        rule.onNodeWithText("Grace not ready").assertDoesNotExist()
         rule.onNodeWithText("Next game").assertDoesNotExist()
         rule.onNodeWithTag("square-e2").assertContentDescriptionEquals("e2, White pawn")
     }
