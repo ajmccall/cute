@@ -3,20 +3,12 @@ package md.alasdair.cute
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -24,6 +16,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.serialization.Serializable
+import md.alasdair.cute.ui.components.CuteTopAppBar
 import md.alasdair.cute.ui.theme.CuteTheme
 
 @Serializable private data object Home : NavKey
@@ -82,29 +75,14 @@ fun CuteNavigation(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** A destination below Home, under the app's top bar with its up arrow (home#C12). */
 @Composable
 internal fun DestinationWithUp(
     onUp: () -> Unit,
     content: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(onClick = onUp, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.navigation_up)
-                        )
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
+    Scaffold(modifier = modifier, topBar = { CuteTopAppBar(onUp = onUp) }) { innerPadding ->
         Box(Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)) {
             content()
         }

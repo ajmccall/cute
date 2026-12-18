@@ -1,7 +1,9 @@
 package md.alasdair.cute
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dagger.hilt.android.AndroidEntryPoint
@@ -18,7 +20,9 @@ class MainActivity : ComponentActivity() {
         // Android can restore a stopped task after killing its process. That is a fresh
         // launch, not a foreground return: only restore UI state from this same process.
         super.onCreate(savedInstanceState?.takeIf { it.getString(PROCESS_KEY) == processInstance })
-        enableEdgeToEdge()
+        // Dark bar icons on paper whatever the phone's appearance: the one fixed theme.
+        val paperBars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = paperBars, navigationBarStyle = paperBars)
         setContent {
             CuteTheme {
                 CuteNavigation(

@@ -38,7 +38,6 @@ import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.ui.theme.CuteTheme
-import md.alasdair.cute.ui.theme.LocalBoardColors
 
 /**
  * The 64 squares, drawn with [bottomSide]'s pieces nearest the player. Each square is one
@@ -92,7 +91,7 @@ private fun BoardSquare(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = LocalBoardColors.current
+    val colors = CuteTheme.colors
     val occupant =
         piece?.let { stringResource(it.nameRes) } ?: stringResource(R.string.square_empty)
     val label = stringResource(R.string.square, square.name, occupant)
@@ -103,8 +102,8 @@ private fun BoardSquare(
     }
     Box(
         modifier
-            .background(if (square.isLight) colors.lightSquare else colors.darkSquare)
-            .then(if (selected) Modifier.border(size / 12, colors.marker) else Modifier)
+            .background(if (square.isLight) colors.boardLight else colors.boardDark)
+            .then(if (selected) Modifier.border(size / 12, colors.ink) else Modifier)
             .testTag("square-${square.name}")
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
@@ -116,9 +115,9 @@ private fun BoardSquare(
         if (piece != null) PieceGlyph(piece, size)
         if (destination) {
             val marker = if (piece == null) {
-                Modifier.size(size / 3).background(colors.marker, CircleShape)
+                Modifier.size(size / 3).background(colors.ink, CircleShape)
             } else {
-                Modifier.fillMaxSize().border(size / 14, colors.marker, CircleShape)
+                Modifier.fillMaxSize().border(size / 14, colors.ink, CircleShape)
             }
             Box(marker)
         }
@@ -143,7 +142,7 @@ private fun PieceGlyph(piece: Piece, squareSize: Dp) {
  */
 @Composable
 fun PieceGlyph(piece: Piece, fontSize: TextUnit, modifier: Modifier = Modifier) {
-    val colors = LocalBoardColors.current
+    val colors = CuteTheme.colors
     val style =
         TextStyle(
             fontSize = fontSize,
@@ -153,10 +152,10 @@ fun PieceGlyph(piece: Piece, fontSize: TextUnit, modifier: Modifier = Modifier) 
     // The two shapes of a white piece are drawn one over the other.
     Box(modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         if (piece.side == Side.White) {
-            Text(piece.filled, style = style, color = colors.pieceFillWhite)
-            Text(piece.outline, style = style, color = colors.pieceInk)
+            Text(piece.filled, style = style, color = colors.white)
+            Text(piece.outline, style = style, color = colors.ink)
         } else {
-            Text(piece.filled, style = style, color = colors.pieceFillBlack)
+            Text(piece.filled, style = style, color = colors.ink)
         }
     }
 }
@@ -224,7 +223,7 @@ private fun ChessBoardPreview() {
 @Composable
 private fun PieceGlyphPreview() {
     CuteTheme {
-        Row(Modifier.background(LocalBoardColors.current.lightSquare)) {
+        Row(Modifier.background(CuteTheme.colors.boardLight)) {
             PieceGlyph(Piece(Side.White, PieceType.Queen), 24.sp)
             PieceGlyph(Piece(Side.Black, PieceType.Knight), 24.sp)
         }
