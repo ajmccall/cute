@@ -16,6 +16,7 @@ struct CubeControl: View {
     let perform: (CubeAction) -> Bool
 
     @Environment(CubeArena.self) private var arena: CubeArena?
+    @Environment(\.stacksBands) private var stacked
     @State private var touches = CubeTouches()
     @State private var dragged = CGSize.zero
     @State private var isDragging = false
@@ -108,7 +109,7 @@ struct CubeControl: View {
             .onEnded { value in
                 isDragging = false
                 arena?.lifted = nil
-                let action = arena.flatMap { cube.control.drop(at: value.location, on: $0.targets) }
+                let action = arena.flatMap { cube.control.drop(at: value.location, on: $0.targets(stacked: stacked)) }
                 // Where it was let go is where it travels on from.
                 let seen = arena?.lastCube
                 if let seen {
@@ -140,7 +141,24 @@ final class CubeArena {
         let centre: CGPoint
     }
 
-    var targets = CubeTargets()
+    /// Where a dragged cube can be let go in each of the game screen's arrangements, round the board and stacked
+    /// below it (local-game#C35), each as its own views report it, so the one being taken away when the screen first
+    /// stacks can't leave its places in the other's.
+    private var targetsWhenStacked: [Bool: CubeTargets] = [:]
+
+    func targets(stacked: Bool) -> CubeTargets {
+        targetsWhenStacked[stacked] ?? CubeTargets()
+    }
+
+    func place(_ target: CubeTarget, at frame: CGRect, stacked: Bool) {
+        var targets = targets(stacked: stacked)
+        switch target {
+        case .board: targets.board = frame
+        case let .strip(side): targets.strips[side] = frame
+        }
+        targetsWhenStacked[stacked] = targets
+    }
+
     /// The place of the cube moving over the board.
     var lifted: CubeDisplay.Place?
     @ObservationIgnored var lastCube: Seen?
@@ -162,13 +180,21 @@ extension View {
     /// Reports this view's frame to the arena as somewhere a dragged cube can be let go, again whenever the view
     /// moves or becomes another target, as a strip does when the board turns.
     func cubeTarget(_ target: CubeTarget, in arena: CubeArena) -> some View {
-        onGeometryChange(for: PlacedTarget.self) { PlacedTarget(target: target, frame: $0.frame(in: .named(CubeArena.space))) }
-            action: { placed in
-                switch placed.target {
-                case .board: arena.targets.board = placed.frame
-                case let .strip(side): arena.targets.strips[side] = placed.frame
-                }
-            }
+        modifier(CubeTargetReport(target: target, arena: arena))
+    }
+}
+
+private struct CubeTargetReport: ViewModifier {
+    let target: CubeTarget
+    let arena: CubeArena
+    @Environment(\.stacksBands) private var stacked
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: PlacedTarget.self) {
+            PlacedTarget(target: target, frame: $0.frame(in: .named(CubeArena.space)))
+        } action: { [stacked] placed in
+            arena.place(placed.target, at: placed.frame, stacked: stacked)
+        }
     }
 }
 

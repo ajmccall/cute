@@ -84,6 +84,10 @@ struct BoardScreen: View {
             board(width: width)
         } below: {
             bandBelow
+        } actions: {
+            stackedActions
+        } answers: {
+            stackedAnswers
         }
     }
 
@@ -93,6 +97,8 @@ struct BoardScreen: View {
         return PlayerStrip(side: side, name: StripName(text: BoardText.side(side), spoken: BoardText.side(side)),
                            captures: game.captures, lead: game.materialLead,
                            tag: toMove ? BoardText.toMoveTag : nil,
+                           // The board faces the side to move, so only the bottom strip is ever tagged.
+                           reservingTags: side == game.sideAtBottom ? [BoardText.toMoveTag] : [],
                            cube: cube, performCube: performCube)
     }
 
@@ -133,23 +139,7 @@ struct BoardScreen: View {
     /// The one row, sized for the tallest it ever holds at this text size, so the board above never moves.
     private var bandBelow: some View {
         ZStack(alignment: game.bandBelow.isActions ? .top : .bottom) {
-            // The tallest rows the band holds, laid out but never shown, so it keeps their height in every state.
-            Group {
-                ButtonRow {
-                    AnswerButton(answer: AnswerContent(label: "Take", consequence: BoardText.takeConsequence(stake: 32))) {}
-                    AnswerButton(answer: AnswerContent(label: "Decline", consequence: BoardText.declineConsequence(
-                        offerer: .black, stake: 32, endsMatch: true))) {}
-                }
-                ButtonRow {
-                    AnswerButton(answer: AnswerContent(
-                        label: "Continue", consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
-                    AnswerButton(answer: AnswerContent(
-                        label: "Stop", consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
-                }
-            }
-            .hidden()
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
+            tallestAnswers
             bandBelowRow
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -158,11 +148,31 @@ struct BoardScreen: View {
         .padding(.bottom, Theme.space1)
     }
 
+    /// The tallest answers the band holds, laid out but never shown, so it keeps their height in every state.
+    private var tallestAnswers: some View {
+        Group {
+            ButtonRow {
+                AnswerButton(answer: AnswerContent(label: "Take", consequence: BoardText.takeConsequence(stake: 32))) {}
+                AnswerButton(answer: AnswerContent(label: "Decline", consequence: BoardText.declineConsequence(
+                    offerer: .black, stake: 32, endsMatch: true))) {}
+            }
+            ButtonRow {
+                AnswerButton(answer: AnswerContent(
+                    label: "Continue", consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
+                AnswerButton(answer: AnswerContent(
+                    label: "Stop", consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
+            }
+        }
+        .hidden()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
     /// The row's controls are new whenever what it offers changes or the board turns to the other player, so a touch
     /// or a double-tap's second tap meant for the row before can't act on them (local-game#C32).
     private var bandBelowRow: some View {
         SafeguardedControls(safeguard, key: BandBelowKey(row: game.bandBelow, facing: game.sideAtBottom)) { guarded in
-            bandBelowButtons(guarded)
+            bandBelowButtons(guarded, stacked: false)
         }
     }
 
@@ -171,51 +181,96 @@ struct BoardScreen: View {
         let facing: PieceColor
     }
 
+    /// Stacked below the board (local-game#C35), Agree draw, Resign and More stay right under the bottom strip and
+    /// never move: the first two pause in place while anything else is in the row, and More keeps its place but isn't
+    /// shown where the row wouldn't show it (local-game#C31). They are new controls whenever they go live or pause.
+    private var stackedActions: some View {
+        let playing = game.bandBelow.isActions
+        let moreShown = playing || game.bandBelow == .nextSteps
+        return SafeguardedControls(safeguard, key: StackedActionsKey(playing: playing, moreShown: moreShown,
+                                                                      facing: game.sideAtBottom)) { guarded in
+            BandButtons {
+                Button("Agree draw", action: guarded { confirmation = .agreeDraw })
+                    .disabled(!playing)
+                Button("Resign", action: guarded { confirmation = .resign })
+                    .disabled(!playing)
+                if moreShown {
+                    moreButton(.gameAction, guarded)
+                } else {
+                    moreButton(.gameAction, guarded).hidden().accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(.gameAction)
+            .disabled(confirmation != nil)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private struct StackedActionsKey: Hashable {
+        let playing: Bool
+        let moreShown: Bool
+        let facing: PieceColor
+    }
+
+    /// Stacked below the board, what replaces the actions in the row follows the band above.
+    private var stackedAnswers: some View {
+        SafeguardedControls(safeguard, key: BandBelowKey(row: game.bandBelow, facing: game.sideAtBottom)) { guarded in
+            bandBelowButtons(guarded, stacked: true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The row's buttons; stacked, the actions are elsewhere, so the row holds only what replaces them.
     @ViewBuilder
-    private func bandBelowButtons(_ guarded: TapGuard) -> some View {
+    private func bandBelowButtons(_ guarded: TapGuard, stacked: Bool) -> some View {
         let paused = confirmation != nil
         switch game.bandBelow {
         case .actions:
-            ButtonRow {
-                Button("Agree draw", action: guarded { confirmation = .agreeDraw })
-                Button("Resign", action: guarded { confirmation = .resign })
-                moreButton(.gameAction, guarded)
+            if !stacked {
+                ButtonRow {
+                    Button("Agree draw", action: guarded { confirmation = .agreeDraw })
+                    Button("Resign", action: guarded { confirmation = .resign })
+                    moreButton(.gameAction, guarded)
+                }
+                .buttonStyle(.gameAction)
+                .disabled(paused)
             }
-            .buttonStyle(.gameAction)
-            .disabled(paused)
         case let .doubleAnswers(take, decline):
-            ButtonRow {
+            BandButtons {
                 AnswerButton(answer: take, action: guarded { game.takeDouble() })
                 AnswerButton(answer: decline, action: guarded { game.declineDouble() })
             }
         case let .automaticAnswers(continuing, stop):
-            ButtonRow {
+            BandButtons {
                 AnswerButton(answer: continuing, action: guarded { game.answerAutomatic(continuePlaying: true) })
                 AnswerButton(answer: stop, action: guarded { game.answerAutomatic(continuePlaying: false) })
             }
         case let .cancelPromotion(square):
-            ButtonRow {
+            BandButtons {
                 Button(BoardText.promotionCancel(keeping: square), action: guarded(game.cancelPromotion))
                     .buttonStyle(.gameAction)
             }
         case .retry:
-            ButtonRow {
+            BandButtons {
                 Button(BoardText.retry, action: guarded(game.retrySave))
                     .buttonStyle(.primaryAction)
                     .accessibilityHint(Text("Saves the change again"))
                     .accessibilityIdentifier("retrySave")
             }
         case .nextSteps:
-            ButtonRow {
+            BandButtons {
                 Button("Next game", action: guarded(game.nextGame))
                     .buttonStyle(.primaryAction)
                 Button("New match", action: guarded { confirmation = .replace })
                     .buttonStyle(.secondaryAction)
-                moreButton(.secondaryAction, guarded)
+                // Stacked, More stays in its place among the actions.
+                if !stacked {
+                    moreButton(.secondaryAction, guarded)
+                }
             }
             .disabled(paused)
         case .matchOverSteps:
-            ButtonRow {
+            BandButtons {
                 Button("New match", action: guarded(game.newMatch))
                     .buttonStyle(.primaryAction)
                 Button("Home", action: guarded { dismiss() })

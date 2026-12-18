@@ -170,6 +170,12 @@ extension OnlineGame {
 
     /// The tag on a side's strip: Your move on yours and To move on the opponent's, by turn.
     /// Not confirmed on yours while your action is unconfirmed, and Paused while disconnected.
+    /// Every tag a strip can show: To move on the opponent's; Your move, Not confirmed or Paused on yours.
+    static func tags(on side: PieceColor, seat: PieceColor) -> [String] {
+        side == seat ? [OnlineBoardText.yourMoveTag, OnlineBoardText.notConfirmedTag, OnlineBoardText.pausedTag]
+            : [BoardText.toMoveTag]
+    }
+
     func tag(on side: PieceColor) -> String? {
         guard let reply else { return nil }
         switch connection {

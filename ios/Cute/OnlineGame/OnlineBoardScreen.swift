@@ -95,6 +95,7 @@ struct OnlineBoardScreen: View {
                 PlayerStrip(side: side, name: game.stripName(side), captures: reply.game.captures,
                             lead: MaterialLead(in: position), tag: game.tag(on: side),
                             tagIdentifier: "tag-\(side.rawValue)",
+                            reservingTags: OnlineGame.tags(on: side, seat: reply.seat),
                             cube: shownCube.flatMap { $0.place == .strip(side) ? $0 : nil }, performCube: performCube)
             } board: { width in
                 board(position: position, seat: reply.seat)
@@ -102,6 +103,13 @@ struct OnlineBoardScreen: View {
                     .confirmationOver(confirmingResignation) { resignDialog(seat: reply.seat, stake: reply.game.stake) }
             } below: {
                 bandBelow
+            } actions: {
+                actionsRow
+                    .fixedSize(horizontal: false, vertical: true)
+            } answers: {
+                // Stacked, the answers follow the band above.
+                answerRow
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .announcingBand(game.bandAbove.spoken, prompt: { game.prompt }, focus: $headlineFocused)
             .fullScreenCover(isPresented: $showingMore, onDismiss: { moreFocused = true }) {
@@ -176,37 +184,47 @@ struct OnlineBoardScreen: View {
     /// The answer row keeps the height of the tallest it ever holds, so the board above never moves.
     private var bandBelow: some View {
         VStack(spacing: Theme.space2) {
-            ButtonRow {
-                Button(BoardText.resignEyebrow) { confirmingResignation = true }
-                    .disabled(!game.canResign || confirmingResignation)
-                Button(MoreText.title) { showMore($showingMore, true) }
-                    .accessibilityFocused($moreFocused)
-            }
-            .buttonStyle(.gameAction)
-            ZStack(alignment: .bottom) {
-                // The tallest answers the row holds, laid out but never shown.
-                Group {
-                    ButtonRow {
-                        AnswerButton(answer: AnswerContent(label: "Take", consequence: BoardText.takeConsequence(stake: 32))) {}
-                        AnswerButton(answer: AnswerContent(label: "Decline",
-                                                           consequence: OnlineBoardText.declineConsequence(stake: 32))) {}
-                    }
-                    ButtonRow {
-                        AnswerButton(answer: AnswerContent(
-                            label: "Continue", consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
-                        AnswerButton(answer: AnswerContent(
-                            label: "Stop", consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
-                    }
-                }
-                .hidden()
-                .accessibilityHidden(true)
-                .allowsHitTesting(false)
-                answerRow
-            }
+            actionsRow
+            answerRowKeepingItsHeight
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, Theme.space3)
         .padding(.top, Theme.space2)
+    }
+
+    /// Resign and More, side by side, or stacked below the board at the largest text sizes, full width one under the
+    /// other (local-game#C35).
+    private var actionsRow: some View {
+        BandButtons {
+            Button(BoardText.resignEyebrow) { confirmingResignation = true }
+                .disabled(!game.canResign || confirmingResignation)
+            Button(MoreText.title) { showMore($showingMore, true) }
+                .accessibilityFocused($moreFocused)
+        }
+        .buttonStyle(.gameAction)
+    }
+
+    /// The answer row, at the bottom of space kept for the tallest answers it holds, laid out but never shown.
+    private var answerRowKeepingItsHeight: some View {
+        ZStack(alignment: .bottom) {
+            Group {
+                ButtonRow {
+                    AnswerButton(answer: AnswerContent(label: "Take", consequence: BoardText.takeConsequence(stake: 32))) {}
+                    AnswerButton(answer: AnswerContent(label: "Decline",
+                                                       consequence: OnlineBoardText.declineConsequence(stake: 32))) {}
+                }
+                ButtonRow {
+                    AnswerButton(answer: AnswerContent(
+                        label: "Continue", consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
+                    AnswerButton(answer: AnswerContent(
+                        label: "Stop", consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
+                }
+            }
+            .hidden()
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+            answerRow
+        }
     }
 
     @ViewBuilder private var answerRow: some View {
@@ -214,29 +232,29 @@ struct OnlineBoardScreen: View {
         case .none:
             EmptyView()
         case let .doubleAnswers(take, decline):
-            ButtonRow {
+            BandButtons {
                 AnswerButton(answer: take) { Task { await game.answerDouble(take: true) } }
                 AnswerButton(answer: decline) { Task { await game.answerDouble(take: false) } }
             }
             .disabled(!game.canAnswerDouble || confirmingResignation)
         case let .automaticAnswers(continuing, stop):
-            ButtonRow {
+            BandButtons {
                 AnswerButton(answer: continuing) { Task { await game.answerAutomatic(.continuePlay) } }
                 AnswerButton(answer: stop) { Task { await game.answerAutomatic(.stop) } }
             }
             .disabled(!game.canAnswerAutomatic)
         case let .cancelPromotion(square):
-            ButtonRow {
+            BandButtons {
                 Button(BoardText.promotionCancel(keeping: square), action: game.cancelPromotion)
                     .buttonStyle(.gameAction)
             }
         case .retry:
-            ButtonRow {
+            BandButtons {
                 Button(BoardText.retry) { Task { await game.refresh() } }
                     .buttonStyle(.primaryAction)
             }
         case .nextSteps:
-            ButtonRow {
+            BandButtons {
                 Button(OnlineBoardText.joinAnother) { joiningFreshGame = true }
                     .buttonStyle(.primaryAction)
                 Button(OnlineBoardText.home) { goHome() }

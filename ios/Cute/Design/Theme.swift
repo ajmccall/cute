@@ -58,6 +58,8 @@ enum Theme {
     static let board: CGFloat = 378
     static let stripHeight: CGFloat = 48
     static let cubeStrip: CGFloat = 40
+    /// The cube on a strip at accessibility text sizes (design Largest text sizes: 52 at AX5).
+    static let cubeStripLargeText: CGFloat = 52
     static let cubeCentre: CGFloat = 36
     static let cubeRaise: CGFloat = 3
     static let capturePiece: CGFloat = 22

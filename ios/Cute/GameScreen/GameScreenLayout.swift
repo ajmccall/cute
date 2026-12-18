@@ -4,36 +4,128 @@ import SwiftUI
 /// above, the top strip, the full-width board, the bottom strip, and the band below. The band below is sized for the
 /// tallest it ever holds and the band above takes the rest, bottom-aligned onto the top strip, so the board keeps one
 /// place and size in every state. The strips and the board are where a dragged cube can be let go.
-struct GameScreenLayout<Above: View, Strip: View, Board: View, Below: View>: View {
+///
+/// When the bands' tallest contents can't fit round the board, at the largest text sizes or on a short phone, both
+/// stack below it (local-game#C35): the game actions right under the bottom strip, then the band above, then the
+/// answers. Only the last two change height, and the screen, which scrolls, keeps the tallest they have been, so it
+/// never scrolls by itself as they shrink. Screen readers still read the band above first.
+struct GameScreenLayout<Above: View, Strip: View, Board: View, Below: View, Actions: View, Answers: View>: View {
     let sideAtBottom: PieceColor
     let arena: CubeArena
     @ViewBuilder let above: () -> Above
     @ViewBuilder let strip: (PieceColor) -> Strip
     /// The board at the screen's width.
     @ViewBuilder let board: (CGFloat) -> Board
+    /// The band below, while the bands fit round the board.
     @ViewBuilder let below: () -> Below
+    /// The game actions, right under the bottom strip, while the bands are stacked.
+    @ViewBuilder let actions: () -> Actions
+    /// The answers, after the band above, while the bands are stacked.
+    @ViewBuilder let answers: () -> Answers
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The heights the bands and the board need at a screen and text size, measured while laid out round the board.
+    @State private var measured = Measured()
+    /// Stacked, the tallest the band above and the answers under it have been on this screen and at this text size.
+    @State private var tail = Tail()
+
+    private struct Tail: Equatable {
+        var screen: Screen?
+        var height: CGFloat = 0
+    }
+
+    private struct Measured: Equatable {
+        var screen: Screen?
+        var above: CGFloat = 0
+        var group: CGFloat = 0
+        var below: CGFloat = 0
+    }
+
+    private struct Screen: Equatable {
+        let size: CGSize
+        let bottomSafeArea: CGFloat
+        let textSize: DynamicTypeSize
+    }
 
     var body: some View {
         GeometryReader { viewport in
+            let screen = Screen(size: viewport.size, bottomSafeArea: viewport.safeAreaInsets.bottom,
+                                textSize: dynamicTypeSize)
             ScrollView {
-                VStack(spacing: 0) {
-                    above()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    VStack(spacing: Theme.space1) {
-                        placed(sideAtBottom.opponent)
-                        board(viewport.size.width)
-                            .cubeTarget(.board, in: arena)
-                            .zIndex(1)
-                        placed(sideAtBottom)
-                    }
-                    .zIndex(1)
-                    below()
+                if stacks(on: screen) {
+                    stacked(width: viewport.size.width, screen: screen)
+                } else {
+                    roundTheBoard(viewport: viewport.size, screen: screen)
                 }
-                .frame(minHeight: viewport.size.height)
-                .cubeArena(arena)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+    }
+
+    /// Whether the bands, measured round the board on this screen, need more than its height. The band below may
+    /// count the safe area under it, as the design's band below does (Layout specification: its 158 or 112 include
+    /// the 34 safe bottom). Until they have been measured there, they are laid out round the board to measure them.
+    private func stacks(on screen: Screen) -> Bool {
+        guard measured.screen == screen else { return false }
+        return measured.above + measured.group + measured.below > screen.size.height + screen.bottomSafeArea + 0.5
+    }
+
+    private func roundTheBoard(viewport: CGSize, screen: Screen) -> some View {
+        VStack(spacing: 0) {
+            above()
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { measure(\.above, $0, on: screen) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            group(width: viewport.width)
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { measure(\.group, $0, on: screen) }
+            below()
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { measure(\.below, $0, on: screen) }
+        }
+        .frame(minHeight: viewport.height)
+        .cubeArena(arena)
+    }
+
+    private func stacked(width: CGFloat, screen: Screen) -> some View {
+        VStack(spacing: 0) {
+            group(width: width)
+            actions()
+                .padding(.horizontal, Theme.space3)
+                .padding(.top, Theme.space2)
+            VStack(spacing: 0) {
+                above()
+                    .padding(.top, Theme.space4)
+                    // Read first, as it is when it lies above the board (local-game#C36).
+                    .accessibilitySortPriority(1)
+                answers()
+                    .padding(.horizontal, Theme.space3)
+                    .padding(.bottom, Theme.space4)
+            }
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                tail = tail.screen == screen ? Tail(screen: screen, height: max(tail.height, height))
+                    : Tail(screen: screen, height: height)
+            }
+            // Never shorter than it has been, so the screen never scrolls by itself as a prompt goes.
+            .frame(minHeight: tail.screen == screen ? tail.height : 0, alignment: .top)
+        }
+        .environment(\.stacksBands, true)
+        .accessibilityElement(children: .contain)
+        .cubeArena(arena)
+    }
+
+    private func measure(_ part: WritableKeyPath<Measured, CGFloat>, _ height: CGFloat, on screen: Screen) {
+        // A part whose height doesn't change on a new screen keeps the height it had, and isn't measured again.
+        measured.screen = screen
+        measured[keyPath: part] = height
+    }
+
+    private func group(width: CGFloat) -> some View {
+        VStack(spacing: Theme.space1) {
+            placed(sideAtBottom.opponent)
+            board(width)
+                .cubeTarget(.board, in: arena)
+                .zIndex(1)
+            placed(sideAtBottom)
+        }
+        .zIndex(1)
     }
 
     private func placed(_ side: PieceColor) -> some View {
@@ -42,6 +134,11 @@ struct GameScreenLayout<Above: View, Strip: View, Board: View, Below: View>: Vie
             // A cube dragged from this strip, or travelling to it, passes over the board.
             .zIndex(arena.lifted == .strip(side) ? 2 : 0)
     }
+}
+
+extension EnvironmentValues {
+    /// Whether the game screen's bands are stacked below the board (local-game#C35).
+    @Entry var stacksBands = false
 }
 
 extension View {
