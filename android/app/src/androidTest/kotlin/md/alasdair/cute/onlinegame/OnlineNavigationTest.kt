@@ -32,7 +32,7 @@ class OnlineNavigationTest {
                         }
                     },
                     name = { done -> Button(onClick = done) { Text("Name destination") } },
-                    game = { _ -> Text("Online board") }
+                    game = { _, _ -> Text("Online board") }
                 )
             }
         }

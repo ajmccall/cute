@@ -3,18 +3,14 @@ package md.alasdair.cute.localgame
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,16 +39,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -64,7 +57,6 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -75,7 +67,6 @@ import kotlin.math.roundToInt
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
-import md.alasdair.cute.chess.Piece
 import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
@@ -84,13 +75,11 @@ import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
-import md.alasdair.cute.localgame.data.MaterialAdvantage
 import md.alasdair.cute.ui.components.AnswerButton
 import md.alasdair.cute.ui.components.CapsLabel
 import md.alasdair.cute.ui.components.TallestOf
 import md.alasdair.cute.ui.components.TapSafeguarded
 import md.alasdair.cute.ui.components.focusInPlace
-import md.alasdair.cute.ui.components.tapGuarded
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /** The Pass-and-play board destination. [onHome] goes Home, as Back does. */
@@ -372,34 +361,6 @@ private fun GameLayout(
 }
 
 /**
- * The game screen's five parts, top to bottom: the band above takes whatever height the
- * [viewport] leaves, so on a tall screen the extra goes above and the rest sit lower; when
- * nothing is left the screen scrolls (design: Layout specification, other heights).
- */
-@Composable
-private fun GameColumn(
-    viewport: Dp,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    Layout(content, modifier) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val fixed = Constraints(minWidth = width, maxWidth = width)
-        val rest = measurables.drop(1).map { it.measure(fixed) }
-        val spare = (viewport.roundToPx() - rest.sumOf { it.height }).coerceAtLeast(0)
-        val above = measurables.first().measure(fixed.copy(minHeight = spare))
-        val placeables = listOf(above) + rest
-        layout(width, placeables.sumOf { it.height }) {
-            var y = 0
-            placeables.forEach {
-                it.place(0, y)
-                y += it.height
-            }
-        }
-    }
-}
-
-/**
  * The band above's content (design: GameScreen, above): an eyebrow, the headline in `status`
  * with a caption or reason line, then the one-line ledger, bottom-aligned 8 above the top strip.
  * The [heading] modifier goes on the eyebrow, headline and line, which screen readers read as
@@ -616,254 +577,21 @@ private fun PlayerStrip(
     cube: (@Composable (Dp) -> Unit)?,
     modifier: Modifier = Modifier,
     twoLines: Boolean = false
-) {
-    val colors = CuteTheme.colors
-    val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
-    val swatch: @Composable () -> Unit = {
-        Box(
-            Modifier
-                .size(10.dp)
-                .background(if (side == Side.White) colors.white else colors.ink)
-                .border(CuteTheme.borders.ruleStrong, colors.ink)
-        )
-    }
-    val captures: @Composable RowScope.() -> Unit = {
-        Row(
-            Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            CapturedPieces(game.captures, side, Modifier.weight(1f, fill = false))
-            game.materialAdvantage?.takeIf { it.side == side }?.let { Advantage(it) }
-        }
-    }
-    val tag: @Composable () -> Unit = {
-        if (screen.toMove == side) ToMoveTag()
-    }
-    val cubePlace: @Composable () -> Unit = {
-        Box(Modifier.size(CuteTheme.sizes.cubeStrip), contentAlignment = Alignment.Center) {
-            cube?.invoke(CuteTheme.sizes.cubeStrip)
-        }
-    }
-    val strip = modifier
-        .fillMaxWidth()
-        .padding(horizontal = CuteTheme.spacing.space3)
-        .testTag("strip-${side.name}")
-    if (twoLines) {
-        Column(strip) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = CuteTheme.sizes.stripH),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = gap
-            ) {
-                swatch()
-                CapsLabel(sideName(side), Modifier.weight(1f))
-                cubePlace()
-            }
-            TallestOf(
-                templates = listOf { ToMoveTag() },
-                modifier = Modifier.heightIn(min = STRIP_SECOND_LINE)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = gap
-                ) {
-                    captures()
-                    tag()
-                }
-            }
-        }
-        return
-    }
-    Row(
-        strip.heightIn(min = CuteTheme.sizes.stripH),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = gap
-    ) {
-        swatch()
-        CapsLabel(sideName(side))
-        captures()
-        tag()
-        cubePlace()
-    }
-}
-
-/** The strip's second line at the largest text sizes (design: Largest text sizes). */
-private val STRIP_SECOND_LINE = 40.dp
-
-/** To move, on the strip of the side to move (design: PlayerStrip, tag). */
-@Composable
-private fun ToMoveTag() {
-    val colors = CuteTheme.colors
-    CapsLabel(
-        stringResource(R.string.to_move),
-        Modifier.background(colors.ink).padding(horizontal = 7.dp, vertical = 3.dp),
-        color = colors.onInk
-    )
-}
-
-/**
- * The opponent's pieces [side] has captured (design: Captures), as piece icons grouped by kind,
- * pawn to queen, the same kind overlapping, with no count; announced as text with counts.
- */
-@Composable
-private fun CapturedPieces(captures: Captures, side: Side, modifier: Modifier = Modifier) {
-    val pieces = captures.of(side)
-    val groups = capturedKinds.mapNotNull { (type, plural) ->
-        pieces.count { it == type }.takeIf { it > 0 }?.let { Triple(type, plural, it) }
-    }
-    val name = sideName(side)
-    val spoken = if (groups.isEmpty()) {
-        stringResource(R.string.no_captures, name)
-    } else {
-        val kinds = groups.map { (_, plural, count) -> pluralStringResource(plural, count, count) }
-        stringResource(
-            R.string.captures,
-            name,
-            kinds.joinToString(stringResource(R.string.captures_separator))
-        )
-    }
-    val size = if (pieces.size > 8) {
-        CuteTheme.sizes.capturePieceSmall
-    } else {
-        CuteTheme.sizes.capturePiece
-    }
-    // The same kind overlaps by 10 at 22; the next kind starts 2 before the last one ends.
-    val step = size * (12f / 22f)
-    val offsets = buildList {
-        var x = 0.dp
-        groups.forEachIndexed { index, (_, _, count) ->
-            if (index > 0) x += size - 2.dp
-            repeat(count) { i ->
-                if (i > 0) x += step
-                add(x)
-            }
-        }
-    }
-    // With none, a sliver keeps the announcement's place in the strip without drawing anything.
-    val width = offsets.lastOrNull()?.plus(size) ?: 1.dp
-    val kinds = groups.flatMap { (type, _, count) -> List(count) { type } }
-    Box(
-        modifier
-            .width(width)
-            .height(size)
-            .testTag("captures-${side.name}")
-            .clearAndSetSemantics { contentDescription = spoken }
-    ) {
-        kinds.forEachIndexed { index, type ->
-            PieceImage(Piece(side.opponent, type), Modifier.offset(x = offsets[index]).size(size))
-        }
-    }
-}
-
-/** The kinds a side can capture, in the order they are shown and announced. */
-private val capturedKinds = listOf(
-    PieceType.Pawn to R.plurals.captured_pawns,
-    PieceType.Knight to R.plurals.captured_knights,
-    PieceType.Bishop to R.plurals.captured_bishops,
-    PieceType.Rook to R.plurals.captured_rooks,
-    PieceType.Queen to R.plurals.captured_queens
+) = GameStrip(
+    side = side,
+    name = sideName(side),
+    captures = game.captures,
+    advantage = game.materialAdvantage,
+    tag = stringResource(R.string.to_move).takeIf { screen.toMove == side },
+    cube = cube,
+    modifier = modifier,
+    twoLines = twoLines
 )
 
-/** +N after the captures of the side ahead in material: never in point units. */
+/** The promotion choice on the board, over the promotion file of [square]. */
 @Composable
-private fun Advantage(advantage: MaterialAdvantage) {
-    val spoken =
-        stringResource(R.string.advantage_spoken, sideName(advantage.side), advantage.amount)
-    Text(
-        stringResource(R.string.advantage, advantage.amount),
-        style = CuteTheme.type.number,
-        color = CuteTheme.colors.ink,
-        modifier = Modifier
-            .testTag("advantage-${advantage.side.name}")
-            .semantics { contentDescription = spoken }
-    )
-}
-
-/**
- * The board's frame (design: Board): 6 of ink on every side, running the full screen width,
- * with hinge marks at its middle, round [content].
- */
-@Composable
-private fun BoardFrame(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    val colors = CuteTheme.colors
-    val edge = CuteTheme.sizes.frameEdge
-    Box(
-        modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .background(colors.ink)
-            .drawBehind {
-                val mark = Size(edge.toPx(), 2.dp.toPx())
-                val y = size.height / 2 - mark.height / 2
-                drawRect(colors.frameHinge, Offset(0f, y), mark)
-                drawRect(colors.frameHinge, Offset(size.width - mark.width, y), mark)
-            }
-            .padding(edge),
-        content = content
-    )
-}
-
-/**
- * The promotion choice on the board (design: Board, promotion): a white picker over the
- * promotion file, four squares tall from the promotion [square], queen to knight in the
- * mover's colour, each at least the 48 dp touch target.
- */
-@Composable
-private fun PromotionPicker(square: Square, side: Side, bottom: Side, actions: BoardActions) {
-    val colors = CuteTheme.colors
-    BoxWithConstraints(Modifier.fillMaxSize().padding(CuteTheme.borders.ruleStrong)) {
-        val squareSize = maxWidth / 8
-        val column = if (bottom == Side.White) square.file else 7 - square.file
-        val fromTop = (bottom == Side.White) == (square.rank == 7)
-        val choice = maxOf(squareSize, CuteTheme.sizes.tapMin)
-        val pickerHeight = choice * 4 + 8.dp
-        val x = (squareSize * column + (squareSize - choice) / 2 - 4.dp)
-            .coerceIn(0.dp, maxWidth - choice - 8.dp)
-        val y = if (fromTop) 0.dp else maxHeight - pickerHeight
-        Column(
-            Modifier
-                .offset(x = x, y = y)
-                .width(choice + 8.dp)
-                .background(colors.white)
-                .border(CuteTheme.borders.ruleStrong, colors.ink)
-                .padding(4.dp)
-                .testTag("promotion")
-        ) {
-            val choices = if (fromTop) promotionChoices else promotionChoices.reversed()
-            choices.forEachIndexed { index, (type, label) ->
-                val name = stringResource(label)
-                Box(
-                    Modifier
-                        .size(choice)
-                        .drawBehind {
-                            if (index < choices.lastIndex) {
-                                drawRect(
-                                    colors.ruleFaint,
-                                    Offset(0f, size.height - 1.dp.toPx()),
-                                    Size(size.width, 1.dp.toPx())
-                                )
-                            }
-                        }
-                        .tapGuarded()
-                        .clickable(role = Role.Button) { actions.onPromotionChosen(type) }
-                        .semantics { contentDescription = name },
-                    contentAlignment = Alignment.Center
-                ) {
-                    PieceImage(Piece(side, type), Modifier.size(squareSize * 0.9f))
-                }
-            }
-        }
-    }
-}
-
-private val promotionChoices = listOf(
-    PieceType.Queen to R.string.queen,
-    PieceType.Rook to R.string.rook,
-    PieceType.Bishop to R.string.bishop,
-    PieceType.Knight to R.string.knight
-)
+private fun PromotionPicker(square: Square, side: Side, bottom: Side, actions: BoardActions) =
+    PromotionChoice(square, side, bottom, actions.onPromotionChosen)
 
 /**
  * What you can do (design: GameScreen, below): one row, the game actions 8 under the bottom
@@ -1222,7 +950,7 @@ private fun cubeHint(cube: CubeView, game: GameRecord, controls: CubeControls?):
 }
 
 /** A cube let go this near a strip counts as let go on it (design: The cube, Gestures). */
-private val CUBE_DROP_MARGIN = 24.dp
+internal val CUBE_DROP_MARGIN = 24.dp
 
 @Composable
 internal fun declineConsequence(answers: BandBelow.DoubleAnswers): String = stringResource(

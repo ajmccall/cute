@@ -34,7 +34,7 @@ fun CuteNavigation(
     local: @Composable (home: () -> Unit) -> Unit,
     online: @Composable (resume: () -> Unit, chooseName: () -> Unit, up: () -> Unit) -> Unit,
     name: @Composable (done: () -> Unit) -> Unit,
-    game: @Composable (backToEntry: () -> Unit) -> Unit
+    game: @Composable (backToEntry: () -> Unit, home: () -> Unit) -> Unit
 ) {
     val backStack = rememberNavBackStack(Home)
     NavDisplay(
@@ -73,7 +73,12 @@ fun CuteNavigation(
             entry<OnlineGame> {
                 DestinationWithUp(
                     { backStack.removeLastOrNull() },
-                    { game { backStack.removeLastOrNull() } }
+                    {
+                        game(
+                            { backStack.removeLastOrNull() },
+                            { while (backStack.size > 1) backStack.removeLastOrNull() }
+                        )
+                    }
                 )
             }
         }
