@@ -47,6 +47,9 @@ struct BoardRobot {
     /// The Automatic doubles switch, in More.
     var automaticDoubles: XCUIElement { app.switches["Automatic doubles"] }
 
+    /// The open More sheet.
+    var more: XCUIElement { app.descendants(matching: .any)["more"] }
+
     /// Opens More from the board.
     func openMore(file: StaticString = #filePath, line: UInt = #line) {
         app.buttons["More"].tap()
@@ -243,7 +246,8 @@ struct BoardRobot {
         var currentCoverage = coverage
         defer { coverage = currentCoverage }
         let window = app.windows.firstMatch.frame
-        let confirmationOpen = app.descendants(matching: .any)["confirmation"].exists
+        // A confirmation and the More sheet are modal, over the washed screen.
+        let confirmationOpen = app.descendants(matching: .any)["confirmation"].exists || more.exists
         let hasClippedEdgeText = scrolledEdgeText.contains { element in
             let frame = element.frame
             return frame.intersects(window) && !window.contains(frame)
@@ -308,8 +312,8 @@ struct BoardRobot {
                 && !caption.isEmpty && issue.element?.elementType == .staticText
                 && !["status", "matchScore"].contains(issue.element?.identifier ?? "")
                 && (isText(caption, inside: "matchScore") || isText(caption, inside: "status"))
-            // An open confirmation is modal: screen readers stay in it, so the screen drawn around it is, as meant,
-            // text they can't reach. Reported without an element, and only let through while a confirmation is open.
+            // An open confirmation or More sheet is modal: screen readers stay in it, so the screen drawn around it is,
+            // as meant, text they can't reach. Reported without an element, and only let through while one is open.
             let isBehindConfirmation = confirmationOpen && issue.element == nil
                 && issue.compactDescription.contains("Potentially inaccessible text")
             let ignored = isUnnamedScrollClipping || isLedgerCaption || isCaptionAtLargerSizes || isBehindConfirmation || isSpokenHalfPoint || isSpokenLead || isSystemBackHitArea || isGameAction && (

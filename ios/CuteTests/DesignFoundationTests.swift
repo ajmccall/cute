@@ -17,6 +17,8 @@ struct DesignFoundationTests {
         (.action, "Space Grotesk", 600, 15, 49),
         (.body, "Space Grotesk", 400, 16, 51),
         (.bodySmall, "Space Grotesk", 400, 15, 49),
+        // A row's description in More and About: body-sm at 14, as the frames set it (46 at AX5, design 7.5).
+        (.rowDescription, "Space Grotesk", 400, 14, 46),
         (.consequence, "Space Grotesk", 400, 13, 44),
         (.label, "IBM Plex Mono", 600, 12, 43),
         (.labelSmall, "IBM Plex Mono", 600, 11, 40),

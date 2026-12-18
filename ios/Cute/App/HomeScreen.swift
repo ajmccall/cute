@@ -45,12 +45,15 @@ struct HomeScreen: View {
     }
 }
 
-/// The Chess Up to 11 lockup: artwork that keeps its size at every text size, read as one heading.
+/// The Chess Up to 11 lockup: artwork that keeps its size at every text size, read as one heading. Home draws it at
+/// its full width, About at 160.
 struct Lockup: View {
+    var width: CGFloat = Theme.lockup.width
+
     var body: some View {
         Image("Lockup")
             .resizable()
-            .frame(width: Theme.lockup.width, height: Theme.lockup.height)
+            .frame(width: width, height: width * Theme.lockup.height / Theme.lockup.width)
             .accessibilityRemoveTraits(.isImage)
             .accessibilityAddTraits(.isHeader)
             .accessibilityLabel("Chess Up to 11")
@@ -101,15 +104,26 @@ private struct ForwardArrow: View {
     @Environment(\.forwardArrowPressed) private var pressed
 
     var body: some View {
+        ArrowGlyph(colour: pressed ? Theme.paper : Theme.ink)
+            .frame(width: Theme.tapMin, height: Theme.tapMin)
+        .background(pressed ? Theme.ink : .clear)
+        .border(Theme.ink, width: Theme.ruleStrong)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The forward arrow, an inline line icon: 2.2 stroke, square caps, on a 20 grid. Home boxes it; More and About's
+/// rows draw it bare.
+struct ArrowGlyph: View {
+    var colour = Theme.ink
+
+    var body: some View {
         Path { path in
             path.move(to: CGPoint(x: 3, y: 10)); path.addLine(to: CGPoint(x: 16, y: 10))
             path.move(to: CGPoint(x: 11, y: 5)); path.addLine(to: CGPoint(x: 16, y: 10)); path.addLine(to: CGPoint(x: 11, y: 15))
         }
-        .stroke(pressed ? Theme.paper : Theme.ink, style: StrokeStyle(lineWidth: 2.2, lineCap: .square))
+        .stroke(colour, style: StrokeStyle(lineWidth: 2.2, lineCap: .square))
         .frame(width: 20, height: 20)
-        .frame(width: Theme.tapMin, height: Theme.tapMin)
-        .background(pressed ? Theme.ink : .clear)
-        .border(Theme.ink, width: Theme.ruleStrong)
         .accessibilityHidden(true)
     }
 }

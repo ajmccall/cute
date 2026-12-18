@@ -99,6 +99,8 @@ nonisolated struct TypeStyle: Sendable {
     static let action = TypeStyle(.display, 15, 1.2, 600, .subheadline)
     static let body = TypeStyle(.display, 16, 1.4, 400, .callout)
     static let bodySmall = TypeStyle(.display, 15, 1.35, 400, .subheadline)
+    /// `body-sm` at 14, under a row's title in More and About, as the frames set it.
+    static let rowDescription = TypeStyle(.display, 14, 1.35, 400, .subheadline)
     static let consequence = TypeStyle(.display, 13, 1.25, 400, .footnote)
     static let label = TypeStyle(.mono, 12, 1.2, 600, tracking: 0.06, .caption1, uppercase: true)
     static let labelSmall = TypeStyle(.mono, 11, 1.2, 600, tracking: 0.06, .caption2, uppercase: true)
