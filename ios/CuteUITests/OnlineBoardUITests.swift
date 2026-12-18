@@ -119,7 +119,8 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(app.alerts["Resign as White?"].waitForExistence(timeout: 5))
         app.alerts.buttons["Cancel"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].exists)
-        try app.performAccessibilityAudit()
+        // Scrolled, the status sits under the bar's named Back (home#C12); its contrast is checked once revealed.
+        try BoardRobot().auditAccessibility()
     }
 
     @MainActor func testConfirmedCapturesAndMaterialStayAtSeatEdges() throws {
@@ -139,7 +140,8 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["advantage"].label, "White ahead by 9 in material")
         XCTAssertEqual(app.staticTexts["captures-black"].label, "Captured by Black: none")
         app.swipeUp()
-        try app.performAccessibilityAudit()
+        // Scrolled, the status sits under the bar's named Back (home#C12); its contrast is checked once revealed.
+        try BoardRobot().auditAccessibility()
     }
 
     @MainActor func testResponderSeesOpponentNameConsequencesAndCanTake() throws {

@@ -152,6 +152,9 @@ struct OnlineBoardScreen: View {
             }
             .padding(.vertical)
         }
+        // Text scrolled up to the bar doesn't fade under the named Back's glass (home#C12), so what is still in
+        // view keeps its contrast. #180 replaces this layout.
+        .scrollEdgeEffectHidden(true, for: .top)
         .alert(BoardText.confirmResign(game.position?.sideToMove ?? .white), isPresented: $confirmingResignation) {
             Button("Confirm", role: .destructive) { Task { await game.resign() } }
             Button("Cancel", role: .cancel) { }
