@@ -29,7 +29,7 @@ extension BandAboveContent {
 /// (docs/schema/online-game.md, Screens and surfaces). Your seat is always at the bottom.
 extension OnlineGame {
     /// The band below's answer row, under the actions row: what comes to you, or the next step (online-game#C36).
-    enum AnswerRow: Equatable {
+    enum AnswerRow: Hashable {
         /// Nothing comes to you now.
         case none
         /// Take and Decline, for the responder to a double.
