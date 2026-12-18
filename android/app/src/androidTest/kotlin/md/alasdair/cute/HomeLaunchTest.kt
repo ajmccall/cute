@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -11,9 +12,11 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -146,7 +149,7 @@ class HomeLaunchTest {
     @Test
     fun backDuringPendingDoubleLeavesDecisionUnanswered() {
         rule.onNodeWithText("Pass-and-play").performClick()
-        rule.onNodeWithText("Offer double").performScrollTo().performClick()
+        rule.onNodeWithTag("cube").performScrollTo().performTouchInput { doubleClick() }
         rule.waitUntil(5000) { rule.onAllNodes(hasText("Take")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Take").assertExists()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

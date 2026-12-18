@@ -63,7 +63,7 @@ class AutomaticDoublesBoardTest {
             board.automaticDoubles().performClick()
             board.awaitText("Change not saved.")
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
-            listOf("New match", "Offer double", "More").forEach {
+            listOf("New match", "More").forEach {
                 rule.onNodeWithText(it).assertDoesNotExist()
             }
             board.folder.setWritable(true)
@@ -243,7 +243,7 @@ class AutomaticDoublesBoardTest {
                 board.square("h8").fetchSemanticsNode().boundsInRoot.top
         )
         board.square("e4").assertIsNotEnabled()
-        listOf("New match", "Offer double", "Resign", "Agree draw", "More")
+        listOf("New match", "Resign", "Agree draw", "More")
             .forEach { rule.onNodeWithText(it).assertDoesNotExist() }
         rule.onNodeWithText("Continue").performScrollTo().performClick()
         awaitChoice("Black", proposed = 2)
@@ -280,7 +280,7 @@ class AutomaticDoublesBoardTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        rule.onNodeWithText("Offer double").performScrollTo().performClick()
+        board.offer()
         board.awaitText("White doubles to 2.")
         rule.onNodeWithText("Take").performScrollTo().performClick()
         board.awaitText("White to move")
@@ -298,12 +298,12 @@ class AutomaticDoublesBoardTest {
         rule.onNodeWithText("Continue").performScrollTo().performClick()
         board.awaitText("White to move")
         cube().assertContentDescriptionEquals("Doubling cube at 4, on Black's side.")
-        rule.onNodeWithText("Offer double").performScrollTo().assertIsNotEnabled()
+        board.assertCubeAction("Offer double", present = false)
         board.toggleAutomaticDoubles()
         cube().assertContentDescriptionEquals("Doubling cube at 4, on Black's side.")
         board.tap("e1", "d1")
         board.awaitText("Black to move")
-        rule.onNodeWithText("Offer double").performScrollTo().assertIsEnabled()
+        board.assertCubeAction("Offer double")
         board.relaunch()
         board.awaitText("Black to move")
         cube().assertContentDescriptionEquals("Doubling cube at 4, on Black's side.")
@@ -464,7 +464,7 @@ class AutomaticDoublesBoardTest {
         board.launch()
         board.awaitText("White to move")
         turnOnAutomaticDoubles()
-        rule.onNodeWithText("Offer double").performScrollTo().performClick()
+        board.offer()
         board.awaitText("White doubles to 2.")
         rule.onNodeWithText("Take").performScrollTo().performClick()
         board.awaitText("White to move")
@@ -476,7 +476,7 @@ class AutomaticDoublesBoardTest {
         rule.onNodeWithText("Continue").performScrollTo().performClick()
         board.awaitText("Black to move")
         cube().assertContentDescriptionEquals("Doubling cube at 4, on Black's side.")
-        rule.onNodeWithText("Offer double").performScrollTo().assertIsEnabled()
+        board.assertCubeAction("Offer double")
     }
 
     @Test fun finishedLegacySaveKeepsPositionResultStakeAndMatchScore() {

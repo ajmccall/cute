@@ -137,7 +137,7 @@ class HomePreservationTest {
         launch()
         choose("Pass-and-play")
         board.awaitText("White to move")
-        choose("Offer double")
+        board.offer()
         board.awaitText("White doubles to 2.")
         rule.onNodeWithContentDescription("Navigate up").performClick()
         visitOtherMode()
