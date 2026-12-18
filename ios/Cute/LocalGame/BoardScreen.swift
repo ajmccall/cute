@@ -13,6 +13,7 @@ struct BoardScreen: View {
     @State private var showingMore = false
     /// New match chosen in More: asked once More has closed.
     @State private var confirmAfterMore: Confirmation?
+    @AccessibilityFocusState private var moreFocused: Bool
     @AccessibilityFocusState private var headlineFocused: Bool
 
     enum Confirmation: Identifiable {
@@ -37,19 +38,29 @@ struct BoardScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.paper, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .sheet(isPresented: $showingMore, onDismiss: {
+        .fullScreenCover(isPresented: $showingMore, onDismiss: {
             confirmation = confirmAfterMore
             confirmAfterMore = nil
+            // Screen readers return to More, which opened the sheet.
+            moreFocused = true
         }) {
-            MoreSheet(automaticDoubles: $automaticDoubles,
-                      switchAvailable: !game.isBoardLocked,
-                      canStartNewMatch: game.canStartNewMatch) {
-                if game.newMatchNeedsConfirmation {
-                    confirmAfterMore = .replace
-                } else {
-                    game.newMatch()
+            MoreSheet(close: { showMore($showingMore, false) }) {
+                AutomaticDoublesSwitch(isOn: $automaticDoubles)
+                    .disabled(game.isBoardLocked)
+            } match: { closeMore in
+                Button {
+                    if game.newMatchNeedsConfirmation {
+                        confirmAfterMore = .replace
+                    } else {
+                        game.newMatch()
+                    }
+                    closeMore()
+                } label: {
+                    MoreRowLabel(title: MoreText.newMatch, description: MoreText.newMatchDescription) { ArrowGlyph() }
                 }
-                showingMore = false
+                .buttonStyle(MoreRowStyle())
+                .accessibilityIdentifier(MoreText.newMatch)
+                .disabled(!game.canStartNewMatch)
             }
         }
         .onChange(of: game.bandAbove.spoken) { _, spoken in
@@ -166,7 +177,7 @@ struct BoardScreen: View {
                 // Until the cube is the control (#176), the double is offered from here.
                 Button("Offer double", action: game.offerDouble)
                     .disabled(!canOfferDouble)
-                Button("More") { showingMore = true }
+                moreButton(.gameAction)
             }
             .buttonStyle(.gameAction)
             .disabled(paused)
@@ -198,8 +209,7 @@ struct BoardScreen: View {
                     .buttonStyle(.primaryAction)
                 Button("New match") { confirmation = .replace }
                     .buttonStyle(.secondaryAction)
-                Button("More") { showingMore = true }
-                    .buttonStyle(.secondaryAction)
+                moreButton(.secondaryAction)
             }
             .disabled(paused)
         case .matchOverSteps:
@@ -210,6 +220,12 @@ struct BoardScreen: View {
                     .buttonStyle(.secondaryAction)
             }
         }
+    }
+
+    private func moreButton(_ style: GameButtonStyle) -> some View {
+        Button(MoreText.title) { showMore($showingMore, true) }
+            .buttonStyle(style)
+            .accessibilityFocused($moreFocused)
     }
 
     // MARK: Confirmations
@@ -303,44 +319,6 @@ private struct ReadFailureScreen<Dialog: View>: View {
         .overlay {
             dialog.padding(.horizontal, Theme.space6)
         }
-    }
-}
-
-/// More, for now (#177 finishes it): the Automatic doubles switch, which the board shows nowhere else, and New match,
-/// which asks first.
-private struct MoreSheet: View {
-    @Binding var automaticDoubles: Bool
-    let switchAvailable: Bool
-    let canStartNewMatch: Bool
-    let newMatch: () -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("Settings") {
-                    Toggle(isOn: $automaticDoubles) {
-                        Text("Automatic doubles")
-                        Text("At set points in a game you both choose privately: continue at twice the stake, or stop.")
-                    }
-                    .accessibilityLabel("Automatic doubles")
-                    .accessibilityHint("At set points in a game you both choose privately: continue at twice the stake, or stop.")
-                    .disabled(!switchAvailable)
-                }
-                Section("This match") {
-                    Button("New match", action: newMatch)
-                        .disabled(!canStartNewMatch)
-                }
-            }
-            .navigationTitle("More")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-        .tint(Theme.ink)
     }
 }
 
