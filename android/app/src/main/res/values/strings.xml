@@ -59,6 +59,7 @@
     <string name="reason_stalemate">Stalemate</string>
     <string name="reason_insufficient_material">Insufficient material</string>
     <string name="reason_agreement">Agreement</string>
+    <string name="reason_agreed_draw">Agreed draw</string>
 
     <string name="square">%1$s, %2$s</string>
     <string name="square_empty">Empty</string>
@@ -98,6 +99,18 @@
     <string name="double_right_only">Only %1$s can offer</string>
     <string name="double_right_max">Maximum stake reached</string>
     <string name="offer_double">Offer double</string>
+    <string name="online_offer_draw">Offer draw</string>
+    <string name="online_draw_offered">%1$s offered a draw.</string>
+    <string name="online_draw_waiting">Waiting for your opponent to answer the draw offer.</string>
+    <string name="online_accept_draw">Accept draw</string>
+    <string name="online_decline_draw">Decline draw</string>
+    <string name="online_draw_declined">Draw declined.</string>
+    <string name="online_confirm_queue_move">Queue this move? It will play if your opponent declines the draw. You can’t change it after queuing.</string>
+    <string name="online_queue_move">Queue move</string>
+    <string name="online_queued_move">Move queued: %1$s.</string>
+    <string name="online_queue_move_too_late">Draw declined. Your move wasn’t played.</string>
+    <string name="move_to">%1$s to %2$s</string>
+    <string name="move_to_promotion">%1$s to %2$s, %3$s</string>
     <string name="answer_double">%1$s, answer the double</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>

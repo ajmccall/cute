@@ -27,7 +27,15 @@ fun OnlineBoard(game: Snapshot, seat: Side, enabled: Boolean, onMove: (Move) -> 
     // A Game with no status to report, such as one paused for an automatic decision, still shows its
     // position, captures and material; there is simply no turn or result line above them.
     val status = game.status(seat)
-    val canMove = enabled && game.state == Snapshot.State.Playing && position.sideToMove == seat
+    val canMove = enabled &&
+        when (game.state) {
+            Snapshot.State.Playing -> position.sideToMove == seat
+            Snapshot.State.AwaitingDraw ->
+                game.pendingDraw?.offerer == seat &&
+                    game.queuedMove == null &&
+                    game.legalMoves.isNotEmpty()
+            else -> false
+        }
     var selection by remember(game.id, game.revision, enabled) { mutableStateOf<Square?>(null) }
     var promotion by remember(game.id, game.revision, enabled) {
         mutableStateOf<List<Move>>(emptyList())

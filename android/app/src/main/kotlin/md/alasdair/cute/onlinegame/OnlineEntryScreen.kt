@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import md.alasdair.cute.DestinationWithUp
 import md.alasdair.cute.R
+import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.GameStatus
 import md.alasdair.cute.onlinegame.data.PendingStep
 import md.alasdair.cute.onlinegame.data.PendingUi
@@ -261,6 +262,24 @@ private fun SignedInEntry(
                     Text(stringResource(R.string.online_waiting))
                 } else if (game.snapshot.state == Snapshot.State.AwaitingAutomatic) {
                     Text(stringResource(R.string.automatic_title))
+                } else if (game.snapshot.state == Snapshot.State.AwaitingDraw) {
+                    game.snapshot.pendingDraw?.let { offer ->
+                        if (game.seat == offer.offerer) {
+                            Text(stringResource(R.string.online_draw_waiting))
+                        } else {
+                            val side = if (offer.offerer == Side.White) {
+                                R.string.side_white
+                            } else {
+                                R.string.side_black
+                            }
+                            Text(
+                                stringResource(
+                                    R.string.online_draw_offered,
+                                    stringResource(side)
+                                )
+                            )
+                        }
+                    }
                 } else {
                     game.snapshot.status(game.seat)?.let { GameStatus(it, game.snapshot.award) }
                 }

@@ -29,6 +29,12 @@ data class Snapshot(
     val captures: Captures,
     val legalMoves: List<Move>,
     val pendingDouble: PendingDouble? = null,
+    /** The open draw offer while [state] is [State.AwaitingDraw]. */
+    val pendingDraw: PendingDraw? = null,
+    /** This Seat's own confirmed queued move; always null for the responder. */
+    val queuedMove: Move? = null,
+    /** This Seat may submit a draw offer now. */
+    val offerDrawAvailable: Boolean = false,
     /** How the Game ended, once it has. It comes with [award]. */
     val result: GameResult? = null,
     /** The half points the ended Game awards each side. */
@@ -45,6 +51,7 @@ data class Snapshot(
         Playing,
         AwaitingDouble,
         AwaitingAutomatic,
+        AwaitingDraw,
         BetweenGames,
         MatchOver
     }
@@ -53,7 +60,7 @@ data class Snapshot(
     val atMaximumStake: Boolean get() = stake >= MAX_STAKE
 
     val canLeaveMatch: Boolean get() = when (state) {
-        State.Playing, State.AwaitingDouble, State.AwaitingAutomatic,
+        State.Playing, State.AwaitingDouble, State.AwaitingAutomatic, State.AwaitingDraw,
         State.BetweenGames -> true
         State.Waiting, State.MatchOver -> false
     }
@@ -80,6 +87,8 @@ data class MatchResult(val winner: Side?, val reason: Reason) {
 }
 
 data class PendingDouble(val offerer: Side, val responder: Side)
+
+data class PendingDraw(val offerer: Side, val responder: Side)
 
 /** The names captured on White's and Black's Seats when each was taken; null on an open Seat. */
 data class SeatNames(val white: String?, val black: String?) {
@@ -127,7 +136,9 @@ data class AutomaticOutcome(
  */
 internal fun Snapshot.status(seat: Side): BoardStatus? {
     val position = position ?: return null
-    if (state == Snapshot.State.AwaitingAutomatic) return null
+    if (state == Snapshot.State.AwaitingAutomatic || state == Snapshot.State.AwaitingDraw) {
+        return null
+    }
     if (state == Snapshot.State.BetweenGames || state == Snapshot.State.MatchOver) {
         return result?.let { BoardStatus.Finished(it) }
     }
@@ -152,6 +163,9 @@ internal data class WireGame(
     val blackCaptures: List<String>,
     val legalMoves: List<WireMove>,
     val pendingDouble: WireDouble? = null,
+    val pendingDraw: WireDraw? = null,
+    val queuedMove: WireMove? = null,
+    val offerDrawAvailable: Boolean = false,
     val result: WireResult? = null,
     val pendingAutomatic: WireAutomatic? = null,
     val automaticOutcome: WireOutcome? = null,
@@ -164,6 +178,8 @@ internal data class WireNames(val white: String?, val black: String?)
 internal data class WireMove(val from: String, val to: String, val promotion: String?)
 
 internal data class WireDouble(val offerer: String, val responder: String)
+
+internal data class WireDraw(val offerer: String, val responder: String)
 
 internal data class WireAutomatic(
     val decisionId: String,
@@ -226,12 +242,15 @@ internal object OnlineReply {
                 wire.whiteCaptures.map(::capturedPiece),
                 wire.blackCaptures.map(::capturedPiece)
             ),
-            legalMoves = wire.legalMoves.map {
-                Move(square(it.from), square(it.to), it.promotion?.let(::promotion))
-            },
+            legalMoves = wire.legalMoves.map(::move),
             pendingDouble = wire.pendingDouble?.let {
                 PendingDouble(side(it.offerer), side(it.responder))
             },
+            pendingDraw = wire.pendingDraw?.let {
+                PendingDraw(side(it.offerer), side(it.responder))
+            },
+            queuedMove = wire.queuedMove?.let(::move),
+            offerDrawAvailable = wire.offerDrawAvailable,
             result = result,
             award = award,
             pendingAutomatic = wire.pendingAutomatic?.let {
@@ -302,6 +321,7 @@ internal object OnlineReply {
         "playing" -> Snapshot.State.Playing
         "awaitingDouble" -> Snapshot.State.AwaitingDouble
         "awaitingAutomatic" -> Snapshot.State.AwaitingAutomatic
+        "awaitingDraw" -> Snapshot.State.AwaitingDraw
         "betweenGames" -> Snapshot.State.BetweenGames
         "matchOver" -> Snapshot.State.MatchOver
         else -> untranslatable("state", name)
@@ -320,6 +340,7 @@ internal object OnlineReply {
             "bothStopped" -> EndReason.BothStopped
             "stalemate" -> EndReason.Stalemate
             "insufficientMaterial" -> EndReason.InsufficientMaterial
+            "agreedDraw" -> EndReason.AgreedDraw
             else -> untranslatable("reason", wire.reason)
         }
         ensure(reason.decisive == (wire.winner != null)) { "${wire.reason} won by ${wire.winner}" }
@@ -334,6 +355,12 @@ internal object OnlineReply {
         }
         return GameResult(winner, reason) to MatchScore(white, black)
     }
+
+    private fun move(wire: WireMove): Move = Move(
+        square(wire.from),
+        square(wire.to),
+        wire.promotion?.let(::promotion)
+    )
 
     private fun capturedPiece(name: String): PieceType = when (name) {
         "pawn" -> PieceType.Pawn

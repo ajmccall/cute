@@ -872,6 +872,16 @@ class OnlinePlayerRepository @Inject constructor(
                 ) {
                     return@withLock false
                 }
+                if (previous != null &&
+                    previous.match.id == reply.game.match.id &&
+                    previous.state == Snapshot.State.AwaitingDraw &&
+                    previous.queuedMove != null &&
+                    reply.game.state == Snapshot.State.AwaitingDraw &&
+                    reply.game.revision == previous.revision &&
+                    reply.game.queuedMove == null
+                ) {
+                    return@withLock false
+                }
                 state.value = current.copy(game = SignedInGame.Active(reply.game, reply.seat))
                 true
             }

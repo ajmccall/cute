@@ -90,10 +90,14 @@ class SecurePendingActionStore(file: File, alias: String) :
                 "resign",
                 "answerAutomatic",
                 "nextGame",
-                "leaveMatch"
+                "leaveMatch",
+                "offerDraw",
+                "queueMove",
+                "acceptDraw",
+                "declineDraw"
             )
         )
-        if (action.kind == "move") {
+        if (action.kind == "move" || action.kind == "queueMove") {
             require(Regex("[a-h][1-8]").matches(action.from))
             require(Regex("[a-h][1-8]").matches(action.to))
             action.promotion?.let {

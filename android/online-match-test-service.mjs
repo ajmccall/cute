@@ -53,7 +53,13 @@ async function createPlayer(name) {
 }
 
 try {
-  const players = [await createPlayer('Ada'), await createPlayer('Grace')];
+  // Each device check gets its own pair of Players, so one test never depends on another's match.
+  const names = [
+    'Ada', 'Grace', 'Amy', 'Beth', 'Cara', 'Dale', 'Eve', 'Finn',
+    'Gina', 'Hugo', 'Iris', 'Jack', 'Kai', 'Lena', 'Milo', 'Nora'
+  ];
+  const players = [];
+  for (const name of names) players.push(await createPlayer(name));
   writeFileSync(join(dir, 'players.json'), JSON.stringify({ baseUrl, players }), { mode: 0o600 });
   writeFileSync(join(dir, 'port'), new URL(baseUrl).port);
 } catch (error) {
