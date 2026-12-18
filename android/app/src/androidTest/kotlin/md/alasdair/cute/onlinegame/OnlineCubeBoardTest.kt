@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -264,6 +265,19 @@ class OnlineCubeBoardTest {
         md.alasdair.cute.nativeBackGesture()
 
         rule.waitUntil(BoardHarness.TIMEOUT) { backs == 1 }
+    }
+
+    @Test
+    fun moreStillOpensWhileAnOfferWaitsForYourAnswer() {
+        show(offered(playing(Side.Black)))
+        awaitHeadline("White doubles to 2.")
+
+        rule.onNodeWithText("More").performScrollTo().performClick()
+
+        rule.onNodeWithTag("more-title").assertExists()
+        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithTag("more-title").assertDoesNotExist()
+        rule.onNodeWithText("Take").assertExists()
     }
 
     @Test

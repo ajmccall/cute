@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -15,6 +16,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import md.alasdair.cute.R
+import md.alasdair.cute.more.MoreSheet
 import md.alasdair.cute.ui.components.BodyText
 import md.alasdair.cute.ui.components.CuteButton
 import md.alasdair.cute.ui.components.OutsideGameScreen
@@ -36,6 +38,7 @@ fun OnlineGameScreen(
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.refreshWhileVisible() }
     }
     var confirmingResignation by remember { mutableStateOf(false) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     val waiting = state.game?.takeIf { it.state == Snapshot.State.Waiting }
     val waitingSeat = state.seat
     if (waiting != null && waitingSeat != null) {
@@ -73,11 +76,14 @@ fun OnlineGameScreen(
             onAnswerDouble = viewModel::answerDouble,
             onAnswerAutomatic = viewModel::answerAutomatic,
             onResign = { confirmingResignation = true },
+            onMore = { moreOpen = true },
             onRetry = viewModel::retry,
             onJoinAnother = onJoinNew,
             onHome = onHome
         )
     )
+    // Online More's own sections come with the rest of online More (#190); Help is here now.
+    if (moreOpen) MoreSheet(onDone = { moreOpen = false }) {}
     val resigning = state.seat
     if (confirmingResignation && resigning != null) {
         AlertDialog(
