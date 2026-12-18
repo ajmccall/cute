@@ -212,7 +212,7 @@ class OnlineServiceClientTest {
         val transport = FixtureTransport(fixture)
         val client = OnlineServiceClient("https://example.test", transport)
         val action =
-            MoveAction(
+            OnlineAction(
                 "8327a1aa-0f32-4ef3-bf91-d21bd80728a7",
                 1,
                 "e2",
@@ -237,7 +237,7 @@ class OnlineServiceClientTest {
 
         client.move(
             "player-token",
-            MoveAction("offer-id", 4, kind = "offerDouble", gameId = FIXTURE_GAME_ID)
+            OnlineAction("offer-id", 4, kind = "offerDouble", gameId = FIXTURE_GAME_ID)
         )
 
         val body = JSONObject(transport.body!!)
@@ -253,7 +253,7 @@ class OnlineServiceClientTest {
         val fixture = fixture("automatic-first-answer")
         val transport = FixtureTransport(fixture)
         val client = OnlineServiceClient("https://example.test", transport)
-        val action = MoveAction(
+        val action = OnlineAction(
             "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b12",
             12,
             decisionId = "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
@@ -324,7 +324,7 @@ class OnlineServiceClientTest {
             val body = fixture.getJSONObject("request").getJSONObject("body")
             val reply = client.move(
                 "player-token",
-                MoveAction(
+                OnlineAction(
                     body.getString("actionId"),
                     body.getLong("expectedRevision"),
                     kind = body.getString("kind"),
@@ -360,7 +360,7 @@ class OnlineServiceClientTest {
     @Test
     fun wrongSeatAndStaleRevisionAreDistinguished() {
         val action =
-            MoveAction(
+            OnlineAction(
                 "8327a1aa-0f32-4ef3-bf91-d21bd80728a7",
                 1,
                 "e2",
@@ -398,7 +398,7 @@ class OnlineServiceClientTest {
         }
         val client = OnlineServiceClient("https://example.test", transport)
         val action =
-            MoveAction(
+            OnlineAction(
                 "8327a1aa-0f32-4ef3-bf91-d21bd80728a7",
                 1,
                 "e2",
@@ -420,7 +420,7 @@ class OnlineServiceClientTest {
         )
         assertEquals(
             ServiceReply.Uncertain,
-            client.move("player-token", MoveAction("id", 0, "e2", "e4", gameId = FIXTURE_GAME_ID))
+            client.move("player-token", OnlineAction("id", 0, "e2", "e4", gameId = FIXTURE_GAME_ID))
         )
     }
 

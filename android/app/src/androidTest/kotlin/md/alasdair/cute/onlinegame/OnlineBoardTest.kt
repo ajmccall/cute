@@ -339,7 +339,8 @@ class OnlineBoardTest {
             rule.onAllNodes(hasText("White to move")).fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("You 0 points · Opponent 0 points · First to 15").assertExists()
-        rule.onNodeWithText("You are White").assertExists()
+        rule.onNodeWithText("Ada is White").assertExists()
+        rule.onNodeWithText("You are White").assertDoesNotExist()
         rule.onNodeWithText("Grace is Black").assertExists()
         rule.onNodeWithText("Stake: 1 point").assertExists()
     }
@@ -360,7 +361,7 @@ class OnlineBoardTest {
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         rule.onNodeWithText("Next game").performScrollTo().performClick()
         rule.waitUntil(5000) {
-            rule.onAllNodes(hasText("White ready")).fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodes(hasText("Ada ready")).fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Waiting for your opponent").assertExists()
         rule.onNodeWithText("Next game").assertDoesNotExist()
@@ -368,12 +369,12 @@ class OnlineBoardTest {
 
         lookup.set(fixtureResponse("next-game-retry.json"))
         rule.waitUntil(6000) {
-            rule.onAllNodes(hasText("You are Black")).fetchSemanticsNodes().isNotEmpty()
+            rule.onAllNodes(hasText("Ada is Black")).fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("Grace is White").assertExists()
         rule.onNodeWithText("You 1 point · Opponent 0 points · First to 15").assertExists()
         rule.onNodeWithText("Stake: 1 point").assertExists()
-        rule.onNodeWithText("White ready").assertDoesNotExist()
+        rule.onNodeWithText("Ada ready").assertDoesNotExist()
         rule.onNodeWithText("Next game").assertDoesNotExist()
         rule.onNodeWithTag("square-e2").assertContentDescriptionEquals("e2, White pawn")
     }
@@ -617,6 +618,9 @@ class OnlineBoardTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithText("You are White · Ada").assertExists()
+        rule.onNodeWithText("You 0 points · Opponent 0 points · First to 15").assertDoesNotExist()
+        rule.onNodeWithText("Ada is White").assertDoesNotExist()
+        rule.onNodeWithText("You are White").assertDoesNotExist()
         rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
         rule.onNodeWithText("Grace is Black").assertDoesNotExist()
     }

@@ -108,17 +108,11 @@ fun OnlineGameScreen(
         }
         val position = game?.position
         if (game != null && position != null && seat != null) {
-            Text(stringResource(R.string.online_your_colour, sideName(seat)))
-            OnlineMatchScore(game.match, seat)
-            game.match.result?.let { OnlineMatchResult(it, seat) }
-            game.names.of(seat.opponent)?.let { opponentName ->
-                Text(
-                    stringResource(
-                        R.string.online_opponent_identity,
-                        opponentName,
-                        sideName(seat.opponent)
-                    )
-                )
+            if (game.state != Snapshot.State.Waiting) {
+                OnlinePlayerIdentity(game.names, seat)
+                OnlineMatchScore(game.match, seat)
+                game.match.result?.let { OnlineMatchResult(it, seat) }
+                OnlinePlayerIdentity(game.names, seat.opponent)
             }
             OnlineBoard(game, seat, state.connection == Connection.Current, viewModel::move)
             val sideToMove = position.sideToMove
@@ -192,7 +186,7 @@ fun OnlineGameScreen(
             }
             if (game.state == Snapshot.State.BetweenGames) {
                 game.match.ready?.let {
-                    OnlineMatchReadiness(it, seat, current, viewModel::nextGame)
+                    OnlineMatchReadiness(it, game.names, seat, current, viewModel::nextGame)
                 }
             }
             if (canLeave) {
@@ -249,13 +243,16 @@ private enum class OnlineConfirmation { ResignGame, LeaveMatch }
 @Composable
 private fun OnlineMatchReadiness(
     ready: MatchReadiness,
+    names: SeatNames,
     seat: Side,
     current: Boolean,
     onNextGame: () -> Unit
 ) {
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         for (side in listOf(seat, seat.opponent)) {
-            if (ready.of(side)) Text(stringResource(R.string.online_ready, sideName(side)))
+            if (ready.of(side)) {
+                names.of(side)?.let { name -> Text(stringResource(R.string.online_ready, name)) }
+            }
         }
         if (ready.of(seat)) Text(stringResource(R.string.online_waiting_ready))
     }
@@ -285,6 +282,13 @@ private fun OnlineMatchResult(result: MatchResult, seat: Side) {
             liveRegion = LiveRegionMode.Polite
         }
     )
+}
+
+@Composable
+private fun OnlinePlayerIdentity(names: SeatNames, seat: Side) {
+    names.of(seat)?.let { name ->
+        Text(stringResource(R.string.online_player_identity, name, sideName(seat)))
+    }
 }
 
 @Composable
