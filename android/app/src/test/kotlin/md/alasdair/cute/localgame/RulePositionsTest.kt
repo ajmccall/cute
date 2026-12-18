@@ -35,7 +35,7 @@ class RulePositionsTest {
 
         game.move("h1", "h8")
 
-        assertTrue(game.state.inCheck)
+        assertTrue(game.state.kingInCheck)
         assertEquals(Side.Black, game.state.bottomSide)
         game.onSquareTapped(sq("b2"))
         assertEquals(emptySet<Any>(), game.state.destinations)

@@ -57,7 +57,7 @@ fun ModeOption(
                 .heightIn(min = sizes.modeRowMin)
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(vertical = 18.dp, horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -1,5 +1,6 @@
 package md.alasdair.cute.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.focused
 import androidx.compose.ui.semantics.requestFocus
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.tooling.preview.Preview
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /**
@@ -104,5 +106,18 @@ private class FocusInPlaceNode :
     override fun SemanticsPropertyReceiver.applySemantics() {
         focused = this@FocusInPlaceNode.focused
         requestFocus { target.requestFocus() }
+    }
+}
+
+@Preview(widthDp = 360)
+@Composable
+private fun TallestOfPreview() {
+    CuteTheme {
+        TallestOf(
+            templates = listOf { Text("One\nTwo\nThree", style = CuteTheme.type.body) },
+            Modifier.background(CuteTheme.colors.paper)
+        ) {
+            Text("As tall as three lines", style = CuteTheme.type.body)
+        }
     }
 }

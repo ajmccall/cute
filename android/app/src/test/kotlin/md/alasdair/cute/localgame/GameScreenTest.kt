@@ -8,6 +8,13 @@ import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.positionFromFen
+import md.alasdair.cute.game.BoardPieces
+import md.alasdair.cute.game.CubePlace
+import md.alasdair.cute.game.CubeState
+import md.alasdair.cute.game.CubeView
+import md.alasdair.cute.game.PlacedPiece
+import md.alasdair.cute.game.Took
+import md.alasdair.cute.game.boardPieces
 import md.alasdair.cute.localgame.data.AutomaticDecision
 import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord

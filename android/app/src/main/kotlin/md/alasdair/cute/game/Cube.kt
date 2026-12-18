@@ -1,4 +1,4 @@
-package md.alasdair.cute.localgame
+package md.alasdair.cute.game
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -120,8 +120,8 @@ private fun heatLevel(stake: Int): Int =
 private fun CubePreview() {
     CuteTheme {
         Row(
-            Modifier.background(CuteTheme.colors.paper).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            Modifier.background(CuteTheme.colors.paper).padding(CuteTheme.spacing.space3),
+            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4)
         ) {
             Cube(1, CubeState.Live, 40.dp)
             Cube(4, CubeState.Held, 40.dp)

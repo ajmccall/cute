@@ -90,6 +90,14 @@ internal object OnlineScreenStates {
         legalMoves = listOf(Move(Square.of("e1"), Square.of("d1")))
     )
 
+    /** White, at the bottom, mated on the back rank: Black wins. */
+    fun mated() = game(
+        state = Snapshot.State.Finished,
+        position = positionFromFen("6k1/8/8/8/8/8/5PPP/r5K1 w - - 0 1"),
+        inCheck = true,
+        result = GameResult(Side.Black, EndReason.Checkmate)
+    )
+
     fun promoting() = game(
         position = positionFromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1"),
         legalMoves = listOf(PieceType.Queen, PieceType.Rook, PieceType.Bishop, PieceType.Knight)

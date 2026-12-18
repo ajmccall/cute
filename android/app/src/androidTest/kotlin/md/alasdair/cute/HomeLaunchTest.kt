@@ -65,9 +65,9 @@ class HomeLaunchTest {
     @Test
     fun localBoardReturnsHome() {
         rule.onNodeWithText("Pass-and-play").performClick()
-        rule.onNodeWithText("White to move").assertExists()
+        awaitText("White to move")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithText("Pass-and-play").assertExists()
+        awaitText("Pass-and-play")
     }
 
     @Test
@@ -88,9 +88,9 @@ class HomeLaunchTest {
     @Test
     fun sameProcessRecreationRetainsLocalDestination() {
         rule.onNodeWithText("Pass-and-play").performClick()
-        rule.onNodeWithText("White to move").assertExists()
+        awaitText("White to move")
         rule.activityRule.scenario.recreate()
-        rule.onNodeWithText("White to move").assertExists()
+        awaitText("White to move")
         rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
     }
 
@@ -196,5 +196,15 @@ class HomeLaunchTest {
         online.assertHasClickAction()
         assertTrue(title.bottom < local.getBoundsInRoot().top)
         assertTrue(local.getBoundsInRoot().top < online.getBoundsInRoot().top)
+    }
+
+    /**
+     * Waits, at most five seconds, for [text]: the saved game is read off the main thread,
+     * which the test doesn't wait for, and the board draws nothing until it has been.
+     */
+    private fun awaitText(text: String) {
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 }

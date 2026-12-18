@@ -137,11 +137,12 @@ class HomeOnlinePreservationTest {
                 CuteNavigation(
                     local = {
                         BoardRoute(
-                            remember {
+                            viewModel = remember {
                                 LocalGameViewModel(
                                     FileGameRepository(board.gameFile, Dispatchers.IO)
                                 )
-                            }
+                            },
+                            onHome = {}
                         )
                     },
                     online = { resume, chooseName, up ->
@@ -161,7 +162,8 @@ class HomeOnlinePreservationTest {
                             OnlineGameScreen(
                                 model,
                                 onCancel = destination::cancelWaiting,
-                                onJoinNew = destination::joinAnother
+                                onJoinNew = destination::joinAnother,
+                                onHome = {}
                             )
                         } else {
                             OnlineEntryScreen(

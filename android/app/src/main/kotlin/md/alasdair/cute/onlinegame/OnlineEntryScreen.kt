@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -17,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -29,8 +28,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import md.alasdair.cute.DestinationWithUp
 import md.alasdair.cute.R
-import md.alasdair.cute.localgame.BoardStatus
-import md.alasdair.cute.localgame.statusSentence
+import md.alasdair.cute.game.SideSwatch
 import md.alasdair.cute.onlinegame.data.PendingStep
 import md.alasdair.cute.onlinegame.data.PendingUi
 import md.alasdair.cute.onlinegame.data.SignedInGame
@@ -99,9 +97,9 @@ fun OnlineNameRoute(onDone: () -> Unit, viewModel: OnlineNameViewModel = hiltVie
 
 @Composable
 fun OnlineGameRoute(
+    onHome: () -> Unit,
     viewModel: OnlineGameSeatViewModel = hiltViewModel(),
-    onSignedOut: () -> Unit = {},
-    onHome: () -> Unit = {}
+    onSignedOut: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -298,7 +296,11 @@ private fun signedIn(
     }
 }
 
-/** The Player's game, as Resume shows it: your colour and the game's status, between rules. */
+/**
+ * The Player's game, as Resume shows it: your colour and the game's headline as the board words
+ * it from your Seat, naming you as You and the opponent by colour (online-game#C32), between
+ * rules.
+ */
 @Composable
 private fun ResumeBlock(game: SignedInGame.Active) {
     RuledBlock {
@@ -306,30 +308,20 @@ private fun ResumeBlock(game: SignedInGame.Active) {
             horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SeatSwatch(game.seat, CuteTheme.sizes.cubeStrip)
+            SideSwatch(game.seat, CuteTheme.sizes.cubeStrip)
             Column(Modifier.weight(1f)) {
                 val snapshot = game.snapshot
-                when (snapshot.state) {
-                    Snapshot.State.Waiting -> SeatLine(stringResource(R.string.online_waiting))
-                    Snapshot.State.AwaitingAutomatic ->
-                        SeatLine(stringResource(R.string.automatic_title))
-                    else -> snapshot.status(game.seat)?.let { SeatLine(statusLine(it)) }
+                if (snapshot.state == Snapshot.State.Waiting) {
+                    SeatLine(stringResource(R.string.online_waiting))
+                } else {
+                    val board = OnlineGameState(snapshot, game.seat, Connection.Current)
+                    OnlineBoardView.of(board)?.let { view ->
+                        SeatLine(onlineHeadlineText(view.above.headline).shown)
+                    }
                 }
             }
         }
     }
-}
-
-/** The game's status as the board words it, as one line of the Resume block. */
-@Composable
-private fun statusLine(status: BoardStatus): String {
-    val sentence = statusSentence(status)
-    val words = listOfNotNull(
-        sentence.side?.let { sideName(it) },
-        sentence.reason?.let { stringResource(it) },
-        sentence.points?.let { pluralStringResource(R.plurals.points, it, it) }
-    )
-    return stringResource(sentence.text, *words.toTypedArray())
 }
 
 /**
@@ -377,7 +369,7 @@ fun OnlineNameScreen(
             enabled = editable,
             singleLine = true,
             textStyle = CuteTheme.type.body,
-            shape = RoundedCornerShape(CuteTheme.radii.sm),
+            shape = MaterialTheme.shapes.small,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = colors.ink,
                 unfocusedTextColor = colors.ink,

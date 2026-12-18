@@ -55,6 +55,7 @@ private fun style(
 /** tokens.json `type.groups`, size / line height / weight / letter spacing. */
 fun cuteType() = CuteType(
     status = style(SpaceGrotesk, 32, 1.1, 700, -0.02),
+    banner = style(SpaceGrotesk, 24, 1.1, 700, -0.02),
     decision = style(SpaceGrotesk, 27, 1.1, 700, -0.02),
     option = style(SpaceGrotesk, 27, 1.1, 700, -0.01),
     button = style(SpaceGrotesk, 17, 1.2, 700),

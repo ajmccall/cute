@@ -7,10 +7,10 @@ import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.positionFromFen
-import md.alasdair.cute.localgame.CubePlace
-import md.alasdair.cute.localgame.CubeState
-import md.alasdair.cute.localgame.CubeView
-import md.alasdair.cute.localgame.Took
+import md.alasdair.cute.game.CubePlace
+import md.alasdair.cute.game.CubeState
+import md.alasdair.cute.game.CubeView
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.data.Captures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -264,7 +264,7 @@ class OnlineBoardViewTest {
     }
 
     @Test
-    fun `a rejected action says Action not applied over the position as it was, as play goes on`() {
+    fun `a rejected action says Action not applied over the position, whatever comes next`() {
         val rejected = { game: Snapshot, seat: Side, connection: Connection ->
             checkNotNull(
                 OnlineBoardView.of(state(game, seat, connection).copy(actionRejected = true))
@@ -279,18 +279,25 @@ class OnlineBoardViewTest {
             OnlineAbove(headline = OnlineHeadline.Rejected),
             rejected(snapshot(), Side.White, Connection.Checking).above
         )
-        // What now comes to you outranks it: a double to answer, or the result.
+        // What now comes to you keeps its headline, and the rejection is said under it.
         assertEquals(
-            OnlineAbove(headline = OnlineHeadline.Doubles(Side.White, 2)),
+            OnlineAbove(
+                headline = OnlineHeadline.Doubles(Side.White, 2),
+                lines = listOf(OnlineLine.Rejected)
+            ),
             rejected(offered(), Side.Black, Connection.Current).above
         )
         assertEquals(
-            OnlineEyebrow.GameOver,
+            OnlineAbove(
+                OnlineEyebrow.GameOver,
+                OnlineHeadline.Wins(Side.Black, 1),
+                listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.Checkmate, byYou = true))
+            ),
             rejected(
                 finished(GameResult(Side.Black, EndReason.Checkmate)),
                 Side.White,
                 Connection.Current
-            ).above.eyebrow
+            ).above
         )
     }
 
@@ -305,6 +312,31 @@ class OnlineBoardViewTest {
         assertTrue(view.locked)
         assertEquals(CubeState.Held, view.cube.state)
         assertNull(view.answers)
+    }
+
+    @Test
+    fun `the screen while confirming is the open screen with everything paused`() {
+        val games = listOf(
+            snapshot(),
+            snapshot(position = BLACK_TO_MOVE, stake = 2, nextDoubler = Side.Black),
+            offered(stake = 4),
+            finished(GameResult(Side.White, EndReason.Resignation)),
+            snapshot(
+                state = Snapshot.State.AwaitingAutomatic,
+                pendingAutomatic = PendingAutomatic("decision", 2, 4, null)
+            )
+        )
+        for (game in games) {
+            for (seat in Side.entries) {
+                for (connection in listOf(Connection.Current, Connection.Disconnected)) {
+                    val state = state(game, seat, connection)
+                    assertEquals(
+                        OnlineBoardView.of(state, confirming = true),
+                        OnlineBoardView.of(state)?.whileConfirming()
+                    )
+                }
+            }
+        }
     }
 
     @Test
