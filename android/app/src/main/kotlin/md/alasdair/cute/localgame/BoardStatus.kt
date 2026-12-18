@@ -60,6 +60,7 @@ fun statusSentence(status: BoardStatus): StatusSentence = when (status) {
             EndReason.Stalemate -> R.string.reason_stalemate
             EndReason.InsufficientMaterial -> R.string.reason_insufficient_material
             EndReason.Agreement -> R.string.reason_agreement
+            EndReason.AgreedDraw -> R.string.reason_agreed_draw
         }
         val winner = status.result.winner
         if (winner == null) {

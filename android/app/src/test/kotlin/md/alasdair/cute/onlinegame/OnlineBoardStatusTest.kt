@@ -62,11 +62,23 @@ class OnlineBoardStatusTest {
         assertNull(snapshot(Snapshot.State.AwaitingAutomatic, inCheck = true).status(Side.Black))
     }
 
+    /** No ordinary move is legal while a draw waits, so no turn or check is announced. */
+    @Test
+    fun `a Game awaiting a draw answer has no turn status`() {
+        val offered = snapshot(
+            Snapshot.State.AwaitingDraw,
+            pendingDraw = PendingDraw(Side.White, Side.Black)
+        )
+        assertNull(offered.status(Side.White))
+        assertNull(offered.status(Side.Black))
+    }
+
     private fun snapshot(
         state: Snapshot.State,
         position: Position? = Position.Opening,
         inCheck: Boolean? = false,
         pendingDouble: PendingDouble? = null,
+        pendingDraw: PendingDraw? = null,
         result: GameResult? = null
     ) = Snapshot(
         id = "game-example",
@@ -80,6 +92,7 @@ class OnlineBoardStatusTest {
         captures = Captures.None,
         legalMoves = emptyList(),
         pendingDouble = pendingDouble,
+        pendingDraw = pendingDraw,
         result = result,
         award = result?.let { MatchScore(blackHalves = 2) }
     )
