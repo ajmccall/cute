@@ -17,6 +17,7 @@ struct OnlineBoardScreen: View {
             }
         }
         .navigationTitle("Online play")
+        .namedOnBack("Online play")
         .navigationBarTitleDisplayMode(.inline)
     }
 

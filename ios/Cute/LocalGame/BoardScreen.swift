@@ -41,6 +41,9 @@ struct BoardScreen: View {
                 .padding(.vertical)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // Text scrolls no closer to the bar than this, clear of the named Back's glass shadow, until the
+            // redesigned board (its band above) replaces this layout.
+            .padding(.top, Theme.space2)
         }
         .clipped()
         .navigationTitle("Pass-and-play")
