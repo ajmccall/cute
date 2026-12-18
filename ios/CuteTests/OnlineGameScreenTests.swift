@@ -233,6 +233,34 @@ import Testing
         #expect(!game.canResign)
     }
 
+    // MARK: A rejected action (online-game#C38)
+
+    @Test func aRejectedMoveSaysActionNotAppliedWithThePositionAsItWas() async throws {
+        let (game, service) = try await boardAndService()
+        service.rejecting = true
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.bandAbove.headline == "Action not applied.")
+        #expect(game.bandAbove.spoken == "Action not applied.")
+        #expect(game.reply?.game.position?[Square("e2")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.connection == .current)
+    }
+
+    @Test func aRejectedMoveSaysActionNotAppliedWhateverStateTheRefreshLandsIn() async throws {
+        let (game, service) = try await boardAndService()
+        service.rejecting = true
+        // Meanwhile the opponent resigned: the refresh lands on the finished game.
+        service.game = try screenSnapshot(seat: "white", [
+            "revision": 2, "state": "finished", "legalMoves": [[String: String]](),
+            "result": ["winner": "white", "reason": "resignation", "awardHalfPoints": ["white": 2, "black": 0]],
+        ])
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.reply?.game.revision == 2)
+        #expect(game.bandAbove.headline == "Action not applied.")
+        #expect(game.answerRow == .nextSteps)
+    }
+
     // MARK: Helpers
 
     /// A board on this phone's seat, current with the service, from the contract's playing snapshot and overrides.
