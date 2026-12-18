@@ -26,6 +26,51 @@ struct BoardRobot {
 
     var offerDouble: XCUIElement { app.buttons["Offer double"] }
 
+    /// The doubling cube, wherever it sits.
+    var cube: XCUIElement { app.descendants(matching: .any)["cube"] }
+
+    /// The open confirmation, over the board.
+    var confirmation: XCUIElement { app.descendants(matching: .any)["confirmation"] }
+
+    /// Confirms the open confirmation with its action button: Resign, Agree draw or Start new match.
+    func confirm(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(confirmation.waitForExistence(timeout: Self.settleTimeout), "confirmation", file: file, line: line)
+        confirmation.buttons.matching(NSPredicate(format: "label != %@", "Keep playing")).firstMatch.tap()
+    }
+
+    /// Closes the open confirmation without acting.
+    func keepPlaying(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(confirmation.waitForExistence(timeout: Self.settleTimeout), "confirmation", file: file, line: line)
+        confirmation.buttons["Keep playing"].tap()
+    }
+
+    /// The Automatic doubles switch, in More.
+    var automaticDoubles: XCUIElement { app.switches["Automatic doubles"] }
+
+    /// Opens More from the board.
+    func openMore(file: StaticString = #filePath, line: UInt = #line) {
+        app.buttons["More"].tap()
+        XCTAssertTrue(automaticDoubles.waitForExistence(timeout: Self.settleTimeout), "More", file: file, line: line)
+    }
+
+    /// Closes More with Done.
+    func closeMore() {
+        app.buttons["Done"].tap()
+        _ = app.buttons["Done"].waitForNonExistence(timeout: Self.settleTimeout)
+    }
+
+    /// Turns the Automatic doubles switch over in More, and closes More.
+    func toggleAutomaticDoubles(file: StaticString = #filePath, line: UInt = #line) {
+        openMore(file: file, line: line)
+        let before = automaticDoubles.value as? String
+        // The switch itself, at the row's trailing edge: a tap on the row's text doesn't turn it over.
+        automaticDoubles.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let turned = NSPredicate(format: "value != %@", before ?? "")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: turned, object: automaticDoubles)],
+                                      timeout: Self.settleTimeout), .completed, "Automatic doubles", file: file, line: line)
+        closeMore()
+    }
+
     func tap(_ coordinates: String...) {
         for coordinate in coordinates {
             square(coordinate).tap()
@@ -41,11 +86,12 @@ struct BoardRobot {
     /// How long an expectation waits for the app to catch up before it fails.
     static let settleTimeout: TimeInterval = 10
 
+    /// The band above the board as screen readers read it: eyebrow, headline, and any caption or reason line.
     func expectStatus(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
         expectLabel(of: app.staticTexts["status"], expected, "status", file: file, line: line)
     }
 
-    /// The label of the text with this identifier, such as "stake" or "award".
+    /// The label of the text with this identifier, such as "matchScore".
     func expectText(_ identifier: String, _ expected: String, file: StaticString = #filePath, line: UInt = #line) {
         expectLabel(of: app.staticTexts[identifier], expected, identifier, file: file, line: line)
     }
@@ -55,7 +101,17 @@ struct BoardRobot {
         expectLabel(of: square(coordinate), expected, "square-\(coordinate)", file: file, line: line)
     }
 
-    /// The value of a square: "Selected", "Legal destination" or nothing.
+    /// The cube's label: its stake and place, or its final stake.
+    func expectCube(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        expectLabel(of: cube, expected, "cube", file: file, line: line)
+    }
+
+    /// The match score as screen readers read it.
+    func expectLedger(white: String, black: String, file: StaticString = #filePath, line: UInt = #line) {
+        expectText("matchScore", "Match to 15 points. White \(white), Black \(black).", file: file, line: line)
+    }
+
+    /// The value of a square: "Selected", "Legal destination", "In check" or nothing.
     func expectValue(of coordinate: String, _ expected: String, file: StaticString = #filePath, line: UInt = #line) {
         let square = square(coordinate)
         expectEventually(expected, "value of square-\(coordinate)", file: file, line: line) {
@@ -179,6 +235,8 @@ struct BoardRobot {
         var currentCoverage = coverage
         defer { coverage = currentCoverage }
         let window = app.windows.firstMatch.frame
+        let ledgerFrame = app.descendants(matching: .any)["matchScore"].firstMatch.frame
+        let confirmationOpen = app.descendants(matching: .any)["confirmation"].exists
         let hasClippedEdgeText = scrolledEdgeText.contains { element in
             let frame = element.frame
             return frame.intersects(window) && !window.contains(frame)
@@ -208,7 +266,7 @@ struct BoardRobot {
             let isUnnamedScrollClipping = hasClippedEdgeText
                 && issue.auditType == .textClipped && issue.element == nil
             let isGameAction = issue.element?.elementType == .button
-                && Self.gameActions.contains(issue.element?.label ?? "")
+                && Self.isGameAction(issue.element?.label ?? "")
             let isSpokenHalfPoint = issue.auditType == .textClipped
                 && Self.isSpokenHalf(issue.element?.label ?? "", in: issue.element?.identifier ?? "")
             let isSpokenLead = issue.auditType == .textClipped
@@ -218,7 +276,18 @@ struct BoardRobot {
             // now and then reports its hit area too small while the glass settles; HomeUITests checks its size.
             let isSystemBackHitArea = issue.auditType == .hitRegion
                 && issue.element?.identifier == "BackButton" && (issue.element?.frame.height ?? 0) >= 44
-            let ignored = isUnnamedScrollClipping || isSpokenHalfPoint || isSpokenLead || isSystemBackHitArea || isGameAction && (
+            // The ledger's captions grow with the text size and wrap in their thirds of the line, yet are reported as
+            // partly supporting it. How the ledger lays out at the largest sizes is the large-text ticket's (#179);
+            // only these captions, inside the ledger, are let through, and only for that report.
+            let ledger = ledgerFrame
+            let isLedgerCaption = issue.auditType == .dynamicType && issue.compactDescription.contains("partially")
+                && ["MATCH TO", "WHITE", "BLACK"].contains(issue.element?.label ?? "")
+                && ledger.insetBy(dx: -1, dy: -1).contains(issue.element?.frame ?? .null)
+            // An open confirmation is modal: screen readers stay in it, so the screen drawn around it is, as meant,
+            // text they can't reach. Reported without an element, and only let through while a confirmation is open.
+            let isBehindConfirmation = confirmationOpen && issue.element == nil
+                && issue.compactDescription.contains("Potentially inaccessible text")
+            let ignored = isUnnamedScrollClipping || isLedgerCaption || isBehindConfirmation || isSpokenHalfPoint || isSpokenLead || isSystemBackHitArea || isGameAction && (
                 (issue.auditType == .dynamicType && issue.compactDescription.contains("partially"))
                 || (issue.auditType == .contrast && issue.element?.isEnabled == false))
             if ignored { return true }
@@ -316,7 +385,14 @@ struct BoardRobot {
 
     static let gameActions: Set<String> = [
         "New match", "Next game", "Resign", "Agree draw", "Offer double", "Take", "Decline", "Continue", "Stop",
+        "More", "Home", "Retry", "Keep playing", "Start new match",
     ]
+    /// Whether the label is one of the game's own buttons, which keep their look and wrap rather than taking the stock
+    /// bordered style.
+    static func isGameAction(_ label: String) -> Bool {
+        gameActions.contains(label) || label.hasPrefix("Cancel: keep the pawn on ")
+    }
+
     /// Whether the label is, from start to end, a spoken form of the text with this identifier that says a half.
     static func isSpokenHalf(_ label: String, in identifier: String) -> Bool {
         guard label.contains("half"), let pattern = spokenHalves[identifier] else { return false }
@@ -325,10 +401,15 @@ struct BoardRobot {
 
     /// The spoken forms of each text that can say a half, as regular expressions (local-game Interface text).
     static let spokenHalves: [String: String] = [
-        "award": #"Each player earns half a point\."#,
-        "automaticEffects": #"If both continue, play for \d+ points\. If only one continues, they win 1 point\. If both stop, it’s a draw and each earns half a point\."#,
-        "matchResult": #"(?:White|Black) wins the match, \#(bareTotal) to \#(bareTotal)|Match drawn, \#(bareTotal) to \#(bareTotal)"#,
+        "status": #"Game over\. (?:Draw: \#(points) each|(?:White|Black) wins \d+ points?|(?:White|Black) wins the match|Match drawn, \#(bareTotal) to \#(bareTotal))\. \#(reason)\.(?: (?:White|Black) reaches \#(bareTotal)(?: of 15)?\.)?"#,
+        "matchScore": #"Match to 15 points\. White \#(points), Black \#(points)\."#,
+        "cube": #"Final stake \d+, shared: \#(points) each\."#,
+        "consequence": #"You each get half a point, half the stake of 1\.|This match ends without a winner, and the score of White \#(points), Black \#(points) is cleared\."#,
     ]
+    /// How a game ended, as the reason line says it.
+    static let reason = #"(?:Checkmate|Stalemate|Insufficient material|(?:White|Black) resigned|(?:White|Black) declined the double|Draw agreed|Automatic double: (?:White|Black) continued, (?:White|Black) stopped|Automatic double: you both stopped)"#
+    /// A spoken number of points: "1 point", "9 points", "9 and a half points", "half a point".
+    static let points = #"(?:\d+ points?|\d+ and a half points|half a point)"#
     /// A spoken total without its unit: "16", "16 and a half", "a half".
     static let bareTotal = #"(?:\d+|\d+ and a half|a half)"#
 }

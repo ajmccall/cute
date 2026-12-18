@@ -1,331 +1,336 @@
 import SwiftUI
 
-/// The local destination: the match score, whose turn or result, the board with each colour's captures at its
-/// edge, and the game actions.
+/// Pass-and-play's game screen (docs/schema/local-game.md, The game screen; design 6.1–6.9): the band above with the
+/// ledger, the top strip, the framed board, the bottom strip, and the band below with its one row. The band below is
+/// sized for the tallest row it ever holds and the band above takes the rest, so the board keeps one place and size in
+/// every state; confirmations open over the board and the promotion choice on it.
 struct BoardScreen: View {
     let game: LocalGame
     @AppStorage("automaticDoubles") private var automaticDoubles = false
+    @Environment(\.dismiss) private var dismiss
 
     @State private var confirmation: Confirmation?
-    /// Retain the outgoing action row's footprint while its voluntary offer awaits an answer.
-    @State private var gameActionsHeight: CGFloat = 0
-    /// The gap between the board and each colour's captures, growing with text size as the captures do.
-    @ScaledMetric(relativeTo: .subheadline) private var capturesSpacing = 8
+    @State private var showingMore = false
+    /// New match chosen in More: asked once More has closed.
+    @State private var confirmAfterMore: Confirmation?
+    @AccessibilityFocusState private var headlineFocused: Bool
 
-    private enum Confirmation: Identifiable {
+    enum Confirmation: Identifiable {
         case resign, agreeDraw, replace
         var id: Self { self }
-        /// Ending or replacing a game is destructive; agreeing a draw isn't.
-        var confirmRole: ButtonRole? {
-            switch self {
-            case .resign, .replace: .destructive
-            case .agreeDraw: nil
-            }
-        }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 16) {
-                    if game.hasUnsavedChange {
-                        WriteFailureBanner(retry: game.retrySave)
-                    }
-                    // While the saved game is unread there is no board or turn to show.
-                    if game.couldNotReadSavedGame {
-                        ReadFailureView(retry: game.retryRead, newMatch: { confirmation = .replace })
-                    } else {
-                        playSurface
-                    }
+        Group {
+            // While the saved game is unread there is no board or turn to show.
+            if game.couldNotReadSavedGame {
+                ReadFailureScreen(unsaved: game.hasUnsavedChange, retrySave: game.retrySave, retry: game.retryRead,
+                                  newMatch: { confirmation = .replace }) {
+                    confirmationDialog
                 }
-                .padding(.top, Theme.space2)
-                .padding(.bottom)
+            } else {
+                gameScreen
             }
-            .scrollBounceBehavior(.basedOnSize)
-            // Half the top margin sits outside the scroll, so text scrolls no closer to the bar than this,
-            // out of the named Back's glass, while the board rests where it did. The redesigned board replaces this.
-            .padding(.top, Theme.space2)
         }
-        .clipped()
+        .background(Theme.paper)
         .navigationTitle("Pass-and-play")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Color(.systemBackground), for: .navigationBar)
+        .toolbarBackground(Theme.paper, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .alert(confirmationTitle, isPresented: isConfirming, presenting: confirmation) { confirmation in
-            Button("Confirm", role: confirmation.confirmRole) { perform(confirmation) }
-            Button("Cancel", role: .cancel) {}
-        }
-        .alert("Promote pawn", isPresented: isChoosingPromotion) {
-            ForEach(PieceKind.promotionChoices, id: \.self) { kind in
-                Button(BoardText.promotionChoice(kind)) { game.choosePromotion(kind) }
-            }
-            Button("Cancel", role: .cancel) { game.cancelPromotion() }
-        }
-        .onChange(of: BoardText.announcement(game.status, award: game.award,
-                                             finalScore: game.isMatchOver ? game.matchScore : nil)) { _, announcement in
-            AccessibilityNotification.Announcement(announcement).post()
-        }
-    }
-
-    private var playSurface: some View {
-        VStack(spacing: 16) {
-            MatchScoreView(matchScore: game.matchScore)
-            VStack(spacing: 4) {
-                Text(BoardText.status(game.status))
-                    .font(.title2.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("status")
-                if let award = game.award {
-                    Text(BoardText.award(award, spoken: false))
-                        .font(.body)
-                        .accessibilityLabel(BoardText.award(award, spoken: true))
-                        .accessibilityIdentifier("award")
-                }
-                if game.isMatchOver {
-                    Text(BoardText.matchResult(game.matchScore, spoken: false))
-                        .font(.headline)
-                        .accessibilityLabel(BoardText.matchResult(game.matchScore, spoken: true))
-                        .accessibilityIdentifier("matchResult")
-                }
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal)
-            if game.isInPlay, !game.isAwaitingDoubleResponse, !game.isAwaitingAutomaticResponse, let stake = game.stake {
-                StakeView(stake: stake, doubleRight: BoardText.doubleRight(stake: stake, nextDoubler: game.nextDoubler))
-            }
-            // Put voluntary answers before the board, not in the former game-action area.
-            // A repeated tap on Offer double must not take or decline the new offer.
-            if game.isAwaitingDoubleResponse, let stake = game.stake {
-                DoubleResponseView(
-                    stake: stake, offerer: game.position.sideToMove, endsMatch: game.declineEndsMatch,
-                    take: game.takeDouble, decline: game.declineDouble)
-            }
-            // Each colour's captures at its own edge of the board, so they turn with it.
-            VStack(spacing: capturesSpacing) {
-                CapturesView(side: game.sideAtBottom.opponent, captures: game.captures, lead: game.materialLead)
-                BoardView(position: game.position, sideAtBottom: game.sideAtBottom, selection: game.selection,
-                          destinations: game.legalDestinations, tap: game.tap)
-                CapturesView(side: game.sideAtBottom, captures: game.captures, lead: game.materialLead)
-            }
-            if game.isAwaitingAutomaticResponse, let stake = game.stake {
-                VStack(spacing: 12) {
-                    Text(BoardText.stake(stake))
-                        .accessibilityIdentifier("stake")
-                    Text(BoardText.automaticEffects(stake: stake, spoken: false))
-                        .accessibilityLabel(BoardText.automaticEffects(stake: stake, spoken: true))
-                        .accessibilityIdentifier("automaticEffects")
-                        .fixedSize(horizontal: false, vertical: true)
-                    ActionRow {
-                        Button("Continue") { game.answerAutomatic(continuePlaying: true) }
-                        Button("Stop") { game.answerAutomatic(continuePlaying: false) }
-                    }
-                }
-                .font(.body)
-                .panelStyle()
-            } else if game.isAwaitingDoubleResponse {
-                // Don't pull navigation or other controls up into the former Offer double target.
-                Color.clear.frame(height: gameActionsHeight)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            } else {
-                ActionRow { actions }
-                    .padding(.horizontal)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gameActionsHeight = $0 }
-            }
-            if !game.isMatchOver {
-                Toggle("Automatic doubles", isOn: $automaticDoubles)
-                    .disabled(game.isAwaitingDoubleResponse || game.isAwaitingAutomaticResponse)
-                    .padding(.horizontal)
-            }
-        }
-    }
-
-    /// Next game is offered once a game has finished short of the target, at once without confirmation.
-    /// New match is offered except while an offer waits for its answer, and is the only action once the match
-    /// is over; resigning, agreeing a draw and offering a double only during play, and offering only for a
-    /// side to move entitled to it. Offer double makes the binding offer on one tap, without confirmation.
-    @ViewBuilder
-    private var actions: some View {
-        if game.canStartNextGame {
-            Button("Next game", action: game.nextGame)
-        }
-        if game.canStartNewMatch {
-            Button("New match") {
+        .sheet(isPresented: $showingMore, onDismiss: {
+            confirmation = confirmAfterMore
+            confirmAfterMore = nil
+        }) {
+            MoreSheet(automaticDoubles: $automaticDoubles,
+                      switchAvailable: !game.isBoardLocked,
+                      canStartNewMatch: game.canStartNewMatch) {
                 if game.newMatchNeedsConfirmation {
-                    confirmation = .replace
+                    confirmAfterMore = .replace
                 } else {
                     game.newMatch()
                 }
+                showingMore = false
             }
         }
-        if game.canResignOrAgreeDraw {
-            Button("Resign") { confirmation = .resign }
-            Button("Agree draw") { confirmation = .agreeDraw }
-            Button("Offer double", action: game.offerDouble)
-                .disabled(!game.canOfferDouble)
+        .onChange(of: game.bandAbove.spoken) { _, spoken in
+            if let prompt = game.prompt {
+                // A new decision: focus moves to its headline and the prompt is announced once, with its choices.
+                headlineFocused = true
+                var announcement = AttributedString(prompt)
+                announcement.accessibilitySpeechAnnouncementPriority = .high
+                AccessibilityNotification.Announcement(announcement).post()
+            } else {
+                AccessibilityNotification.Announcement(spoken).post()
+            }
         }
     }
 
-    private var confirmationTitle: String {
-        switch confirmation {
-        case .resign: BoardText.confirmResign(game.position.sideToMove)
-        case .agreeDraw: String(localized: "Do both players agree to a draw?")
-        case .replace: String(localized: "Replace this match?")
-        case nil: ""
+    // MARK: Game screen
+
+    private var gameScreen: some View {
+        GeometryReader { viewport in
+            ScrollView {
+                VStack(spacing: 0) {
+                    BandAbove(content: game.bandAbove, reserving: BandAboveContent.passAndPlayTallest,
+                              focus: $headlineFocused) {
+                        Ledger(score: game.matchScore)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    VStack(spacing: Theme.space1) {
+                        strip(game.sideAtBottom.opponent)
+                        board(width: viewport.size.width)
+                        strip(game.sideAtBottom)
+                    }
+                    bandBelow
+                }
+                .frame(minHeight: viewport.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
     }
 
-    private var isConfirming: Binding<Bool> {
-        Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } })
+    private func strip(_ side: PieceColor) -> some View {
+        let cube = game.cube.flatMap { cube in cube.place == .strip(side) ? cube : nil }
+        return PlayerStrip(side: side, captures: game.captures, lead: game.materialLead,
+                           showsToMove: game.isInPlay && !game.isBoardLocked && game.position.sideToMove == side,
+                           cube: cube)
     }
 
-    /// Dismissing the choice any way other than picking a piece cancels the promotion.
-    private var isChoosingPromotion: Binding<Bool> {
-        Binding(get: { game.isChoosingPromotion }, set: { if !$0 { game.cancelPromotion() } })
-    }
-
-    private func perform(_ confirmation: Confirmation) {
-        switch confirmation {
-        case .resign: game.resign()
-        case .agreeDraw: game.agreeDraw()
-        case .replace: game.newMatch()
+    private func board(width: CGFloat) -> some View {
+        let promotion = game.promotionTarget.map { target in
+            GameBoard.Promotion(target: target, color: game.position.sideToMove, choose: game.choosePromotion)
         }
-    }
-}
-
-private struct WriteFailureBanner: View {
-    let retry: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Label("Change not saved.", systemImage: "exclamationmark.triangle.fill")
-                .symbolRenderingMode(.multicolor)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("writeFailureNotice")
-            Button("Retry", action: retry)
-                .gameActionStyle()
-                .accessibilityHint(Text("Saves the change again"))
-                .accessibilityIdentifier("retrySave")
+        return GameBoard(
+            position: game.position, sideAtBottom: game.sideAtBottom, selection: game.selection,
+            destinations: game.isChoosingPromotion ? [] : game.legalDestinations,
+            checked: game.checkedKing, locked: game.isBoardLocked || confirmation != nil,
+            summary: game.boardSummary,
+            centreCube: game.cube.flatMap { $0.place == .centre ? $0 : nil },
+            promotion: promotion, interactive: confirmation == nil, tap: game.tap)
+        .frame(width: width, height: width)
+        .overlay(alignment: .top) {
+            confirmationDialog
+                .padding(.horizontal, Theme.space6)
+                .padding(.top, 104)
         }
-        .font(.body)
-        .panelStyle()
+        .zIndex(1)
     }
-}
 
-/// White's and Black's totals and the target, in every state of the board, with halves spoken in words.
-private struct MatchScoreView: View {
-    let matchScore: MatchScore
+    // MARK: Band below
 
-    var body: some View {
-        Text(BoardText.matchScore(matchScore, spoken: false))
-            .font(.subheadline.weight(.medium))
-            .monospacedDigit()
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal)
-            .accessibilityLabel(BoardText.matchScore(matchScore, spoken: true))
-            .accessibilityIdentifier("matchScore")
-    }
-}
-
-/// The points in play and who may offer the next double, shown throughout play whoever's turn it is.
-private struct StakeView: View {
-    let stake: Int
-    let doubleRight: String
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(BoardText.stake(stake))
-                .font(.headline)
-                .accessibilityIdentifier("stake")
-            Text(doubleRight)
-                .font(.body)
-                .accessibilityIdentifier("doubleRight")
+    /// The one row, sized for the tallest it ever holds at this text size, so the board above never moves.
+    private var bandBelow: some View {
+        ZStack(alignment: game.bandBelow.isActions ? .top : .bottom) {
+            // The tallest rows the band holds, laid out but never shown, so it keeps their height in every state.
+            Group {
+                ButtonRow {
+                    AnswerButton(answer: AnswerContent(label: "Take", consequence: BoardText.takeConsequence(stake: 32))) {}
+                    AnswerButton(answer: AnswerContent(label: "Decline", consequence: BoardText.declineConsequence(
+                        offerer: .black, stake: 32, endsMatch: true))) {}
+                }
+                ButtonRow {
+                    AnswerButton(answer: AnswerContent(
+                        label: "Continue", consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
+                    AnswerButton(answer: AnswerContent(
+                        label: "Stop", consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
+                }
+            }
+            .hidden()
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+            bandBelowRow
         }
-        .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal)
+        .padding(.horizontal, Theme.space3)
+        .padding(.top, Theme.space2)
+        .padding(.bottom, Theme.space1)
     }
-}
 
-/// The responder's choice, beside the board: the stake as it stands, what taking and declining each mean
-/// in points, and the two actions. The status above the board names the responder; the panel doesn't
-/// (product owner, 2026-11-24, on #17). Nothing else on the board can be done until one is chosen.
-private struct DoubleResponseView: View {
-    let stake: Int
-    let offerer: PieceColor
-    let endsMatch: Bool
-    let take: () -> Void
-    let decline: () -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(BoardText.stake(stake))
-                    .font(.headline)
-                    .accessibilityIdentifier("stake")
-                Text(BoardText.takeEffect(stake: stake))
-                    .accessibilityIdentifier("takeEffect")
-                Text(BoardText.declineEffect(offerer: offerer, stake: stake, endsMatch: endsMatch))
-                    .accessibilityIdentifier("declineEffect")
+    @ViewBuilder
+    private var bandBelowRow: some View {
+        let paused = confirmation != nil
+        switch game.bandBelow {
+        case let .actions(canOfferDouble):
+            ButtonRow {
+                Button("Agree draw") { confirmation = .agreeDraw }
+                Button("Resign") { confirmation = .resign }
+                // Until the cube is the control (#176), the double is offered from here.
+                Button("Offer double", action: game.offerDouble)
+                    .disabled(!canOfferDouble)
+                Button("More") { showingMore = true }
             }
-            .font(.body)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            ActionRow {
-                Button("Take", action: take)
-                Button("Decline", action: decline)
+            .buttonStyle(.gameAction)
+            .disabled(paused)
+        case let .doubleAnswers(take, decline):
+            ButtonRow {
+                AnswerButton(answer: take, action: game.takeDouble)
+                AnswerButton(answer: decline, action: game.declineDouble)
+            }
+        case let .automaticAnswers(continuing, stop):
+            ButtonRow {
+                AnswerButton(answer: continuing) { game.answerAutomatic(continuePlaying: true) }
+                AnswerButton(answer: stop) { game.answerAutomatic(continuePlaying: false) }
+            }
+        case let .cancelPromotion(square):
+            ButtonRow {
+                Button(BoardText.promotionCancel(keeping: square), action: game.cancelPromotion)
+                    .buttonStyle(.gameAction)
+            }
+        case .retry:
+            ButtonRow {
+                Button(BoardText.retry, action: game.retrySave)
+                    .buttonStyle(.primaryAction)
+                    .accessibilityHint(Text("Saves the change again"))
+                    .accessibilityIdentifier("retrySave")
+            }
+        case .nextSteps:
+            ButtonRow {
+                Button("Next game", action: game.nextGame)
+                    .buttonStyle(.primaryAction)
+                Button("New match") { confirmation = .replace }
+                    .buttonStyle(.secondaryAction)
+                Button("More") { showingMore = true }
+                    .buttonStyle(.secondaryAction)
+            }
+            .disabled(paused)
+        case .matchOverSteps:
+            ButtonRow {
+                Button("New match", action: game.newMatch)
+                    .buttonStyle(.primaryAction)
+                Button("Home") { dismiss() }
+                    .buttonStyle(.secondaryAction)
             }
         }
-        .panelStyle()
     }
-}
 
-/// Game actions side by side, or stacked when they don't fit across, as stock bordered buttons.
-private struct ActionRow<Actions: View>: View {
-    @ViewBuilder let actions: Actions
+    // MARK: Confirmations
 
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { actions }
-            VStack(spacing: 12) { actions }
+    @ViewBuilder
+    private var confirmationDialog: some View {
+        if let confirmation {
+            let close = { self.confirmation = nil }
+            switch confirmation {
+            case .resign:
+                let winner = game.position.sideToMove.opponent
+                let stake = game.stake ?? 1
+                let consequence = BoardText.resignConsequence(
+                    winner: winner, stake: stake,
+                    endsMatch: game.matchScore[winner] + Points(stake) >= MatchScore.target)
+                ConfirmDialog(eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(game.position.sideToMove),
+                              consequence: consequence, spokenConsequence: consequence,
+                              actionLabel: BoardText.resignEyebrow, action: { close(); game.resign() },
+                              keepPlaying: close)
+            case .agreeDraw:
+                let stake = game.stake ?? 1
+                ConfirmDialog(eyebrow: BoardText.drawEyebrow, question: BoardText.drawQuestion,
+                              consequence: BoardText.drawConsequence(stake: stake, spoken: false),
+                              spokenConsequence: BoardText.drawConsequence(stake: stake, spoken: true),
+                              actionLabel: BoardText.drawEyebrow, action: { close(); game.agreeDraw() },
+                              keepPlaying: close)
+            case .replace:
+                ConfirmDialog(eyebrow: BoardText.replaceEyebrow, question: BoardText.replaceQuestion,
+                              consequence: BoardText.replaceConsequence(game.matchScore, spoken: false),
+                              spokenConsequence: BoardText.replaceConsequence(game.matchScore, spoken: true),
+                              actionLabel: BoardText.replaceAction, action: { close(); game.newMatch() },
+                              keepPlaying: close)
+            }
         }
-        .gameActionStyle()
     }
 }
 
-/// Retry, or replace the saved game that couldn't be read with a new match once the players confirm.
-private struct ReadFailureView: View {
+/// The saved game couldn't be read (design 11.1, best effort with the schema's copy): no board or turn, only the
+/// failure, Retry, and New match, which asks first. A new match that then can't be saved adds its own notice and Retry.
+private struct ReadFailureScreen<Dialog: View>: View {
+    let unsaved: Bool
+    let retrySave: () -> Void
     let retry: () -> Void
     let newMatch: () -> Void
+    @ViewBuilder let dialog: Dialog
 
     var body: some View {
-        ContentUnavailableView {
-            Label("Couldn’t open the saved game.", systemImage: "exclamationmark.triangle")
-                .accessibilityIdentifier("readFailureNotice")
-        } actions: {
-            Button("Retry", action: retry)
-                .gameActionStyle()
-                .accessibilityHint(Text("Opens the saved game again"))
-                .accessibilityIdentifier("retryRead")
-            Button("New match", action: newMatch)
-                .gameActionStyle()
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.space2) {
+                    Text(BoardText.readFailure)
+                        .typeStyle(.status)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("readFailureNotice")
+                    if unsaved {
+                        Text(BoardText.writeFailure)
+                            .typeStyle(.body)
+                            .accessibilityIdentifier("writeFailureNotice")
+                    }
+                }
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.space4)
+                .padding(.top, Theme.space2)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 10) {
+                if unsaved {
+                    ButtonRow {
+                        Button(BoardText.retry, action: retrySave)
+                            .buttonStyle(.primaryAction)
+                            .accessibilityHint(Text("Saves the change again"))
+                            .accessibilityIdentifier("retrySave")
+                    }
+                }
+                ButtonRow {
+                    Button(BoardText.retry, action: retry)
+                        .buttonStyle(.primaryAction)
+                        .accessibilityHint(Text("Opens the saved game again"))
+                        .accessibilityIdentifier("retryRead")
+                }
+                ButtonRow {
+                    Button("New match", action: newMatch)
+                        .buttonStyle(.secondaryAction)
+                }
+            }
+            .padding(.horizontal, Theme.space4)
+            .padding(.bottom, Theme.space2)
+        }
+        .overlay {
+            dialog.padding(.horizontal, Theme.space6)
         }
     }
 }
 
-extension View {
-    /// Stock bordered buttons in the primary colour, whose labels keep full text contrast.
-    func gameActionStyle() -> some View {
-        buttonStyle(.bordered).tint(.primary)
-    }
+/// More, for now (#177 finishes it): the Automatic doubles switch, which the board shows nowhere else, and New match,
+/// which asks first.
+private struct MoreSheet: View {
+    @Binding var automaticDoubles: Bool
+    let switchAvailable: Bool
+    let canStartNewMatch: Bool
+    let newMatch: () -> Void
+    @Environment(\.dismiss) private var dismiss
 
-    /// A rounded panel on the secondary background, inset from the screen's edges.
-    func panelStyle() -> some View {
-        padding()
-            .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 12))
-            .padding(.horizontal)
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Settings") {
+                    Toggle(isOn: $automaticDoubles) {
+                        Text("Automatic doubles")
+                        Text("At set points in a game you both choose privately: continue at twice the stake, or stop.")
+                    }
+                    .accessibilityLabel("Automatic doubles")
+                    .accessibilityHint("At set points in a game you both choose privately: continue at twice the stake, or stop.")
+                    .disabled(!switchAvailable)
+                }
+                Section("This match") {
+                    Button("New match", action: newMatch)
+                        .disabled(!canStartNewMatch)
+                }
+            }
+            .navigationTitle("More")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .tint(Theme.ink)
     }
 }

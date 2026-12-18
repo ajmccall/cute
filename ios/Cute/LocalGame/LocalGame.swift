@@ -105,6 +105,9 @@ final class LocalGame {
 
     var isChoosingPromotion: Bool { promotionMove != nil }
 
+    /// The square the pawn waiting for its promotion choice is moving to.
+    var promotionTarget: Square? { promotionMove?.to }
+
     /// The colour ahead in material on the committed position, and by how much; nil when material is equal.
     /// A promotion still being chosen isn't committed, so it doesn't count.
     var materialLead: MaterialLead? { MaterialLead(in: position) }
