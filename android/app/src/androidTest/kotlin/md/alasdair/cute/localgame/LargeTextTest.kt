@@ -274,6 +274,72 @@ class LargeTextTest {
         board.status().assertIsDisplayed()
     }
 
+    @Test
+    fun c35_theBandsStackBelowTheBoard_withTheActionsAsFullWidthButtonsUnderYourStrip() {
+        board.launch()
+        board.awaitText("White to move")
+
+        StackedBoard(rule, board).run {
+            assertStacked(columns = true)
+            assertWhollyShown("TO MOVE", "Agree draw", "Resign", "More", "MATCH TO", "15")
+        }
+    }
+
+    @Test
+    fun c35_onAShortPhone_aDoubleShowsOnTheFirstScreen_andNothingMovesOrScrolls() {
+        val stacked = StackedBoard(rule, board, ShortPhoneTest.SHORT_PHONE)
+        board.launch(ShortPhoneTest.SHORT_PHONE)
+        board.awaitText("White to move")
+        stacked.assertStacked(columns = true)
+        val place = stacked.place()
+
+        board.offer()
+        board.awaitStatus(
+            "Black to answer. White doubles to 2. Take: play for 2 points. " +
+                "Decline: White wins 1 point."
+        )
+
+        stacked.assertInPlace(place, "a double to answer")
+        stacked.assertPromptBelow(listOf("Take", "Decline"), columns = true)
+        stacked.assertWhollyShown(
+            "Take",
+            "Play for 2 points",
+            "Decline",
+            "White wins 1 point"
+        )
+    }
+
+    @Test
+    fun c35_onAShortPhone_eachAutomaticPromptShowsAsTheLockedBoard_andNothingMovesOrScrolls() {
+        val stacked = StackedBoard(rule, board, ShortPhoneTest.SHORT_PHONE)
+        board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
+        board.launch(ShortPhoneTest.SHORT_PHONE)
+        board.awaitText("White to move")
+        rule.onNodeWithText("More").performScrollTo()
+        board.turnOnAutomaticDoubles()
+        stacked.scrollToTop()
+        val place = stacked.place()
+
+        board.tap("e2", "e4")
+        for (side in listOf("White", "Black")) {
+            board.awaitAutomaticChoice(side, proposed = 2)
+            stacked.assertInPlace(place, "$side's automatic prompt")
+            stacked.assertPromptBelow(
+                listOf("Continue", "Stop"),
+                columns = true,
+                cubeInCentre = false
+            )
+            stacked.assertWhollyShown(
+                "Both continue: play for 2 points",
+                "Both stop: draw, ½ point each"
+            )
+            rule.onNodeWithText("Continue").performScrollTo().performClick()
+            stacked.scrollToTop()
+        }
+        board.awaitText("Black to move")
+        stacked.assertInPlace(place, "after both continue")
+    }
+
     /** Each of [texts], on the page tagged [page], scrolled to and laid out whole. */
     private fun assertWhollyShown(page: String, vararg texts: String) {
         for (text in texts) {
