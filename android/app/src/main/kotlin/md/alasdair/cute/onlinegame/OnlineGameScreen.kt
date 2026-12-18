@@ -1,29 +1,23 @@
 package md.alasdair.cute.onlinegame
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import md.alasdair.cute.R
-import md.alasdair.cute.more.MoreSheet
 import md.alasdair.cute.ui.components.BodyText
 import md.alasdair.cute.ui.components.CuteButton
 import md.alasdair.cute.ui.components.OutsideGameScreen
+import md.alasdair.cute.ui.components.TopBarActions
 
 /**
- * The online game destination: waiting for an opponent, the board, or why there is neither.
- * The board is refreshed only while this destination is foreground-visible.
+ * The online game destination: waiting for an opponent, the board, or why there is neither,
+ * with the connection chip at the end of the nav bar while there is a game. The board is
+ * refreshed only while this destination is foreground-visible.
  */
 @Composable
 fun OnlineGameScreen(
@@ -37,8 +31,8 @@ fun OnlineGameScreen(
     LaunchedEffect(viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.refreshWhileVisible() }
     }
-    var confirmingResignation by remember { mutableStateOf(false) }
-    var moreOpen by rememberSaveable { mutableStateOf(false) }
+    // The connection chip, at the end of the nav bar, while there is a game to be current.
+    state.connection.chip()?.let { chip -> TopBarActions { ConnectionChip(chip) } }
     val waiting = state.game?.takeIf { it.state == Snapshot.State.Waiting }
     val waitingSeat = state.seat
     if (waiting != null && waitingSeat != null) {
@@ -75,33 +69,12 @@ fun OnlineGameScreen(
             onOfferDouble = viewModel::offerDouble,
             onAnswerDouble = viewModel::answerDouble,
             onAnswerAutomatic = viewModel::answerAutomatic,
-            onResign = { confirmingResignation = true },
-            onMore = { moreOpen = true },
+            onResign = viewModel::resign,
             onRetry = viewModel::retry,
             onJoinAnother = onJoinNew,
             onHome = onHome
         )
     )
-    // Online More's own sections come with the rest of online More (#190); Help is here now.
-    if (moreOpen) MoreSheet(onDone = { moreOpen = false }) {}
-    val resigning = state.seat
-    if (confirmingResignation && resigning != null) {
-        AlertDialog(
-            onDismissRequest = { confirmingResignation = false },
-            title = { Text(stringResource(R.string.confirm_resign, sideName(resigning))) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmingResignation = false
-                    viewModel.resign()
-                }) { Text(stringResource(R.string.confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    confirmingResignation = false
-                }) { Text(stringResource(R.string.cancel)) }
-            }
-        )
-    }
 }
 
 /**
