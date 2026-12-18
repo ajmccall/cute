@@ -7,6 +7,8 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -16,6 +18,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
+import md.alasdair.cute.BuildConfig
+import md.alasdair.cute.onlinegame.assertWhollyShown
+import md.alasdair.cute.onlinegame.textLayout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -221,6 +226,63 @@ class LargeTextTest {
             val bounds = node.fetchSemanticsNode().boundsInRoot
             val boardBounds = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
             assertTrue("$tag clear of the board", !bounds.overlaps(boardBounds))
+        }
+    }
+
+    @Test
+    fun c33_c34_moreAndAboutAreWhollyShownAndUsableAtLargeText() {
+        board.launch()
+        board.awaitText("White to move")
+        rule.onNodeWithText("More").performScrollTo()
+        board.openMore()
+        assertWhollyShown(
+            "more",
+            "More",
+            "Done",
+            "SETTINGS",
+            "Automatic doubles",
+            "At set points in a game you both choose privately: continue at twice the stake, " +
+                "or stop.",
+            "THIS MATCH",
+            "New match",
+            "Asks first, then clears the score.",
+            "HELP",
+            "About Chess Up to 11"
+        )
+        board.tapText("About Chess Up to 11")
+        rule.onNodeWithContentDescription("Chess Up to 11").assertIsDisplayed()
+        rule.onNodeWithText("About").assertIsDisplayed()
+        assertWhollyShown(
+            "about",
+            "VERSION ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            "FONTS",
+            "Space Grotesk",
+            "SIL Open Font License 1.1. Copyright 2020 The Space Grotesk Project Authors",
+            "IBM Plex Mono",
+            "SIL Open Font License 1.1. Copyright 2017 IBM Corp., with Reserved Font Name " +
+                "“Plex”"
+        )
+        board.tapText("IBM Plex Mono")
+        rule.onNode(
+            hasText("OTHER DEALINGS IN THE FONT SOFTWARE.", substring = true),
+            useUnmergedTree = true
+        ).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        rule.onNodeWithText("Done").performScrollTo()
+        board.closeMore()
+        board.status().assertIsDisplayed()
+    }
+
+    /** Each of [texts], on the page tagged [page], scrolled to and laid out whole. */
+    private fun assertWhollyShown(page: String, vararg texts: String) {
+        for (text in texts) {
+            val node = rule.onNode(
+                hasText(text) and hasAnyAncestor(hasTestTag(page)),
+                useUnmergedTree = true
+            )
+            node.performScrollTo().assertIsDisplayed()
+            node.textLayout().assertWhollyShown(text)
         }
     }
 
