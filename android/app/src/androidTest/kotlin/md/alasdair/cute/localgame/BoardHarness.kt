@@ -126,12 +126,23 @@ class BoardHarness(private val rule: BoardRule) {
 
     fun tapText(text: String) = rule.onNodeWithText(text).performClick()
 
-    /** Waits, at most five seconds, for [text] to be on screen: saves run off the main thread. */
+    /**
+     * Waits, at most five seconds, for [text] to be on screen: saves run off the main thread.
+     * Then the player has read it ([read]).
+     */
     fun awaitText(text: String) {
         rule.waitUntil(TIMEOUT) {
             rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
         }
+        read()
     }
+
+    /**
+     * Lets a double-tap's time pass on the test's clock, which gives each tap its time, as it
+     * passes while a player reads what has changed, or hands the phone over: the next tap in
+     * the same place is a new tap, not the second of a double-tap (local-game#C32).
+     */
+    fun read() = rule.mainClock.advanceTimeBy(READ_MILLIS)
 
     /** The band above's heading: its headline as text, all of it as its description. */
     fun status(): SemanticsNodeInteraction = rule.onNodeWithTag("status")
@@ -145,6 +156,7 @@ class BoardHarness(private val rule: BoardRule) {
             rule.onAllNodes(hasTestTag("status") and hasContentDescription(spoken))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        read()
     }
 
     /** Taps the open confirmation's action: Resign, Agree draw or Start new match. */
@@ -201,6 +213,7 @@ class BoardHarness(private val rule: BoardRule) {
                 }
             ).fetchSemanticsNodes().isNotEmpty()
         }
+        read()
     }
 
     /** Asks for a new match from More while a game is in play. */
@@ -267,6 +280,9 @@ class BoardHarness(private val rule: BoardRule) {
 
     companion object {
         const val TIMEOUT = 5_000L
+
+        /** Longer than a double-tap's time (design: Input timing). */
+        private const val READ_MILLIS = 400L
         private const val DRAG_STEPS = 12
     }
 }
