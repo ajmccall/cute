@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.localgame.Took
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
 
 /**

@@ -70,6 +70,33 @@ import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.game.ActionButton
+import md.alasdair.cute.game.BoardFrame
+import md.alasdair.cute.game.ButtonGroup
+import md.alasdair.cute.game.CONFIRM_BELOW_FRAME_TOP
+import md.alasdair.cute.game.CUBE_DROP_MARGIN
+import md.alasdair.cute.game.ChessBoard
+import md.alasdair.cute.game.ConfirmPanel
+import md.alasdair.cute.game.CubeControl
+import md.alasdair.cute.game.CubeControls
+import md.alasdair.cute.game.CubePlace
+import md.alasdair.cute.game.CubeState
+import md.alasdair.cute.game.CubeTargets
+import md.alasdair.cute.game.CubeView
+import md.alasdair.cute.game.GameColumn
+import md.alasdair.cute.game.GameStrip
+import md.alasdair.cute.game.NextStepButton
+import md.alasdair.cute.game.PromotionChoice
+import md.alasdair.cute.game.StackWhenTight
+import md.alasdair.cute.game.actionsNeedColumn
+import md.alasdair.cute.game.bareTotal
+import md.alasdair.cute.game.boardSummary
+import md.alasdair.cute.game.plain
+import md.alasdair.cute.game.points
+import md.alasdair.cute.game.pointsTotal
+import md.alasdair.cute.game.rememberCubeTravel
+import md.alasdair.cute.game.sideName
+import md.alasdair.cute.game.strip
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
@@ -949,9 +976,6 @@ private fun cubeHint(cube: CubeView, game: GameRecord, controls: CubeControls?):
         stringResource(R.string.cube_answer_hint, sideName(game.cube.offerer(game.position)))
     else -> stringResource(R.string.cube_hint, cube.stake * 2)
 }
-
-/** A cube let go this near a strip counts as let go on it (design: The cube, Gestures). */
-internal val CUBE_DROP_MARGIN = 24.dp
 
 @Composable
 internal fun declineConsequence(answers: BandBelow.DoubleAnswers): String = stringResource(

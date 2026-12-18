@@ -1,4 +1,4 @@
-package md.alasdair.cute.localgame
+package md.alasdair.cute.game
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

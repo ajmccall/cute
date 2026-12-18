@@ -5,9 +5,9 @@ import md.alasdair.cute.chess.Piece
 import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.localgame.CubePlace
-import md.alasdair.cute.localgame.CubeState
-import md.alasdair.cute.localgame.CubeView
+import md.alasdair.cute.game.CubePlace
+import md.alasdair.cute.game.CubeState
+import md.alasdair.cute.game.CubeView
 
 /**
  * What the online game screen says on this phone (online-game, Screens and surfaces): the band

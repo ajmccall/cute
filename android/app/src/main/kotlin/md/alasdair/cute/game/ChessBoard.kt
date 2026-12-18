@@ -1,4 +1,4 @@
-package md.alasdair.cute.localgame
+package md.alasdair.cute.game
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes

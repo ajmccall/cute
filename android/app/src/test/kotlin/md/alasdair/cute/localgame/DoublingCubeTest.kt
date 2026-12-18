@@ -5,6 +5,7 @@ import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.positionFromFen
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore

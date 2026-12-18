@@ -3,10 +3,13 @@ package md.alasdair.cute.localgame
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.Piece
 import md.alasdair.cute.chess.PieceType
-import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.isInCheck
+import md.alasdair.cute.game.CubePlace
+import md.alasdair.cute.game.CubeState
+import md.alasdair.cute.game.CubeView
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
 
@@ -70,9 +73,6 @@ data class BandAbove(
     val line: BandLine? = null,
     val took: Took? = null
 )
-
-/** `took`: the [taker] took the double, now at [stake]. */
-data class Took(val taker: Side, val stake: Int)
 
 sealed interface Eyebrow {
     /** `response`: who answers a double. */
@@ -153,33 +153,6 @@ sealed interface BandBelow {
 
     /** New match and Home, once the match is over. */
     data object MatchOverSteps : BandBelow
-}
-
-/** The doubling cube: its [stake] as shown, where it sits and how it stands. */
-data class CubeView(val stake: Int, val place: CubePlace, val state: CubeState)
-
-sealed interface CubePlace {
-    /** Before the first take, on the strip of the [side] to move. */
-    data class Free(val side: Side) : CubePlace
-
-    /** After a take, on the next doubler's strip. */
-    data class Owned(val side: Side) : CubePlace
-
-    /** Offered, in the centre of the board at the next stake. */
-    data object Centre : CubePlace
-
-    /** The final stake on [side]'s strip: the [winner]'s, or where it was after a draw. */
-    data class Final(val side: Side, val winner: Side?) : CubePlace
-}
-
-enum class CubeState { Held, Live, Offered, Automatic }
-
-/** The strip the cube sits on, or null while it is in the centre. */
-val CubePlace.strip: Side? get() = when (this) {
-    is CubePlace.Free -> side
-    is CubePlace.Owned -> side
-    is CubePlace.Final -> side
-    CubePlace.Centre -> null
 }
 
 private fun GameRecord.bandAbove(): BandAbove {
@@ -269,39 +242,3 @@ private fun GameRecord.checkedKing(): Square? {
     val king = Piece(position.sideToMove, PieceType.King)
     return position.board.entries.firstOrNull { it.value == king }?.key
 }
-
-/** A piece and the square it stands on. */
-data class PlacedPiece(val piece: Piece, val square: Square)
-
-/**
- * The pieces the board's summary names (`boardSummary`): while no piece has been captured or
- * promoted, those [Moved] off a starting square of their colour and kind; after that, [All] of
- * them. Each list is White's then Black's, by kind from the king, then by square.
- */
-sealed interface BoardPieces {
-    val pieces: List<PlacedPiece>
-
-    data class Moved(override val pieces: List<PlacedPiece>) : BoardPieces
-
-    data class All(override val pieces: List<PlacedPiece>) : BoardPieces
-}
-
-fun boardPieces(position: Position): BoardPieces {
-    val placed = position.board.map { (square, piece) -> PlacedPiece(piece, square) }
-        .sortedWith(
-            compareBy<PlacedPiece>(
-                { it.piece.side },
-                { it.piece.type },
-                { it.square.rank },
-                { it.square.file }
-            )
-        )
-    val counts = position.board.values.groupingBy { it }.eachCount()
-    return if (counts == openingCounts) {
-        BoardPieces.Moved(placed.filter { Position.Opening[it.square] != it.piece })
-    } else {
-        BoardPieces.All(placed)
-    }
-}
-
-private val openingCounts = Position.Opening.board.values.groupingBy { it }.eachCount()

@@ -1,4 +1,4 @@
-package md.alasdair.cute.localgame
+package md.alasdair.cute.game
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -242,6 +242,9 @@ private fun isSecondTap(lastTapUp: Long?, downAt: Long): Boolean =
     lastTapUp != null && downAt - lastTapUp in 0..DOUBLE_TAP_MILLIS
 
 /** A drag starts once the finger has moved this far (design: Input timing). */
+/** A cube let go this near a strip counts as let go on it (design: The cube, Gestures). */
+internal val CUBE_DROP_MARGIN = 24.dp
+
 private val DRAG_START = 6.dp
 
 /** The second tap of a double-tap lands within this time of the first one's lift. */

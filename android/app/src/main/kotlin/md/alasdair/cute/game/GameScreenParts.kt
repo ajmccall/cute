@@ -1,4 +1,4 @@
-package md.alasdair.cute.localgame
+package md.alasdair.cute.game
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -315,6 +315,14 @@ internal fun BoardFrame(modifier: Modifier = Modifier, content: @Composable BoxS
         content = content
     )
 }
+
+/** What a confirmation over the board says: its eyebrow, question, consequence and action. */
+internal class ConfirmText(
+    val eyebrow: String,
+    val question: String,
+    val consequence: String?,
+    val action: String
+)
 
 /**
  * A confirmation over the board (design: ConfirmDialog): a `white` panel in a `rule-strong` ink

@@ -1,4 +1,4 @@
-package md.alasdair.cute.localgame
+package md.alasdair.cute.game
 
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
@@ -72,3 +72,8 @@ private fun total(
         )
     }
 }
+
+internal fun plain(text: String) = Spoken(text, text)
+
+/** A consequence inside the prompt's sentence: “Take: play for 8 points.” */
+internal fun lowerFirst(text: String) = text.replaceFirstChar { it.lowercaseChar() }

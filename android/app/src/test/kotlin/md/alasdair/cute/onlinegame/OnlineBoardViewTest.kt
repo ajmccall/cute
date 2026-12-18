@@ -7,10 +7,10 @@ import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.positionFromFen
-import md.alasdair.cute.localgame.CubePlace
-import md.alasdair.cute.localgame.CubeState
-import md.alasdair.cute.localgame.CubeView
-import md.alasdair.cute.localgame.Took
+import md.alasdair.cute.game.CubePlace
+import md.alasdair.cute.game.CubeState
+import md.alasdair.cute.game.CubeView
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.data.Captures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

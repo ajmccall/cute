@@ -4,11 +4,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.text
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.EndReason
-import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.game.ConfirmText
+import md.alasdair.cute.game.CubePlace
+import md.alasdair.cute.game.CubeState
+import md.alasdair.cute.game.CubeView
+import md.alasdair.cute.game.Spoken
+import md.alasdair.cute.game.bareTotal
+import md.alasdair.cute.game.lowerFirst
+import md.alasdair.cute.game.plain
+import md.alasdair.cute.game.points
+import md.alasdair.cute.game.pointsTotal
+import md.alasdair.cute.game.sideName
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
 
@@ -45,15 +54,6 @@ internal class LedgerText(
     val black: Spoken,
     val shown: String,
     val spoken: String
-)
-
-internal fun plain(text: String) = Spoken(text, text)
-
-internal class ConfirmText(
-    val eyebrow: String,
-    val question: String,
-    val consequence: String?,
-    val action: String
 )
 
 @Composable
@@ -223,9 +223,6 @@ internal fun promptText(screen: GameScreen, above: BandAboveText): String? {
     }
 }
 
-/** A consequence inside the prompt's sentence: “Take: play for 8 points.” */
-internal fun lowerFirst(text: String) = text.replaceFirstChar { it.lowercaseChar() }
-
 @Composable
 internal fun ledgerText(score: MatchScore): LedgerText {
     val white = bareTotal(score.whiteHalves)
@@ -262,20 +259,4 @@ internal fun cubeLabel(cube: CubeView): String {
             stringResource(R.string.cube_final, cube.stake, sideName(it))
         } ?: stringResource(R.string.cube_final_draw, cube.stake, pointsTotal(cube.stake).spoken)
     }
-}
-
-/** The board's summary (`boardSummary`): who is at the bottom, the headline and the pieces. */
-@Composable
-internal fun boardSummary(bottom: Side, headline: String, position: Position): String {
-    val listed = boardPieces(position)
-    val named = listed.pieces.map { (piece, square) ->
-        stringResource(R.string.piece_on, stringResource(piece.nameRes), square.name)
-    }
-    val separator = stringResource(R.string.pieces_separator)
-    val pieces = when {
-        listed is BoardPieces.All -> named.joinToString(separator)
-        named.isEmpty() -> stringResource(R.string.every_piece)
-        else -> (named + stringResource(R.string.every_other_piece)).joinToString(separator)
-    }
-    return stringResource(R.string.board_summary, sideName(bottom), headline, pieces)
 }
