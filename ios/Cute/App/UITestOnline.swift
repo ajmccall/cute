@@ -14,6 +14,13 @@ extension UITestHarness {
         static let replyKey = "CUTE_UITEST_ONLINE_REPLY"
         /// With `replyKey`: the reply to an action, whose game becomes the current state.
         static let moveReplyKey = "CUTE_UITEST_ONLINE_MOVE_REPLY"
+        /// With `replyKey`: a JSON object mapping an action kind to its accepted reply, superseding
+        /// `moveReplyKey` for those kinds so one scenario can drive several actions.
+        static let actionRepliesKey = "CUTE_UITEST_ONLINE_ACTION_REPLIES"
+        /// A JSON array of action kinds the service rejects with `409 staleRevision`.
+        static let rejectActionsKey = "CUTE_UITEST_ONLINE_REJECT_ACTIONS"
+        /// With `rejectActionsKey`: the confirmed lookup reply after a rejection.
+        static let afterRejectReplyKey = "CUTE_UITEST_ONLINE_AFTER_REJECT_REPLY"
         /// With `replyKey`: the game's state from the third lookup onwards.
         static let pollReplyKey = "CUTE_UITEST_ONLINE_POLL_REPLY"
         /// With `replyKey`, "1"/"removed"/"expired"/"cancelled": the service says the game is gone.
@@ -62,7 +69,8 @@ extension UITestHarness {
         let environment: [String: String]
 
         private var usesScriptedService: Bool {
-            let keys = [Self.replyKey, Self.moveReplyKey, Self.pollReplyKey, Self.gameRemovedKey,
+            let keys = [Self.replyKey, Self.moveReplyKey, Self.actionRepliesKey, Self.rejectActionsKey,
+                        Self.afterRejectReplyKey, Self.pollReplyKey, Self.gameRemovedKey,
                         Self.holdActionKey, Self.invalidSignInKey, Self.lookupFailKey, Self.lookupFailOnceKey,
                         Self.seedSignInKey, Self.seedNameKey, Self.googleResultKey, Self.sessionReplyKey,
                         Self.sessionStatusKey, Self.joinStatusKey, Self.joinReplyKey, Self.getFailKey,
@@ -363,6 +371,29 @@ final class OnlineUITestTransport: OnlineTransport {
         }
         if environment[UITestHarness.Online.holdActionKey] == "1" {
             await Task.detached { try? await Task.sleep(for: .seconds(8)) }.value
+        }
+        let body = try? JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
+        let kind = body?["kind"] as? String
+        if let kind,
+           let rejected = environment[UITestHarness.Online.rejectActionsKey]
+               .flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String] }),
+           rejected.contains(kind) {
+            if let reply = environment[UITestHarness.Online.afterRejectReplyKey],
+               let object = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],
+               let snapshot = Self.snapshot(from: object) {
+                current = snapshot
+                currentSeat = object["seat"] as? String ?? snapshot["seat"] as? String ?? currentSeat
+            }
+            return error(request, status: 409, code: "staleRevision")
+        }
+        if let scripted = environment[UITestHarness.Online.actionRepliesKey],
+           let kind,
+           let map = try? JSONSerialization.jsonObject(with: Data(scripted.utf8)) as? [String: Any],
+           let object = map[kind] as? [String: Any],
+           let snapshot = Self.snapshot(from: object) {
+            current = snapshot
+            currentSeat = object["seat"] as? String ?? snapshot["seat"] as? String ?? currentSeat
+            return response(request, status: 200, body: Self.json(object))
         }
         if let reply = environment[UITestHarness.Online.moveReplyKey],
            let object = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any],

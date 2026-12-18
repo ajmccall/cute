@@ -829,6 +829,7 @@ private func snapshot(id: String = "game-example", state: String = "playing", re
         "fen": fen, "inCheck": false,
         "captures": ["white": [String](), "black": [String]()],
         "stake": 1, "nextDoubler": NSNull(), "pendingDouble": NSNull(),
+        "pendingDraw": NSNull(), "queuedMove": NSNull(), "offerDrawAvailable": false,
         "result": NSNull(), "legalMoves": [[String: String]](),
         "pendingAutomatic": NSNull(), "automaticOutcome": NSNull(),
         "match": ["id": id, "target": 15, "scoreHalfPoints": ["white": 0, "black": 0],

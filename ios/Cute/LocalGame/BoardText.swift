@@ -24,7 +24,9 @@ enum BoardText {
         }
     }
 
-    static func status(_ status: BoardStatus) -> String {
+    /// `online` uses the online schema's wording where it differs from pass-and-play's, such as an
+    /// agreed draw's reason.
+    static func status(_ status: BoardStatus, online: Bool = false) -> String {
         switch status {
         case let .toMove(color, inCheck):
             let side = side(color)
@@ -52,7 +54,7 @@ enum BoardText {
             let reasonText = switch reason {
             case .stalemate: String(localized: "Stalemate")
             case .insufficientMaterial: String(localized: "Insufficient material")
-            case .agreement: String(localized: "Agreement")
+            case .agreement: online ? String(localized: "Agreed draw") : String(localized: "Agreement")
             case .automaticDouble: String(localized: "Both stopped at automatic double")
             }
             return String(localized: "Draw · \(reasonText)")
@@ -61,8 +63,9 @@ enum BoardText {
 
     /// What VoiceOver announces when the status changes: the status, any point award after it, and the match
     /// result once the match is over (`finalScore`, pass-and-play only).
-    static func announcement(_ status: BoardStatus, award: PointAward?, finalScore: MatchScore? = nil) -> String {
-        var lines = [self.status(status)]
+    static func announcement(_ status: BoardStatus, award: PointAward?, finalScore: MatchScore? = nil,
+                             online: Bool = false) -> String {
+        var lines = [self.status(status, online: online)]
         if let award { lines.append(self.award(award, spoken: true)) }
         if let finalScore { lines.append(matchResult(finalScore, spoken: true)) }
         return lines.joined(separator: "\n")

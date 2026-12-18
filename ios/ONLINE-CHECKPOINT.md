@@ -77,3 +77,21 @@ Keep tokens and raw requests out of evidence. Without those inputs the real-serv
 For acceptance, listen with VoiceOver: check You–Opponent score order, whole and half point units, target,
 current colours, the Next game and Leave match actions, readiness, and the match result. Automated audits and
 label assertions check the accessibility tree, not spoken output or focus order.
+
+### Online draw device checks
+
+`OnlineDrawUITests` checks the draw offer, private queued move, recipient answers, promotion choice, automatic
+double handoff, concession and late-queue explanation with the shared contract fixtures. Its opt-in
+`testRealServiceDrawOfferQueueDeclineAcceptAutomaticAndConcession` drives the real iOS app as both Players against
+an isolated local HTTPS service from the same worktree. Start a fresh version 5 database, seed two confirmed
+Players (Ada and Grace), and place a disposable TLS proxy in front of the service that forwards every request
+but drops Ada's first successful `queueMove` reply after the service has committed it. Trust only that disposable
+public CA on the session simulator, and keep normal hostname and certificate verification.
+
+Supply `TEST_RUNNER_CUTE_DRAW_ENDPOINT` (proxy), `TEST_RUNNER_CUTE_DRAW_PEER_ENDPOINT` (service),
+`TEST_RUNNER_CUTE_DRAW_ADA` and `TEST_RUNNER_CUTE_DRAW_GRACE` (disposable Player tokens) to `xcodebuild`, and
+select `-only-testing:CuteUITests/OnlineDrawUITests/testRealServiceDrawOfferQueueDeclineAcceptAutomaticAndConcession`.
+The scenario also opens the queued recovery and recipient offer views at the largest accessibility text size.
+Keep tokens and raw requests out of evidence. Without those inputs the real-service scenario skips. Spoken
+VoiceOver output for the draw controls, offers, awards, queue confirmation, waiting status and results is checked
+by a person at acceptance or skipped explicitly there.

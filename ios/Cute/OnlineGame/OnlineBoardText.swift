@@ -98,4 +98,98 @@ enum OnlineBoardText {
         let side = BoardText.side(side)
         return String(localized: "\(name) is \(side)")
     }
+
+    // MARK: - Draw offer and private queue
+
+    static var offerDrawAction: String { String(localized: "Offer draw") }
+    static var acceptDrawAction: String { String(localized: "Accept draw") }
+    static var declineDrawAction: String { String(localized: "Decline draw") }
+
+    /// Who offered the draw, shown to both seats while it waits for an answer.
+    static func drawOffered(offerer: PieceColor) -> String {
+        let side = BoardText.side(offerer)
+        return String(localized: "\(side) offered a draw.")
+    }
+
+    static var drawWaiting: String { String(localized: "Waiting for your opponent to answer the draw offer.") }
+
+    /// The offerer's own turn after the recipient declined with no queued move.
+    static var drawDeclined: String { String(localized: "Draw declined.") }
+
+    /// A late queue request rejected after the recipient declined while the offerer can still move.
+    static var queueMoveTooLate: String { String(localized: "Draw declined. Your move wasn’t played.") }
+
+    static var queueMoveAction: String { String(localized: "Queue move") }
+    static var queueConfirmationTitle: String { String(localized: "Queue this move?") }
+    static var queueConfirmationEffect: String {
+        String(localized: "It will play if your opponent declines the draw. You can’t change it after queuing.")
+    }
+
+    /// A move by its from/to squares and, when a pawn promotes, the chosen piece.
+    static func moveDescription(_ move: Move) -> String {
+        let from = move.from.coordinate
+        let to = move.to.coordinate
+        if let promotion = move.promotion {
+            let piece = promotionName(promotion)
+            return String(localized: "\(from) to \(to), promote to \(piece)")
+        }
+        return String(localized: "\(from) to \(to)")
+    }
+
+    /// The confirmation identifies the selected move before the schema's consequences.
+    static func queueConfirmationMessage(_ move: Move) -> String {
+        "\(moveDescription(move))\n\(queueConfirmationEffect)"
+    }
+
+    /// The offerer's confirmed private queued move, never shown to the recipient.
+    static func queuedMove(_ move: Move) -> String {
+        let description = moveDescription(move)
+        return String(localized: "Move queued: \(description).")
+    }
+
+    private static func promotionName(_ kind: PieceKind) -> String {
+        switch kind {
+        case .queen: String(localized: "queen")
+        case .rook: String(localized: "rook")
+        case .bishop: String(localized: "bishop")
+        case .knight: String(localized: "knight")
+        default: String(localized: "queen")
+        }
+    }
+
+    /// What VoiceOver announces when the draw offer or declined state changes: the offer with the recipient's
+    /// award or the offerer's waiting status, or the declined notice. A finished result is announced by
+    /// `statusAnnouncement`.
+    static func drawOfferAnnouncement(_ reply: OnlineGameReply?) -> String? {
+        guard let reply else { return nil }
+        let game = reply.game
+        if game.state == .awaitingDraw, let draw = game.pendingDraw {
+            var lines = [drawOffered(offerer: draw.offerer)]
+            if draw.responder == reply.seat {
+                lines.append(BoardText.award(.split(game.stake), spoken: true))
+            } else {
+                lines.append(drawWaiting)
+            }
+            return lines.joined(separator: "\n")
+        }
+        if game.state == .playing, game.result == nil, game.position?.sideToMove == game.seat,
+           !game.offerDrawAvailable {
+            return drawDeclined
+        }
+        return nil
+    }
+
+    /// The board's status and award as VoiceOver announces them whenever they change or first appear, including
+    /// when a declined queued move finishes the game or resolves into an automatic double.
+    static func statusAnnouncement(_ reply: OnlineGameReply?) -> String? {
+        guard let reply, let status = reply.status else { return nil }
+        return BoardText.announcement(status, award: reply.game.award, online: true)
+    }
+
+    /// The offerer's own confirmed queue, announced when it commits.
+    static func queuedMoveAnnouncement(_ reply: OnlineGameReply?) -> String? {
+        guard let reply, reply.game.state == .awaitingDraw,
+              reply.game.pendingDraw?.offerer == reply.seat, let queued = reply.game.queuedMove else { return nil }
+        return queuedMove(queued)
+    }
 }
