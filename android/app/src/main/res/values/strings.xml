@@ -61,15 +61,6 @@
     <string name="side_black">Black</string>
 
     <string name="turn">%1$s to move</string>
-    <string name="turn_check">%1$s to move · Check</string>
-    <string name="win">%1$s wins · %2$s</string>
-    <string name="draw">Draw · %1$s</string>
-    <string name="reason_checkmate">Checkmate</string>
-    <string name="reason_resignation">Resignation</string>
-    <string name="reason_double_declined">Double declined</string>
-    <string name="reason_stalemate">Stalemate</string>
-    <string name="reason_insufficient_material">Insufficient material</string>
-    <string name="reason_agreement">Agreement</string>
 
     <string name="square">%1$s, %2$s</string>
     <string name="square_empty">Empty</string>
@@ -103,7 +94,6 @@
     <string name="half_point">½ point</string>
     <string name="half_point_spoken">half a point</string>
     <string name="offer_double">Offer double</string>
-    <string name="answer_double">%1$s, answer the double</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
 
@@ -158,17 +148,13 @@
     <string name="online_join_checking">Checking join…</string>
     <string name="online_game_removed">This game is no longer available.</string>
     <string name="online_waiting">Waiting for an opponent</string>
-    <string name="online_wait_double">Waiting for %1$s to answer the double</string>
 
     <string name="promotion">Promote pawn</string>
     <string name="queen">Queen</string>
     <string name="rook">Rook</string>
     <string name="bishop">Bishop</string>
     <string name="knight">Knight</string>
-    <string name="reason_opponent_stopped">Opponent stopped at automatic double</string>
-    <string name="reason_both_stopped">Both stopped at automatic double</string>
     <string name="automatic_doubles">Automatic doubles</string>
-    <string name="automatic_response">%1$s, continue at %2$s?</string>
     <string name="automatic_continue">Continue</string>
     <string name="automatic_stop">Stop</string>
     <string name="automatic_title">Automatic double</string>

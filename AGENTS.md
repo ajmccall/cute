@@ -52,3 +52,4 @@ Each place where the whole app departs from a required rule of a convention refe
   - Android uses no dynamic colour (Android rule 3.5).
   - iOS colour sets have one appearance, with no dark or increased-contrast variants (iOS rule 3.3).
   - The More sheet and confirmation dialogs are the design's own, not standard sheets and alerts, so they don't take Liquid Glass (iOS rule 3.2).
+- **Board coordinates and the cube's numeral don't scale with text size.** They are sized with the board and the cube, as `docs/design/handoff.md` (Design values, "Not scaled") specifies, so they stay inside their squares and the cube at every text size. All other text scales. This departs from Android rule 5.4 and iOS rules 3.4 and 5.1. Alasdair approved the handoff that specifies it in [Can both native teams build from the approved design handoff?](https://github.com/ajmccall/cute/issues/150#issuecomment-7819457695).

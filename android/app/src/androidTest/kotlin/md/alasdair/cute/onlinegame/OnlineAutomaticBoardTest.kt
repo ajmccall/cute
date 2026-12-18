@@ -288,7 +288,7 @@ class OnlineAutomaticBoardTest {
 
     private fun show(transport: ServiceTransport): OnlineGameViewModel {
         val model = onlineGameViewModel(transport = transport)
-        rule.setContent { CuteTheme { OnlineGameScreen(model) } }
+        rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(BoardHarness.TIMEOUT) {
             rule.onAllNodes(hasTestTag("status")).fetchSemanticsNodes().isNotEmpty()
         }

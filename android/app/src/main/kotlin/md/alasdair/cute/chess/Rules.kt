@@ -210,10 +210,13 @@ private fun Position.castlingMoves(from: Square, side: Side): List<Move> {
     }
 }
 
+/** The square [side]'s king stands on, if it has one on the board. */
+fun Position.kingSquare(side: Side = sideToMove): Square? =
+    board.entries.firstOrNull { it.value == Piece(side, PieceType.King) }?.key
+
 /** Whether [side]'s king is attacked. */
 fun Position.isInCheck(side: Side = sideToMove): Boolean {
-    val king = board.entries.firstOrNull { it.value == Piece(side, PieceType.King) }?.key
-        ?: return false
+    val king = kingSquare(side) ?: return false
     return isAttacked(king, by = side.opponent)
 }
 

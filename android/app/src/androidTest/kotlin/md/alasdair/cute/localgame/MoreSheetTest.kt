@@ -113,6 +113,24 @@ class MoreSheetTest {
         board.automaticDoubles().assertIsOff()
     }
 
+    /** Only Done and Back close More: a tap on the wash above the sheet does nothing (C33). */
+    @Test
+    fun c33_aTapOnTheWashLeavesMoreOpen() {
+        board.launch()
+        board.awaitText("White to move")
+
+        board.openMore()
+        val sheet = screenBounds(rule.onNodeWithTag("more"))
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            .click(sheet.center.x.toInt(), (sheet.top / 2).toInt())
+        board.read()
+
+        rule.onNodeWithTag("more").assertExists()
+        title().assertIsFocused()
+        board.closeMore()
+        board.status().assertTextEquals("White to move")
+    }
+
     @Test
     fun c33_c19_theSwitchIsInMoreOnly_withItsNameAndState() {
         board.launch()

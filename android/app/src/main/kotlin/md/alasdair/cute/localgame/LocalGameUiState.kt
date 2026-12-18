@@ -3,7 +3,6 @@ package md.alasdair.cute.localgame
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.chess.isInCheck
 import md.alasdair.cute.localgame.data.GameRecord
 
 /**
@@ -40,6 +39,12 @@ data class LocalGameUiState(
 
     val sideToMove: Side get() = game?.position?.sideToMove ?: Side.White
 
+    /** Whether the game actions act: the save lets them and no confirmation is open. */
+    val actionsEnabled: Boolean get() = saveStatus.enablesGameActions && confirmation == null
+
+    /** Whether the cube acts: as the game actions do, and not during promotion. */
+    val cubeEnabled: Boolean get() = actionsEnabled && promotion == null
+
     /**
      * The side whose pieces are drawn at the bottom: the side to move, or, while a double
      * awaits an answer, the side that must answer it. The chess turn doesn't change.
@@ -47,27 +52,6 @@ data class LocalGameUiState(
     val bottomSide: Side get() = game?.automaticResponder
         ?: game?.takeIf { it.cube.pending }?.let { it.cube.responder(it.position) }
         ?: sideToMove
-
-    val inCheck: Boolean get() = game?.let { it.result == null && it.position.isInCheck() } ?: false
-
-    /**
-     * What the board's status line reports: who answers a pending double, the result, or the
-     * side to move; null without a game.
-     */
-    val status: BoardStatus? get() {
-        val game = game ?: return null
-        val automaticResponder = game.automaticResponder
-        return when {
-            automaticResponder != null ->
-                BoardStatus.AnswerAutomaticDouble(automaticResponder, (game.cube.stake ?: 1) * 2)
-            game.cube.pending -> BoardStatus.AnswerDouble(game.cube.responder(game.position))
-            game.result != null -> BoardStatus.Finished(game.result)
-            else -> BoardStatus.ToMove(sideToMove, inCheck)
-        }
-    }
-
-    /** Whether the side to move may offer a double now (GameRecord.canOfferDouble). */
-    val canOfferDouble: Boolean get() = game?.canOfferDouble ?: false
 }
 
 enum class Failure { Read, Write }

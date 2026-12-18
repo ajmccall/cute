@@ -21,7 +21,7 @@ class LocalGameTest {
             assertEquals(OPENING, game.state.fen)
             assertEquals(Side.White, game.state.bottomSide)
             assertNull(game.state.game?.result)
-            assertFalse(game.state.inCheck)
+            assertFalse(game.state.kingInCheck)
         }
 
     @Test

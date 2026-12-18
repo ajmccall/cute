@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +31,7 @@ import md.alasdair.cute.ui.theme.CuteTheme
 @Composable
 fun ConnectionChip(state: ConnectionChipState, modifier: Modifier = Modifier) {
     val colors = CuteTheme.colors
-    val shape = RoundedCornerShape(CuteTheme.radii.sm)
+    val shape = MaterialTheme.shapes.small
     val word = stringResource(
         when (state) {
             ConnectionChipState.Connected -> R.string.online_chip_connected

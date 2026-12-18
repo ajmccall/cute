@@ -8,8 +8,8 @@ import kotlinx.coroutines.test.runTest
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.positionFromFen
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.MainDispatcherRule
-import md.alasdair.cute.localgame.Took
 import md.alasdair.cute.localgame.data.Captures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
