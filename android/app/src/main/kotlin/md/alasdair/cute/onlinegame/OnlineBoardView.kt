@@ -241,9 +241,11 @@ data class OnlineBoardView(
                     } else {
                         OnlineAbove(
                             headline = OnlineHeadline.WaitingFor(draw.responder),
-                            lines = listOfNotNull(
-                                OnlineLine.YouOfferedDraw,
+                            // One caption: You offered a draw, then the queued move in its
+                            // place once confirmed (online-game, queuedMove).
+                            lines = listOf(
                                 queuedMove?.let { OnlineLine.QueuedMove(it) }
+                                    ?: OnlineLine.YouOfferedDraw
                             )
                         )
                     }

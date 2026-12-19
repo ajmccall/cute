@@ -417,8 +417,8 @@ class OnlineBoardViewTest {
 
     /**
      * Only the offerer selects while the offer waits, to queue a move: the board isn't dimmed
-     * for them until it is queued, and the queued move is a caption under the waiting headline
-     * (online-game#C53).
+     * for them until it is queued, and then the queued move is the caption under the waiting
+     * headline, after You offered a draw (online-game#C53, D5).
      */
     @Test
     fun `the offerer may queue one move, said under the waiting headline once confirmed`() {
@@ -438,7 +438,8 @@ class OnlineBoardViewTest {
         assertEquals(
             OnlineAbove(
                 headline = OnlineHeadline.WaitingFor(Side.Black),
-                lines = listOf(OnlineLine.YouOfferedDraw, OnlineLine.QueuedMove(G1_F3))
+                // The queued move is the one caption, in place of You offered a draw.
+                lines = listOf(OnlineLine.QueuedMove(G1_F3))
             ),
             aboveOf(queued, Side.White)
         )

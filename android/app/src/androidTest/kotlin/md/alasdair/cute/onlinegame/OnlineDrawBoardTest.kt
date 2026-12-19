@@ -240,7 +240,7 @@ class OnlineDrawBoardTest {
         assertEquals(false, body.has("promotion"))
         assertEquals(2, body.getInt("expectedRevision"))
         assertEquals(FIXTURE_GAME_ID, body.getString("gameId"))
-        board.awaitStatus("Waiting for Black. You offered a draw. Move queued: g1 to f3.")
+        board.awaitStatus("Waiting for Black. Move queued: g1 to f3.")
         // Private and not played: the board stays as it was, never marked.
         board.assertSquare("g1", "g1, White knight")
         board.assertSquare("f3", "f3, Empty")
@@ -302,7 +302,7 @@ class OnlineDrawBoardTest {
         assertEquals("a8", body.getString("to"))
         assertEquals("knight", body.getString("promotion"))
         board.awaitStatus(
-            "Waiting for Black. You offered a draw. Move queued: a7 to a8, Knight."
+            "Waiting for Black. Move queued: a7 to a8, Knight."
         )
         board.assertSquare("a7", "a7, White pawn")
     }
@@ -395,7 +395,7 @@ class OnlineDrawBoardTest {
         val automatic = response("automatic-triggered")
         var current by mutableStateOf(response("draw-queued").toString())
         val model = show(ServiceTransport { _, _, _, _ -> HttpResponse(200, current) })
-        board.awaitStatus("Waiting for Black. You offered a draw. Move queued: g1 to f3.")
+        board.awaitStatus("Waiting for Black. Move queued: g1 to f3.")
 
         rule.runOnIdle { current = declined.toString() }
         rule.runOnIdle { model.retry() }
@@ -502,7 +502,7 @@ class OnlineDrawBoardTest {
             }
         }
         show(transport)
-        val waiting = "Waiting for Black. You offered a draw. Move queued: g1 to f3."
+        val waiting = "Waiting for Black. Move queued: g1 to f3."
         board.awaitStatus(waiting)
 
         leaveMatchFromMore()
@@ -553,7 +553,7 @@ class OnlineDrawBoardTest {
     fun backgroundAndReturnKeepTheOpenOfferAndPrivateQueue() {
         val fixture = response("draw-queued").toString()
         show(ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture) })
-        val waiting = "Waiting for Black. You offered a draw. Move queued: g1 to f3."
+        val waiting = "Waiting for Black. Move queued: g1 to f3."
         board.awaitStatus(waiting)
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
