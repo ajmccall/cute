@@ -153,7 +153,7 @@ internal fun reasonText(line: BandLine.Reason, game: GameRecord): Spoken {
         EndReason.InsufficientMaterial -> stringResource(R.string.ended_insufficient_material)
         EndReason.Resignation -> stringResource(R.string.ended_resigned, sideName(loser))
         EndReason.DoubleDeclined -> stringResource(R.string.ended_declined, sideName(loser))
-        EndReason.Agreement -> stringResource(R.string.ended_agreed)
+        EndReason.Agreement, EndReason.AgreedDraw -> stringResource(R.string.ended_agreed)
         EndReason.OpponentStopped ->
             stringResource(R.string.ended_one_stopped, sideName(loser.opponent), sideName(loser))
         EndReason.BothStopped -> stringResource(R.string.ended_both_stopped)

@@ -36,6 +36,8 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
             is OnlineLine.Took ->
                 captions += stringResource(R.string.took, sideName(line.side), line.stake)
             OnlineLine.BothContinued -> captions += stringResource(R.string.online_both_continued)
+            OnlineLine.YouOfferedDraw ->
+                captions += stringResource(R.string.online_you_offered_draw)
             is OnlineLine.YouChose ->
                 captions += stringResource(R.string.online_you_chose, onlineChoiceName(line.answer))
             is OnlineLine.OnlyOneWins ->
@@ -79,6 +81,14 @@ internal fun onlineHeadlineText(headline: OnlineHeadline): Spoken = when (headli
             stringResource(R.string.draw_each, each.spoken)
         )
     }
+    OnlineHeadline.YouWonMatch -> plain(stringResource(R.string.online_match_win))
+    OnlineHeadline.YouLostMatch -> plain(stringResource(R.string.online_match_loss))
+    OnlineHeadline.MatchDrawn -> plain(stringResource(R.string.online_match_draw))
+    OnlineHeadline.WonByConcession -> plain(stringResource(R.string.online_won_by_concession))
+    OnlineHeadline.LostByConcession -> plain(stringResource(R.string.online_lost_by_concession))
+    OnlineHeadline.WaitingReady -> plain(stringResource(R.string.online_waiting_ready))
+    is OnlineHeadline.DrawOffered ->
+        plain(stringResource(R.string.online_draw_offered, sideName(headline.offerer)))
     OnlineHeadline.Checking -> plain(stringResource(R.string.online_checking))
     OnlineHeadline.CheckingAction -> plain(stringResource(R.string.online_action_checking))
     OnlineHeadline.Disconnected -> plain(stringResource(R.string.online_disconnected))
@@ -93,7 +103,7 @@ private fun onlineReasonText(line: OnlineLine.Reason, opponent: String): String 
         EndReason.Checkmate -> stringResource(R.string.ended_checkmate)
         EndReason.Stalemate -> stringResource(R.string.ended_stalemate)
         EndReason.InsufficientMaterial -> stringResource(R.string.ended_insufficient_material)
-        EndReason.Agreement -> stringResource(R.string.ended_agreed)
+        EndReason.Agreement, EndReason.AgreedDraw -> stringResource(R.string.ended_agreed)
         EndReason.Resignation -> if (line.byYou) {
             stringResource(R.string.online_you_resigned)
         } else {
@@ -179,6 +189,21 @@ internal fun onlineAboveTemplates(): List<BandAboveText> {
             OnlineHeadline.Draw(32),
             listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.BothStopped, byYou = false))
         ),
+        OnlineAbove(
+            OnlineEyebrow.GameOver,
+            OnlineHeadline.YouLostMatch,
+            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
+        ),
+        OnlineAbove(
+            OnlineEyebrow.GameOver,
+            OnlineHeadline.WaitingReady,
+            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.BothStopped, byYou = false))
+        ),
+        OnlineAbove(
+            headline = OnlineHeadline.WaitingFor(Side.Black),
+            lines = listOf(OnlineLine.YouOfferedDraw)
+        ),
+        OnlineAbove(headline = OnlineHeadline.DrawOffered(Side.Black)),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
         OnlineAbove(headline = OnlineHeadline.CheckingAction),

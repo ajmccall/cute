@@ -24,10 +24,21 @@
     <string name="online_you_spoken">You, %1$s</string>
     <string name="home_title">Chess Up to 11</string>
     <string name="home_modes">Choose how to play</string>
+    <string name="online_next_game">Next game</string>
+    <string name="online_waiting_ready">Waiting for your opponent</string>
+    <string name="online_join_another_match">Join another match</string>
+    <string name="online_match_win">You won the match</string>
+    <string name="online_match_loss">You lost the match</string>
+    <string name="online_match_draw">Match drawn</string>
+    <string name="online_won_by_concession">You won by concession</string>
+    <string name="online_lost_by_concession">You conceded the match</string>
+    <string name="online_leave_match">Leave match</string>
+    <string name="online_confirm_leave_match">Leave this match?</string>
+    <string name="online_confirm_leave_match_consequence">You will lose the match. No points are awarded for an unfinished game.</string>
     <string name="home_local">Pass-and-play</string>
     <string name="home_local_description">Two players on one phone. Play a match to 15 points.</string>
     <string name="home_online_description">Two players on separate phones using the same Wi-Fi.</string>
-    <string name="online_resume">Resume online game</string>
+    <string name="online_resume">Resume online match</string>
     <string name="online_checking">Checking game…</string>
     <string name="online_action_checking">Checking your action…</string>
     <string name="online_action_rejected">Action not applied.</string>
@@ -41,6 +52,7 @@
     <string name="online_you_doubled">You doubled to %1$d</string>
     <string name="online_you_took">You took %1$d</string>
     <string name="online_lose">Lose %1$s</string>
+    <string name="online_lose_match">Lose %1$s and the match</string>
     <string name="online_you_win">You win %1$s</string>
     <string name="online_you_resigned">You resigned.</string>
     <string name="online_declined_yours">%1$s declined your double.</string>
@@ -52,7 +64,6 @@
     <string name="online_both_continued">Both continued</string>
     <string name="online_not_confirmed">Not confirmed</string>
     <string name="online_paused">Paused</string>
-    <string name="online_join_another">Join another game</string>
     <string name="online_cube_yours">Doubling cube at %1$d, on your side.</string>
     <string name="online_cube_yours_automatic">Doubling cube at %1$d, on your side, about to double automatically.</string>
     <string name="online_cube_final_yours">Final stake %1$d, to you.</string>
@@ -94,6 +105,8 @@
     <string name="half_point">½ point</string>
     <string name="half_point_spoken">half a point</string>
     <string name="offer_double">Offer double</string>
+    <string name="online_draw_offered">%1$s offered a draw.</string>
+    <string name="online_you_offered_draw">You offered a draw</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
 
@@ -144,9 +157,9 @@
     <string name="read_failure">Couldn’t open the saved game.</string>
     <string name="write_failure">Change not saved.</string>
     <string name="retry">Retry</string>
-    <string name="online_join_game">Join game</string>
+    <string name="online_join_game">Join match</string>
     <string name="online_join_checking">Checking join…</string>
-    <string name="online_game_removed">This game is no longer available.</string>
+    <string name="online_game_removed">This match is no longer available.</string>
     <string name="online_waiting">Waiting for an opponent</string>
 
     <string name="promotion">Promote pawn</string>

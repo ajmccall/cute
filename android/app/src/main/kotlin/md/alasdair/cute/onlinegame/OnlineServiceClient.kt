@@ -6,6 +6,7 @@ import java.net.URL
 import javax.inject.Inject
 import javax.net.ssl.HttpsURLConnection
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.localgame.data.MatchScore
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -109,12 +110,13 @@ class OnlineServiceClient(
         CancelReply.Other(ServiceReply.Uncertain)
     }
 
-    fun move(playerToken: String, action: MoveAction): ServiceReply {
+    fun move(playerToken: String, action: OnlineAction): ServiceReply {
         val body = JSONObject()
             .put("actionId", action.actionId)
+            .put("gameId", action.gameId)
             .put("expectedRevision", action.expectedRevision)
             .put("kind", action.kind)
-        if (action.kind == "move") {
+        if (action.kind == "move" || action.kind == "queueMove") {
             body.put("from", action.from).put("to", action.to)
             if (action.promotion != null) body.put("promotion", action.promotion)
         }
@@ -162,18 +164,7 @@ class OnlineServiceClient(
                 if (game.isNull("nextDoubler")) null else game.getString("nextDoubler"),
                 captureList(game, "white"),
                 captureList(game, "black"),
-                (0 until moves.length()).map {
-                    val move = moves.getJSONObject(it)
-                    WireMove(
-                        move.getString("from"),
-                        move.getString("to"),
-                        if (move.isNull("promotion") || !move.has("promotion")) {
-                            null
-                        } else {
-                            move.getString("promotion")
-                        }
-                    )
-                },
+                (0 until moves.length()).map { wireMove(moves.getJSONObject(it)) },
                 names = WireNames(
                     if (names.isNull("white")) null else names.getString("white"),
                     if (names.isNull("black")) null else names.getString("black")
@@ -181,6 +172,11 @@ class OnlineServiceClient(
                 pendingDouble = game.optJSONObject("pendingDouble")?.let {
                     WireDouble(it.getString("offerer"), it.getString("responder"))
                 },
+                pendingDraw = game.optJSONObject("pendingDraw")?.let {
+                    WireDraw(it.getString("offerer"), it.getString("responder"))
+                },
+                queuedMove = game.optJSONObject("queuedMove")?.let(::wireMove),
+                offerDrawAvailable = game.getBoolean("offerDrawAvailable"),
                 result = game.optJSONObject("result")?.let {
                     val awards = it.getJSONObject("awardHalfPoints")
                     WireResult(
@@ -198,6 +194,7 @@ class OnlineServiceClient(
                         if (it.isNull("yourAnswer")) null else it.getString("yourAnswer")
                     )
                 },
+                match = match(game.getJSONObject("match")),
                 automaticOutcome = game.optJSONObject("automaticOutcome")?.let {
                     val choices = it.getJSONObject("choices")
                     WireOutcome(
@@ -210,6 +207,39 @@ class OnlineServiceClient(
                 }
             ),
             if (json.has("acceptedRevision")) json.getLong("acceptedRevision") else null
+        )
+    }
+
+    private fun wireMove(json: JSONObject) = WireMove(
+        json.getString("from"),
+        json.getString("to"),
+        if (!json.has("promotion") || json.isNull("promotion")) {
+            null
+        } else {
+            json.getString("promotion")
+        }
+    )
+
+    private fun match(json: JSONObject): OnlineMatch {
+        val score = json.getJSONObject("scoreHalfPoints")
+        val white = score.getInt("white")
+        val black = score.getInt("black")
+        if (white < 0 || black < 0) throw JSONException("Negative match score")
+        val ready = if (json.isNull("ready")) {
+            null
+        } else {
+            json.getJSONObject("ready").let {
+                MatchReadiness(it.getBoolean("white"), it.getBoolean("black"))
+            }
+        }
+        val result = if (json.isNull("result")) null else json.getJSONObject("result")
+        return OnlineReply.match(
+            json.getString("id"),
+            json.getInt("target"),
+            MatchScore(white, black),
+            ready,
+            result?.takeUnless { it.isNull("winner") }?.getString("winner"),
+            result?.getString("reason")
         )
     }
 
@@ -242,7 +272,7 @@ sealed interface NameReply {
     data object Uncertain : NameReply
 }
 
-data class MoveAction(
+data class OnlineAction(
     val actionId: String,
     val expectedRevision: Long,
     val from: String = "",
@@ -250,7 +280,8 @@ data class MoveAction(
     val promotion: String? = null,
     val kind: String = "move",
     val decisionId: String? = null,
-    val answer: String? = null
+    val answer: String? = null,
+    val gameId: String
 )
 
 sealed interface ServiceReply {

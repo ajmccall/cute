@@ -1,0 +1,65 @@
+{
+  "description": "White accepts from the pre-queue view: the board stays unchanged, the queued move is discarded without play or disclosure, and each Player earns half a point at a stake of one.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000409",
+      "expectedRevision": 4,
+      "kind": "acceptDraw"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "acceptedRevision": 5,
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 5,
+      "seat": "white",
+      "state": "betweenGames",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "pendingDraw": null,
+      "queuedMove": null,
+      "result": {
+        "winner": null,
+        "reason": "agreedDraw",
+        "awardHalfPoints": {
+          "white": 1,
+          "black": 1
+        }
+      },
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 1,
+          "black": 1
+        },
+        "ready": {
+          "white": false,
+          "black": false
+        },
+        "result": null
+      }
+    }
+  }
+}

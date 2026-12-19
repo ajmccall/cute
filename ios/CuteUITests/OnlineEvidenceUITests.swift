@@ -153,13 +153,13 @@ final class OnlineEvidenceUITests: XCTestCase {
         ] {
             let awards = winner.isEmpty ? ["white": 1, "black": 1]
                 : (winner == "white" ? ["white": 2, "black": 0] : ["white": 0, "black": 2])
-            try board.launchOnline(BoardRobot.onlineGame(seat: seat, [
-                "state": "finished", "legalMoves": [[String: String]](),
+            try board.launchOnline(betweenGames(BoardRobot.onlineGame(seat: seat, [
+                "legalMoves": [[String: String]](),
                 "result": ["winner": winner.isEmpty ? NSNull() : winner as Any, "reason": reason, "awardHalfPoints": awards],
-            ]))
+            ]), award: awards))
             board.expectStatus(expected)
-            XCTAssertFalse(board.resign.isEnabled); XCTAssertFalse(board.app.buttons["Next game"].exists)
-            XCTAssertTrue(board.app.buttons["Join another game"].exists); XCTAssertTrue(board.app.buttons["Home"].exists)
+            XCTAssertFalse(board.resign.isEnabled); XCTAssertTrue(board.app.buttons["Next game"].exists)
+            XCTAssertTrue(board.app.buttons["Leave match"].exists)
             try board.auditAccessibility(); attach("online-game-C11-\(reason)-\(seat)")
         }
     }
@@ -169,8 +169,9 @@ final class OnlineEvidenceUITests: XCTestCase {
         let game = try BoardRobot.onlineGame(seat: "black", ["state": "awaitingDouble", "legalMoves": [[String: String]](),
                                                              "pendingDouble": ["offerer": "white", "responder": "black"]])
         var after = game
-        after["revision"] = 2; after["state"] = "finished"; after["pendingDouble"] = NSNull()
+        after["revision"] = 2; after["state"] = "betweenGames"; after["pendingDouble"] = NSNull()
         after["result"] = ["winner": "white", "reason": "doubleDeclined", "awardHalfPoints": ["white": 2, "black": 0]]
+        try setBetweenGames(&after, award: ["white": 2, "black": 0])
         try board.launchOnline(game, action: after)
         board.expectStatus("White doubles to 2.")
         board.app.buttons["Decline"].tap()
@@ -178,7 +179,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         board.expectCube("Final stake 1, to White.")
         board.expectSquare("e2", "e2, White pawn")
         XCTAssertFalse(board.app.buttons["Take"].exists); XCTAssertFalse(board.resign.isEnabled)
-        XCTAssertFalse(board.app.buttons["Next game"].exists)
+        XCTAssertTrue(board.app.buttons["Next game"].exists)
         try board.auditAccessibility(); attach("5.2-result-double-declined-black")
     }
 

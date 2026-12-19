@@ -46,19 +46,19 @@ import Testing
         let ada = OnlineSignIn(endpoint: endpoint, playerToken: "ada-token", playerKey: "ada-sub", name: "Ada")
         try store.saveSignIn(ada)
         try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: UUID().uuidString))
-        try store.savePendingAction(OnlineAction(actionId: UUID().uuidString, expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil), for: "ada-sub", gameID: "game-1")
+        try store.savePendingAction(OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil), for: "ada-sub", matchID: "match-1")
 
         let grace = OnlineSignIn(endpoint: endpoint, playerToken: "grace-token", playerKey: "grace-sub", name: "Grace")
         try store.saveSignIn(grace)
         #expect(try store.signIn() == grace)
         #expect(try store.pendingJoin(for: "ada-sub") == nil)
-        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-1") == nil)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1") == nil)
 
         try store.saveSignIn(ada)
-        try store.savePendingCancellation("cancel-1", for: "ada-sub", gameID: "game-2")
+        try store.savePendingCancellation("cancel-1", for: "ada-sub", matchID: "match-2")
         try store.saveSignIn(grace)
         #expect(try store.signIn() == grace)
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-2") == nil)
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "match-2") == nil)
     }
 
     @Test func theSamePlayersNewestSignInKeepsTheirPendingJoin() throws {
@@ -95,46 +95,48 @@ import Testing
         #expect(try store.pendingJoin(for: "ada-sub") == nil)
     }
 
-    @Test func pendingActionAndCancellationAreScopedToPlayerAndGame() throws {
+    @Test func pendingActionAndCancellationAreScopedToPlayerAndMatch() throws {
         let store = KeychainOnlinePlayerStore(account: uniqueAccount())
         defer { try? store.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
-        let action = OnlineAction(actionId: UUID().uuidString, expectedRevision: 3, kind: "move", from: "e2", to: "e4", promotion: nil)
-        try store.savePendingAction(action, for: "ada-sub", gameID: "game-1")
-        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-1")?.actionId == action.actionId)
-        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-2") == nil)
-        #expect(try store.pendingAction(for: "grace-sub", gameID: "game-1") == nil)
-        let second = OnlineAction(actionId: UUID().uuidString, expectedRevision: 3, kind: "resign", from: nil, to: nil, promotion: nil)
-        #expect(throws: (any Error).self) { try store.savePendingAction(second, for: "ada-sub", gameID: "game-1") }
-        #expect(throws: (any Error).self) { try store.clearPendingAction(for: "ada-sub", gameID: "game-2") }
-        try store.clearPendingAction(for: "ada-sub", gameID: "game-1")
-        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-1") == nil)
+        let action = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 3, kind: "move", from: "e2", to: "e4", promotion: nil)
+        try store.savePendingAction(action, for: "ada-sub", matchID: "match-1")
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1")?.actionId == action.actionId)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-2") == nil)
+        #expect(try store.pendingAction(for: "grace-sub", matchID: "match-1") == nil)
+        let second = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 3, kind: "resign", from: nil, to: nil, promotion: nil)
+        #expect(throws: (any Error).self) { try store.savePendingAction(second, for: "ada-sub", matchID: "match-1") }
+        try store.clearPendingAction(for: "ada-sub", matchID: "match-2", actionID: action.actionId)
+        try store.clearPendingAction(for: "ada-sub", matchID: "match-1", actionID: second.actionId)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1") == action)
+        try store.clearPendingAction(for: "ada-sub", matchID: "match-1", actionID: action.actionId)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1") == nil)
 
-        try store.savePendingCancellation("cancel-1", for: "ada-sub", gameID: "game-2")
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-2") == "cancel-1")
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-1") == nil)
-        #expect(throws: (any Error).self) { try store.savePendingCancellation("cancel-2", for: "ada-sub", gameID: "game-2") }
-        try store.clearPendingCancellation(for: "ada-sub", gameID: "game-2")
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-2") == nil)
+        try store.savePendingCancellation("cancel-1", for: "ada-sub", matchID: "match-2")
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "match-2") == "cancel-1")
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "match-1") == nil)
+        #expect(throws: (any Error).self) { try store.savePendingCancellation("cancel-2", for: "ada-sub", matchID: "match-2") }
+        try store.clearPendingCancellation(for: "ada-sub", matchID: "match-2")
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "match-2") == nil)
     }
 
-    @Test func aNewGamesRequestReplacesTheOldGamesPendingRequest() throws {
+    @Test func aNewMatchsRequestReplacesTheOldMatchsPendingRequest() throws {
         let store = KeychainOnlinePlayerStore(account: uniqueAccount())
         defer { try? store.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
-        let oldAction = OnlineAction(actionId: UUID().uuidString, expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil)
-        try store.savePendingAction(oldAction, for: "ada-sub", gameID: "game-1")
-        try store.savePendingCancellation("cancel-2", for: "ada-sub", gameID: "game-2")
-        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-1") == nil)
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-2") == "cancel-2")
+        let oldAction = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil)
+        try store.savePendingAction(oldAction, for: "ada-sub", matchID: "match-1")
+        try store.savePendingCancellation("cancel-2", for: "ada-sub", matchID: "match-2")
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1") == nil)
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "match-2") == "cancel-2")
 
-        let newAction = OnlineAction(actionId: UUID().uuidString, expectedRevision: 0, kind: "move", from: "e2", to: "e4", promotion: nil)
-        try store.savePendingAction(newAction, for: "ada-sub", gameID: "game-3")
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-2") == nil)
-        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-3")?.actionId == newAction.actionId)
+        let newAction = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 0, kind: "move", from: "e2", to: "e4", promotion: nil)
+        try store.savePendingAction(newAction, for: "ada-sub", matchID: "match-3")
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "match-2") == nil)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-3")?.actionId == newAction.actionId)
 
         try store.clearPendingGameRequests(for: "ada-sub")
-        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-3") == nil)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-3") == nil)
     }
 
     @Test func clearingGameRequestsLeavesAnotherPlayersRequestAlone() throws {
@@ -142,22 +144,22 @@ import Testing
         defer { try? store.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
         try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1"))
-        try store.savePendingAction(OnlineAction(actionId: UUID().uuidString, expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil), for: "ada-sub", gameID: "game-1")
+        try store.savePendingAction(OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil), for: "ada-sub", matchID: "match-1")
         try store.clearPendingGameRequests(for: "grace-sub")
-        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-1") != nil)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1") != nil)
         #expect(try store.pendingJoin(for: "ada-sub")?.joinID == "join-1")
     }
 
-    @Test func scopedPendingStoreKeepsAGamesRequestsUnderItsOwnPlayer() throws {
+    @Test func scopedPendingStoreKeepsAMatchsRequestsUnderItsOwnPlayer() throws {
         let store = KeychainOnlinePlayerStore(account: uniqueAccount())
         defer { try? store.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
-        let scoped = store.pendingStore(playerKey: "ada-sub", gameID: "game-1")
-        let action = OnlineAction(actionId: UUID().uuidString, expectedRevision: 0, kind: "resign", from: nil, to: nil, promotion: nil)
+        let scoped = store.pendingStore(playerKey: "ada-sub", matchID: "match-1")
+        let action = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 0, kind: "resign", from: nil, to: nil, promotion: nil)
         try scoped.save(action)
         #expect(try scoped.load()?.actionId == action.actionId)
-        #expect(try store.pendingStore(playerKey: "ada-sub", gameID: "game-2").load() == nil)
-        try scoped.clear()
+        #expect(try store.pendingStore(playerKey: "ada-sub", matchID: "match-2").load() == nil)
+        try scoped.clear(action)
         #expect(try scoped.load() == nil)
     }
 }

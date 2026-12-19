@@ -31,7 +31,7 @@ extension BoardRobot {
         app.launchEnvironment = launch.merging(environment) { $1 }
         app.launch()
         app.staticTexts["Online play"].tap()
-        app.buttons["Resume online game"].tap()
+        app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: Self.settleTimeout), "the online board")
     }
 

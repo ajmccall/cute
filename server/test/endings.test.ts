@@ -17,7 +17,7 @@ async function setup() {
 
 test('checkmate finishes with the same final board and winner for both seats', async () => {
   const { dir, app, game } = await setup();
-  const send = (seat: 'white' | 'black', revision: number, from: string, to: string) => app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from, to } });
+  const send = (seat: 'white' | 'black', revision: number, from: string, to: string) => app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: { actionId: randomUUID(), gameId: game.game.id, expectedRevision: revision, kind: 'move', from, to } });
   try {
     let revision = game.revision;
     for (const [i, seat, from, to] of [[0, 'white', 'f2', 'f3'], [1, 'black', 'e7', 'e5'], [2, 'white', 'g2', 'g4'], [3, 'black', 'd8', 'h4']] as const) {
@@ -26,7 +26,8 @@ test('checkmate finishes with the same final board and winner for both seats', a
     }
     for (const seat of ['white', 'black'] as const) {
       const r = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(game[seat].token) });
-      assert.equal(r.json().game.state, 'finished'); assert.deepEqual(r.json().game.result, { winner: 'black', reason: 'checkmate', awardHalfPoints: { white: 0, black: 2 } }); assert.equal(r.json().game.inCheck, true); assert.deepEqual(r.json().game.legalMoves, []);
+      assert.equal(r.json().game.state, 'betweenGames'); assert.deepEqual(r.json().game.result, { winner: 'black', reason: 'checkmate', awardHalfPoints: { white: 0, black: 2 } }); assert.equal(r.json().game.inCheck, true); assert.deepEqual(r.json().game.legalMoves, []);
+      assert.deepEqual(r.json().game.match.scoreHalfPoints, { white: 0, black: 2 });
     }
     assert.equal((await send('white', revision, 'e2', 'e4')).statusCode, 422);
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
@@ -39,10 +40,11 @@ test('a stalemate draws and awards half a point to each seat', async () => {
     let revision = game.revision, state: any;
     for (const [i, m] of moves.entries()) {
       const seat = i % 2 ? 'black' : 'white';
-      const r = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: m.slice(0, 2), to: m.slice(2) } });
+      const r = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: { actionId: randomUUID(), gameId: game.game.id, expectedRevision: revision, kind: 'move', from: m.slice(0, 2), to: m.slice(2) } });
       assert.equal(r.statusCode, 200, `move ${i}: ${r.body}`); state = r.json().game; revision = state.revision;
     }
-    assert.equal(state.state, 'finished'); assert.equal(state.inCheck, false); assert.deepEqual(state.result, { winner: null, reason: 'stalemate', awardHalfPoints: { white: 1, black: 1 } });
+    assert.equal(state.state, 'betweenGames'); assert.equal(state.inCheck, false); assert.deepEqual(state.result, { winner: null, reason: 'stalemate', awardHalfPoints: { white: 1, black: 1 } });
+    assert.deepEqual(state.match.scoreHalfPoints, { white: 1, black: 1 });
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -53,17 +55,18 @@ test('insufficient mating material ends in a draw without using move-count draws
     let state: any, revision = game.revision;
     for (const [i, m] of moves.entries()) {
       const seat = i % 2 ? 'black' : 'white';
-      let r = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: { actionId: randomUUID(), expectedRevision: revision, kind: 'move', from: m.slice(0, 2), to: m.slice(2) } });
+      let r = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: { actionId: randomUUID(), gameId: game.game.id, expectedRevision: revision, kind: 'move', from: m.slice(0, 2), to: m.slice(2) } });
       assert.equal(r.statusCode, 200, `move ${i}: ${r.body}`); state = r.json().game; revision = state.revision;
       while (state.state === 'awaitingAutomatic') {
         const decisionId = state.pendingAutomatic.decisionId;
         for (const answering of ['white', 'black'] as const) {
-          const a = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[answering].token), payload: { actionId: randomUUID(), expectedRevision: state.revision, kind: 'answerAutomatic', decisionId, answer: 'continue' } });
+          const a = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[answering].token), payload: { actionId: randomUUID(), gameId: game.game.id, expectedRevision: state.revision, kind: 'answerAutomatic', decisionId, answer: 'continue' } });
           assert.equal(a.statusCode, 200, a.body); state = a.json().game; revision = state.revision;
         }
       }
     }
-    assert.equal(state.state, 'finished'); assert.equal(state.result.reason, 'insufficientMaterial'); assert.equal(state.result.winner, null);
+    assert.equal(state.state, 'betweenGames'); assert.equal(state.result.reason, 'insufficientMaterial'); assert.equal(state.result.winner, null);
     assert.deepEqual(state.result.awardHalfPoints, { white: state.stake, black: state.stake });
+    assert.deepEqual(state.match.scoreHalfPoints, { white: 4, black: 4 });
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });

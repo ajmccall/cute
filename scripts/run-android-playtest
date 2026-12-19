@@ -1,0 +1,96 @@
+#!/bin/bash
+# Operator handoff only. Automated tests use the shared read-only AVD.
+set -euo pipefail
+umask 077
+
+fail() { echo "$*" >&2; exit 1; }
+[[ $# -le 1 ]] || fail 'Usage: scripts/run-android-playtest [checkout]'
+checkout=$(git -C "${1:-$(dirname "$0")/..}" rev-parse --show-toplevel)
+cd "$checkout"
+[[ -x android/gradlew ]] || fail 'The requested checkout does not contain Cute’s Android build.'
+case $(uname -s) in
+    Darwin)
+        default_root="$HOME/Library/Application Support/Cute/Android Playtest"
+        default_sdk="$HOME/Library/Android/sdk"
+        jbr='/Applications/Android Studio.app/Contents/jbr/Contents/Home'
+        if [[ -x "$jbr/bin/java" ]]; then export JAVA_HOME="$jbr"; fi
+        ;;
+    Linux)
+        default_root="${XDG_DATA_HOME:-$HOME/.local/share}/cute/android-playtest"
+        default_sdk="$HOME/Android/Sdk"
+        ;;
+    *) fail 'Manual Android playtest needs macOS or Linux.' ;;
+esac
+root=${CUTE_ANDROID_PLAYTEST_HOME:-$default_root}
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$default_sdk}}
+[[ -x "${JAVA_HOME:-}/bin/java" ]] || fail 'Set JAVA_HOME to the Java 21 JDK used to build Cute.'
+export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+avd=cute-private-playtest
+console_port=16584
+adb_port=16585
+server_port=15038
+service_port=18443
+serial="emulator-$console_port"
+[[ -x "$sdk/emulator/emulator" && -x "$sdk/platform-tools/adb" ]] || fail 'Install the Android Emulator and platform-tools in the Android SDK.'
+mkdir -p "$root/avd" "$root/android"
+mkdir "$root/handoff.lock" 2>/dev/null || fail 'Another manual handoff is in progress. See docs/android-manual-playtest.md.'
+trap 'rmdir "$root/handoff.lock"' EXIT
+if [[ ! -f "$root/avd/$avd.ini" ]]; then
+    case $(uname -m) in
+        arm64|aarch64) abi=arm64-v8a ;;
+        x86_64) abi=x86_64 ;;
+        *) fail 'Unsupported host architecture for Android playtest.' ;;
+    esac
+    image="system-images/android-36/google_apis/$abi"
+    manager="$sdk/cmdline-tools/latest/bin/avdmanager"
+    [[ -x "$manager" && -f "$sdk/$image/package.xml" ]] \
+        || fail "Install Android SDK Command-line Tools (latest) and the system image ${image//\//;} first."
+    echo 'Creating the private playtest emulator on this host…'
+    ANDROID_USER_HOME="$root/android" ANDROID_AVD_HOME="$root/avd" \
+        "$manager" create avd -n "$avd" -d pixel_7 -k "${image//\//;}" <<< no
+    config="$root/avd/$avd.avd/config.ini"
+    awk '!/^hw\.keyboard[[:space:]]*=/; END { print "hw.keyboard=yes" }' "$config" >"$config.new"
+    mv "$config.new" "$config"
+fi
+
+# The build is device-free. Set private ADB variables only after Gradle completes.
+(cd android && ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" assembleDebug)
+apk="$PWD/android/app/build/outputs/apk/debug/app-debug.apk"
+[[ -f "$apk" ]] || fail "No debug APK at $apk"
+
+export ANDROID_USER_HOME="$root/android" ANDROID_AVD_HOME="$root/avd"
+unset ADB_SERVER_SOCKET ANDROID_ADB_SERVER_ADDRESS
+export ANDROID_ADB_SERVER_PORT="$server_port" ADB_LOCAL_TRANSPORT_MAX_PORT=5553 ANDROID_SERIAL="$serial"
+adb_private() { "$sdk/platform-tools/adb" -P "$server_port" "$@"; }
+device() { adb_private -s "$serial" "$@"; }
+adb_private --one-device cute-private-no-usb start-server
+# Outside the shared adb server's scan range. Never attach this transport to port 5037.
+if ! adb_private devices | grep -q "^$serial[[:space:]]"; then
+    nohup "$sdk/emulator/emulator" -avd "$avd" -ports "$console_port,$adb_port" -gpu host -no-snapshot \
+        </dev/null >"$root/emulator.log" 2>&1 &
+    emulator_pid=$!
+fi
+for ((i=0; i<120; i++)); do
+    if [[ -n ${emulator_pid:-} ]] && ! kill -0 "$emulator_pid" 2>/dev/null; then
+        fail "Playtest emulator exited. See $root/emulator.log"
+    fi
+    if [[ $(device shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
+    sleep 2
+done
+[[ $i -lt 120 && $(device emu avd name | tr -d '\r' | head -n1) == "$avd" && \
+    $(device shell getprop ro.boot.qemu.avd_name | tr -d '\r') == "$avd" ]] \
+    || fail 'Could not verify the persistent playtest device. No app changes made.'
+
+# -r preserves app storage and rejects incompatible signing or downgrades. Never uninstall as a fallback.
+device install -r "$apk" || fail 'Install failed. The existing app was not uninstalled; ask the operator before changing its data.'
+device reverse "tcp:$service_port" "tcp:$service_port"
+printf '{"baseUrl":"https://127.0.0.1:%s"}\n' "$service_port" | \
+    device shell "run-as md.alasdair.cute sh -c 'umask 077; mkdir -p files; cat > files/online-endpoint.json'"
+ca=${CUTE_PLAYTEST_CA:-"$root/service/ca.pem"}
+if [[ -f "$ca" ]]; then
+    device push "$ca" /sdcard/Download/cute-playtest-ca.crt
+fi
+launch=$(device shell am start -W -n md.alasdair.cute/.MainActivity)
+printf '%s\n' "$launch"
+grep -q '^Activity: md\.alasdair\.cute/' <<< "$launch" || fail 'Cute did not open on the playtest emulator.'
+printf 'Manual Android playtest: checkout %s (%s) on %s.\n' "$PWD" "$(git rev-parse --short HEAD)" "$avd"

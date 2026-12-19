@@ -557,13 +557,89 @@ import Testing
         #expect(refreshed.game.isGame)
     }
 
-    @Test func aFinishedGameAllowsAnotherJoinWithoutChangingTheSavedSignIn() async {
+    @Test func aLostReadinessReplyIsReplayedAfterReopeningOnTheSwappedBoard() async throws {
+        let account = "online-ready-\(UUID().uuidString)"
+        let store = KeychainOnlinePlayerStore(account: account)
+        defer { try? store.removeForTesting() }
+        try store.saveSignIn(signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = try matchFixture("lookup-between-games")
+        let first = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await first.open()
+        let board = try #require(first.signedInGame)
+        await board.refresh()
+        #expect(board.canStartNextGame)
+        #expect(!board.canResign)
+        #expect(board.canLeaveMatch)
+        let old = try #require(board.reply?.game)
+        backend.actionFails = true
+        await board.startNextGame()
+        #expect(board.connection == .disconnected)
+        #expect(board.reply?.game == old)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: old.match.id)?.gameId == old.id)
+
+        let swapped = try matchFixture("next-game-retry")
+        backend.lookupGame = swapped
+        backend.actionFails = false
+        backend.acceptedAction = (15, swapped)
+        let reopened = OnlineAccess(store: KeychainOnlinePlayerStore(account: account), transport: backend,
+                                    address: TestAddress(), google: StubGoogle())
+        await reopened.open()
+        let newBoard = try #require(reopened.signedInGame)
+        #expect(newBoard.reply?.seat == .black)
+        await newBoard.refresh()
+        let actions = backend.requests.filter { $0.path == "/v1/me/game/actions" }
+        #expect(actions.count == 2)
+        #expect(actions.first?.body as NSDictionary? == actions.last?.body as NSDictionary?)
+        #expect(actions.last?.body?["kind"] as? String == "nextGame")
+        #expect(actions.last?.body?["gameId"] as? String == old.id)
+        #expect(actions.last?.body?["expectedRevision"] as? Int == 14)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: old.match.id) == nil)
+        #expect(newBoard.connection == .current)
+        #expect(newBoard.reply?.game.revision == 16)
+        #expect(newBoard.position == .opening)
+        #expect(newBoard.reply?.game.stake == 1)
+        #expect(newBoard.reply?.game.match[.black] == 1)
+        #expect(newBoard.reply?.game.match[.white] == 0)
+        #expect(newBoard.reply?.game.names.name(for: .black) == "Ada")
+        #expect(!newBoard.canStartNextGame)
+
+        backend.lookupGame = try matchFixture("next-game-ready")
+        await newBoard.refresh(polling: true)
+        #expect(newBoard.reply?.game.revision == 16)
+        #expect(newBoard.reply?.seat == .black)
+    }
+
+    @Test func aLostRequeueIsNotDiscardedByThePreviousCompletedMatchOnReopen() async throws {
         let store = InMemoryPlayerStore(signIn: signIn())
         let backend = FakeBackend()
-        backend.lookupGame = snapshot(state: "finished", revision: 5)
+        backend.lookupGame = snapshot(state: "matchOver", revision: 17)
+        let first = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await first.open()
+        backend.joinFails = true
+        await first.join()
+        let pending = try #require(try store.pendingJoin(for: "ada-sub"))
+
+        let reopened = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await reopened.open()
+        #expect(reopened.signedInGame == nil)
+        #expect(try store.pendingJoin(for: "ada-sub") == pending)
+        backend.joinFails = false
+        backend.joinOutcomes = [.reply(seat: "white", game: snapshot(id: "new-game", state: "waiting", names: ("Ada", nil)))]
+        await reopened.join()
+        #expect(reopened.signedInGame?.reply?.game.id == "new-game")
+        #expect(backend.requests.filter { $0.path == "/v1/me/joins" }.map { $0.body?["joinId"] as? String }
+                == [pending.joinID, pending.joinID])
+        #expect(try store.pendingJoin(for: "ada-sub") == nil)
+    }
+
+    @Test func aCompletedMatchAllowsAnotherJoinWithoutChangingTheSavedSignIn() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot(state: "matchOver", revision: 5)
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
-        #expect(access.signedInGame?.reply?.game.state == .finished)
+        #expect(access.signedInGame?.reply?.game.state == .matchOver)
         let nextWaiting = snapshot(id: "game-2", state: "waiting", revision: 0, names: ("Ada", nil))
         backend.joinOutcomes = [.reply(seat: "white", game: nextWaiting)]
         await access.join()
@@ -585,7 +661,7 @@ import Testing
         await game.cancelWaiting()
         #expect(game.connection == .disconnected)
         let first = try #require(backend.requests.first { $0.path == "/v1/me/cancel-waiting" })
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-example") == first.body?["cancelId"] as? String)
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "game-example") == first.body?["cancelId"] as? String)
 
         backend.cancelFails = false
         let matchedGame = snapshot(state: "playing", revision: 1)
@@ -600,7 +676,7 @@ import Testing
         #expect(cancels.first?.authorization == cancels.last?.authorization)
         #expect(reopened.connection == .current)
         #expect(reopened.reply?.game.state == .playing)
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-example") == nil)
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "game-example") == nil)
     }
 
     @Test func aConfirmedCancellationClearsTheWaitingGameAndAllowsAFreshJoin() async throws {
@@ -618,7 +694,7 @@ import Testing
             Issue.record("A confirmed cancellation is known to the entry")
             return
         }
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-example") == nil)
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "game-example") == nil)
         let waiting = snapshot(id: "game-3", state: "waiting", revision: 0, names: ("Ada", nil))
         backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
         await access.join()
@@ -660,8 +736,8 @@ import Testing
 
     @Test func reopeningAfterRemovalClearsTheOldGamesPendingRequestsBeforeAFreshJoin() async throws {
         let store = InMemoryPlayerStore(signIn: signIn())
-        let oldAction = OnlineAction(actionId: UUID().uuidString, expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil)
-        try store.savePendingAction(oldAction, for: "ada-sub", gameID: "game-example")
+        let oldAction = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil)
+        try store.savePendingAction(oldAction, for: "ada-sub", matchID: "game-example")
         let backend = FakeBackend()
         backend.lookupRemoval = "gameRemoved"
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
@@ -670,8 +746,8 @@ import Testing
             Issue.record("A removed game is reported on reopening")
             return
         }
-        #expect(try store.pendingAction(for: "ada-sub", gameID: "game-example") == nil)
-        #expect(try store.pendingCancellation(for: "ada-sub", gameID: "game-example") == nil)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "game-example") == nil)
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "game-example") == nil)
         backend.lookupRemoval = nil
         let waiting = snapshot(id: "game-new", state: "waiting", revision: 0, names: ("Ada", nil))
         backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
@@ -736,6 +812,15 @@ private func makeSessionReply(token: String = "player-token", name: String?, sug
     ]
 }
 
+private final class OnlineMatchFixtureBundle: NSObject {}
+
+private func matchFixture(_ name: String) throws -> [String: Any] {
+    let url = try #require(Bundle(for: OnlineMatchFixtureBundle.self).url(forResource: name, withExtension: "json"))
+    let fixture = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    let reply = try #require(fixture["response"] as? [String: Any])
+    return try #require(reply["game"] as? [String: Any])
+}
+
 private func snapshot(id: String = "game-example", state: String = "playing", revision: Int = 0,
                       seat: String = "white", names: (String?, String?) = ("Ada", "Grace")) -> [String: Any] {
     let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -744,11 +829,16 @@ private func snapshot(id: String = "game-example", state: String = "playing", re
         "fen": fen, "inCheck": false,
         "captures": ["white": [String](), "black": [String]()],
         "stake": 1, "nextDoubler": NSNull(), "pendingDouble": NSNull(),
+        "pendingDraw": NSNull(), "queuedMove": NSNull(), "offerDrawAvailable": false,
         "result": NSNull(), "legalMoves": [[String: String]](),
         "pendingAutomatic": NSNull(), "automaticOutcome": NSNull(),
+        "match": ["id": id, "target": 15, "scoreHalfPoints": ["white": 0, "black": 0],
+                  "ready": NSNull(), "result": NSNull()],
         "names": ["white": names.0.map { $0 as Any } ?? NSNull(), "black": names.1.map { $0 as Any } ?? NSNull()],
     ]
-    if state == "finished" {
+    if state == "matchOver" {
+        game["match"] = ["id": id, "target": 15, "scoreHalfPoints": ["white": 32, "black": 0],
+                         "ready": NSNull(), "result": ["reason": "targetReached", "winner": "white"]]
         game["result"] = ["winner": "white", "reason": "resignation", "awardHalfPoints": ["white": 2, "black": 0]]
     }
     if state == "waiting" {
@@ -797,6 +887,7 @@ private extension OnlineAccess.GameState {
     var cancelFails = false
     var cancelMatched: (seat: String, game: [String: Any])?
     var actionFails = false
+    var acceptedAction: (revision: Int, game: [String: Any])?
     var actionRejectStatus: Int?
     var signOutFails = false
 
@@ -871,6 +962,10 @@ private extension OnlineAccess.GameState {
                 let code = actionRejectStatus == 409 ? "staleRevision" : "actionNotAllowed"
                 return respond(request, actionRejectStatus, ["error": code])
             }
+            if let acceptedAction {
+                return respond(request, 200, ["seat": acceptedAction.game["seat"] as? String ?? "white",
+                                              "acceptedRevision": acceptedAction.revision, "game": acceptedAction.game])
+            }
             var game = lookupGame ?? snapshot(revision: 0)
             let seat = game["seat"] as? String ?? "white"
             let accepted = (game["revision"] as? Int ?? 0) + 1
@@ -893,8 +988,8 @@ private extension OnlineAccess.GameState {
     struct Failure: Error {}
     private var savedSignIn: OnlineSignIn?
     private var savedJoin: OnlinePendingJoin?
-    private var savedAction: (playerKey: String, gameID: String, action: OnlineAction)?
-    private var savedCancellation: (playerKey: String, gameID: String, cancelID: String)?
+    private var savedAction: (playerKey: String, matchID: String, action: OnlineAction)?
+    private var savedCancellation: (playerKey: String, matchID: String, cancelID: String)?
     var unreadable = false
     var saveJoinFails = false
 
@@ -940,38 +1035,39 @@ private extension OnlineAccess.GameState {
         guard let savedJoin, savedJoin.playerKey == playerKey, savedJoin.joinID == joinID else { throw Failure() }
         self.savedJoin = nil
     }
-    func pendingAction(for playerKey: String, gameID: String) throws -> OnlineAction? {
+    func pendingAction(for playerKey: String, matchID: String) throws -> OnlineAction? {
         try read()
-        guard let savedAction, savedAction.playerKey == playerKey, savedAction.gameID == gameID else { return nil }
+        guard let savedAction, savedAction.playerKey == playerKey, savedAction.matchID == matchID else { return nil }
         return savedAction.action
     }
-    func savePendingAction(_ action: OnlineAction, for playerKey: String, gameID: String) throws {
+    func savePendingAction(_ action: OnlineAction, for playerKey: String, matchID: String) throws {
         try read()
         guard savedSignIn?.playerKey == playerKey else { throw Failure() }
-        if let savedAction, savedAction.playerKey == playerKey, savedAction.gameID == gameID,
+        if let savedAction, savedAction.playerKey == playerKey, savedAction.matchID == matchID,
            savedAction.action.actionId != action.actionId { throw Failure() }
-        savedAction = (playerKey, gameID, action)
+        savedAction = (playerKey, matchID, action)
     }
-    func clearPendingAction(for playerKey: String, gameID: String) throws {
+    func clearPendingAction(for playerKey: String, matchID: String, actionID: String) throws {
         try read()
-        guard let savedAction, savedAction.playerKey == playerKey, savedAction.gameID == gameID else { throw Failure() }
+        guard let savedAction, savedAction.playerKey == playerKey, savedAction.matchID == matchID,
+              savedAction.action.actionId == actionID else { return }
         self.savedAction = nil
     }
-    func pendingCancellation(for playerKey: String, gameID: String) throws -> String? {
+    func pendingCancellation(for playerKey: String, matchID: String) throws -> String? {
         try read()
-        guard let savedCancellation, savedCancellation.playerKey == playerKey, savedCancellation.gameID == gameID else { return nil }
+        guard let savedCancellation, savedCancellation.playerKey == playerKey, savedCancellation.matchID == matchID else { return nil }
         return savedCancellation.cancelID
     }
-    func savePendingCancellation(_ id: String, for playerKey: String, gameID: String) throws {
+    func savePendingCancellation(_ id: String, for playerKey: String, matchID: String) throws {
         try read()
         guard savedSignIn?.playerKey == playerKey else { throw Failure() }
-        if let savedCancellation, savedCancellation.playerKey == playerKey, savedCancellation.gameID == gameID,
+        if let savedCancellation, savedCancellation.playerKey == playerKey, savedCancellation.matchID == matchID,
            savedCancellation.cancelID != id { throw Failure() }
-        savedCancellation = (playerKey, gameID, id)
+        savedCancellation = (playerKey, matchID, id)
     }
-    func clearPendingCancellation(for playerKey: String, gameID: String) throws {
+    func clearPendingCancellation(for playerKey: String, matchID: String) throws {
         try read()
-        guard let savedCancellation, savedCancellation.playerKey == playerKey, savedCancellation.gameID == gameID else { throw Failure() }
+        guard let savedCancellation, savedCancellation.playerKey == playerKey, savedCancellation.matchID == matchID else { throw Failure() }
         self.savedCancellation = nil
     }
     func clearPendingGameRequests(for playerKey: String) throws {
@@ -1006,7 +1102,7 @@ private extension OnlineAccess.GameState {
 
     nonisolated static func token(subject: String, nonce: String) -> String {
         func encode(_ object: [String: String]) -> String {
-            let data = try! JSONSerialization.data(withJSONObject: object)
+            let data = try! JSONSerialization.data(withJSONObject: object, options: .sortedKeys)
             return data.base64EncodedString()
                 .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
                 .replacingOccurrences(of: "=", with: "")

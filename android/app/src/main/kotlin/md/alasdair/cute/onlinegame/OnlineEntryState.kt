@@ -18,10 +18,10 @@ sealed interface OnlineEntryState {
     data object UnreadableSignIn : OnlineEntryState
 
     /** A join or a matched cancellation just confirmed: the route opens its game and reports it. */
-    data class Joined(val gameId: String) : OnlineEntryState
+    data class Joined(val matchId: String) : OnlineEntryState
 
     /** The Online game destination shows this game. */
-    data class Ready(val gameId: String) : OnlineEntryState
+    data class Ready(val matchId: String) : OnlineEntryState
 }
 
 internal fun OnlineStatus.toEntryState(openName: Boolean = true): OnlineEntryState = when (this) {
@@ -38,7 +38,7 @@ internal fun OnlineStatus.toEntryState(openName: Boolean = true): OnlineEntrySta
 internal fun OnlineStatus.toGameDestinationState(): OnlineEntryState = toEntryState().let { state ->
     if (state is OnlineEntryState.SignedIn && state.pending == null) {
         val active = state.game as? SignedInGame.Active
-        if (active != null) OnlineEntryState.Ready(active.snapshot.id) else state
+        if (active != null) OnlineEntryState.Ready(active.snapshot.match.id) else state
     } else {
         state
     }

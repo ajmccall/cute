@@ -36,8 +36,8 @@ final class HomeUITests: XCTestCase {
         attach("home-C7-largest-online")
         home.online.tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join game"].exists)
-        XCTAssertFalse(app.buttons["Resume online game"].exists)
+        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Resume online match"].exists)
         attach("home-C4-C6-C7-largest-online-entry-back")
         app.navigationBars.buttons["Home"].tap()
         app.swipeDown()
@@ -232,7 +232,7 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
         XCTAssertTrue(home.local.exists)
         XCTAssertTrue(home.online.exists)
-        XCTAssertFalse(app.buttons["Resume online game"].exists)
+        XCTAssertFalse(app.buttons["Resume online match"].exists)
         XCTAssertFalse(app.buttons["square-e2"].exists)
     }
 

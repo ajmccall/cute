@@ -42,6 +42,7 @@ import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.data.PendingStep
 import md.alasdair.cute.onlinegame.data.PendingUi
 import md.alasdair.cute.onlinegame.data.SignedInGame
@@ -154,7 +155,7 @@ class OnlineScreensOutsideAGameTest {
         rule.onNode(isHeading() and hasText("Online play")).assertIsDisplayed()
         val change = rule.onNodeWithText("Change name").assertIsButton()
         val signOut = rule.onNodeWithText("Sign out").assertIsButton()
-        val join = rule.onNodeWithText("Join game").assertIsButton().assertIsEnabled()
+        val join = rule.onNodeWithText("Join match").assertIsButton().assertIsEnabled()
         assertTrue(change.bottom() <= signOut.top())
         assertTrue(signOut.bottom() < join.top())
         assertTrue(join.bottom() > 640.dp * 0.8f)
@@ -169,7 +170,7 @@ class OnlineScreensOutsideAGameTest {
             )
         )
 
-        rule.onNode(hasText("Join game") and hasStateDescription("Checking join…"))
+        rule.onNode(hasText("Join match") and hasStateDescription("Checking join…"))
             .assertIsDisplayed()
             .assertIsNotEnabled()
     }
@@ -197,13 +198,13 @@ class OnlineScreensOutsideAGameTest {
                 SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
             )
         rule.onNodeWithText("Retry").assertIsButton().assertIsEnabled()
-        rule.onNodeWithText("Join game").assertDoesNotExist()
+        rule.onNodeWithText("Join match").assertDoesNotExist()
     }
 
     /** Resume words the game as the board does, naming this phone's player as You (C32). */
     @Test fun resumeShowsTheGameAndResumeOnlineGameAsTheNextStep() {
         val playing = Snapshot(
-            "game", 1, Snapshot.State.Playing, positionFromFen(START), false, 1, null,
+            "game", MATCH, 1, Snapshot.State.Playing, positionFromFen(START), false, 1, null,
             Captures.None, emptyList()
         )
         entry(OnlineEntryState.SignedIn("Ada", SignedInGame.Active(playing, Side.White)))
@@ -211,12 +212,12 @@ class OnlineScreensOutsideAGameTest {
         rule.onNode(isHeading() and hasText("Online play")).assertIsDisplayed()
         rule.onNodeWithText("Your move").assertIsDisplayed()
         rule.onNodeWithText("White", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Resume online game").assertIsButton().performClick()
+        rule.onNodeWithText("Resume online match").assertIsButton().performClick()
     }
 
     @Test fun resumeNamesTheOpponentByColourAndTheResultFromYourSeat() {
         val offered = Snapshot(
-            "game", 2, Snapshot.State.AwaitingDouble, positionFromFen(START), false, 1, null,
+            "game", MATCH, 2, Snapshot.State.AwaitingDouble, positionFromFen(START), false, 1, null,
             Captures.None, emptyList(), pendingDouble = PendingDouble(Side.White, Side.Black)
         )
         entry(OnlineEntryState.SignedIn("Ada", SignedInGame.Active(offered, Side.Black)))
@@ -225,7 +226,7 @@ class OnlineScreensOutsideAGameTest {
 
     @Test fun resumeShowsAFinishedGameAsYouWin() {
         val won = Snapshot(
-            "game", 3, Snapshot.State.Finished, positionFromFen(START), false, 2, null,
+            "game", MATCH, 3, Snapshot.State.BetweenGames, positionFromFen(START), false, 2, null,
             Captures.None, emptyList(), result = GameResult(Side.Black, EndReason.Resignation)
         )
         entry(OnlineEntryState.SignedIn("Ada", SignedInGame.Active(won, Side.Black)))
@@ -317,3 +318,5 @@ internal fun TextLayoutResult.assertWhollyShown(text: String) {
         )
     }
 }
+
+private val MATCH = OnlineMatch("match", MatchScore.TARGET, MatchScore.Zero, null, null)

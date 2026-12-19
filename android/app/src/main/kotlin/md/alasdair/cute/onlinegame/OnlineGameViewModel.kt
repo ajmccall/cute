@@ -26,15 +26,15 @@ import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
  */
 @HiltViewModel(assistedFactory = OnlineGameViewModel.Factory::class)
 class OnlineGameViewModel @AssistedInject constructor(
-    @Assisted gameId: String,
+    @Assisted matchId: String,
     repository: OnlinePlayerRepository
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
-        fun create(gameId: String): OnlineGameViewModel
+        fun create(matchId: String): OnlineGameViewModel
     }
 
-    private val online = repository.openGame(gameId)
+    private val online = repository.openGame(matchId)
 
     private val state = MutableStateFlow(
         online.initialGame?.let { OnlineGameState(game = it.game, seat = it.seat) }
@@ -42,11 +42,13 @@ class OnlineGameViewModel @AssistedInject constructor(
     )
     val uiState = state.asStateFlow()
     private var generation = 0L
-    private var pending: MoveAction? = null
+    private var refreshSequence = 0L
+    private var pending: OnlineAction? = null
         set(value) {
             field = value
             state.update { it.copy(unconfirmedMove = value?.asMove()) }
         }
+    private var rejectedQueueMove = false
 
     /**
      * The revision a rejected action was first said over: it is said until the game moves on
@@ -59,6 +61,21 @@ class OnlineGameViewModel @AssistedInject constructor(
         if (pending != null) sendPending()
     }
 
+    private fun canSubmit(game: Snapshot): Boolean = pending == null &&
+        state.value.connection == Connection.Current &&
+        state.value.game == game
+
+    private fun clearNotices(connection: Connection? = null) {
+        rejectedAt = null
+        state.update {
+            it.copy(
+                connection = connection ?: it.connection,
+                actionRejected = false,
+                queueMoveTooLate = false
+            )
+        }
+    }
+
     /**
      * The board is visible and active for as long as this runs: it refreshes on entry, then
      * every two seconds, until the caller's scope cancels it. The screen calls it inside its
@@ -67,7 +84,9 @@ class OnlineGameViewModel @AssistedInject constructor(
      */
     suspend fun refreshWhileVisible() {
         onForeground()
-        while (true) {
+        while (state.value.game?.state != Snapshot.State.MatchOver ||
+            state.value.connection != Connection.Current
+        ) {
             delay(2.seconds)
             refresh()
         }
@@ -105,10 +124,17 @@ class OnlineGameViewModel @AssistedInject constructor(
             return
         }
         val started = generation
+        val refresh = ++refreshSequence
         val reply = online.fetch()
-        if (started != generation || pending != null || !online.isCurrent()) return
+        if (started != generation ||
+            refresh != refreshSequence ||
+            pending != null ||
+            !online.isCurrent()
+        ) {
+            return
+        }
         when (reply) {
-            is ServiceReply.Game -> accept(reply)
+            is ServiceReply.Game -> accept(reply, fromLookup = true)
             ServiceReply.NoGame -> state.update { it.copy(connection = Connection.Disconnected) }
             is ServiceReply.Error -> when {
                 reply.status == 401 && reply.code == "invalidCredential" ->
@@ -125,6 +151,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     private suspend fun gone(code: String, started: Long) {
         if (started != generation) return
         generation++
+        rejectedQueueMove = false
         val connection = when (code) {
             "gameExpired" -> Connection.Expired
             "gameCancelled" -> Connection.Cancelled
@@ -137,6 +164,7 @@ class OnlineGameViewModel @AssistedInject constructor(
     private suspend fun signedOut(started: Long) {
         if (started != generation) return
         generation++
+        rejectedQueueMove = false
         pending = null
         state.update { it.copy(connection = Connection.SignedOut, game = null) }
         online.invalidateSignIn()
@@ -145,22 +173,73 @@ class OnlineGameViewModel @AssistedInject constructor(
     fun move(move: Move) {
         val current = state.value
         val game = current.game ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.Playing ||
+            game.position?.sideToMove != current.seat ||
             move !in game.legalMoves
         ) {
             return
         }
+        submitMove("move", move, game)
+    }
+
+    /** Offers a draw once this turn, without confirmation and without moving a piece. */
+    fun offerDraw() {
+        val current = state.value
+        val game = current.game ?: return
+        if (!canSubmit(game) ||
+            game.state != Snapshot.State.Playing ||
+            game.position?.sideToMove != current.seat ||
+            !game.offerDrawAvailable
+        ) {
+            return
+        }
+        submitAction("offerDraw", game)
+    }
+
+    /** Commits this offerer's one private queued move while its draw offer waits. */
+    fun queueMove(move: Move) {
+        val current = state.value
+        val game = current.game ?: return
+        val side = current.seat ?: return
+        if (!canSubmit(game) ||
+            !game.canQueueFrom(side) ||
+            move !in game.legalMoves
+        ) {
+            return
+        }
+        submitMove("queueMove", move, game)
+    }
+
+    fun acceptDraw() = answerDraw("acceptDraw")
+
+    fun declineDraw() = answerDraw("declineDraw")
+
+    private fun answerDraw(kind: String) {
+        val current = state.value
+        val game = current.game ?: return
+        val side = current.seat ?: return
+        if (!canSubmit(game) ||
+            game.state != Snapshot.State.AwaitingDraw ||
+            game.pendingDraw?.responder != side
+        ) {
+            return
+        }
+        submitAction(kind, game)
+    }
+
+    private fun submitMove(kind: String, move: Move, game: Snapshot) {
         pending =
-            MoveAction(
+            OnlineAction(
                 UUID.randomUUID().toString(),
                 game.revision,
                 move.from.name,
                 move.to.name,
-                move.promotion?.name?.lowercase()
+                move.promotion?.name?.lowercase(),
+                kind = kind,
+                gameId = game.id
             )
-        rejected(false)
+        clearNotices()
         generation++
         sendPending()
     }
@@ -170,8 +249,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         val game = current.game ?: return
         val side = current.seat ?: return
         val position = game.position ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.Playing ||
             game.atMaximumStake ||
             (game.nextDoubler != null && game.nextDoubler != side) ||
@@ -179,21 +257,20 @@ class OnlineGameViewModel @AssistedInject constructor(
         ) {
             return
         }
-        submitAction("offerDouble", game.revision)
+        submitAction("offerDouble", game)
     }
 
     fun resign() {
         val current = state.value
         val game = current.game ?: return
         val position = game.position ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.Playing ||
             position.sideToMove != current.seat
         ) {
             return
         }
-        submitAction("resign", game.revision)
+        submitAction("resign", game)
     }
 
     /**
@@ -204,21 +281,21 @@ class OnlineGameViewModel @AssistedInject constructor(
         val current = state.value
         val game = current.game ?: return
         val decision = game.pendingAutomatic ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.AwaitingAutomatic ||
             decision.yourAnswer != null
         ) {
             return
         }
-        pending = MoveAction(
+        pending = OnlineAction(
             actionId = UUID.randomUUID().toString(),
             expectedRevision = game.revision,
             kind = "answerAutomatic",
             decisionId = decision.decisionId,
-            answer = if (continuePlay) "continue" else "stop"
+            answer = if (continuePlay) "continue" else "stop",
+            gameId = game.id
         )
-        rejected(false)
+        clearNotices()
         generation++
         sendPending()
     }
@@ -226,19 +303,43 @@ class OnlineGameViewModel @AssistedInject constructor(
     fun answerDouble(take: Boolean) {
         val current = state.value
         val game = current.game ?: return
-        if (pending != null ||
-            current.connection != Connection.Current ||
+        if (!canSubmit(game) ||
             game.state != Snapshot.State.AwaitingDouble ||
             game.pendingDouble?.responder != current.seat
         ) {
             return
         }
-        submitAction(if (take) "take" else "decline", game.revision)
+        submitAction(if (take) "take" else "decline", game)
     }
 
-    private fun submitAction(kind: String, revision: Long) {
-        pending = MoveAction(UUID.randomUUID().toString(), revision, kind = kind)
-        rejected(false)
+    fun nextGame() {
+        val current = state.value
+        val game = current.game ?: return
+        val seat = current.seat ?: return
+        if (!canSubmit(game) ||
+            game.state != Snapshot.State.BetweenGames ||
+            game.match.ready?.of(seat) != false
+        ) {
+            return
+        }
+        submitAction("nextGame", game)
+    }
+
+    fun leaveMatch() {
+        val current = state.value
+        val game = current.game ?: return
+        if (!canSubmit(game) ||
+            !game.canLeaveMatch
+        ) {
+            return
+        }
+        submitAction("leaveMatch", game)
+    }
+
+    private fun submitAction(kind: String, game: Snapshot) {
+        pending =
+            OnlineAction(UUID.randomUUID().toString(), game.revision, kind = kind, gameId = game.id)
+        clearNotices()
         generation++
         sendPending()
     }
@@ -266,12 +367,14 @@ class OnlineGameViewModel @AssistedInject constructor(
                 if (!online.isCurrent()) return@launch
                 when (reply) {
                     is ServiceReply.Game -> {
-                        if (reply.game.id != online.gameId) {
-                            state.update { it.copy(connection = Connection.Disconnected) }
+                        online.savePendingAction(null)
+                        pending = null
+                        if (reply.game.match.id == online.matchId) {
+                            accept(reply, fromLookup = false)
                         } else {
-                            online.savePendingAction(null)
-                            pending = null
-                            accept(reply)
+                            // The saved request can belong to a match this Player has since left.
+                            state.update { it.copy(connection = Connection.Checking) }
+                            refresh()
                         }
                     }
                     ServiceReply.NoGame -> state.update {
@@ -287,15 +390,31 @@ class OnlineGameViewModel @AssistedInject constructor(
                                     "gameExpired",
                                     "gameCancelled"
                                 ) ->
-                                gone(reply.code, generation)
+                                if (state.value.game?.id == action.gameId) {
+                                    gone(reply.code, generation)
+                                } else {
+                                    online.savePendingAction(null)
+                                    pending = null
+                                    refresh()
+                                }
                             reply.code == "staleRevision" ||
                                 reply.code == "actionNotAllowed" ||
                                 reply.code == "actionIdReused" -> {
                                 online.savePendingAction(null)
                                 pending = null
                                 // Said over the position as it was, while the game is checked.
-                                rejected(true)
-                                state.update { it.copy(connection = Connection.Checking) }
+                                if (action.kind == "queueMove") {
+                                    rejectedQueueMove = true
+                                    clearNotices(connection = Connection.Checking)
+                                } else {
+                                    rejected(true)
+                                    state.update {
+                                        it.copy(
+                                            connection = Connection.Checking,
+                                            queueMoveTooLate = false
+                                        )
+                                    }
+                                }
                                 refresh()
                             }
                             else -> state.update {
@@ -320,28 +439,39 @@ class OnlineGameViewModel @AssistedInject constructor(
         state.update { it.copy(actionRejected = rejected) }
     }
 
-    private fun accept(reply: ServiceReply.Game) {
-        if (!online.isCurrent()) return
-        if (reply.game.id != online.gameId) {
-            state.update { it.copy(connection = Connection.Disconnected) }
+    private suspend fun accept(reply: ServiceReply.Game, fromLookup: Boolean) {
+        if (!online.publish(reply, fromLookup)) {
+            if (state.value.connection != Connection.Current) {
+                state.update { it.copy(connection = Connection.Disconnected) }
+            }
             return
         }
-        if (state.value.actionRejected) {
-            val at = rejectedAt
-            when {
-                at == null -> rejectedAt = reply.game.revision
-                reply.game.revision > at -> rejected(false)
+        if (reply.game.match.id == online.matchId) {
+            val queueRejected = rejectedQueueMove
+            rejectedQueueMove = false
+            val declinedOwnTurn = reply.game.state == Snapshot.State.Playing &&
+                reply.game.position?.sideToMove == reply.seat &&
+                !reply.game.offerDrawAvailable
+            val tooLate = queueRejected && declinedOwnTurn
+            if (queueRejected) rejected(!tooLate)
+            if (state.value.actionRejected) {
+                val at = rejectedAt
+                when {
+                    at == null -> rejectedAt = reply.game.revision
+                    reply.game.revision > at -> rejected(false)
+                }
             }
-        }
-        state.update { old ->
-            if (old.game != null && reply.game.revision < old.game.revision) {
-                old.copy(connection = Connection.Disconnected)
-            } else {
-                old.copy(
+            state.update {
+                it.copy(
                     game = reply.game,
                     seat = reply.seat,
                     connection = Connection.Current,
-                    took = tookAfter(old, reply.game)
+                    queueMoveTooLate = if (queueRejected) {
+                        tooLate
+                    } else {
+                        it.queueMoveTooLate && declinedOwnTurn
+                    },
+                    took = tookAfter(it, reply.game)
                 )
             }
         }
@@ -374,9 +504,11 @@ data class OnlineGameState(
     val seat: Side? = null,
     val connection: Connection = Connection.Checking,
     val actionRejected: Boolean = false,
+    val queueMoveTooLate: Boolean = false,
     /**
      * The move this phone sent that the service hasn't confirmed: marked on the board as not
-     * confirmed, never shown as played (online-game#C38).
+     * confirmed, never shown as played (online-game#C38). A queued move is private and never
+     * marked.
      */
     val unconfirmedMove: Move? = null,
     /**
@@ -400,6 +532,6 @@ enum class Connection {
     SignedOut
 }
 
-/** The move this action sends, or null for any other action. */
-private fun MoveAction.asMove(): Move? =
+/** The move this action sends, or null for any other action, a queued move included. */
+private fun OnlineAction.asMove(): Move? =
     if (kind == "move") Move(Square.of(from), Square.of(to)) else null

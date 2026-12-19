@@ -16,7 +16,7 @@ try {
   } else {
     const store = new Store(db);
     try {
-      if (command === 'reset') { store.reset(option('--game')); console.log(JSON.stringify({ removed: true })); }
+      if (command === 'reset') { store.reset(option('--match')); console.log(JSON.stringify({ removed: true })); }
       else throw new Error('Unknown command');
     } finally { store.close(); }
   }

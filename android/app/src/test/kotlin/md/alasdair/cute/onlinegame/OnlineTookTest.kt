@@ -101,7 +101,8 @@ class OnlineTookTest {
     ) = ServiceReply.Game(
         seat,
         Snapshot(
-            "game-1", revision++, state, position, false, stake, nextDoubler, Captures.None,
+            "game-1", openingMatch("game-1"), revision++, state, position, false, stake,
+            nextDoubler, Captures.None,
             emptyList(), pendingDouble, names = SeatNames("Ada", "Grace")
         ),
         null

@@ -7,10 +7,14 @@ import Testing
 @MainActor @Suite struct OnlineReplyTests {
     @Test(arguments: [
         ("waiting", OnlineSnapshot.State.waiting), ("playing", .playing),
-        ("awaitingDouble", .awaitingDouble), ("finished", .finished),
+        ("awaitingDouble", .awaitingDouble), ("awaitingDraw", .awaitingDraw),
+        ("betweenGames", .betweenGames), ("matchOver", .matchOver),
     ])
     func translatesEachState(name: String, state: OnlineSnapshot.State) throws {
-        #expect(try reply(["state": json(name)]).game.state == state)
+        let changes = state == .awaitingDraw && name == "awaitingDraw"
+            ? ["state": json(name), "pendingDraw": #"{"offerer": "white", "responder": "black"}"#]
+            : ["state": json(name)]
+        #expect(try reply(changes).game.state == state)
     }
 
     @Test(arguments: [("white", PieceColor.white), ("black", .black)])
@@ -30,11 +34,12 @@ import Testing
         ("white", "doubleDeclined", .win(.white, .doubleDeclined)),
         (nil, "stalemate", .draw(.stalemate)),
         (nil, "insufficientMaterial", .draw(.insufficientMaterial)),
+        (nil, "agreedDraw", .draw(.agreement)),
     ])
     func translatesEachResultReason(winner: String?, reason: String, result: GameResult) throws {
         let awards = winner == nil ? #"{"white": 2, "black": 2}"# : #"{"white": 4, "black": 4}"#
         let translated = try reply([
-            "state": json("finished"),
+            "state": json("betweenGames"),
             "result": #"{"winner": \#(winner.map(json) ?? "null"), "reason": "\#(reason)", "awardHalfPoints": \#(awards)}"#,
         ])
         #expect(translated.game.result == result)
@@ -213,10 +218,14 @@ private func gameJSON(seat: String = "white", _ changes: [String: String] = [:])
         "id": json("game-1"), "revision": "3", "seat": json(seat), "state": json("playing"),
         "fen": json("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"), "inCheck": "false",
         "captures": #"{"white": [], "black": []}"#, "stake": "1", "nextDoubler": "null", "pendingDouble": "null",
+        "pendingDraw": "null", "queuedMove": "null", "offerDrawAvailable": "false",
         "result": "null", "legalMoves": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
         "names": #"{"white": "Ada", "black": "Grace"}"#,
     ]
     game.merge(changes) { $1 }
+    let ready = game["state"] == json("betweenGames") ? #"{"white":false,"black":false}"# : "null"
+    let result = game["state"] == json("matchOver") ? #"{"reason":"concession","winner":"white"}"# : "null"
+    game["match"] = changes["match"] ?? #"{"id":"match-1","target":15,"scoreHalfPoints":{"white":0,"black":0},"ready":\#(ready),"result":\#(result)}"#
     return "{" + game.map { "\(json($0.key)): \($0.value)" }.joined(separator: ", ") + "}"
 }
 

@@ -12,6 +12,7 @@ import md.alasdair.cute.game.CubeState
 import md.alasdair.cute.game.CubeView
 import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.localgame.data.MatchScore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -219,7 +220,129 @@ class OnlineBoardViewTest {
             viewOf(snapshot(), Side.White, promotion = Square.of("a7")).answers
         )
         val over = finished(GameResult(Side.Black, EndReason.Checkmate))
-        assertEquals(OnlineAnswers.NextSteps, viewOf(over, Side.White).answers)
+        assertEquals(
+            OnlineAnswers.BetweenGames(nextGame = true),
+            viewOf(over, Side.White).answers
+        )
+        assertEquals(
+            OnlineAnswers.NextSteps,
+            viewOf(matchOver(GameResult(Side.Black, EndReason.Checkmate)), Side.White).answers
+        )
+    }
+
+    @Test
+    fun `between games Next game goes once yours is confirmed, and Leave match stays`() {
+        val oneReady = finished(GameResult(Side.Black, EndReason.Checkmate)).let {
+            it.copy(match = it.match.copy(ready = MatchReadiness(white = true, black = false)))
+        }
+
+        assertEquals(
+            OnlineAnswers.BetweenGames(nextGame = false),
+            viewOf(oneReady, Side.White).answers
+        )
+        assertEquals(OnlineHeadline.WaitingReady, viewOf(oneReady, Side.White).above.headline)
+        assertEquals(
+            OnlineAnswers.BetweenGames(nextGame = true),
+            viewOf(oneReady, Side.Black).answers
+        )
+        assertEquals(OnlineHeadline.YouWin(1), viewOf(oneReady, Side.Black).above.headline)
+    }
+
+    @Test
+    fun `at match over the match result is the headline over the game's reason`() {
+        val won = matchOver(
+            GameResult(Side.Black, EndReason.Checkmate),
+            MatchResult(Side.Black, MatchResult.Reason.TargetReached)
+        )
+        assertEquals(
+            OnlineAbove(
+                OnlineEyebrow.GameOver,
+                OnlineHeadline.YouWonMatch,
+                listOf(OnlineLine.Reason(EndReason.Checkmate, byYou = false))
+            ),
+            aboveOf(won, Side.Black)
+        )
+        assertEquals(OnlineHeadline.YouLostMatch, aboveOf(won, Side.White).headline)
+        val drawn = matchOver(
+            GameResult(null, EndReason.AgreedDraw),
+            MatchResult(null, MatchResult.Reason.TargetReached)
+        )
+        assertEquals(OnlineHeadline.MatchDrawn, aboveOf(drawn, Side.White).headline)
+    }
+
+    @Test
+    fun `a conceded match says who conceded, with no game over and no award`() {
+        val conceded = matchOver(
+            result = null,
+            match = MatchResult(Side.White, MatchResult.Reason.Concession)
+        )
+
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.WonByConcession),
+            aboveOf(conceded, Side.White)
+        )
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.LostByConcession),
+            aboveOf(conceded, Side.Black)
+        )
+        assertEquals(OnlineAnswers.NextSteps, viewOf(conceded, Side.Black).answers)
+    }
+
+    @Test
+    fun `an agreed draw is a finished game with its own reason`() {
+        val agreed = finished(GameResult(null, EndReason.AgreedDraw), stake = 2)
+
+        assertEquals(
+            OnlineAbove(
+                OnlineEyebrow.GameOver,
+                OnlineHeadline.Draw(2),
+                listOf(OnlineLine.Reason(EndReason.AgreedDraw, byYou = false))
+            ),
+            aboveOf(agreed, Side.White)
+        )
+    }
+
+    /** No ordinary move is legal while a draw waits, so no turn or check is said. */
+    @Test
+    fun `a game awaiting a draw answer has no turn status`() {
+        val offered = snapshot(
+            state = Snapshot.State.AwaitingDraw,
+            inCheck = true,
+            pendingDraw = PendingDraw(offerer = Side.White, responder = Side.Black)
+        )
+
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.DrawOffered(Side.White)),
+            aboveOf(offered, Side.Black)
+        )
+        assertEquals(
+            OnlineAbove(
+                headline = OnlineHeadline.WaitingFor(Side.Black),
+                lines = listOf(OnlineLine.YouOfferedDraw)
+            ),
+            aboveOf(offered, Side.White)
+        )
+        assertFalse(viewOf(offered, Side.White).canMove)
+        assertFalse(viewOf(offered, Side.Black).canMove)
+        assertNull(viewOf(offered, Side.White).yourTag)
+    }
+
+    @Test
+    fun `Decline names the match when the offerer's award would end it`() {
+        val nearTheEnd = offered(stake = 4).let {
+            it.copy(match = it.match.copy(score = MatchScore(whiteHalves = 22)))
+        }
+
+        assertEquals(
+            OnlineAnswers.Double(4, endsMatch = true),
+            viewOf(nearTheEnd, Side.Black).answers
+        )
+        assertEquals(
+            OnlineAnswers.Double(4, endsMatch = false),
+            viewOf(offered(4), Side.Black).answers
+        )
+        assertTrue(nearTheEnd.awardEndsMatch(Side.White))
+        assertFalse(nearTheEnd.awardEndsMatch(Side.Black))
     }
 
     @Test
@@ -373,8 +496,18 @@ class OnlineBoardViewTest {
         pendingDouble = PendingDouble(offerer = Side.White, responder = Side.Black)
     )
 
+    /** A finished game between games, neither Player's Next game confirmed yet. */
     private fun finished(result: GameResult, stake: Int = 1) =
-        snapshot(state = Snapshot.State.Finished, stake = stake, result = result)
+        snapshot(state = Snapshot.State.BetweenGames, stake = stake, result = result).let {
+            it.copy(match = it.match.copy(ready = MatchReadiness(white = false, black = false)))
+        }
+
+    private fun matchOver(
+        result: GameResult?,
+        match: MatchResult = MatchResult(result?.winner, MatchResult.Reason.TargetReached)
+    ) = snapshot(state = Snapshot.State.MatchOver, result = result).let {
+        it.copy(match = it.match.copy(result = match))
+    }
 
     private fun snapshot(
         state: Snapshot.State = Snapshot.State.Playing,
@@ -383,10 +516,12 @@ class OnlineBoardViewTest {
         stake: Int = 1,
         nextDoubler: Side? = null,
         pendingDouble: PendingDouble? = null,
+        pendingDraw: PendingDraw? = null,
         result: GameResult? = null,
         pendingAutomatic: PendingAutomatic? = null
     ) = Snapshot(
         id = "game-example",
+        match = openingMatch("match-example"),
         revision = 3,
         state = state,
         position = position,
@@ -396,6 +531,7 @@ class OnlineBoardViewTest {
         captures = Captures.None,
         legalMoves = emptyList(),
         pendingDouble = pendingDouble,
+        pendingDraw = pendingDraw,
         result = result,
         pendingAutomatic = pendingAutomatic
     )

@@ -1,0 +1,20 @@
+{
+  "description": "A queue request that arrives after the offer was declined is rejected as stale and never plays as an ordinary move.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000406",
+      "expectedRevision": 2,
+      "kind": "queueMove",
+      "from": "e2",
+      "to": "e4"
+    }
+  },
+  "status": 409,
+  "response": {
+    "error": "staleRevision"
+  }
+}

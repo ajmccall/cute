@@ -111,18 +111,18 @@ struct OnlineEntryScreen: View {
         case .checking, .unreachable:
             EmptyView()
         case .game(let game):
-            NavigationLink("Resume online game") { OnlineBoardScreen(game: game, access: access) }
+            NavigationLink("Resume online match") { OnlineJoinScreen(access: access, game: game) }
                 .primaryButton()
-            if game.reply?.game.state == .finished, !signed.outage {
-                NavigationLink("Join game") { OnlineJoinScreen(access: access) }
+            if game.canQueueFromEntry, !signed.outage {
+                NavigationLink("Join match") { OnlineJoinScreen(access: access) }
                     .secondaryButton()
             }
         case .pendingJoin:
-            NavigationLink("Resume online game") { OnlineJoinScreen(access: access) }
+            NavigationLink("Resume online match") { OnlineJoinScreen(access: access) }
                 .primaryButton()
         case .none, .gone:
             if !signed.outage {
-                NavigationLink("Join game") { OnlineJoinScreen(access: access) }
+                NavigationLink("Join match") { OnlineJoinScreen(access: access) }
                     .primaryButton()
             }
         }
@@ -132,7 +132,7 @@ struct OnlineEntryScreen: View {
         switch removal {
         case .expired: String(localized: "Your waiting game expired.")
         case .cancelled: String(localized: "Your waiting game was cancelled.")
-        case .removed: String(localized: "This game is no longer available.")
+        case .removed: String(localized: "This match is no longer available.")
         }
     }
 }

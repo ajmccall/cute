@@ -73,6 +73,8 @@ fun OnlineGameScreen(
             onResign = viewModel::resign,
             onRetry = viewModel::retry,
             onJoinAnother = onJoinNew,
+            onNextGame = viewModel::nextGame,
+            onLeaveMatch = viewModel::leaveMatch,
             onHome = onHome
         )
     )

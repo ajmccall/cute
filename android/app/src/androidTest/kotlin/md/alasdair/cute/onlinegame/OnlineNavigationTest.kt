@@ -27,7 +27,7 @@ class OnlineNavigationTest {
                     local = { Text("Local board") },
                     online = { resume, chooseName, _ ->
                         Column {
-                            Button(onClick = resume) { Text("Resume online game") }
+                            Button(onClick = resume) { Text("Resume online match") }
                             Button(onClick = chooseName) { Text("Change name") }
                         }
                     },
@@ -37,14 +37,14 @@ class OnlineNavigationTest {
             }
         }
         rule.onNodeWithText("Online play").performClick()
-        rule.onNodeWithText("Resume online game").performClick()
+        rule.onNodeWithText("Resume online match").performClick()
         await("Online board")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        await("Resume online game")
+        await("Resume online match")
         rule.onNodeWithText("Change name").performClick()
         await("Name destination")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        await("Resume online game")
+        await("Resume online match")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         await("Online play")
     }

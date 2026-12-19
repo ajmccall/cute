@@ -6,6 +6,7 @@
     "seat": "black",
     "body": {
       "actionId": "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b14",
+      "gameId": "00000000-0000-4000-8000-000000000101",
       "expectedRevision": 13,
       "kind": "answerAutomatic",
       "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
@@ -17,9 +18,9 @@
     "seat": "black",
     "acceptedRevision": 14,
     "game": {
-      "id": "game-example",
+      "id": "00000000-0000-4000-8000-000000000101",
       "revision": 14,
-      "state": "finished",
+      "state": "betweenGames",
       "fen": "r1bqkb1r/1ppppp2/p1n2npp/6B1/8/2NPPN2/PPP1BPPP/R2QK2R b KQkq - 1 6",
       "inCheck": false,
       "captures": {
@@ -29,6 +30,8 @@
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
+      "pendingDraw": null,
+      "queuedMove": null,
       "result": {
         "winner": "white",
         "reason": "opponentStopped",
@@ -38,6 +41,7 @@
         }
       },
       "legalMoves": [],
+      "offerDrawAvailable": false,
       "pendingAutomatic": null,
       "automaticOutcome": {
         "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
@@ -53,6 +57,19 @@
       "names": {
         "white": "Ada",
         "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 2,
+          "black": 0
+        },
+        "ready": {
+          "white": false,
+          "black": false
+        },
+        "result": null
       }
     }
   }

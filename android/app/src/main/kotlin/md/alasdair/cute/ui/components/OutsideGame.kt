@@ -223,7 +223,7 @@ private fun OutsideGameScreenPreview() {
         OutsideGameScreen(
             headline = "Online play",
             buttons = {
-                CuteButton("Join game", {}, paused = true, status = "Checking join…")
+                CuteButton("Join match", {}, paused = true, status = "Checking join…")
                 CuteButton("Sign out", {}, kind = ButtonKind.Secondary)
             }
         ) {

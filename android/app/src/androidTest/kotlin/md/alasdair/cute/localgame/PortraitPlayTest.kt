@@ -132,10 +132,10 @@ class PortraitPlayTest {
             )
             rule.onNodeWithText("Online play").performClick()
             rule.waitUntil(10_000) {
-                rule.onAllNodes(androidx.compose.ui.test.hasText("Resume online game"))
+                rule.onAllNodes(androidx.compose.ui.test.hasText("Resume online match"))
                     .fetchSemanticsNodes().isNotEmpty()
             }
-            rule.onNodeWithText("Resume online game").performClick()
+            rule.onNodeWithText("Resume online match").performClick()
             rule.waitUntil(10_000) {
                 rule.onAllNodes(androidx.compose.ui.test.hasText("White to move"))
                     .fetchSemanticsNodes().isNotEmpty()

@@ -48,6 +48,7 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.bothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declined
+import md.alasdair.cute.onlinegame.OnlineScreenStates.declinedEndingTheMatch
 import md.alasdair.cute.onlinegame.OnlineScreenStates.inCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.mated
 import md.alasdair.cute.onlinegame.OnlineScreenStates.promoting
@@ -398,13 +399,13 @@ class OnlineGameScreenTest {
     fun c32_theSecondTapOfADoubleTapOnDecline_doesNotActOnHomeInItsPlace() {
         launch(theyDoubled())
         // The service's reply, as the screen gets it, straight after the tap.
-        onAnswerDouble = { take -> if (!take) state = declined() }
+        onAnswerDouble = { take -> if (!take) state = declinedEndingTheMatch() }
         val decline = bounds(answer("Decline"))
         val at = Offset(decline.center.x, decline.bottom - px(12f))
         val first = fingers.now()
 
         fingers.tap(at, first)
-        board.awaitStatus("Game over. Black wins 1 point. You declined the double.")
+        board.awaitStatus("Game over. You lost the match. You declined the double.")
         assertTrue(
             "Home is where Decline was",
             bounds(rule.onNodeWithText("Home")).contains(at)

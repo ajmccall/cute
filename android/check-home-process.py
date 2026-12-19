@@ -58,7 +58,7 @@ def assert_home(fixture, phase):
     for text in ("Cute", "Chess Up To Eleven", "Two players on one phone. Play a match to 15 points.",
                  "Online play", "Two players on separate phones using the same Wi-Fi."):
         assert text in tree, text
-    assert "Resume online game" not in tree and "White to move" not in tree
+    assert "Resume online match" not in tree and "White to move" not in tree
     assert "first to 15 points" not in tree
     for node in ET.fromstring(tree).iter("node"):
         assert node.get("selected") != "true"
@@ -90,7 +90,7 @@ for fixture in ("local", "seat", "pending", "voluntary", "automatic-first", "aut
         expected = local_expected
     elif fixture == "pending":
         tap("Online play")
-        expected = "Resume online game"
+        expected = "Resume online match"
     else:
         tap("Online play")
         expected = "Sign out"

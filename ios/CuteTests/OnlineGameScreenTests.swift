@@ -102,10 +102,10 @@ import Testing
     }
 
     @Test func theFinishedBoardShowsTheFinalStakeOnTheWinnersStrip() async throws {
-        let game = try await board(seat: "black", [
-            "stake": 4, "state": "finished", "legalMoves": [[String: String]](),
+        let game = try await board(seat: "black", try betweenGames([
+            "stake": 4, "legalMoves": [[String: String]](),
             "result": ["winner": "black", "reason": "doubleDeclined", "awardHalfPoints": ["white": 0, "black": 8]],
-        ])
+        ], award: ["white": 0, "black": 8]))
         let cube = try #require(game.cube)
         #expect(cube.place == .strip(.black))
         #expect(cube.stake == 4)
@@ -175,10 +175,10 @@ import Testing
     }
 
     @Test func decliningFinishesTheGameWithTheOffererWinningTheOldStakeOnBothPhones() async throws {
-        let declined: [String: Any] = [
-            "revision": 2, "state": "finished", "pendingDouble": NSNull(),
+        let declined = try betweenGames([
+            "revision": 2, "pendingDouble": NSNull(),
             "result": ["winner": "white", "reason": "doubleDeclined", "awardHalfPoints": ["white": 8, "black": 0]],
-        ]
+        ], award: ["white": 8, "black": 0])
         let (responder, _) = try await boardAndService(seat: "black", Self.offered, action: declined)
         await responder.answerDouble(take: false)
         #expect(responder.bandAbove.eyebrow == "Game over")
@@ -217,12 +217,50 @@ import Testing
         #expect(game.canResign)
     }
 
-    @Test func theFinishedBoardOffersJoinAnotherGameAndHomeInTheAnswerRow() async throws {
-        let game = try await board(["state": "finished", "legalMoves": [[String: String]](),
-                                    "result": ["winner": NSNull(), "reason": "stalemate",
-                                               "awardHalfPoints": ["white": 1, "black": 1]]])
-        #expect(game.answerRow == .nextSteps)
+    @Test func betweenGamesTheAnswerRowOffersNextGameAndLeaveMatchUntilYouAreReady() async throws {
+        let stalemate: [String: Any] = ["legalMoves": [[String: String]](),
+                                        "result": ["winner": NSNull(), "reason": "stalemate",
+                                                   "awardHalfPoints": ["white": 1, "black": 1]]]
+        let ready = try betweenGames(stalemate, award: ["white": 1, "black": 1], ready: ["white": true, "black": false])
+        let (game, _) = try await boardAndService(try betweenGames(stalemate, award: ["white": 1, "black": 1]),
+                                                  action: ready.merging(["revision": 2]) { $1 })
+        #expect(game.answerRow == .betweenGames(nextGame: true))
+        #expect(game.bandAbove.headline == "Draw: ½ point each")
+        #expect(game.bandAbove.reason == "Stalemate.")
         #expect(!game.canResign)
+        #expect(game.canStartNextGame)
+        #expect(game.canLeaveMatch)
+        await game.startNextGame()
+        #expect(game.answerRow == .betweenGames(nextGame: false), "Next game goes once you're ready; Leave match stays")
+        #expect(game.bandAbove.eyebrow == "Game over")
+        #expect(game.bandAbove.headline == "Waiting for your opponent")
+        #expect(game.bandAbove.reason == "Stalemate.")
+        #expect(game.canLeaveMatch)
+    }
+
+    @Test func theCompletedMatchOffersJoinAnotherMatchAndHomeInTheAnswerRow() async throws {
+        let game = try await board(try matchOver(["legalMoves": [[String: String]](),
+                                                  "result": ["winner": "white", "reason": "checkmate",
+                                                             "awardHalfPoints": ["white": 2, "black": 0]]],
+                                                 winner: "white"))
+        #expect(game.answerRow == .nextSteps)
+        #expect(game.bandAbove.eyebrow == "Game over")
+        #expect(game.bandAbove.headline == "You won the match")
+        #expect(game.bandAbove.reason == "Checkmate.")
+        #expect(!game.canResign)
+        #expect(!game.canLeaveMatch)
+        #expect(game.canJoinAnotherMatch)
+    }
+
+    @Test func aConcededMatchSaysSoWithNoGameOverOrAward() async throws {
+        let conceded = try matchOver([:], winner: "black", concession: true)
+        let winner = try await board(seat: "black", conceded)
+        #expect(winner.bandAbove.headline == "You won by concession")
+        #expect(winner.bandAbove.eyebrow == nil)
+        #expect(winner.bandAbove.reason == nil)
+        #expect(winner.answerRow == .nextSteps)
+        let loser = try await board(seat: "white", conceded)
+        #expect(loser.bandAbove.headline == "You conceded the match")
     }
 
     @Test func disconnectedTheAnswerRowHoldsRetryAndResignPauses() async throws {
@@ -291,15 +329,15 @@ import Testing
         let (game, service) = try await boardAndService()
         service.rejecting = true
         // Meanwhile the opponent resigned: the refresh lands on the finished game.
-        service.game = try screenSnapshot(seat: "white", [
-            "revision": 2, "state": "finished", "legalMoves": [[String: String]](),
+        service.game = try screenSnapshot(seat: "white", try betweenGames([
+            "revision": 2, "legalMoves": [[String: String]](),
             "result": ["winner": "white", "reason": "resignation", "awardHalfPoints": ["white": 2, "black": 0]],
-        ])
+        ], award: ["white": 2, "black": 0]))
         game.tap(Square("e2")!)
         await game.move(to: Square("e4")!)
         #expect(game.reply?.game.revision == 2)
         #expect(game.bandAbove.headline == "Action not applied.")
-        #expect(game.answerRow == .nextSteps)
+        #expect(game.answerRow == .betweenGames(nextGame: true))
     }
 
     // MARK: Helpers
@@ -315,10 +353,32 @@ import Testing
                                  action: [String: Any]? = nil) async throws -> (game: OnlineGame, service: ScreenTransport) {
         let transport = ScreenTransport(game: try screenSnapshot(seat: seat, overrides))
         if let action { transport.actionGame = try screenSnapshot(seat: seat, overrides.merging(action) { $1 }) }
+        let match = try #require(transport.game["match"] as? [String: Any])
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport),
-                              gameID: "game-example", playerToken: "private-seat", pendingStore: ScreenPendingStore())
+                              matchID: try #require(match["id"] as? String), playerToken: "private-seat",
+                              pendingStore: ScreenPendingStore())
         await game.refresh()
         return (game, transport)
+    }
+
+    /// Overrides that end the game between games of the contract's match, with its award as the match score.
+    private func betweenGames(_ overrides: [String: Any], award: [String: Int],
+                              ready: [String: Bool] = ["white": false, "black": false]) throws -> [String: Any] {
+        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+        match["scoreHalfPoints"] = award
+        match["ready"] = ready
+        match["result"] = NSNull()
+        return overrides.merging(["state": "betweenGames", "match": match]) { $1 }
+    }
+
+    /// Overrides that end the contract's match: the winner reaching the target, or by concession.
+    private func matchOver(_ overrides: [String: Any], winner: String, concession: Bool = false) throws -> [String: Any] {
+        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+        match["scoreHalfPoints"] = ["white": winner == "white" ? 30 : 0, "black": winner == "black" ? 30 : 0]
+        match["ready"] = NSNull()
+        match["result"] = ["reason": concession ? "concession" : "targetReached", "winner": winner]
+        if concession { match["scoreHalfPoints"] = ["white": 0, "black": 0] }
+        return overrides.merging(["state": "matchOver", "match": match]) { $1 }
     }
 }
 
@@ -397,5 +457,5 @@ final class ScreenPendingStore: OnlinePendingStore {
     func clearCancellation() throws { cancellationID = nil }
     func load() throws -> OnlineAction? { pending }
     func save(_ action: OnlineAction) throws { pending = action }
-    func clear() throws { pending = nil }
+    func clear(_ action: OnlineAction) throws { if pending?.actionId == action.actionId { pending = nil } }
 }

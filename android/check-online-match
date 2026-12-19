@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Verified HTTPS match device check. Start your own read-only cute-api36 first (Android rule 8.8).
+# From the repository root: (cd server && npm ci), then run android/check-online-match.
+set -euo pipefail
+cd "$(dirname "$0")"
+: "${ANDROID_SERIAL:?Select your own read-only cute-api36 emulator}"
+export ANDROID_SERIAL
+export JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home'
+adb=("${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" -s "$ANDROID_SERIAL")
+node=${CUTE_NODE:-node}
+"$node" -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major !== 24 || minor < 15) process.exit(1)' || {
+  echo 'Use Node 24.15+ within major 24 (or set CUTE_NODE).' >&2
+  exit 1
+}
+[[ "$ANDROID_SERIAL" =~ ^emulator-[0-9]+$ ]]
+[[ "$("${adb[@]}" shell getprop sys.boot_completed)" == 1 ]]
+[[ "$("${adb[@]}" emu avd name | tr -d '\r' | sed -n '1p')" == cute-api36 ]]
+if "${adb[@]}" shell pm path md.alasdair.cute | grep -q '^package:'; then
+  echo 'Use a clean session-owned emulator without Cute installed.' >&2
+  exit 1
+fi
+
+umask 077
+dir=$(mktemp -d "$PWD/.online-match-check.XXXXXX")
+service_pid= port= app_installed= test_installed= forwarding=
+cleanup() {
+  set +e
+  if [[ "$forwarding" ]]; then "${adb[@]}" reverse --remove "tcp:$port"; fi
+  if [[ "$test_installed" ]]; then "${adb[@]}" uninstall md.alasdair.cute.test; fi
+  if [[ "$app_installed" ]]; then "${adb[@]}" uninstall md.alasdair.cute; fi
+  if [[ "$service_pid" ]]; then
+    kill "$service_pid" 2>/dev/null || true
+    wait "$service_pid" 2>/dev/null || true
+  fi
+  rm -rf "$dir"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Cute match test' \
+  -addext 'subjectAltName=IP:127.0.0.1' -addext 'basicConstraints=critical,CA:TRUE' \
+  -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>"$dir/openssl.log"
+mkdir -p "$dir/trust/res/raw" "$dir/trust/res/xml"
+cp "$dir/cert.pem" "$dir/trust/res/raw/test_ca.pem"
+cat >"$dir/trust/res/xml/lost_join_network_security.xml" <<'XML'
+<network-security-config>
+    <debug-overrides>
+        <trust-anchors><certificates src="@raw/test_ca" /></trust-anchors>
+    </debug-overrides>
+</network-security-config>
+XML
+# Use the same test-build trust resource override as the documented lost-join check.
+(cd ../server && exec "$node" --import tsx ../android/online-match-test-service.mjs "$dir") &
+service_pid=$!
+for ((attempt=0; attempt<100; attempt++)); do
+  [[ ! -s "$dir/port" ]] || break
+  kill -0 "$service_pid"
+  sleep .1
+done
+port=$(cat "$dir/port")
+"${adb[@]}" reverse --no-rebind "tcp:$port" "tcp:$port"
+forwarding=yes
+./gradlew -Dorg.gradle.java.home="$JAVA_HOME" -PcuteLostJoinTrust="$dir/trust/res" \
+  assembleDebug assembleDebugAndroidTest
+apk_dir="$dir/trust/android-build/outputs/apk"
+"${adb[@]}" install "$apk_dir/debug/app-debug.apk"
+app_installed=yes
+"${adb[@]}" install "$apk_dir/androidTest/debug/app-debug-androidTest.apk"
+test_installed=yes
+"${adb[@]}" shell 'run-as md.alasdair.cute sh -c "umask 077; mkdir -p files; cat > files/online-match-test.json"' \
+  <"$dir/players.json"
+"${adb[@]}" shell am instrument -w -r \
+  -e class md.alasdair.cute.onlinegame.OnlineMatchServiceTest \
+  md.alasdair.cute.test/androidx.test.runner.AndroidJUnitRunner | tee "$dir/result"
+grep -Fxq 'OK (8 tests)' "$dir/result"
+grep -Fxq 'INSTRUMENTATION_STATUS_CODE: 0' "$dir/result"

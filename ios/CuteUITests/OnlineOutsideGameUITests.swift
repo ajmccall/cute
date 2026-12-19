@@ -1,6 +1,6 @@
 import XCTest
 
-/// The online screens outside a game (design 12.2): Online play, Join game, the name screen and Waiting for an
+/// The online screens outside a game (design 12.2): Online play, Join match, the name screen and Waiting for an
 /// opponent; the names on the online board's strips (online-game#C32); and the system Back over each, which names
 /// Online play (home#C12).
 final class OnlineOutsideGameUITests: XCTestCase {
@@ -14,12 +14,12 @@ final class OnlineOutsideGameUITests: XCTestCase {
         let entry = OutsideGame(app)
         XCTAssertTrue(entry.headline("Online play").waitForExistence(timeout: 10))
         XCTAssertEqual(entry.back.label, "Home")
-        app.buttons["Join game"].tap()
+        app.buttons["Join match"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         try expectBackNamedOnlinePlay(app)
         attach("home-C12-join-back-named-Online-play")
         entry.back.tap()
-        XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10))
         XCTAssertTrue(entry.headline("Online play").exists)
         app.buttons["Change name"].tap()
         XCTAssertTrue(entry.headline("Change name").waitForExistence(timeout: 10))
@@ -29,12 +29,12 @@ final class OnlineOutsideGameUITests: XCTestCase {
         XCTAssertTrue(entry.headline("Online play").exists)
 
         let waiting = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-waiting")])])
-        waiting.buttons["Resume online game"].tap()
+        waiting.buttons["Resume online match"].tap()
         XCTAssertTrue(OutsideGame(waiting).headline("Waiting for an opponent").waitForExistence(timeout: 10))
         try expectBackNamedOnlinePlay(waiting)
         attach("home-C12-waiting-back-named-Online-play")
         OutsideGame(waiting).back.tap()
-        XCTAssertTrue(waiting.buttons["Resume online game"].waitForExistence(timeout: 10))
+        XCTAssertTrue(waiting.buttons["Resume online match"].waitForExistence(timeout: 10))
     }
 
     @MainActor private func expectBackNamedOnlinePlay(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -47,7 +47,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
 
     // MARK: Screens outside a game (design 12.2)
 
-    /// Online play signed in with no game (1.3): one headline 8 below the bar at x 16, and Join game as the primary
+    /// Online play signed in with no game (1.3): one headline 8 below the bar at x 16, and Join match as the primary
     /// button at the bottom, 52 high and 40 above the screen's edge; Change name and Sign out are under the headline.
     @MainActor func testJoinIsThePrimaryButtonAtTheBottomUnderOneHeadline() throws {
         let app = launch(["CUTE_UITEST_ONLINE_JOIN_STATUS": "503"])
@@ -58,7 +58,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
                        "one headline, not repeated as a bar title")
         XCTAssertEqual(headline.frame.minX, 16, accuracy: 1)
         XCTAssertEqual(headline.frame.minY, screen.bar.frame.maxY + 8, accuracy: 4)
-        let join = app.buttons["Join game"]
+        let join = app.buttons["Join match"]
         XCTAssertEqual(join.frame.height, 52, accuracy: 1)
         XCTAssertEqual(join.frame.minX, 16, accuracy: 1)
         XCTAssertEqual(join.frame.maxX, screen.window.frame.maxX - 16, accuracy: 1)
@@ -74,13 +74,13 @@ final class OnlineOutsideGameUITests: XCTestCase {
     /// message in the white notice with Retry as the primary button.
     @MainActor func testJoiningPausesJoinGameThenOffersRetry() throws {
         let app = launch(["CUTE_UITEST_ONLINE_JOIN_STATUS": "503", "CUTE_UITEST_HOLD_JOIN": "1"])
-        app.buttons["Join game"].tap()
+        app.buttons["Join match"].tap()
         let screen = OutsideGame(app)
-        XCTAssertTrue(screen.headline("Join game").waitForExistence(timeout: 10))
+        XCTAssertTrue(screen.headline("Join match").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Checking join…"].waitForExistence(timeout: 5))
-        let paused = app.buttons["Join game"]
+        let paused = app.buttons["Join match"]
         XCTAssertTrue(paused.exists)
-        XCTAssertFalse(paused.isEnabled, "Join game pauses in place while the join is checked")
+        XCTAssertFalse(paused.isEnabled, "Join match pauses in place while the join is checked")
         XCTAssertEqual(paused.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
         attach("1.5-joining")
         try app.performAccessibilityAudit()
@@ -93,11 +93,11 @@ final class OnlineOutsideGameUITests: XCTestCase {
         attach("1.7-join-not-confirmed")
     }
 
-    /// Resume (1.4): a held seat shows your colour and captured name, with Resume online game as the primary button.
+    /// Resume (1.4): a held seat shows your colour and captured name, with Resume online match as the primary button.
     @MainActor func testResumeShowsYourSeatAboveResumeOnlineGame() throws {
         let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing")])])
         let screen = OutsideGame(app)
-        let resume = app.buttons["Resume online game"]
+        let resume = app.buttons["Resume online match"]
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         XCTAssertTrue(screen.headline("Online play").exists)
         let held = app.descendants(matching: .any)["resumeGame"]
@@ -106,7 +106,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
         XCTAssertLessThan(screen.headline("Online play").frame.maxY, held.frame.minY)
         XCTAssertEqual(resume.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
         XCTAssertLessThan(held.frame.maxY, resume.frame.minY)
-        XCTAssertFalse(app.buttons["Join game"].exists)
+        XCTAssertFalse(app.buttons["Join match"].exists)
         try app.performAccessibilityAudit()
         attach("1.4-resume")
     }
@@ -115,7 +115,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
     /// Cancel waiting as the bottom button; no board and no prospective opponent (online-game#C32).
     @MainActor func testWaitingShowsYourCapturedNameAndColourAboveCancelWaiting() throws {
         let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-waiting", seat: "black", names: ["white": nil, "black": "Grace"])])])
-        app.buttons["Resume online game"].tap()
+        app.buttons["Resume online match"].tap()
         let screen = OutsideGame(app)
         let headline = screen.headline("Waiting for an opponent")
         XCTAssertTrue(headline.waitForExistence(timeout: 10))
@@ -139,7 +139,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
         XCTAssertEqual(name.count, 20)
         let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-waiting", names: ["white": name, "black": nil])])],
                          largestText: true)
-        app.buttons["Resume online game"].tap()
+        app.buttons["Resume online match"].tap()
         let identity = app.staticTexts["waitingIdentity"]
         XCTAssertTrue(identity.waitForExistence(timeout: 10))
         XCTAssertEqual(identity.label, "You are White · \(name)")
@@ -217,7 +217,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
     /// Everything outside a game stays readable and reachable at the largest text: the column scrolls.
     @MainActor func testLargestTextScrollsTheColumnToItsButtons() throws {
         let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing")])], largestText: true)
-        let resume = app.buttons["Resume online game"]
+        let resume = app.buttons["Resume online match"]
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         attach("1.4-resume-AX5-top")
         try OutsideGame(app).auditColumn()
@@ -227,7 +227,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
         try OutsideGame(app).auditColumn()
         attach("1.4-resume-AX5-scrolled")
         resume.tap()
-        XCTAssertTrue(app.buttons["square-a8"].waitForExistence(timeout: 10), "Resume online game opens the board")
+        XCTAssertTrue(app.buttons["square-a8"].waitForExistence(timeout: 10), "Resume online match opens the board")
     }
 
     // MARK: online-game#C32 on the board
@@ -236,7 +236,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
     /// it, on return and after the game finishes.
     @MainActor func testBoardStripsNameTheOpponentAboveAndYouBelow() throws {
         let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing", seat: "black", names: ["white": "Grace", "black": "Ada"])])])
-        app.buttons["Resume online game"].tap()
+        app.buttons["Resume online match"].tap()
         let opponent = app.staticTexts["strip-white"], you = app.staticTexts["strip-black"]
         XCTAssertTrue(opponent.waitForExistence(timeout: 10))
         XCTAssertEqual(opponent.label, "Grace is White")
@@ -249,8 +249,8 @@ final class OnlineOutsideGameUITests: XCTestCase {
         try app.performAccessibilityAudit()
         attach("online-game-C32-board-strips")
 
-        let finished = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-finished")])])
-        finished.buttons["Resume online game"].tap()
+        let finished = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-between-games")])])
+        finished.buttons["Resume online match"].tap()
         XCTAssertTrue(finished.staticTexts["strip-black"].waitForExistence(timeout: 10))
         XCTAssertEqual(finished.staticTexts["strip-black"].label, "Grace is Black")
         XCTAssertEqual(finished.staticTexts["strip-white"].label, "You, White")
@@ -261,7 +261,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
         let name = "Bartholomew Fitzroy-"
         let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing", names: ["white": "Ada", "black": name])])],
                          textSize: "UICTContentSizeCategoryAccessibilityM")
-        app.buttons["Resume online game"].tap()
+        app.buttons["Resume online match"].tap()
         let opponent = app.staticTexts["strip-black"], you = app.staticTexts["strip-white"]
         XCTAssertTrue(opponent.waitForExistence(timeout: 10))
         XCTAssertEqual(opponent.label, "\(name) is Black")

@@ -96,7 +96,8 @@ class OnlineActionOutcomeTest {
     private fun playing(position: Position, revision: Long = 1) = ServiceReply.Game(
         Side.White,
         Snapshot(
-            "game-1", revision, Snapshot.State.Playing, position, false, 1, null, Captures.None,
+            "game-1", openingMatch("game-1"), revision, Snapshot.State.Playing, position, false, 1,
+            null, Captures.None,
             if (position == Position.Opening) listOf(E2_E4) else emptyList(),
             names = SeatNames("Ada", "Grace")
         ),

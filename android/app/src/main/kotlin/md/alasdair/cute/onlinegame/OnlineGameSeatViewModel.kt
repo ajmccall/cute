@@ -35,7 +35,7 @@ class OnlineGameSeatViewModel @Inject constructor(private val repository: Online
 
     fun cancelWaiting() = step { repository.cancelWaiting() }
 
-    /** Join another game from a finished, removed, expired or cancelled board. */
+    /** Join another match from a match that is over, or a removed, expired or cancelled board. */
     fun joinAnother() = step { repository.matchmake() }
 
     fun retry() = step { repository.retry() }

@@ -7,28 +7,52 @@ import type { GoogleClaims } from './google.js';
 import { parseName, suggestedName } from './name.js';
 
 export type Color = 'white' | 'black';
+export const matchTarget = 15;
+export const opposite = (color: Color): Color => color === 'white' ? 'black' : 'white';
+export type GameResult = { winner: Color | null; reason: 'checkmate' | 'stalemate' | 'insufficientMaterial' | 'resignation' | 'doubleDeclined' | 'opponentStopped' | 'bothStopped' | 'agreedDraw'; awardHalfPoints: Record<Color, number> };
+type MatchResult = { winner: Color | null; reason: 'targetReached' | 'concession' };
 export type Answer = 'continue' | 'stop';
 // Both answer slots are stored together; only the requesting seat's slot is ever serialized before resolution.
 export type PendingAutomatic = { decisionId: string; currentStake: number; proposedStake: number; answers: Record<Color, Answer | null> };
 export type AutomaticOutcome = { decisionId: string; currentStake: number; proposedStake: number; choices: Record<Color, Answer>; outcome: 'bothContinued' | 'whiteContinued' | 'blackContinued' | 'bothStopped' };
+export type QueuedMove = { from: string; to: string; promotion?: string };
 export type State = {
   id: string;
   revision: number;
-  state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'finished';
+  state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'awaitingDraw' | 'betweenGames' | 'matchOver';
   fen: string | null;
   captures: Record<Color, string[]>;
   stake: number;
   nextDoubler: Color | null;
   pendingDouble: { offerer: Color; responder: Color } | null;
-  result: unknown;
+  // A draw offer is public to both seats; the queued move is private to its offerer and never advances the shared revision.
+  pendingDraw: { offerer: Color; responder: Color } | null;
+  queuedMove: QueuedMove | null;
+  drawOfferUsed: boolean;
+  result: GameResult | null;
   pendingAutomatic: PendingAutomatic | null;
   automaticOutcome: AutomaticOutcome | null;
   milestones: Milestones;
-  names: Record<Color, string | null>;
+  match: {
+    id: string;
+    swapped: boolean;
+    names: Record<Color, string | null>;
+    scoreHalfPoints: Record<Color, number>;
+    ready: Record<Color, boolean> | null;
+    result: MatchResult | null;
+  };
 };
-export type PlayerRow = { id: string; subject: string; name: string | null; nameKey: string | null; suggestedName: string | null; tokenHash: string | null; currentGame: string | null };
-export type GameRow = { id: string; whitePlayer: string | null; blackPlayer: string | null; data: string | null; removed: number };
-export type MatchRow = { game: string; created: number; deadline: number; creator: Color; reason: string | null };
+// Converts between a current game seat and the Player's first-game colour, which keys saved match data.
+export const matchColor = (g: State, color: Color): Color => g.match.swapped ? opposite(color) : color;
+export function freshGame() {
+  return {
+    id: randomUUID(), fen: new Chess().fen(), captures: { white: [], black: [] }, stake: 1,
+    nextDoubler: null, pendingDouble: null, pendingDraw: null, queuedMove: null, drawOfferUsed: false,
+    result: null, pendingAutomatic: null, automaticOutcome: null, milestones: freshMilestones(),
+  };
+}
+export type PlayerRow = { id: string; subject: string; name: string | null; nameKey: string | null; suggestedName: string | null; tokenHash: string | null; currentMatch: string | null };
+export type MatchRow = { id: string; firstWhitePlayer: string | null; firstBlackPlayer: string | null; data: string | null; removed: number };
 export const secret = (bytes: number) => randomBytes(bytes).toString('base64url');
 export function digest(value: string, bytes: number): string | null {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
@@ -51,67 +75,63 @@ export type ErrorCode =
   | 'nameTaken'
   | 'invalidName';
 const failure = (error: ErrorCode) => ({ error });
-const parse = (row: GameRow) => JSON.parse(row.data!) as State;
+const parse = (row: MatchRow) => JSON.parse(row.data!) as State;
 
 export class Store {
   private readonly db: DatabaseSync;
   constructor(path: string, private readonly now: () => number = Date.now) {
     if (path !== ':memory:') { const fd = openSync(path, 'a', 0o600); closeSync(fd); }
     this.db = new DatabaseSync(path);
-    this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
+    this.db.exec('PRAGMA busy_timeout=5000;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version !== 0 && version.user_version !== 4) throw new Error('Unsupported database version');
+    if (version.user_version !== 0 && version.user_version !== 5) { this.db.close(); throw new Error('Unsupported database version'); }
+    this.db.exec('PRAGMA journal_mode=WAL;');
     if (version.user_version === 0) this.db.exec(`BEGIN IMMEDIATE;
-      CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentGame TEXT);
-      CREATE TABLE games (id TEXT PRIMARY KEY, whitePlayer TEXT, blackPlayer TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE matchmaking (game TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, reason TEXT);
-      CREATE TABLE joins (player TEXT NOT NULL, joinId TEXT NOT NULL, game TEXT NOT NULL, seat TEXT NOT NULL, PRIMARY KEY(player, joinId));
-      CREATE TABLE cancellations (player TEXT NOT NULL, cancelId TEXT NOT NULL, game TEXT NOT NULL, seat TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(player, cancelId));
-      CREATE TABLE receipts (player TEXT NOT NULL, actionId TEXT NOT NULL, game TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(player, actionId));
+      CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentMatch TEXT);
+      CREATE TABLE matches (id TEXT PRIMARY KEY, firstWhitePlayer TEXT, firstBlackPlayer TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE matchmaking (matchId TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, reason TEXT);
+      CREATE TABLE joins (player TEXT NOT NULL, joinId TEXT NOT NULL, matchId TEXT NOT NULL, PRIMARY KEY(player, joinId));
+      CREATE TABLE cancellations (player TEXT NOT NULL, cancelId TEXT NOT NULL, matchId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(player, cancelId));
+      CREATE TABLE receipts (player TEXT NOT NULL, actionId TEXT NOT NULL, matchId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(player, actionId));
       CREATE TABLE exchanges (nonce TEXT PRIMARY KEY, subject TEXT NOT NULL, idTokenHash TEXT NOT NULL, response TEXT NOT NULL);
-      PRAGMA user_version=4; COMMIT;`);
+      PRAGMA user_version=5; COMMIT;`);
   }
   private transaction<T>(f: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try { const r = f(); this.db.exec('COMMIT'); return r; }
     catch (e) { this.db.exec('ROLLBACK'); throw e; }
   }
-  private getGame(id: string): GameRow | undefined {
-    return this.db.prepare('SELECT * FROM games WHERE id = ?').get(id) as GameRow | undefined;
+  private getMatch(id: string): MatchRow | undefined {
+    return this.db.prepare('SELECT * FROM matches WHERE id = ?').get(id) as MatchRow | undefined;
   }
   private playerForToken(token: string): PlayerRow | undefined {
     const hash = token ? digest(token, 32) : null;
     if (!hash) return undefined;
     return this.db.prepare('SELECT * FROM players WHERE tokenHash = ?').get(hash) as PlayerRow | undefined;
   }
-  private seatIn(row: GameRow, playerId: string): Color | null {
-    if (row.whitePlayer === playerId) return 'white';
-    if (row.blackPlayer === playerId) return 'black';
+  private memberIn(row: MatchRow, playerId: string): Color | null {
+    if (row.firstWhitePlayer === playerId) return 'white';
+    if (row.firstBlackPlayer === playerId) return 'black';
     return null;
   }
-  private currentGame(playerId: string): { row: GameRow; seat: Color } | null {
-    const row = this.db.prepare('SELECT games.* FROM players JOIN games ON games.id = players.currentGame WHERE players.id = ?')
-      .get(playerId) as GameRow | undefined;
-    if (!row) return null;
-    const seat = this.seatIn(row, playerId)!;
-    return { row, seat };
-  }
-  private setCurrentGame(playerId: string, gameId: string) {
-    this.db.prepare('UPDATE players SET currentGame=? WHERE id=?').run(gameId, playerId);
+  private setCurrentMatch(playerId: string, matchId: string) {
+    this.db.prepare('UPDATE players SET currentMatch=? WHERE id=?').run(matchId, playerId);
   }
   private expire() {
-    this.db.prepare(`UPDATE matchmaking SET reason='gameExpired' WHERE reason IS NULL AND deadline<=? AND game IN (SELECT id FROM games WHERE removed=0 AND ((whitePlayer IS NULL) <> (blackPlayer IS NULL)))`).run(this.now());
-    this.db.exec(`UPDATE games SET removed=1, data=NULL WHERE id IN (SELECT game FROM matchmaking WHERE reason='gameExpired') AND removed=0`);
+    this.db.prepare(`UPDATE matchmaking SET reason='gameExpired' WHERE reason IS NULL AND deadline<=? AND matchId IN (SELECT id FROM matches WHERE removed=0 AND ((firstWhitePlayer IS NULL) <> (firstBlackPlayer IS NULL)))`).run(this.now());
+    this.db.exec(`UPDATE matches SET removed=1, data=NULL WHERE id IN (SELECT matchId FROM matchmaking WHERE reason='gameExpired') AND removed=0`);
   }
   private removal(id: string): ErrorCode {
-    const m = this.db.prepare('SELECT reason FROM matchmaking WHERE game=?').get(id) as { reason: string | null } | undefined;
+    const m = this.db.prepare('SELECT reason FROM matchmaking WHERE matchId=?').get(id) as { reason: string | null } | undefined;
     return (m?.reason ?? 'gameRemoved') as ErrorCode;
   }
-  private isActive(row: GameRow) { return !row.removed && parse(row).state !== 'finished'; }
+  private matchView(row: MatchRow, player: PlayerRow) {
+    const game = parse(row);
+    return snapshot(game, matchColor(game, this.memberIn(row, player.id)!));
+  }
   private viewFor(player: PlayerRow): object | null {
-    const current = this.currentGame(player.id);
-    if (!current || current.row.removed || player.name === null) return null;
-    return snapshot(parse(current.row), current.seat);
+    const row = player.currentMatch && this.getMatch(player.currentMatch);
+    return !row || row.removed || player.name === null ? null : this.matchView(row, player);
   }
   private exchanged(nonce: string, idToken: string, subject?: string): { response: object } | { error: ErrorCode } | null {
     const row = this.db.prepare('SELECT subject, idTokenHash, response FROM exchanges WHERE nonce=?').get(nonce) as
@@ -133,8 +153,8 @@ export class Store {
       let player = this.db.prepare('SELECT * FROM players WHERE subject=?').get(claims.sub) as PlayerRow | undefined;
       if (!player) {
         const id = randomUUID(), suggestion = suggestedName(claims);
-        this.db.prepare('INSERT INTO players (id,subject,name,nameKey,suggestedName,tokenHash,currentGame) VALUES (?,?,?,?,?,?,?)').run(id, claims.sub, null, null, suggestion, null, null);
-        player = { id, subject: claims.sub, name: null, nameKey: null, suggestedName: suggestion, tokenHash: null, currentGame: null };
+        this.db.prepare('INSERT INTO players (id,subject,name,nameKey,suggestedName,tokenHash,currentMatch) VALUES (?,?,?,?,?,?,?)').run(id, claims.sub, null, null, suggestion, null, null);
+        player = { id, subject: claims.sub, name: null, nameKey: null, suggestedName: suggestion, tokenHash: null, currentMatch: null };
       }
       const token = secret(32);
       this.db.prepare('UPDATE players SET tokenHash=? WHERE id=?').run(digest(token, 32)!, player.id);
@@ -177,10 +197,10 @@ export class Store {
       const player = this.playerForToken(token);
       if (!player) return failure('invalidCredential');
       if (player.name === null) return failure('actionNotAllowed');
-      const current = this.currentGame(player.id);
-      if (!current) return { game: null };
-      if (current.row.removed) return failure(this.removal(current.row.id));
-      return { game: snapshot(parse(current.row), current.seat) };
+      const row = player.currentMatch && this.getMatch(player.currentMatch);
+      if (!row) return { game: null };
+      if (row.removed) return failure(this.removal(row.id));
+      return { game: this.matchView(row, player) };
     });
   }
 
@@ -190,41 +210,41 @@ export class Store {
       const player = this.playerForToken(token);
       if (!player) return failure('invalidCredential');
       if (player.name === null) return failure('actionNotAllowed');
-      const receipt = this.db.prepare('SELECT game, seat FROM joins WHERE player=? AND joinId=?').get(player.id, joinId) as
-        { game: string; seat: Color } | undefined;
+      const receipt = this.db.prepare('SELECT matchId FROM joins WHERE player=? AND joinId=?').get(player.id, joinId) as
+        { matchId: string } | undefined;
       if (receipt) {
-        const row = this.getGame(receipt.game)!;
+        const row = this.getMatch(receipt.matchId)!;
         if (row.removed) return failure(this.removal(row.id));
-        return { seat: receipt.seat, game: snapshot(parse(row), receipt.seat) };
+        const game = this.matchView(row, player);
+        return { seat: game.seat, game };
       }
-      const current = this.currentGame(player.id);
-      if (current && this.isActive(current.row)) return failure('activeGame');
-      const waiting = this.db.prepare(`SELECT games.* FROM games JOIN matchmaking ON games.id=matchmaking.game
-        WHERE games.removed=0 AND matchmaking.deadline>? AND ((games.whitePlayer IS NULL) <> (games.blackPlayer IS NULL))
-        ORDER BY matchmaking.created, games.rowid LIMIT 1`).get(this.now()) as GameRow | undefined;
+      const current = player.currentMatch && this.getMatch(player.currentMatch);
+      if (current && !current.removed && parse(current).state !== 'matchOver') return failure('activeGame');
+      const waiting = this.db.prepare(`SELECT matches.* FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
+        WHERE matches.removed=0 AND matchmaking.deadline>? AND ((matches.firstWhitePlayer IS NULL) <> (matches.firstBlackPlayer IS NULL))
+        ORDER BY matchmaking.created, matches.rowid LIMIT 1`).get(this.now()) as MatchRow | undefined;
       let seat: Color, game: State;
       if (waiting) {
-        seat = waiting.whitePlayer === null ? 'white' : 'black';
-        game = parse(waiting); game.state = 'playing'; game.revision++; game.names[seat] = player.name;
-        this.db.prepare(`UPDATE games SET ${seat === 'white' ? 'whitePlayer' : 'blackPlayer'}=?, data=? WHERE id=?`)
-          .run(player.id, JSON.stringify(game), game.id);
+        seat = waiting.firstWhitePlayer === null ? 'white' : 'black';
+        game = parse(waiting); game.state = 'playing'; game.revision++; game.match.names[seat] = player.name;
+        this.db.prepare(`UPDATE matches SET ${seat === 'white' ? 'firstWhitePlayer' : 'firstBlackPlayer'}=?, data=? WHERE id=?`)
+          .run(player.id, JSON.stringify(game), waiting.id);
       } else {
         seat = randomInt(2) === 0 ? 'white' : 'black';
         const id = randomUUID();
         const names: Record<Color, string | null> = { white: null, black: null };
         names[seat] = player.name;
         game = {
-          id, revision: 0, state: 'waiting', fen: new Chess().fen(), captures: { white: [], black: [] }, stake: 1,
-          nextDoubler: null, pendingDouble: null, result: null, pendingAutomatic: null, automaticOutcome: null,
-          milestones: freshMilestones(), names,
+          ...freshGame(), revision: 0, state: 'waiting',
+          match: { id, swapped: false, names, scoreHalfPoints: { white: 0, black: 0 }, ready: null, result: null },
         };
-        this.db.prepare('INSERT INTO games (id,whitePlayer,blackPlayer,data,removed) VALUES (?,?,?,?,0)')
+        this.db.prepare('INSERT INTO matches (id,firstWhitePlayer,firstBlackPlayer,data,removed) VALUES (?,?,?,?,0)')
           .run(id, seat === 'white' ? player.id : null, seat === 'black' ? player.id : null, JSON.stringify(game));
-        this.db.prepare('INSERT INTO matchmaking (game,created,deadline,creator) VALUES (?,?,?,?)')
+        this.db.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator) VALUES (?,?,?,?)')
           .run(id, this.now(), this.now() + 86400000, seat);
       }
-      this.db.prepare('INSERT INTO joins (player,joinId,game,seat) VALUES (?,?,?,?)').run(player.id, joinId, game.id, seat);
-      this.setCurrentGame(player.id, game.id);
+      this.db.prepare('INSERT INTO joins (player,joinId,matchId) VALUES (?,?,?)').run(player.id, joinId, game.match.id);
+      this.setCurrentMatch(player.id, game.match.id);
       return { seat, game: snapshot(game, seat) };
     });
   }
@@ -235,82 +255,90 @@ export class Store {
       const player = this.playerForToken(token);
       if (!player) return failure('invalidCredential');
       if (player.name === null) return failure('actionNotAllowed');
-      const receipt = this.db.prepare('SELECT game, seat, outcome FROM cancellations WHERE player=? AND cancelId=?').get(player.id, cancelId) as
-        { game: string; seat: Color; outcome: string } | undefined;
+      const receipt = this.db.prepare('SELECT matchId, outcome FROM cancellations WHERE player=? AND cancelId=?').get(player.id, cancelId) as
+        { matchId: string; outcome: string } | undefined;
       if (receipt?.outcome === 'cancelled') return { outcome: 'cancelled' };
       if (receipt) {
-        const row = this.getGame(receipt.game)!;
+        const row = this.getMatch(receipt.matchId)!;
         if (row.removed) return failure(this.removal(row.id));
-        return { outcome: 'matched', seat: receipt.seat, game: snapshot(parse(row), receipt.seat) };
+        const game = this.matchView(row, player);
+        return { outcome: 'matched', seat: game.seat, game };
       }
-      const current = this.currentGame(player.id);
-      if (!current) return failure('actionNotAllowed');
-      const { row, seat } = current;
+      const row = player.currentMatch && this.getMatch(player.currentMatch);
+      if (!row) return failure('actionNotAllowed');
       if (row.removed) return failure(this.removal(row.id));
-      const game = parse(row);
-      const m = this.db.prepare('SELECT creator FROM matchmaking WHERE game=?').get(row.id) as { creator: Color } | undefined;
-      if (!m || m.creator !== seat) return failure('actionNotAllowed');
+      const m = this.db.prepare('SELECT creator FROM matchmaking WHERE matchId=?').get(row.id) as { creator: Color } | undefined;
+      if (!m || m.creator !== this.memberIn(row, player.id)) return failure('actionNotAllowed');
+      const game = this.matchView(row, player);
       const outcome = game.state === 'waiting' ? 'cancelled' : 'matched';
       if (outcome === 'cancelled') {
-        this.db.prepare("UPDATE matchmaking SET reason='gameCancelled' WHERE game=?").run(row.id);
-        this.db.prepare('UPDATE games SET removed=1, data=NULL WHERE id=?').run(row.id);
+        this.db.prepare("UPDATE matchmaking SET reason='gameCancelled' WHERE matchId=?").run(row.id);
+        this.db.prepare('UPDATE matches SET removed=1, data=NULL WHERE id=?').run(row.id);
       }
-      this.db.prepare('INSERT INTO cancellations (player,cancelId,game,seat,outcome) VALUES (?,?,?,?,?)')
-        .run(player.id, cancelId, row.id, seat, outcome);
-      return outcome === 'cancelled' ? { outcome } : { outcome, seat, game: snapshot(game, seat) };
+      this.db.prepare('INSERT INTO cancellations (player,cancelId,matchId,outcome) VALUES (?,?,?,?)')
+        .run(player.id, cancelId, row.id, outcome);
+      return outcome === 'cancelled' ? { outcome } : { outcome, seat: game.seat, game };
     });
   }
 
-  act(token: string, actionId: string, payload: string, apply: (game: State, seat: Color) => ErrorCode | undefined) {
+  act(token: string, actionId: string, payload: string, apply: (game: State, seat: Color) => ErrorCode | { private: true } | undefined) {
     return this.transaction(() => {
       this.expire();
       const player = this.playerForToken(token);
       if (!player) return failure('invalidCredential');
       if (player.name === null) return failure('actionNotAllowed');
-      const receipt = this.db.prepare('SELECT game, payload, revision FROM receipts WHERE player=? AND actionId=?').get(player.id, actionId) as
-        { game: string; payload: string; revision: number } | undefined;
+      const receipt = this.db.prepare('SELECT matchId, payload, revision FROM receipts WHERE player=? AND actionId=?').get(player.id, actionId) as
+        { matchId: string; payload: string; revision: number } | undefined;
       if (receipt) {
-        const row = this.getGame(receipt.game)!;
+        const row = this.getMatch(receipt.matchId)!;
         if (row.removed) return failure(this.removal(row.id));
         if (receipt.payload !== payload) return failure('actionIdReused');
-        const seat = this.seatIn(row, player.id);
-        if (!seat) return failure('invalidCredential');
-        return { seat, acceptedRevision: receipt.revision, game: snapshot(parse(row), seat) };
+        const game = this.matchView(row, player);
+        return { seat: game.seat, acceptedRevision: receipt.revision, game };
       }
-      const current = this.currentGame(player.id);
-      if (!current) return failure('actionNotAllowed');
-      const { row, seat } = current;
+      const row = player.currentMatch && this.getMatch(player.currentMatch);
+      if (!row) return failure('actionNotAllowed');
       if (row.removed) return failure(this.removal(row.id));
       const g = parse(row);
-      const error = apply(g, seat);
-      if (error) return failure(error);
-      g.revision++;
-      this.db.prepare('UPDATE games SET data=? WHERE id=?').run(JSON.stringify(g), g.id);
-      this.db.prepare('INSERT INTO receipts (player,actionId,game,payload,revision) VALUES (?,?,?,?,?)')
-        .run(player.id, actionId, g.id, payload, g.revision);
+      const member = this.memberIn(row, player.id)!;
+      const outcome = apply(g, matchColor(g, member));
+      if (typeof outcome === 'string') return failure(outcome);
+      if (!outcome?.private) g.revision++;
+      this.db.prepare('UPDATE matches SET data=? WHERE id=?').run(JSON.stringify(g), row.id);
+      this.db.prepare('INSERT INTO receipts (player,actionId,matchId,payload,revision) VALUES (?,?,?,?,?)')
+        .run(player.id, actionId, row.id, payload, g.revision);
+      const seat = matchColor(g, member);
       return { seat, acceptedRevision: g.revision, game: snapshot(g, seat) };
     });
   }
 
   reset(id: string) {
     this.transaction(() => {
-      const row = this.getGame(id);
-      if (!row || row.removed) throw new Error('No active game with that ID');
-      this.db.prepare('UPDATE games SET removed=1, data=NULL WHERE id=?').run(id);
+      const row = this.getMatch(id);
+      if (!row || row.removed) throw new Error('No match with that ID');
+      this.db.prepare('UPDATE matches SET removed=1, data=NULL WHERE id=?').run(id);
     });
   }
   close() { this.db.close(); }
 }
 
 // The seat's own answer only: the opponent's slot and any revealing outcome never leave the store's private state.
-const seatDecision = (pending: PendingAutomatic | null | undefined, seat: Color) => pending ? { decisionId: pending.decisionId, currentStake: pending.currentStake, proposedStake: pending.proposedStake, yourAnswer: pending.answers[seat] } : null;
-export function snapshot(g: State, seat: Color) {
+const seatDecision = (pending: PendingAutomatic | null, seat: Color) => pending ? { decisionId: pending.decisionId, currentStake: pending.currentStake, proposedStake: pending.proposedStake, yourAnswer: pending.answers[seat] } : null;
+function snapshot(g: State, seat: Color) {
   const chess = g.fen ? new Chess(g.fen) : null;
-  const legalMoves = chess && g.state === 'playing' && chess.turn() === (seat === 'white' ? 'w' : 'b') ? chess.moves({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: pieces[m.promotion] } : {}) })) : [];
+  const ownTurn = chess?.turn() === (seat === 'white' ? 'w' : 'b');
+  const offererMayQueue = g.state === 'awaitingDraw' && g.pendingDraw?.offerer === seat && !g.queuedMove;
+  const legalMoves = chess && ((g.state === 'playing' && ownTurn) || offererMayQueue)
+    ? chess.moves({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: pieces[m.promotion] } : {}) })) : [];
+  const queuedMove = g.pendingDraw?.offerer === seat ? g.queuedMove ?? null : null;
+  const bySeat = <T>(values: Record<Color, T>): Record<Color, T> => ({ white: values[matchColor(g, 'white')], black: values[matchColor(g, 'black')] });
+  const { id, scoreHalfPoints, ready, result } = g.match;
   return {
     id: g.id, revision: g.revision, seat, state: g.state, fen: g.fen, inCheck: chess ? chess.isCheck() : null,
     captures: g.captures, stake: g.stake, nextDoubler: g.nextDoubler, pendingDouble: g.pendingDouble, result: g.result,
-    legalMoves, pendingAutomatic: seatDecision(g.pendingAutomatic, seat), automaticOutcome: g.automaticOutcome ?? null,
-    names: { white: g.names?.white ?? null, black: g.names?.black ?? null },
+    legalMoves, pendingDraw: g.pendingDraw ?? null, queuedMove, offerDrawAvailable: g.state === 'playing' && !g.drawOfferUsed && !!ownTurn,
+    pendingAutomatic: seatDecision(g.pendingAutomatic, seat), automaticOutcome: g.automaticOutcome,
+    names: bySeat(g.match.names),
+    match: { id, target: matchTarget, scoreHalfPoints: bySeat(scoreHalfPoints), ready: ready && bySeat(ready), result: result && { ...result, winner: result.winner && matchColor(g, result.winner) } },
   };
 }

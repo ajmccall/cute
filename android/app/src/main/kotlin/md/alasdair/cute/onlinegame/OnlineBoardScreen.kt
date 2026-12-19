@@ -61,6 +61,7 @@ import md.alasdair.cute.game.retryButtons
 import md.alasdair.cute.game.sideName
 import md.alasdair.cute.game.strip
 import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.localgame.data.materialAdvantage
 import md.alasdair.cute.ui.components.TallestOf
 import md.alasdair.cute.ui.components.TapSafeguarded
@@ -76,8 +77,14 @@ class OnlineActions(
     val onResign: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onJoinAnother: () -> Unit = {},
+    val onNextGame: () -> Unit = {},
+    /** Leaves the match, once the confirmation over the board has asked first. */
+    val onLeaveMatch: () -> Unit = {},
     val onHome: () -> Unit
 )
+
+/** Which confirmation is open over the board. */
+private enum class OnlineConfirmation { Resign, LeaveMatch }
 
 /**
  * The online board (design: GameScreen, online; online-game, Screens and surfaces) from this
@@ -107,17 +114,21 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         mutableStateOf<List<Move>>(emptyList())
     }
     val promoting = promotion.firstOrNull()
-    var confirming by rememberSaveable { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf<OnlineConfirmation?>(null) }
     val more = rememberMore()
     val unconfirmed = OnlineBoardView.of(state, promoting?.from) ?: return
-    // The confirmation stays open only while Resign could act on it.
-    val canResign = unconfirmed.resignLive
-    LaunchedEffect(canResign) { if (!canResign) confirming = false }
+    // A confirmation stays open only while its action could act on it.
+    val canConfirm = when (confirming) {
+        OnlineConfirmation.Resign -> unconfirmed.resignLive
+        OnlineConfirmation.LeaveMatch -> current && game.canLeaveMatch
+        null -> false
+    }
+    LaunchedEffect(canConfirm) { if (!canConfirm) confirming = null }
     // Back cancels the promotion choice, as Cancel does, and closes the confirmation, as Keep
     // playing does, before it leaves the board.
     BackHandler(enabled = promoting != null) { promotion = emptyList() }
-    BackHandler(enabled = confirming) { confirming = false }
-    val confirmOpen = confirming && canResign
+    BackHandler(enabled = confirming != null) { confirming = null }
+    val confirmOpen = confirming != null && canConfirm
     val view = if (confirmOpen) unconfirmed.whileConfirming() else unconfirmed
     val above = onlineAboveText(view.above, seat)
     val prompt = decisionAnswers(view.answers, actions)?.let { promptText(above, it) }
@@ -139,7 +150,8 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val you = stringResource(R.string.online_you)
     val youSpoken = stringResource(R.string.online_you_spoken, sideName(seat))
     val onCancelPromotion = { promotion = emptyList() }
-    val onResign = { confirming = true }
+    val onResign = { confirming = OnlineConfirmation.Resign }
+    val onLeaveMatch = { confirming = OnlineConfirmation.LeaveMatch }
     GameScreenLayout(
         bottom = seat,
         cube = GameCube(
@@ -157,12 +169,14 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         ),
         below = GameBandBelow(
             template = { OnlineBandBelowTemplate() },
-            row = { OnlineBandBelow(view, actions, onCancelPromotion, onResign, more) },
+            row = {
+                OnlineBandBelow(view, actions, onCancelPromotion, onResign, onLeaveMatch, more)
+            },
             actions = { columns, rowModifier ->
                 ActionsRow(view, columns, onResign, more, rowModifier)
             },
             answers = { columns, rowModifier ->
-                AnswerRow(view, columns, actions, onCancelPromotion, rowModifier)
+                AnswerRow(view, columns, actions, onCancelPromotion, onLeaveMatch, rowModifier)
             }
         ),
         strip = { side, twoLines, cubeSlot, stripModifier ->
@@ -221,13 +235,18 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         },
         confirmation = if (confirmOpen) {
             { panelModifier ->
+                val resigning = confirming == OnlineConfirmation.Resign
                 ConfirmPanel(
-                    resignText(seat, game.stake),
-                    onConfirm = {
-                        confirming = false
-                        actions.onResign()
+                    if (resigning) {
+                        resignText(seat, game.stake, game.awardEndsMatch(seat.opponent))
+                    } else {
+                        leaveMatchText()
                     },
-                    onCancel = { confirming = false },
+                    onConfirm = {
+                        confirming = null
+                        if (resigning) actions.onResign() else actions.onLeaveMatch()
+                    },
+                    onCancel = { confirming = null },
                     panelModifier
                 )
             }
@@ -238,13 +257,33 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     if (more.open) OnlineMoreSheet(onDone = more::done)
 }
 
-/** The resign confirmation (`confirmResign`) for [seat] at [stake]. */
+/**
+ * The resign confirmation (`confirmResign`) for [seat] at [stake], with the match consequence
+ * when the opponent's award [endsMatch].
+ */
 @Composable
-private fun resignText(seat: Side, stake: Int) = ConfirmText(
+private fun resignText(seat: Side, stake: Int, endsMatch: Boolean) = ConfirmText(
     stringResource(R.string.resign),
     stringResource(R.string.confirm_resign, sideName(seat)),
-    stringResource(R.string.confirm_resign_consequence, sideName(seat.opponent), points(stake)),
+    stringResource(
+        if (endsMatch) {
+            R.string.confirm_resign_consequence_match
+        } else {
+            R.string.confirm_resign_consequence
+        },
+        sideName(seat.opponent),
+        points(stake)
+    ),
     stringResource(R.string.resign)
+)
+
+/** The Leave match confirmation (`confirmLeaveMatch`). */
+@Composable
+private fun leaveMatchText() = ConfirmText(
+    stringResource(R.string.online_leave_match),
+    stringResource(R.string.online_confirm_leave_match),
+    stringResource(R.string.online_confirm_leave_match_consequence),
+    stringResource(R.string.online_leave_match)
 )
 
 /** Take and Decline, or Continue and Stop, while [answers] is a doubling decision. */
@@ -252,7 +291,10 @@ private fun resignText(seat: Side, stake: Int) = ConfirmText(
 private fun decisionAnswers(answers: OnlineAnswers?, actions: OnlineActions): List<Answer>? =
     when (answers) {
         is OnlineAnswers.Double -> {
-            val decline = stringResource(R.string.online_lose, points(answers.stake))
+            val decline = stringResource(
+                if (answers.endsMatch) R.string.online_lose_match else R.string.online_lose,
+                points(answers.stake)
+            )
             doubleAnswers(
                 answers.stake,
                 decline,
@@ -282,11 +324,12 @@ private fun OnlineBandBelow(
     actions: OnlineActions,
     onCancelPromotion: () -> Unit,
     onResign: () -> Unit,
+    onLeaveMatch: () -> Unit,
     more: MoreState
 ) {
     OnlineBandBelowLayout(
         actionsRow = { ActionsRow(view, false, onResign, more) },
-        answers = { AnswerRow(view, false, actions, onCancelPromotion) }
+        answers = { AnswerRow(view, false, actions, onCancelPromotion, onLeaveMatch) }
     )
 }
 
@@ -322,16 +365,17 @@ private fun OnlineBandBelowLayout(
     ) {
         actionsRow()
         val templates: List<@Composable () -> Unit> = listOf(
-            OnlineAnswers.Double(32),
+            OnlineAnswers.Double(32, endsMatch = true),
             OnlineAnswers.Automatic(32, 64),
             OnlineAnswers.Retry,
             OnlineAnswers.CancelPromotion(Square.of("a7")),
+            OnlineAnswers.BetweenGames(nextGame = true),
             OnlineAnswers.NextSteps
         ).map { template ->
             {
                 ButtonGroup(
                     false,
-                    onlineAnswerButtons(template, true, OnlineActions(onHome = {}), {})
+                    onlineAnswerButtons(template, true, OnlineActions(onHome = {}), {}, {})
                 )
             }
         }
@@ -387,13 +431,20 @@ private fun AnswerRow(
     columns: Boolean,
     actions: OnlineActions,
     onCancelPromotion: () -> Unit,
+    onLeaveMatch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val answers = view.answers ?: return
     key(answers, view.answersLive) {
         ButtonGroup(
             columns,
-            onlineAnswerButtons(answers, view.answersLive, actions, onCancelPromotion),
+            onlineAnswerButtons(
+                answers,
+                view.answersLive,
+                actions,
+                onCancelPromotion,
+                onLeaveMatch
+            ),
             modifier
         )
     }
@@ -401,23 +452,44 @@ private fun AnswerRow(
 
 /**
  * The buttons for [answers]: Take and Decline, Continue and Stop, each with its consequence;
- * Retry; Cancel during promotion; or Join another game and Home on the finished board.
+ * Retry; Cancel during promotion; Next game and Leave match between games; or Join another
+ * match and Home at match over.
  */
 @Composable
 private fun onlineAnswerButtons(
     answers: OnlineAnswers,
     live: Boolean,
     actions: OnlineActions,
-    onCancelPromotion: () -> Unit
+    onCancelPromotion: () -> Unit,
+    onLeaveMatch: () -> Unit
 ): List<@Composable (Modifier) -> Unit> = when (answers) {
     is OnlineAnswers.Double, is OnlineAnswers.Automatic ->
         answerButtons(decisionAnswers(answers, actions).orEmpty(), live)
     OnlineAnswers.Retry -> retryButtons(actions.onRetry)
     is OnlineAnswers.CancelPromotion -> cancelPromotionButtons(answers.square, onCancelPromotion)
+    is OnlineAnswers.BetweenGames -> {
+        val leave: @Composable (Modifier) -> Unit = { modifier ->
+            ActionButton(
+                stringResource(R.string.online_leave_match),
+                onLeaveMatch,
+                modifier,
+                enabled = live
+            )
+        }
+        val next: @Composable (Modifier) -> Unit = { modifier ->
+            NextStepButton(
+                stringResource(R.string.online_next_game),
+                actions.onNextGame,
+                modifier,
+                live
+            )
+        }
+        if (answers.nextGame) listOf(next, leave) else listOf(leave)
+    }
     OnlineAnswers.NextSteps -> listOf(
         { modifier ->
             NextStepButton(
-                stringResource(R.string.online_join_another),
+                stringResource(R.string.online_join_another_match),
                 actions.onJoinAnother,
                 modifier,
                 live
@@ -469,7 +541,7 @@ private fun OnlineFinishedBoardScreenPreview() {
         OnlineBoardScreen(
             OnlineGameState(
                 game = previewGame().copy(
-                    state = Snapshot.State.Finished,
+                    state = Snapshot.State.BetweenGames,
                     stake = 4,
                     result = GameResult(Side.Black, EndReason.DoubleDeclined)
                 ),
@@ -483,6 +555,7 @@ private fun OnlineFinishedBoardScreenPreview() {
 
 private fun previewGame() = Snapshot(
     id = "preview",
+    match = OnlineMatch("preview-match", MatchScore.TARGET, MatchScore.Zero, null, null),
     revision = 1,
     state = Snapshot.State.Playing,
     position = Position.Opening,

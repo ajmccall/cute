@@ -13,7 +13,7 @@
     "outcome": "matched",
     "seat": "white",
     "game": {
-      "id": "game-example",
+      "id": "00000000-0000-4000-8000-000000000101",
       "revision": 1,
       "seat": "white",
       "state": "playing",
@@ -26,6 +26,8 @@
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
+      "pendingDraw": null,
+      "queuedMove": null,
       "result": null,
       "legalMoves": [
         {
@@ -109,11 +111,22 @@
           "to": "h3"
         }
       ],
+      "offerDrawAvailable": true,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {
         "white": "Ada",
         "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 0
+        },
+        "ready": null,
+        "result": null
       }
     }
   }

@@ -218,15 +218,15 @@ class OnlineCubeBoardTest {
     }
 
     @Test
-    fun theFinishedBoardOffersJoinAnotherGameAndHomeInTheAnswerRow() {
-        show(declined(offered(playing(Side.White))))
+    fun theMatchOverBoardOffersJoinAnotherMatchAndHomeInTheAnswerRow() {
+        show(endingTheMatch(declined(offered(playing(Side.White)))))
 
-        board.awaitStatus("Game over. You win 1 point. Black declined your double.")
+        board.awaitStatus("Game over. You won the match. Black declined your double.")
         board.cube().assertContentDescriptionEquals("Final stake 1, to you.")
         assertInside("cube", "strip-White")
         rule.onNodeWithText("Resign").assertIsNotEnabled()
         rule.onNodeWithText("More").assertIsEnabled()
-        assertBelow("Join another game", "actions")
+        assertBelow("Join another match", "actions")
         rule.onNodeWithText("Home").performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1, homeTaps) }
     }
@@ -376,10 +376,13 @@ class OnlineCubeBoardTest {
         .put("nextDoubler", "black")
         .put("pendingDouble", JSONObject.NULL)
 
-    /** [game] after Black declined White's double: White wins the old stake. */
+    /**
+     * [game] after Black declined White's double: White wins the old stake, and the match waits
+     * for both Players' Next game.
+     */
     private fun declined(game: JSONObject) = JSONObject(game.toString())
         .put("revision", game.getLong("revision") + 1)
-        .put("state", "finished")
+        .put("state", "betweenGames")
         .put("pendingDouble", JSONObject.NULL)
         .put("legalMoves", JSONArray())
         .put(
@@ -387,6 +390,21 @@ class OnlineCubeBoardTest {
             JSONObject().put("winner", "white").put("reason", "doubleDeclined")
                 .put("awardHalfPoints", JSONObject().put("white", 2).put("black", 0))
         )
+        .also {
+            it.getJSONObject("match")
+                .put("ready", JSONObject().put("white", false).put("black", false))
+                .put("scoreHalfPoints", JSONObject().put("white", 2).put("black", 0))
+        }
+
+    /** The [finished] game took White to 15: the match is over, and White won it. */
+    private fun endingTheMatch(finished: JSONObject) = JSONObject(finished.toString())
+        .put("state", "matchOver")
+        .also {
+            it.getJSONObject("match")
+                .put("ready", JSONObject.NULL)
+                .put("scoreHalfPoints", JSONObject().put("white", 30).put("black", 0))
+                .put("result", JSONObject().put("winner", "white").put("reason", "targetReached"))
+        }
 
     /** Waits, at most five seconds, for the band above's headline to read [text]. */
     private fun awaitHeadline(text: String) = rule.waitUntil(BoardHarness.TIMEOUT) {

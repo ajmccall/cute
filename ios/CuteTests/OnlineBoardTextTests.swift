@@ -13,6 +13,7 @@ import Testing
     @Test func theOpponentIdentityNamesTheCapturedOpponentAndColour() {
         #expect(OnlineBoardText.opponentIdentity(name: "Grace", side: .black) == "Grace is Black")
         #expect(OnlineBoardText.opponentIdentity(name: "Ada", side: .white) == "Ada is White")
+        #expect(OnlineBoardText.opponentIdentity(name: "Ada", side: .black) == "Ada is Black")
     }
 
     @Test(arguments: [
@@ -26,6 +27,7 @@ import Testing
         (GameResult.win(.black, .checkmate), PieceColor.white, "Checkmate."),
         (GameResult.draw(.stalemate), PieceColor.white, "Stalemate."),
         (GameResult.draw(.insufficientMaterial), PieceColor.black, "Insufficient material."),
+        (GameResult.draw(.agreement), PieceColor.white, "Draw agreed."),
     ])
     func theReasonLineNamesTheOpponentByColourAndThisPlayerAsYou(result: GameResult, seat: PieceColor, text: String) {
         #expect(OnlineBoardText.reason(result, seat: seat) == text)
@@ -45,5 +47,35 @@ import Testing
     @Test func theTakeCaptionSaysYouForThisPhonesPlayer() {
         #expect(OnlineBoardText.took(.black, stake: 8, seat: .black) == "You took 8")
         #expect(OnlineBoardText.took(.black, stake: 8, seat: .white) == "Black took 8")
+    }
+
+    @Test func theMatchResultDistinguishesReachingTheTargetFromConcession() {
+        #expect(OnlineBoardText.matchResult(.targetReached(winner: .white), seat: .white) == "You won the match")
+        #expect(OnlineBoardText.matchResult(.targetReached(winner: .white), seat: .black) == "You lost the match")
+        #expect(OnlineBoardText.matchResult(.targetReached(winner: nil), seat: .black) == "Match drawn")
+        #expect(OnlineBoardText.matchResult(.concession(winner: .black), seat: .black) == "You won by concession")
+        #expect(OnlineBoardText.matchResult(.concession(winner: .black), seat: .white) == "You conceded the match")
+    }
+
+    @Test func theDrawOfferCopyNamesTheSide() {
+        #expect(OnlineBoardText.drawOffered(offerer: .white) == "White offered a draw.")
+        #expect(OnlineBoardText.drawOffered(offerer: .black) == "Black offered a draw.")
+        #expect(OnlineBoardText.offerDrawAction == "Offer draw")
+        #expect(OnlineBoardText.acceptDrawAction == "Accept draw")
+        #expect(OnlineBoardText.declineDrawAction == "Decline draw")
+        #expect(OnlineBoardText.drawDeclined == "Draw declined.")
+        #expect(OnlineBoardText.queueMoveTooLate == "Draw declined. Your move wasn’t played.")
+    }
+
+    @Test func theQueuedMoveCopyIdentifiesSquaresAndAnyPromotion() {
+        let move = Move(from: Square("g1")!, to: Square("f3")!)
+        #expect(OnlineBoardText.moveDescription(move) == "g1 to f3")
+        #expect(OnlineBoardText.queuedMove(move) == "Move queued: g1 to f3.")
+        let promotion = Move(from: Square("a7")!, to: Square("a8")!, promotion: .knight)
+        #expect(OnlineBoardText.moveDescription(promotion) == "a7 to a8, promote to knight")
+        #expect(OnlineBoardText.queuedMove(promotion) == "Move queued: a7 to a8, promote to knight.")
+        #expect(OnlineBoardText.queueMoveAction == "Queue move")
+        #expect(OnlineBoardText.queueConfirmationEffect
+                == "It will play if your opponent declines the draw. You can’t change it after queuing.")
     }
 }

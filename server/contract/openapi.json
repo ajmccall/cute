@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cute online game API",
-    "version": "2.0.0",
-    "description": "HTTPS only. All responses are no-store. One credential type: the Player token, a 32-byte random bearer secret. The active Player row stores only digest(token, 32); an accepted-exchange receipt retains the original reply for exact idempotent retry only and cannot authenticate."
+    "version": "4.0.0",
+    "description": "HTTPS only. All responses are no-store. Online play pairs Players for one first-to-15 match. /v1 preserves the existing routes; wire contract version 4 adds draw offers, seat-specific private queued moves and the awaitingDraw state to match snapshots and actions. Authenticate with the Player bearer token from POST /v1/sessions."
   },
   "servers": [
     {
@@ -27,7 +27,7 @@
     "/v1/sessions": {
       "post": {
         "summary": "Sign in with a Google ID token",
-        "description": "Verifies the Google ID token signature against cached Google signing keys, issuer, audience, expiry and nonce claim. The Google subject is the Player key, never email. The nonce is the idempotency key: an exact retry with the same ID token replays the original reply and playerToken without rotating the session; a different ID token using an already-used nonce is 401 invalidCredential. The newest successful sign-in owns the only active Player token; older tokens receive 401 invalidCredential. The Player credential row stores only digest(token, 32); the accepted-exchange receipt is a separate nonce-keyed record that retains the exact original reply solely for idempotent replay and cannot authenticate. Receipts are retained after supersession or sign-out, so an exact retry can still return the original reply while its old playerToken remains invalid. A removed retained game is reported as game null here; apps refresh via GET /v1/me/game for authoritative absence or removal.",
+        "description": "Verifies the Google ID token signature against cached Google signing keys, issuer, audience, expiry and nonce claim. The Google subject is the Player key, never email. The nonce is the idempotency key: an exact retry with the same ID token replays the original reply and playerToken without rotating the session; a different ID token using an already-used nonce is 401 invalidCredential. The newest successful sign-in owns the only active Player token; older tokens receive 401 invalidCredential. The Player credential row stores only digest(token, 32); the accepted-exchange receipt is a separate nonce-keyed record that retains the exact original reply solely for idempotent replay and cannot authenticate. Receipts are retained after supersession or sign-out, so an exact retry can still return the original reply while its old playerToken remains invalid. A removed retained match is reported as game null here; apps refresh via GET /v1/me/game for authoritative absence or removal.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -93,6 +93,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
@@ -113,17 +116,20 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
     },
     "/v1/me/game": {
       "get": {
-        "summary": "Look up the signed-in Player’s current game",
-        "description": "Authenticates the Player token first and gates game access on a confirmed name. Returns 200 {game:null} only for confirmed absence, or 410 gameRemoved, gameExpired or gameCancelled for a removed game; never 404. Waiting, playing, awaiting-double, awaiting-automatic and finished games return the latest confirmed seat-specific snapshot, including captured Seat names.",
+        "summary": "Look up the signed-in Player’s current match",
+        "description": "Authenticates the Player and requires a confirmed name. Returns game:null only for confirmed absence. Removal is 410 gameRemoved, gameExpired or gameCancelled, never 404. Waiting, active (including between games) and completed matches return the latest seat-specific snapshot. When the opponent joins again, the retained final board and result do not change.",
         "responses": {
           "200": {
-            "description": "Confirmed current game or confirmed absence",
+            "description": "Confirmed match snapshot or confirmed absence",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -211,14 +217,17 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
     },
     "/v1/me/game/actions": {
       "post": {
-        "summary": "Submit or retry an action in the Player’s current game",
-        "description": "Authenticates the Player before game lookup. Receipt lookup precedes revision checking and is keyed by Player; an exact retry returns its original acceptedRevision with the original game’s latest snapshot. Same actionId with different content is actionIdReused. Stale actions cannot be reapplied to a newer position. answerAutomatic binds to its decisionId instead of expectedRevision, so the other seat answering first cannot invalidate an otherwise eligible answer; a committed answer cannot be replaced and another decision id is rejected with staleRevision.",
+        "summary": "Submit or retry a game or match action",
+        "description": "Authenticate and check this Player’s accepted action receipt before testing gameId or expectedRevision. An identical retry returns the original acceptedRevision and that match’s latest game and seat, possibly after a swap. The same actionId with changed content returns actionIdReused. A new action must name the current game and expected revision. answerAutomatic matches the live decisionId instead of the revision; nextGame is eligible once per Player for this finished game and the other Player’s readiness alone does not stale it. Both ready starts one new game with swapped seats. leaveMatch concedes an active paired match without awarding an unfinished game or revealing a private automatic answer. Retry the identical request after an uncertain response. Draw offers: offerDraw opens an offer only for the seat on move in playing, at most once that turn; pendingDraw shows {offerer, responder} to both seats while state is awaitingDraw. Only the offerer may queue one legal move with queueMove (from/to and promotion when required); the private queue commits with its receipt without advancing the shared revision, and queuedMove and the offerer’s legalMoves are seat-specific so the responder’s reads, replies and retries never change or disclose whether a move is queued. Only the responder may acceptDraw or declineDraw, including from a view read before the queue committed since the revision is unchanged. acceptDraw ends the game as agreedDraw on the unchanged board and awards half the stake to each. declineDraw plays the offerer’s queued move once, with ordinary endings and automatic-double checks, or leaves the offerer on move without the offer available again that turn. A queue request after decline is 409 staleRevision when its revision is stale, otherwise 422 actionNotAllowed, and never plays as an ordinary move. leaveMatch during awaitingDraw concedes without playing or showing any queued move.",
         "requestBody": {
           "required": true,
           "content": {
@@ -337,14 +346,17 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
     },
     "/v1/me/joins": {
       "post": {
-        "summary": "Join oldest waiting game or create one",
-        "description": "Authenticates the Player and requires a confirmed name. Persist joinId before sending and retry the same request after an uncertain reply; receipts are keyed by Player and survive restart. A registered Player whose latest game is waiting, playing, awaitingDouble or awaitingAutomatic gets 409 activeGame; a finished or removed game does not block a fresh join and leaves the opponent’s final board intact. Matching serializes joins, expires unmatched games at their persisted 24-hour deadline and assigns the oldest eligible waiter, breaking equal creation times by creation order. Otherwise it creates a waiting game with a randomly selected creator colour, standard opening, stake one and revision zero. Matching increments revision once. A join reply carries the requesting Player’s seat and snapshot with captured Seat names; it never reveals a prospective opponent.",
+        "summary": "Join the oldest eligible waiting match or create one",
+        "description": "Authenticate and require a confirmed name. Exact retry by Player and joinId returns the original match’s latest snapshot and requesting Player’s seat, including after a colour swap or restart. A waiting or active match, including between games, blocks a new join with activeGame; a completed or removed match does not. One queue chooses the oldest eligible waiting match, breaking ties by creation order, or creates one with a random creator colour, zero score, standard opening and stake one. Unmatched entries expire after 24 hours. Matching increments revision and starts immediately.",
         "requestBody": {
           "required": true,
           "content": {
@@ -463,14 +475,17 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
     },
     "/v1/me/cancel-waiting": {
       "post": {
-        "summary": "Cancel a waiting game or learn matching won",
-        "description": "Authenticates the Player before game lookup. Only the waiting game creator may cancel. Persist cancelId before sending; retry the identical request after an uncertain reply. Cancellation and matching resolve atomically in one transaction: cancellation returns {outcome:\"cancelled\"} and no opponent can join, or matching won and {outcome:\"matched\", seat, game} returns the current snapshot. A cancellation receipt is keyed by Player and survives restart. Other Players cannot cancel another Player’s waiting game.",
+        "summary": "Cancel a waiting match or learn matching won",
+        "description": "Authenticate the Player. The waiting creator can cancel; cancellation and matching are atomic. Retry the identical cancelId after a lost reply. Committed cancellation returns cancelled; if matching won, the receipt returns matched and the original match’s latest snapshot with the requesting Player’s current seat. Receipts are Player-scoped and survive restart.",
         "requestBody": {
           "required": true,
           "content": {
@@ -571,6 +586,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
@@ -578,7 +596,7 @@
     "/v1/me/name": {
       "put": {
         "summary": "Choose or change the Player’s name",
-        "description": "Authenticates the Player token first. Normalises with Unicode NFKC, trims and collapses whitespace, and accepts 1–20 grapheme clusters containing at least one letter or digit; only letters, combining marks, digits, space, hyphen-minus, straight or typographic apostrophe and full stop are allowed, and control, format, separator and other characters are rejected with 422 invalidName. Uniqueness is enforced after normalisation, Unicode case folding and whitespace collapse; another Player’s name returns 409 nameTaken. The name is never put in a URL, log or error. A rename never changes captured Seat names. A removed retained game is reported as game null here; apps refresh via GET /v1/me/game.",
+        "description": "Authenticates the Player token first. Normalises with Unicode NFKC, trims and collapses whitespace, and accepts 1–20 grapheme clusters containing at least one letter or digit; only letters, combining marks, digits, space, hyphen-minus, straight or typographic apostrophe and full stop are allowed, and control, format, separator and other characters are rejected with 422 invalidName. Uniqueness is enforced after normalisation, Unicode case folding and whitespace collapse; another Player’s name returns 409 nameTaken. The name is never put in a URL, log or error. A rename never changes captured Seat names. A removed retained match is reported as game null here; apps refresh via GET /v1/me/game.",
         "requestBody": {
           "required": true,
           "content": {
@@ -679,6 +697,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
@@ -730,14 +751,17 @@
       "Game": {
         "type": "object",
         "additionalProperties": false,
-        "description": "Seat-specific game snapshot. seat is the requesting Player’s seat. names are the names captured when each occupied Seat was taken; an open Seat is null and a waiting snapshot never reveals a prospective opponent.",
+        "description": "Current game and match for the authenticated Player. seat, names and match colour keys use the current game’s seats; the same two Players keep their captured names and points as seats swap. pendingDraw is shared; queuedMove is the requesting Player’s own confirmed queued move and is always null for the opponent, who must not learn whether one exists. During awaitingDraw legalMoves lists the offerer’s legal destinations until a move is queued and is empty for the responder.",
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid",
+            "description": "Unique ID of this game. Send as gameId with every action."
           },
           "revision": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "Committed revision, increasing across games within the same match."
           },
           "seat": {
             "$ref": "#/components/schemas/Color"
@@ -749,8 +773,11 @@
               "playing",
               "awaitingDouble",
               "awaitingAutomatic",
-              "finished"
-            ]
+              "awaitingDraw",
+              "betweenGames",
+              "matchOver"
+            ],
+            "description": "awaitingDraw keeps the committed position while only the offerer may queue one private move and only the responder may accept or decline. betweenGames retains a finished game until both Players are ready; matchOver retains the last board with no further game or match actions."
           },
           "fen": {
             "type": [
@@ -844,6 +871,42 @@
               {
                 "type": "null"
               }
+            ],
+            "description": "The live voluntary double while state is awaitingDouble, otherwise null. The current stake is the old stake until Take commits."
+          },
+          "pendingDraw": {
+            "description": "The open draw offer while state is awaitingDraw, otherwise null. Both seats see the same offerer and responder; it never records whether a move is queued.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "offerer": {
+                    "$ref": "#/components/schemas/Color"
+                  },
+                  "responder": {
+                    "$ref": "#/components/schemas/Color"
+                  }
+                },
+                "required": [
+                  "offerer",
+                  "responder"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queuedMove": {
+            "description": "The requesting Player’s own confirmed queued move while awaitingDraw, otherwise null. It is always null for the responder, so an opponent cannot learn the move or whether one is queued from any read, action reply or retry. It commits privately without advancing the shared revision.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Move"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "result": {
@@ -872,7 +935,8 @@
                       "resignation",
                       "doubleDeclined",
                       "opponentStopped",
-                      "bothStopped"
+                      "bothStopped",
+                      "agreedDraw"
                     ]
                   },
                   "awardHalfPoints": {
@@ -909,7 +973,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Move"
-            }
+            },
+            "description": "Moves for the requesting seat only: its own moves when it has the turn in playing, or the offerer’s legal destinations in awaitingDraw before a queued move is confirmed; otherwise []. Promotion options are separate moves."
+          },
+          "offerDrawAvailable": {
+            "type": "boolean",
+            "description": "True only when the requesting Player may submit offerDraw now: state playing, that seat is on move, and it has not already offered this turn. After a decline without a queued move the offerer remains on move with this false until the turn ends."
           },
           "pendingAutomatic": {
             "description": "The live automatic decision while state is awaitingAutomatic, otherwise null. yourAnswer is the requesting seat’s committed answer, never the opponent’s.",
@@ -1070,6 +1139,9 @@
               "white",
               "black"
             ]
+          },
+          "match": {
+            "$ref": "#/components/schemas/Match"
           }
         },
         "required": [
@@ -1083,11 +1155,15 @@
           "stake",
           "nextDoubler",
           "pendingDouble",
+          "pendingDraw",
+          "queuedMove",
           "result",
           "legalMoves",
+          "offerDrawAvailable",
           "pendingAutomatic",
           "automaticOutcome",
-          "names"
+          "names",
+          "match"
         ]
       },
       "Action": {
@@ -1123,10 +1199,61 @@
                   "bishop",
                   "knight"
                 ]
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
               }
             },
             "required": [
               "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind",
+              "from",
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "queueMove"
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^[a-h][1-8]$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[a-h][1-8]$"
+              },
+              "promotion": {
+                "type": "string",
+                "enum": [
+                  "queen",
+                  "rook",
+                  "bishop",
+                  "knight"
+                ]
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
               "expectedRevision",
               "kind",
               "from",
@@ -1147,10 +1274,15 @@
               },
               "kind": {
                 "const": "offerDouble"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
               }
             },
             "required": [
               "actionId",
+              "gameId",
               "expectedRevision",
               "kind"
             ]
@@ -1169,10 +1301,15 @@
               },
               "kind": {
                 "const": "take"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
               }
             },
             "required": [
               "actionId",
+              "gameId",
               "expectedRevision",
               "kind"
             ]
@@ -1191,10 +1328,96 @@
               },
               "kind": {
                 "const": "decline"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
               }
             },
             "required": [
               "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "offerDraw"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "acceptDraw"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "declineDraw"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
               "expectedRevision",
               "kind"
             ]
@@ -1213,10 +1436,15 @@
               },
               "kind": {
                 "const": "resign"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
               }
             },
             "required": [
               "actionId",
+              "gameId",
               "expectedRevision",
               "kind"
             ]
@@ -1246,14 +1474,73 @@
                   "continue",
                   "stop"
                 ]
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
               }
             },
             "required": [
               "actionId",
+              "gameId",
               "expectedRevision",
               "kind",
               "decisionId",
               "answer"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "nextGame"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "const": "leaveMatch"
+              },
+              "gameId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "actionId",
+              "gameId",
+              "expectedRevision",
+              "kind"
             ]
           }
         ]
@@ -1343,7 +1630,7 @@
         "required": [
           "game"
         ],
-        "description": "game is null only for confirmed absence: a Player with no retained game. A removed game is an authenticated 410 error, not null."
+        "description": "game is null only for confirmed absence: a Player with no retained match. Removal is an authenticated 410 error, not null."
       },
       "NameRequest": {
         "type": "object",
@@ -1424,12 +1711,13 @@
           "seat",
           "acceptedRevision",
           "game"
-        ]
+        ],
+        "description": "acceptedRevision is the original action commit within the match. seat and game describe the latest snapshot of the receipt’s match, not necessarily the game or seat at action submission."
       },
       "Cancellation": {
         "type": "object",
         "additionalProperties": false,
-        "description": "cancelled means the game is no longer matchable; matched means matching won and the included seat and current game must be shown.",
+        "description": "cancelled means the match is no longer joinable; matched returns the authenticated Player’s current seat and snapshot for the match where matching won.",
         "properties": {
           "outcome": {
             "type": "string",
@@ -1493,13 +1781,136 @@
               "gameCancelled",
               "activeGame",
               "nameTaken",
-              "invalidName"
+              "invalidName",
+              "internalError"
             ]
           }
         },
         "required": [
           "error"
         ]
+      },
+      "Match": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable ID of this match across games."
+          },
+          "target": {
+            "type": "integer",
+            "const": 15,
+            "description": "Target in whole points."
+          },
+          "scoreHalfPoints": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "white": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "black": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "white",
+              "black"
+            ],
+            "description": "Points by current colour in units of half a point."
+          },
+          "ready": {
+            "description": "Readiness for this completed game, present only between games.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "white": {
+                    "type": "boolean"
+                  },
+                  "black": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "white",
+                  "black"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "winner": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "white",
+                      "black",
+                      null
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "targetReached",
+                      "concession"
+                    ]
+                  }
+                },
+                "required": [
+                  "winner",
+                  "reason"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless the match is over. At the target the higher score wins, or winner is null for equal scores. A concession awards the match to the opponent without changing the score."
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "scoreHalfPoints",
+          "ready",
+          "result"
+        ]
+      }
+    },
+    "responses": {
+      "InternalError": {
+        "description": "internalError; commit may be unconfirmed. Retry any unresolved request unchanged.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "const": "no-store"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     }
   }

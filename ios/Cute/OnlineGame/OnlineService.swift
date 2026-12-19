@@ -2,6 +2,7 @@ import Foundation
 
 struct OnlineAction: Codable, Equatable {
     let actionId: String
+    let gameId: String
     let expectedRevision: Int
     let kind: String
     let from: String?
@@ -46,7 +47,7 @@ enum OnlineServiceError: Error {
     case server(status: Int, code: String?)
 }
 
-/// The HTTPS routes of the shared contract (server/contract/openapi.json, version 2.0.0). One credential type:
+/// The HTTPS routes of the shared contract (server/contract/openapi.json, version 4.0.0). One credential type:
 /// the Player token from `POST /v1/sessions`.
 struct OnlineService {
     let baseURL: URL

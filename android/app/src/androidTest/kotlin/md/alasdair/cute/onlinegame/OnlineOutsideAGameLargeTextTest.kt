@@ -22,6 +22,7 @@ import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.DisplaySettings
 import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.data.PendingStep
 import md.alasdair.cute.onlinegame.data.PendingUi
 import md.alasdair.cute.onlinegame.data.SignedInGame
@@ -59,7 +60,15 @@ class OnlineOutsideAGameLargeTextTest {
         var state by mutableStateOf<OnlineEntryState>(OnlineEntryState.SignedOut())
         rule.setContent { SmallPhone(fontScale = null) { OnlineEntryScreen(state) } }
         val finished = Snapshot(
-            "game", 1, Snapshot.State.Finished, positionFromFen(START), false, 1, null,
+            "game",
+            OnlineMatch(
+                "match",
+                MatchScore.TARGET,
+                MatchScore.Zero,
+                null,
+                MatchResult(Side.White, MatchResult.Reason.Concession)
+            ),
+            1, Snapshot.State.MatchOver, positionFromFen(START), false, 1, null,
             Captures.None, emptyList()
         )
         for (shown in listOf(

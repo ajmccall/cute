@@ -1,13 +1,18 @@
 import SwiftUI
 
-/// Join game (design 1.5 and 1.7): while the join is checked, Join game pauses in place; a join that may not have
+/// Join match (design 1.5 and 1.7): while the join is checked, Join match pauses in place; a join that may not have
 /// arrived shows the white notice with Retry. Once a game is confirmed, this screen becomes its waiting screen or board.
 struct OnlineJoinScreen: View {
     let access: OnlineAccess
-    @State private var showBoard = false
+    @State private var board: OnlineGame?
     @State private var started = false
-    @State private var startedGameID: String?
+    @State private var previousMatchID: String?
     @Environment(\.scenePhase) private var scenePhase
+
+    init(access: OnlineAccess, game: OnlineGame? = nil) {
+        self.access = access
+        _board = State(initialValue: game)
+    }
 
     var body: some View {
         Group {
@@ -15,20 +20,25 @@ struct OnlineJoinScreen: View {
                 SignedOutMessage(notice: notice)
             } else if case .signedOut = access.status {
                 EmptyView()
-            } else if showBoard, let game = access.signedInGame {
-                OnlineBoardScreen(game: game, access: access)
+            } else if let board {
+                OnlineBoardScreen(game: board) {
+                    previousMatchID = board.id
+                    started = false
+                    self.board = nil
+                }
+                .id(board.id)
             } else {
-                OutsideGameScreen(String(localized: "Join game")) {
+                OutsideGameScreen(String(localized: "Join match")) {
                     statusContent
                 } buttons: {
                     nextStep
                 }
                 .task {
                     if !started {
-                        startedGameID = access.signedInGame?.id
+                        previousMatchID = access.signedInGame?.id ?? previousMatchID
                         started = true
+                        await join()
                     }
-                    await join()
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active else { return }
@@ -37,8 +47,8 @@ struct OnlineJoinScreen: View {
             }
         }
         .onChange(of: access.signedInGame?.id) { _, id in
-            guard let id, id != startedGameID, access.signedInGame != nil else { return }
-            showBoard = true
+            guard let id, id != previousMatchID, board == nil else { return }
+            board = access.signedInGame
         }
     }
 
@@ -93,7 +103,7 @@ struct OnlineJoinScreen: View {
     @ViewBuilder private var nextStep: some View {
         switch step {
         case .checking:
-            Button("Join game") {}
+            Button("Join match") {}
                 .primaryButton()
                 .disabled(true)
         case .notConfirmed, .unreachable(retrySignIn: false):
@@ -103,7 +113,7 @@ struct OnlineJoinScreen: View {
             Button("Retry") { Task { await access.retrySignIn() } }
                 .primaryButton()
         case .gone:
-            Button("Join game") { Task { await join() } }
+            Button("Join match") { Task { await join() } }
                 .primaryButton()
         case .none:
             EmptyView()
@@ -112,8 +122,8 @@ struct OnlineJoinScreen: View {
 
     private func join() async {
         await access.join()
-        if let game = access.signedInGame, game.id != startedGameID {
-            showBoard = true
+        if let game = access.signedInGame, game.id != previousMatchID {
+            board = game
         }
     }
 

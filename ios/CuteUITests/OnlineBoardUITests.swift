@@ -3,7 +3,12 @@ import XCTest
 final class OnlineBoardUITests: XCTestCase {
     @MainActor func testWaitingPlayerSeesCapturedIdentityAndCanCancel() throws {
         let waiting = try fixtureReply("lookup-waiting")
-        let joinWaiting = try fixtureReply("join-waiting")
+        var fresh = try snapshot("join-waiting")
+        var match = try XCTUnwrap(fresh["match"] as? [String: Any])
+        match["id"] = "new-match"
+        fresh["match"] = match
+        fresh["id"] = "new-game"
+        let joinWaiting: [String: Any] = ["seat": "white", "game": fresh]
         let app = XCUIApplication()
         app.launchEnvironment = [
             "CUTE_UITEST_GAME_FILE": "cancel-\(UUID().uuidString).json",
@@ -14,7 +19,7 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
             "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinWaiting),
         ]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online game"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
         XCTAssertFalse(app.staticTexts["Grace is Black"].exists, "A waiting snapshot exposes no prospective opponent")
@@ -23,9 +28,9 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(cancel.wait(for: \.isEnabled, toEqual: true, timeout: 10), "Cancel waiting is live once the game is current")
         cancel.tap()
         XCTAssertTrue(app.staticTexts["Your waiting game was cancelled."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Join game"].exists)
+        XCTAssertTrue(app.buttons["Join match"].exists)
         try app.performAccessibilityAudit()
-        app.buttons["Join game"].tap()
+        app.buttons["Join match"].tap()
         XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
     }
@@ -45,10 +50,10 @@ final class OnlineBoardUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply),
         ]
         app.launch(); app.staticTexts["Online play"].tap()
-        XCTAssertTrue(app.staticTexts["This game is no longer available."].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Resume online game"].exists)
+        XCTAssertTrue(app.staticTexts["This match is no longer available."].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
-        app.buttons["Join game"].tap()
+        app.buttons["Join match"].tap()
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.textFields["Invite"].exists)
@@ -70,9 +75,9 @@ final class OnlineBoardUITests: XCTestCase {
         ]
         app.launch(); app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Resume online game"].exists)
+        XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
-        app.buttons["Join game"].tap()
+        app.buttons["Join match"].tap()
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.textFields["Invite"].exists)
@@ -235,10 +240,10 @@ final class OnlineBoardUITests: XCTestCase {
     @MainActor func testDecliningByDraggingTheCubeBackFinishesTheGameAtTheOldStake() throws {
         let board = BoardRobot()
         let offered = try BoardRobot.onlineGame(seat: "black", Self.offeredBy("white").merging(["stake": 4]) { $1 })
-        let declined = try BoardRobot.onlineGame(seat: "black", [
-            "revision": 3, "stake": 4, "state": "finished", "legalMoves": [[String: String]](),
+        let declined = try betweenGames(BoardRobot.onlineGame(seat: "black", [
+            "revision": 3, "stake": 4, "legalMoves": [[String: String]](),
             "result": ["winner": "white", "reason": "doubleDeclined", "awardHalfPoints": ["white": 8, "black": 0]],
-        ])
+        ]), award: ["white": 8, "black": 0])
         try board.launchOnline(offered, action: declined)
         board.expectStatus("White doubles to 8.")
         board.dragCube(to: board.strip("White"))
@@ -246,19 +251,19 @@ final class OnlineBoardUITests: XCTestCase {
         board.expectCube("Final stake 4, to White.")
         XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
         board.expectHaptics(1)
-        // The finished board takes no game actions; the next steps are in the answer row.
+        // The finished board takes no game actions; the match's next steps are in the answer row.
         XCTAssertFalse(board.resign.isEnabled)
-        XCTAssertGreaterThan(board.app.buttons["Join another game"].frame.minY, board.resign.frame.maxY)
-        XCTAssertTrue(board.app.buttons["Home"].exists)
+        XCTAssertGreaterThan(board.app.buttons["Next game"].frame.minY, board.resign.frame.maxY)
+        XCTAssertTrue(board.app.buttons["Leave match"].exists)
         try board.auditAccessibility()
     }
 
     @MainActor func testTheOfferersPhoneShowsTheDeclineAsAWin() throws {
         let board = BoardRobot()
-        try board.launchOnline(BoardRobot.onlineGame([
-            "stake": 4, "state": "finished", "legalMoves": [[String: String]](),
+        try board.launchOnline(betweenGames(BoardRobot.onlineGame([
+            "stake": 4, "legalMoves": [[String: String]](),
             "result": ["winner": "white", "reason": "doubleDeclined", "awardHalfPoints": ["white": 8, "black": 0]],
-        ]))
+        ]), award: ["white": 8, "black": 0]))
         board.expectStatus("Game over. You win 4 points. Black declined your double.")
         board.expectCube("Final stake 4, to you.")
         XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
@@ -313,7 +318,7 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(board.moreButton.isEnabled)
         XCTAssertFalse(board.app.buttons["Take"].exists)
         XCTAssertFalse(board.app.buttons["Retry"].exists)
-        XCTAssertFalse(board.app.buttons["Join another game"].exists)
+        XCTAssertFalse(board.app.buttons["Join another match"].exists)
     }
 
     @MainActor func testPromotionOpensOnTheBoardWithCancelInTheAnswerRow() throws {
@@ -345,17 +350,17 @@ final class OnlineBoardUITests: XCTestCase {
 
     @MainActor func testFinishedDrawShowsNamesAwardAndNoGameActions() throws {
         let board = BoardRobot()
-        try board.launchOnline(BoardRobot.onlineGame([
-            "state": "finished", "fen": "4k3/8/8/8/8/8/8/4K3 w - - 0 1", "legalMoves": [[String: String]](),
+        try board.launchOnline(betweenGames(BoardRobot.onlineGame([
+            "fen": "4k3/8/8/8/8/8/8/4K3 w - - 0 1", "legalMoves": [[String: String]](),
             "result": ["winner": NSNull(), "reason": "insufficientMaterial", "awardHalfPoints": ["white": 1, "black": 1]],
-        ]))
+        ]), award: ["white": 1, "black": 1]))
         board.expectStatus("Game over. Draw: half a point each. Insufficient material.")
         board.expectText("strip-black", "Grace is Black")
         board.expectText("strip-white", "You, White")
         board.expectText("captures-white", "Captured by White: none")
         board.expectText("captures-black", "Captured by Black: none")
         XCTAssertFalse(board.resign.isEnabled)
-        XCTAssertFalse(board.app.buttons["Next game"].exists)
+        XCTAssertTrue(board.app.buttons["Next game"].exists)
         try board.auditAccessibility()
     }
 

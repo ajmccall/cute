@@ -136,11 +136,91 @@ enum OnlineBoardText {
 
     // MARK: Next steps and More
 
-    static var joinAnother: String { String(localized: "Join another game") }
+    static var joinAnother: String { String(localized: "Join another match") }
     static var home: String { String(localized: "Home") }
+    static var nextGame: String { String(localized: "Next game") }
+    static var leaveMatch: String { String(localized: "Leave match") }
     /// More's Settings row, not a switch: its value and description.
     static var automaticAlwaysOn: String { String(localized: "Always on") }
     static var automaticAlwaysOnDescription: String { String(localized: "Always on in online games.") }
+
+    // MARK: Match
+
+    /// The match result's headline at match over: by reaching the target, or by concession (online-game#C48).
+    static func matchResult(_ result: OnlineMatch.Result, seat: PieceColor) -> String {
+        switch result {
+        case .targetReached(let winner):
+            guard let winner else { return String(localized: "Match drawn") }
+            return winner == seat ? String(localized: "You won the match") : String(localized: "You lost the match")
+        case .concession(let winner):
+            return winner == seat ? String(localized: "You won by concession") : String(localized: "You conceded the match")
+        }
+    }
+
+    /// The headline between games once your Next game is confirmed.
+    static var waitingForOpponent: String { String(localized: "Waiting for your opponent") }
+
+    /// A Player's readiness between games, by captured name.
+    static func readiness(for player: String, isReady: Bool) -> String {
+        if isReady { return String(localized: "\(player) ready") }
+        return String(localized: "\(player) not ready")
+    }
+
+    /// Leave match's confirmation: its question and consequence; the eyebrow and action are Leave match.
+    static var confirmLeaveMatchQuestion: String { String(localized: "Leave this match?") }
+    static var confirmLeaveMatchConsequence: String {
+        String(localized: "You will lose the match. No points are awarded for an unfinished game.")
+    }
+
+    // MARK: Draw offer and private queue
+
+    static var offerDrawAction: String { String(localized: "Offer draw") }
+    static var acceptDrawAction: String { String(localized: "Accept draw") }
+    static var declineDrawAction: String { String(localized: "Decline draw") }
+
+    /// Who offered the draw: the recipient's headline.
+    static func drawOffered(offerer: PieceColor) -> String {
+        let side = BoardText.side(offerer)
+        return String(localized: "\(side) offered a draw.")
+    }
+
+    /// The offerer's own turn after the recipient declined with no queued move.
+    static var drawDeclined: String { String(localized: "Draw declined.") }
+
+    /// A late queue request rejected after the recipient declined while the offerer can still move.
+    static var queueMoveTooLate: String { String(localized: "Draw declined. Your move wasn’t played.") }
+
+    static var queueMoveAction: String { String(localized: "Queue move") }
+    static var queueConfirmationEffect: String {
+        String(localized: "It will play if your opponent declines the draw. You can’t change it after queuing.")
+    }
+
+    /// A move by its from/to squares and, when a pawn promotes, the chosen piece.
+    static func moveDescription(_ move: Move) -> String {
+        let from = move.from.coordinate
+        let to = move.to.coordinate
+        if let promotion = move.promotion {
+            let piece = promotionName(promotion)
+            return String(localized: "\(from) to \(to), promote to \(piece)")
+        }
+        return String(localized: "\(from) to \(to)")
+    }
+
+    /// The offerer's confirmed private queued move, never shown to the recipient.
+    static func queuedMove(_ move: Move) -> String {
+        let description = moveDescription(move)
+        return String(localized: "Move queued: \(description).")
+    }
+
+    private static func promotionName(_ kind: PieceKind) -> String {
+        switch kind {
+        case .queen: String(localized: "queen")
+        case .rook: String(localized: "rook")
+        case .bishop: String(localized: "bishop")
+        case .knight: String(localized: "knight")
+        default: String(localized: "queen")
+        }
+    }
 
     // MARK: Connection
 

@@ -1,12 +1,16 @@
 import SwiftUI
 
+/// One online match's board. Its owner, `OnlineJoinScreen`, shows a signed-out message instead and replaces the board
+/// with a fresh join when `joinMatch` is called.
 struct OnlineBoardScreen: View {
     let game: OnlineGame
-    let access: OnlineAccess
+    let joinMatch: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.goHome) private var goHome
-    @State private var joiningFreshGame = false
-    @State private var confirmingResignation = false
+    /// The game shown when Resign was tapped, which the confirmed resignation is tied to.
+    @State private var confirmingResignation: OnlineSnapshot?
+    /// The game shown when Leave match was tapped.
+    @State private var leavingMatch: OnlineSnapshot?
     @State private var showingMore = false
     @AccessibilityFocusState private var moreFocused: Bool
     @AccessibilityFocusState private var headlineFocused: Bool
@@ -15,14 +19,15 @@ struct OnlineBoardScreen: View {
 
     /// Waiting for an opponent, and a game this phone has no confirmed state for, are screens outside a game.
     private var showsBoard: Bool {
-        access.signedOutNotice == nil && game.reply != nil && game.reply?.game.state != .waiting
+        game.reply != nil && game.reply?.game.state != .waiting
     }
+
+    /// Whether a confirmation is open over the board, which pauses everything under it.
+    private var confirming: Bool { confirmingResignation != nil || leavingMatch != nil }
 
     var body: some View {
         Group {
-            if let notice = access.signedOutNotice {
-                SignedOutMessage(notice: notice)
-            } else if let reply = game.reply, reply.game.state == .waiting {
+            if let reply = game.reply, reply.game.state == .waiting {
                 OnlineWaitingScreen(game: game, reply: reply)
             } else if game.reply == nil {
                 noGameContent
@@ -43,7 +48,6 @@ struct OnlineBoardScreen: View {
             }
         }
         .namedOnBack("Online play")
-        .navigationDestination(isPresented: $joiningFreshGame) { OnlineJoinScreen(access: access) }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await game.refreshWhileVisible()
@@ -69,7 +73,7 @@ struct OnlineBoardScreen: View {
                 Button("Retry") { Task { await game.refresh() } }
                     .primaryButton()
             case .unavailable:
-                Button("Join game") { joiningFreshGame = true }
+                Button("Join match", action: joinMatch)
                     .primaryButton()
             case .checking, .unconfirmed, .current:
                 EmptyView()
@@ -80,7 +84,7 @@ struct OnlineBoardScreen: View {
     private var removalText: String {
         if game.cancelled { return String(localized: "Your waiting game was cancelled.") }
         if game.expired { return String(localized: "Your waiting game expired.") }
-        return String(localized: "This game is no longer available.")
+        return String(localized: "This match is no longer available.")
     }
 
     // MARK: Game screen
@@ -102,9 +106,13 @@ struct OnlineBoardScreen: View {
             } board: { width in
                 board(position: position, seat: reply.seat)
                     .frame(width: width, height: width)
-                    .confirmationOver(confirmingResignation) {
-                        SafeguardedControls(safeguard, key: confirmingResignation) { guarded in
-                            resignDialog(seat: reply.seat, stake: reply.game.stake, guarded)
+                    .confirmationOver(confirming) {
+                        SafeguardedControls(safeguard, key: [confirmingResignation != nil, leavingMatch != nil]) { guarded in
+                            if let snapshot = confirmingResignation {
+                                resignDialog(seat: reply.seat, snapshot: snapshot, guarded)
+                            } else if let snapshot = leavingMatch {
+                                leaveMatchDialog(snapshot: snapshot, guarded)
+                            }
                         }
                     }
             } below: {
@@ -133,7 +141,7 @@ struct OnlineBoardScreen: View {
     /// The cube, paused like the game actions while a confirmation is open.
     private var shownCube: CubeDisplay? {
         guard var cube = game.cube else { return nil }
-        if confirmingResignation { cube.control = .none }
+        if confirming { cube.control = .none }
         return cube
     }
 
@@ -162,10 +170,10 @@ struct OnlineBoardScreen: View {
             position: position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
             checked: game.checkedKing, notConfirmed: game.unconfirmedMove,
-            locked: game.isBoardLocked || confirmingResignation,
+            locked: game.isBoardLocked || confirming,
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
-            promotion: promotion, interactive: !confirmingResignation,
+            promotion: promotion, interactive: !confirming,
             tap: safeguard.screened { square in
                 if game.destinations.contains(square) {
                     Task { await game.move(to: square) }
@@ -175,13 +183,26 @@ struct OnlineBoardScreen: View {
             })
     }
 
-    private func resignDialog(seat: PieceColor, stake: Int, _ guarded: TapGuard) -> some View {
-        let close = guarded { confirmingResignation = false }
-        let consequence = BoardText.resignConsequence(winner: seat.opponent, stake: stake, endsMatch: false)
+    /// The consequence says "and the match" when the award would take the opponent to the match's target.
+    private func resignDialog(seat: PieceColor, snapshot: OnlineSnapshot, _ guarded: TapGuard) -> some View {
+        let close = guarded { confirmingResignation = nil }
+        let winner = seat.opponent
+        let endsMatch = snapshot.match[winner].halves + snapshot.stake * 2 >= snapshot.match.target * 2
+        let consequence = BoardText.resignConsequence(winner: winner, stake: snapshot.stake, endsMatch: endsMatch)
         return ConfirmDialog(eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(seat),
                              consequence: consequence, spokenConsequence: consequence,
                              actionLabel: BoardText.resignEyebrow,
-                             action: guarded { confirmingResignation = false; Task { await game.resign() } },
+                             action: guarded { confirmingResignation = nil; Task { await game.resign(snapshot) } },
+                             keepPlaying: close)
+    }
+
+    private func leaveMatchDialog(snapshot: OnlineSnapshot, _ guarded: TapGuard) -> some View {
+        let close = guarded { leavingMatch = nil }
+        let consequence = OnlineBoardText.confirmLeaveMatchConsequence
+        return ConfirmDialog(eyebrow: OnlineBoardText.leaveMatch, question: OnlineBoardText.confirmLeaveMatchQuestion,
+                             consequence: consequence, spokenConsequence: consequence,
+                             actionLabel: OnlineBoardText.leaveMatch,
+                             action: guarded { leavingMatch = nil; Task { await game.leaveMatch(snapshot) } },
                              keepPlaying: close)
     }
 
@@ -205,10 +226,10 @@ struct OnlineBoardScreen: View {
     /// Resign is a new control whenever it goes live or pauses, so a finger already on it then doesn't act when it
     /// lifts (local-game#C32); More stays live and stays the same control.
     private var actionsRow: some View {
-        let resignLive = game.canResign && !confirmingResignation
+        let resignLive = game.canResign && !confirming
         return BandButtons {
             SafeguardedControls(safeguard, key: resignLive) { guarded in
-                Button(BoardText.resignEyebrow, action: guarded { confirmingResignation = true })
+                Button(BoardText.resignEyebrow, action: guarded { confirmingResignation = game.reply?.game })
                     .disabled(!resignLive)
             }
             SafeguardedControls(safeguard, key: 0) { guarded in
@@ -259,7 +280,7 @@ struct OnlineBoardScreen: View {
                 AnswerButton(answer: take, action: guarded { Task { await game.answerDouble(take: true) } })
                 AnswerButton(answer: decline, action: guarded { Task { await game.answerDouble(take: false) } })
             }
-            .disabled(!game.canAnswerDouble || confirmingResignation)
+            .disabled(!game.canAnswerDouble || confirming)
         case let .automaticAnswers(continuing, stop):
             BandButtons {
                 AnswerButton(answer: continuing, action: guarded { Task { await game.answerAutomatic(.continuePlay) } })
@@ -276,10 +297,22 @@ struct OnlineBoardScreen: View {
                 Button(BoardText.retry, action: guarded { Task { await game.refresh() } })
                     .buttonStyle(.primaryAction)
             }
+        case let .betweenGames(nextGame):
+            BandButtons {
+                if nextGame {
+                    Button(OnlineBoardText.nextGame, action: guarded { Task { await game.startNextGame() } })
+                        .buttonStyle(.primaryAction)
+                        .disabled(!game.canStartNextGame || confirming)
+                }
+                Button(OnlineBoardText.leaveMatch, action: guarded { leavingMatch = game.reply?.game })
+                    .buttonStyle(.secondaryAction)
+                    .disabled(!game.canLeaveMatch || confirming)
+            }
         case .nextSteps:
             BandButtons {
-                Button(OnlineBoardText.joinAnother, action: guarded { joiningFreshGame = true })
+                Button(OnlineBoardText.joinAnother, action: guarded(joinMatch))
                     .buttonStyle(.primaryAction)
+                    .disabled(!game.canJoinAnotherMatch)
                 Button(OnlineBoardText.home, action: guarded { goHome() })
                     .buttonStyle(.secondaryAction)
             }

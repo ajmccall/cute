@@ -22,8 +22,14 @@ test('malformed JSON, unsupported fields and bad identifiers return stable inval
       app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(player.token), payload: { joinId: 'not-a-uuid' } }),
       app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(player.token), payload: { joinId: randomUUID(), extra: true } }),
       app.inject({ method: 'POST', url: '/v1/me/cancel-waiting', headers: auth(player.token), payload: { cancelId: 'not-a-uuid' } }),
-      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: randomUUID(), expectedRevision: 0, kind: 'resign', extra: true } }),
-      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: 'not-a-uuid', expectedRevision: 0, kind: 'resign' } }),
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: randomUUID(), expectedRevision: 0, kind: 'resign', gameId: randomUUID(), extra: true } }),
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: randomUUID(), gameId: 'not-a-uuid', expectedRevision: 0, kind: 'nextGame' } }),
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: randomUUID(), expectedRevision: 0, kind: 'leaveMatch' } }),
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: randomUUID(), gameId: randomUUID(), expectedRevision: 0, kind: 'offerDraw', extra: true } }),
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: randomUUID(), gameId: randomUUID(), expectedRevision: 0, kind: 'queueMove', from: 'e2' } }),
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: randomUUID(), gameId: randomUUID(), expectedRevision: 0, kind: 'queueMove', from: 'e2', to: 'e4', promotion: 'king' } }),
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: randomUUID(), gameId: randomUUID(), expectedRevision: 0, kind: 'acceptDraw', answer: 'yes' } }),
+      app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(player.token), payload: { actionId: 'not-a-uuid', gameId: randomUUID(), expectedRevision: 0, kind: 'resign' } }),
     ];
     for (const reply of await Promise.all(cases)) {
       assert.equal(reply.statusCode, 400);

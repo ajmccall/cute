@@ -19,16 +19,10 @@
     "Two players on separate phones using the same Wi-Fi.": {
       "extractionState": "manual"
     },
-    "Join game": {
-      "extractionState": "manual"
-    },
     "Waiting for an opponent": {
       "extractionState": "manual"
     },
     "Cancel waiting": {
-      "extractionState": "manual"
-    },
-    "Join another game": {
       "extractionState": "manual"
     },
     "Your waiting game was cancelled.": {
@@ -43,9 +37,6 @@
     "Online play": {
       "extractionState": "manual"
     },
-    "Resume online game": {
-      "extractionState": "manual"
-    },
     "Checking game…": {
       "extractionState": "manual"
     },
@@ -56,9 +47,6 @@
       "extractionState": "manual"
     },
     "Last confirmed position": {
-      "extractionState": "manual"
-    },
-    "This game is no longer available.": {
       "extractionState": "manual"
     },
     "Action not applied.": {
@@ -725,6 +713,112 @@
       "extractionState": "manual"
     },
     "Your move": {
+      "extractionState": "manual"
+    },
+    "Join match": {
+      "extractionState": "manual"
+    },
+    "Join another match": {
+      "extractionState": "manual"
+    },
+    "Resume online match": {
+      "extractionState": "manual"
+    },
+    "You won the match": {
+      "extractionState": "manual"
+    },
+    "You lost the match": {
+      "extractionState": "manual"
+    },
+    "Match drawn": {
+      "extractionState": "manual"
+    },
+    "You won by concession": {
+      "extractionState": "manual"
+    },
+    "You conceded the match": {
+      "extractionState": "manual"
+    },
+    "%@ ready": {
+      "extractionState": "manual"
+    },
+    "%@ not ready": {
+      "extractionState": "manual"
+    },
+    "Waiting for your opponent": {
+      "extractionState": "manual"
+    },
+    "Leave match": {
+      "extractionState": "manual"
+    },
+    "Leave this match?": {
+      "extractionState": "manual"
+    },
+    "You will lose the match. No points are awarded for an unfinished game.": {
+      "extractionState": "manual"
+    },
+    "This match is no longer available.": {
+      "extractionState": "manual"
+    },
+    "Offer draw": {
+      "extractionState": "manual"
+    },
+    "Accept draw": {
+      "extractionState": "manual"
+    },
+    "Decline draw": {
+      "extractionState": "manual"
+    },
+    "%@ offered a draw.": {
+      "extractionState": "manual"
+    },
+    "Draw declined.": {
+      "extractionState": "manual"
+    },
+    "Draw declined. Your move wasn’t played.": {
+      "extractionState": "manual"
+    },
+    "Queue move": {
+      "extractionState": "manual"
+    },
+    "It will play if your opponent declines the draw. You can’t change it after queuing.": {
+      "extractionState": "manual"
+    },
+    "%@ to %@, promote to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ to %2$@, promote to %3$@"
+          }
+        }
+      }
+    },
+    "%@ to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ to %2$@"
+          }
+        }
+      }
+    },
+    "Move queued: %@.": {
+      "extractionState": "manual"
+    },
+    "queen": {
+      "extractionState": "manual"
+    },
+    "rook": {
+      "extractionState": "manual"
+    },
+    "bishop": {
+      "extractionState": "manual"
+    },
+    "knight": {
       "extractionState": "manual"
     }
   },

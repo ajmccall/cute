@@ -10,6 +10,7 @@ import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.ShortPhoneTest
 import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.localgame.data.MatchScore
 
 /** The online game screen's states, from White's phone, as the service sends them. */
 internal object OnlineScreenStates {
@@ -23,12 +24,16 @@ internal object OnlineScreenStates {
         pendingDouble: PendingDouble? = null,
         result: GameResult? = null,
         pendingAutomatic: PendingAutomatic? = null,
-        automaticOutcome: AutomaticOutcome? = null
+        automaticOutcome: AutomaticOutcome? = null,
+        match: OnlineMatch = MATCH.copy(
+            ready = MatchReadiness(white = false, black = false)
+                .takeIf { state == Snapshot.State.BetweenGames }
+        )
     ) = OnlineGameState(
         game = Snapshot(
-            "game", 1, state, position, inCheck, stake, nextDoubler, CAPTURES, legalMoves,
-            pendingDouble, result, null, pendingAutomatic, automaticOutcome,
-            SeatNames("Ada", "Grace")
+            "game", match, 1, state, position, inCheck, stake, nextDoubler, CAPTURES,
+            legalMoves, pendingDouble, result = result, pendingAutomatic = pendingAutomatic,
+            automaticOutcome = automaticOutcome, names = SeatNames("Ada", "Grace")
         ),
         seat = Side.White,
         connection = Connection.Current
@@ -50,9 +55,20 @@ internal object OnlineScreenStates {
     )
 
     fun declined() = game(
-        state = Snapshot.State.Finished,
+        state = Snapshot.State.BetweenGames,
         position = AFTER_E4,
         result = GameResult(Side.Black, EndReason.DoubleDeclined)
+    )
+
+    /** You declined a double that took Black to 15: the match is over. */
+    fun declinedEndingTheMatch() = game(
+        state = Snapshot.State.MatchOver,
+        position = AFTER_E4,
+        result = GameResult(Side.Black, EndReason.DoubleDeclined),
+        match = MATCH.copy(
+            score = MatchScore(whiteHalves = 4, blackHalves = 30),
+            result = MatchResult(Side.Black, MatchResult.Reason.TargetReached)
+        )
     )
 
     fun automatic(answer: AutomaticAnswer?) = game(
@@ -73,7 +89,7 @@ internal object OnlineScreenStates {
     )
 
     fun stopped() = game(
-        state = Snapshot.State.Finished,
+        state = Snapshot.State.BetweenGames,
         position = AFTER_E4,
         result = GameResult(Side.White, EndReason.OpponentStopped),
         automaticOutcome = AutomaticOutcome(
@@ -92,7 +108,7 @@ internal object OnlineScreenStates {
 
     /** White, at the bottom, mated on the back rank: Black wins. */
     fun mated() = game(
-        state = Snapshot.State.Finished,
+        state = Snapshot.State.BetweenGames,
         position = positionFromFen("6k1/8/8/8/8/8/5PPP/r5K1 w - - 0 1"),
         inCheck = true,
         result = GameResult(Side.Black, EndReason.Checkmate)
@@ -104,6 +120,7 @@ internal object OnlineScreenStates {
             .map { Move(Square.of("a7"), Square.of("a8"), it) }
     )
 
+    val MATCH = OnlineMatch("match", MatchScore.TARGET, MatchScore.Zero, null, null)
     val SHORT_PHONE = ShortPhoneTest.SHORT_PHONE
     val AFTER_E4 =
         positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")

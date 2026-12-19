@@ -40,7 +40,9 @@ extension OnlineGame {
         case cancelPromotion(Square)
         /// Retry, while the latest game can't be confirmed.
         case retry
-        /// Join another game and Home, on the finished board.
+        /// Between games: Next game while this Player isn't ready yet, and Leave match (online-game#C44, C47).
+        case betweenGames(nextGame: Bool)
+        /// Join another match and Home, once the match is over (online-game#C48).
         case nextSteps
     }
 
@@ -65,7 +67,17 @@ extension OnlineGame {
         if promotionTarget != nil { return Self.headlineOnly(BoardText.promotionHeadline) }
         let game = reply.game
         let seat = reply.seat
+        if game.state == .matchOver, let matchResult = game.match.result {
+            return matchOverBand(matchResult, seat: seat)
+        }
         if let result = game.result, let award = game.award {
+            if game.state == .betweenGames, game.match.readiness?[seat] == true {
+                // Once your Next game is confirmed, you wait for the other Player (online-game#C44).
+                let headline = OnlineBoardText.waitingForOpponent
+                let reason = OnlineBoardText.reason(result, seat: seat)
+                return BandAboveContent(eyebrow: BoardText.gameOver, headline: headline, reason: reason,
+                                        spoken: BoardText.sentences([BoardText.gameOver, headline, reason]))
+            }
             return finishedBand(result, award: award, seat: seat)
         }
         if game.state == .awaitingAutomatic, let decision = game.pendingAutomatic {
@@ -81,7 +93,7 @@ extension OnlineGame {
                                     reason: reason,
                                     spoken: BoardText.sentences([eyebrow, OnlineBoardText.automaticTitle, reason]))
         }
-        if let offer = game.pendingDouble {
+        if game.state == .awaitingDouble, let offer = game.pendingDouble {
             if offer.offerer == seat {
                 let headline = OnlineBoardText.waitingFor(offer.responder)
                 let caption = OnlineBoardText.youDoubled(to: game.stake * 2)
@@ -120,6 +132,17 @@ extension OnlineGame {
                                 spoken: BoardText.sentences([BoardText.gameOver, spokenHeadline, reason]))
     }
 
+    /// The match's result from this phone's point of view (online-game#C48): after a finished game, Game over, the
+    /// match result and the game's reason line; by concession, the concession alone, with no game award.
+    private func matchOverBand(_ matchResult: OnlineMatch.Result, seat: PieceColor) -> BandAboveContent {
+        let headline = OnlineBoardText.matchResult(matchResult, seat: seat)
+        if case .concession = matchResult { return Self.headlineOnly(headline) }
+        guard let result = reply?.game.result else { return Self.headlineOnly(headline) }
+        let reason = OnlineBoardText.reason(result, seat: seat)
+        return BandAboveContent(eyebrow: BoardText.gameOver, headline: headline, reason: reason,
+                                spoken: BoardText.sentences([BoardText.gameOver, headline, reason]))
+    }
+
     /// The answer row: Retry while the game can't be confirmed, Cancel while a promotion is chosen, then what the
     /// game asks this seat, or the next steps once it has ended.
     var answerRow: AnswerRow {
@@ -127,8 +150,9 @@ extension OnlineGame {
         let game = reply.game
         if connection == .disconnected { return .retry }
         if promotionTarget != nil, let selection { return .cancelPromotion(selection) }
-        if game.state == .finished { return .nextSteps }
-        if let offer = game.pendingDouble, offer.responder == reply.seat {
+        if game.state == .matchOver { return .nextSteps }
+        if game.state == .betweenGames { return .betweenGames(nextGame: game.match.readiness?[reply.seat] == false) }
+        if game.state == .awaitingDouble, let offer = game.pendingDouble, offer.responder == reply.seat {
             return .doubleAnswers(
                 take: AnswerContent(label: String(localized: "Take"), consequence: BoardText.takeConsequence(stake: game.stake)),
                 decline: AnswerContent(label: String(localized: "Decline"),
@@ -213,7 +237,7 @@ extension OnlineGame {
             return CubeDisplay(stake: game.stake, place: .strip(winner ?? owner), state: .held,
                                label: OnlineBoardText.cubeFinal(stake: game.stake, winner: winner, seat: reply.seat))
         }
-        if let offer = game.pendingDouble {
+        if game.state == .awaitingDouble, let offer = game.pendingDouble {
             let next = game.stake * 2
             return CubeDisplay(stake: next, place: .centre, state: .offered,
                                label: BoardText.cube(stake: next, place: .centre, free: false, automatic: false),

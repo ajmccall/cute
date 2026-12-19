@@ -71,7 +71,7 @@ final class OnlineAutomaticUITests: XCTestCase {
             board.expectStatus(expected)
             board.expectCube(seat == "black" ? "Final stake 1, to you." : "Final stake 1, to Black.")
             XCTAssertFalse(board.resign.isEnabled)
-            XCTAssertTrue(board.app.buttons["Join another game"].exists)
+            XCTAssertTrue(board.app.buttons["Next game"].exists)
             try board.auditAccessibility()
             capture("4.4-one-stopped-\(seat)")
         }
@@ -95,8 +95,8 @@ final class OnlineAutomaticUITests: XCTestCase {
         try open(board, decision(seat: "white"))
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["Resume online game"].waitForExistence(timeout: 10), "Native back returns without answering")
-        app.buttons["Resume online game"].tap()
+        XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10), "Native back returns without answering")
+        app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
         board.expectStatus("Your choice is private. Automatic double. If only one of you continues, they win 1 point.")
         // The answer this seat committed before quitting is what the reopened board shows, and only that.
@@ -160,7 +160,7 @@ final class OnlineAutomaticUITests: XCTestCase {
         default: "bothStopped"
         }
         game["revision"] = 14
-        game["state"] = continued ? "playing" : "finished"
+        game["state"] = continued ? "playing" : "betweenGames"
         game["stake"] = continued ? 2 : 1
         game["pendingAutomatic"] = NSNull()
         game["automaticOutcome"] = ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
@@ -172,6 +172,8 @@ final class OnlineAutomaticUITests: XCTestCase {
             case "blackContinued": ["winner": "black", "reason": "opponentStopped", "awardHalfPoints": ["white": 0, "black": 2]]
             default: ["winner": NSNull(), "reason": "bothStopped", "awardHalfPoints": ["white": 1, "black": 1]]
             }
+            let result = try XCTUnwrap(game["result"] as? [String: Any])
+            try setBetweenGames(&game, award: XCTUnwrap(result["awardHalfPoints"] as? [String: Int]))
         }
         reply["game"] = game
         return reply

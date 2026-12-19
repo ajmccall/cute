@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Cute
 
-/// The iOS client against the shared contract (server/contract/openapi.json, version 2.0.0) and its fixtures.
+/// The iOS client against the shared contract (server/contract/openapi.json, version 4.0.0) and its fixtures.
 @Suite struct OnlineServiceTests {
     private let endpoint = URL(string: "https://example.test")!
 
@@ -44,15 +44,15 @@ import Testing
         }
     }
 
-    @Test func lookupTranslatesAbsentPlayingWaitingFinishedAndRemovedReplies() async throws {
+    @Test func lookupTranslatesAbsentPlayingWaitingBetweenGamesAndRemovedReplies() async throws {
         let absent = try await lookup("lookup-absent")
         #expect(absent == nil)
-        for name in ["lookup-playing", "lookup-waiting", "lookup-finished"] {
+        for name in ["lookup-playing", "lookup-waiting", "lookup-between-games"] {
             let snapshot = try #require(try await lookup(name))
             #expect(snapshot.names.white == "Ada")
         }
-        let finished = try #require(try await lookup("lookup-finished"))
-        #expect(finished.state == .finished)
+        let finished = try #require(try await lookup("lookup-between-games"))
+        #expect(finished.state == .betweenGames)
         #expect(finished.names.black == "Grace")
         let waiting = try #require(try await lookup("lookup-waiting"))
         #expect(waiting.state == .waiting)
@@ -70,6 +70,19 @@ import Testing
         #expect(transport.request?.httpMethod == "GET")
         #expect(transport.request?.url?.path == "/v1/me/game")
         #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer player-token-example")
+    }
+
+    @MainActor @Test func aConcededMatchKeepsItsBoardWithoutAGameResultOrTurn() async throws {
+        let game = try #require(try await lookup("lookup-match-over"))
+        #expect(game.position == .opening)
+        #expect(game.result == nil)
+        #expect(game.award == nil)
+        let board = OnlineGame(service: OnlineService(baseURL: endpoint, transport: RecordingTransport(status: 500, body: Data())),
+                               matchID: game.match.id, playerToken: "player-token-example",
+                               pendingStore: ScreenPendingStore(), initialReply: OnlineGameReply(seat: game.seat, game: game))
+        #expect(board.tag(on: .white) == nil && board.tag(on: .black) == nil, "No turn on a conceded match")
+        #expect(board.bandAbove.headline == "You won by concession")
+        #expect(board.bandAbove.eyebrow == nil, "No Game over and no game award by concession")
     }
 
     @Test func saveNameSendsTheRawEnteredTextAndReadsTheContractsErrors() async throws {
@@ -144,7 +157,7 @@ import Testing
     @Test func actionSendsOriginalRevisionToTheMeRouteAndReturnsAcceptedRevision() async throws {
         let transport = RecordingTransport(status: 200, body: try fixtureResponse("move-accepted"))
         let service = OnlineService(baseURL: endpoint, transport: transport)
-        let action = OnlineAction(actionId: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", expectedRevision: 1,
+        let action = OnlineAction(actionId: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 1,
                                   kind: "move", from: "e2", to: "e4", promotion: nil)
         let reply = try await service.submit(action, playerToken: "player-token-example")
         #expect(transport.request?.httpMethod == "POST")
@@ -158,7 +171,7 @@ import Testing
     @Test func retriesPreserveTheSameActionAndCanReturnItsReceipt() async throws {
         let transport = RecordingTransport(status: 200, body: try fixtureResponse("lost-reply-retry"))
         let service = OnlineService(baseURL: endpoint, transport: transport)
-        let action = OnlineAction(actionId: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", expectedRevision: 1,
+        let action = OnlineAction(actionId: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 1,
                                   kind: "move", from: "e2", to: "e4", promotion: nil)
         let first = try await service.submit(action, playerToken: "player-token-example")
         let firstBody = try #require(transport.request?.httpBody)
@@ -173,7 +186,7 @@ import Testing
     func rejectedActionsExposeTheContractError(name: String, status: Int, code: String) async throws {
         let transport = RecordingTransport(status: status, body: try fixtureResponse(name))
         let service = OnlineService(baseURL: endpoint, transport: transport)
-        let action = OnlineAction(actionId: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", expectedRevision: 1,
+        let action = OnlineAction(actionId: "8327a1aa-0f32-4ef3-bf91-d21bd80728a7", gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 1,
                                   kind: "move", from: "e2", to: "e4", promotion: nil)
         do {
             _ = try await service.submit(action, playerToken: "player-token-example")
@@ -199,10 +212,10 @@ import Testing
     }
 
     @Test func anOrdinaryActionCarriesNoDecisionFields() throws {
-        let action = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b11", expectedRevision: 10,
+        let action = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b11", gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 10,
                                   kind: "move", from: "f1", to: "e2", promotion: nil)
         let sent = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(action)) as? [String: Any])
-        #expect(Set(sent.keys) == ["actionId", "expectedRevision", "kind", "from", "to"])
+        #expect(Set(sent.keys) == ["actionId", "gameId", "expectedRevision", "kind", "from", "to"])
     }
 
     private func lookup(_ name: String) async throws -> OnlineSnapshot? {

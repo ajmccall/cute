@@ -113,9 +113,12 @@ data class OnlineBoardView(
             return when {
                 connection == Connection.Disconnected -> OnlineAnswers.Retry
                 promotion != null -> OnlineAnswers.CancelPromotion(promotion)
-                game.state == Snapshot.State.Finished -> OnlineAnswers.NextSteps
+                game.state == Snapshot.State.MatchOver -> OnlineAnswers.NextSteps
+                game.state == Snapshot.State.BetweenGames ->
+                    OnlineAnswers.BetweenGames(nextGame = game.match.ready?.of(seat) == false)
                 game.state == Snapshot.State.AwaitingDouble &&
-                    game.pendingDouble?.responder == seat -> OnlineAnswers.Double(game.stake)
+                    game.pendingDouble?.responder == seat ->
+                    OnlineAnswers.Double(game.stake, game.awardEndsMatch(seat.opponent))
                 automatic != null && automatic.yourAnswer == null ->
                     OnlineAnswers.Automatic(automatic.currentStake, automatic.proposedStake)
                 else -> null
@@ -156,12 +159,36 @@ data class OnlineBoardView(
             val offer = pendingDouble
             val automatic = pendingAutomatic
             val result = result
+            val draw = pendingDraw
+            val matchResult = match.result
             return when {
-                this.state == Snapshot.State.Finished && result != null -> OnlineAbove(
+                // Conceded: the match result alone, with no game award (online-game#C48).
+                this.state == Snapshot.State.MatchOver &&
+                    matchResult?.reason == MatchResult.Reason.Concession -> OnlineAbove(
+                    headline = if (matchResult.winner == seat) {
+                        OnlineHeadline.WonByConcession
+                    } else {
+                        OnlineHeadline.LostByConcession
+                    }
+                )
+                (
+                    this.state == Snapshot.State.BetweenGames ||
+                        this.state == Snapshot.State.MatchOver
+                    ) &&
+                    result != null -> OnlineAbove(
                     OnlineEyebrow.GameOver,
-                    when (result.winner) {
-                        null -> OnlineHeadline.Draw(stake)
-                        seat -> OnlineHeadline.YouWin(stake)
+                    when {
+                        this.state == Snapshot.State.MatchOver && matchResult != null ->
+                            when (matchResult.winner) {
+                                null -> OnlineHeadline.MatchDrawn
+                                seat -> OnlineHeadline.YouWonMatch
+                                else -> OnlineHeadline.YouLostMatch
+                            }
+                        // Your Next game is confirmed (online-game#C44).
+                        this.state == Snapshot.State.BetweenGames &&
+                            match.ready?.of(seat) == true -> OnlineHeadline.WaitingReady
+                        result.winner == null -> OnlineHeadline.Draw(stake)
+                        result.winner == seat -> OnlineHeadline.YouWin(stake)
                         else -> OnlineHeadline.Wins(result.winner, stake)
                     },
                     listOf(
@@ -171,6 +198,15 @@ data class OnlineBoardView(
                         )
                     )
                 )
+                this.state == Snapshot.State.AwaitingDraw && draw != null ->
+                    if (draw.responder == seat) {
+                        OnlineAbove(headline = OnlineHeadline.DrawOffered(draw.offerer))
+                    } else {
+                        OnlineAbove(
+                            headline = OnlineHeadline.WaitingFor(draw.responder),
+                            lines = listOf(OnlineLine.YouOfferedDraw)
+                        )
+                    }
                 this.state == Snapshot.State.AwaitingDouble && offer != null ->
                     if (offer.responder == seat) {
                         OnlineAbove(headline = OnlineHeadline.Doubles(offer.offerer, stake * 2))
@@ -224,7 +260,7 @@ data class OnlineBoardView(
 
         /** The cube's place and state on [seat]'s phone, live there when it [mayDouble]. */
         private fun Snapshot.cubeView(seat: Side, mayDouble: Boolean): CubeView {
-            val result = result?.takeIf { state == Snapshot.State.Finished }
+            val result = result?.takeIf { finished }
             val held = nextDoubler ?: seat
             return when {
                 result != null ->
@@ -247,15 +283,29 @@ data class OnlineBoardView(
             }
         }
 
+        /** Whether a game of the match has finished and its board shows the result. */
+        private val Snapshot.finished: Boolean
+            get() = state == Snapshot.State.BetweenGames || state == Snapshot.State.MatchOver
+
         private fun Snapshot.checkedKing(): Square? {
             val position = position ?: return null
             val marked = when (state) {
-                Snapshot.State.Finished -> result?.reason == EndReason.Checkmate
+                Snapshot.State.BetweenGames, Snapshot.State.MatchOver ->
+                    result?.reason == EndReason.Checkmate
                 else -> inCheck == true
             }
             return position.kingSquare().takeIf { marked }
         }
     }
+}
+
+/**
+ * Whether [winner] winning this game's stake now takes them to the match's target, so a
+ * resignation or a decline would end the match too.
+ */
+internal fun Snapshot.awardEndsMatch(winner: Side): Boolean {
+    val halves = if (winner == Side.White) match.score.whiteHalves else match.score.blackHalves
+    return halves + stake * 2 >= match.target * 2
 }
 
 /** The band above the board: an [eyebrow] when needed, the [headline], then its [lines]. */
@@ -301,6 +351,27 @@ sealed interface OnlineHeadline {
     /** `draw`: half the [stake] each. */
     data class Draw(val stake: Int) : OnlineHeadline
 
+    /** `matchWin`. */
+    data object YouWonMatch : OnlineHeadline
+
+    /** `matchLoss`. */
+    data object YouLostMatch : OnlineHeadline
+
+    /** `matchDraw`. */
+    data object MatchDrawn : OnlineHeadline
+
+    /** `wonByConcession`. */
+    data object WonByConcession : OnlineHeadline
+
+    /** `lostByConcession`. */
+    data object LostByConcession : OnlineHeadline
+
+    /** `waitingReady`: your Next game is confirmed and the opponent's isn't. */
+    data object WaitingReady : OnlineHeadline
+
+    /** `drawOffered`, for the recipient: the [offerer] offered a draw. */
+    data class DrawOffered(val offerer: Side) : OnlineHeadline
+
     /** `checking`. */
     data object Checking : OnlineHeadline
 
@@ -336,6 +407,9 @@ sealed interface OnlineLine {
     /** `took`: the opponent's [side] took your double, now at [stake]. */
     data class Took(val side: Side, val stake: Int) : OnlineLine
 
+    /** `youOfferedDraw`: the offerer's caption while the offer waits. */
+    data object YouOfferedDraw : OnlineLine
+
     /** `automaticBothContinued`. */
     data object BothContinued : OnlineLine
 
@@ -357,8 +431,11 @@ enum class StripTag { YourMove, ToMove, NotConfirmed, Paused }
 
 /** What the answer row holds: everything that comes to you (online-game#C36). */
 sealed interface OnlineAnswers {
-    /** Take and Decline at the current [stake]. */
-    data class Double(val stake: Int) : OnlineAnswers
+    /**
+     * Take and Decline at the current [stake]; Decline [endsMatch] when the offerer's award
+     * would take them to 15 or more.
+     */
+    data class Double(val stake: Int, val endsMatch: Boolean = false) : OnlineAnswers
 
     /** Continue and Stop at an automatic double from [stake] to [proposed]. */
     data class Automatic(val stake: Int, val proposed: Int) : OnlineAnswers
@@ -368,7 +445,13 @@ sealed interface OnlineAnswers {
     /** Cancel, keeping the pawn on [square]. */
     data class CancelPromotion(val square: Square) : OnlineAnswers
 
-    /** Join another game and Home, on the finished board. */
+    /**
+     * Between games: Next game, while yours isn't confirmed ([nextGame]), and Leave match
+     * (online-game#C44, C47).
+     */
+    data class BetweenGames(val nextGame: Boolean) : OnlineAnswers
+
+    /** Join another match and Home, at match over (online-game#C48). */
     data object NextSteps : OnlineAnswers
 }
 
