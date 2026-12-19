@@ -46,6 +46,7 @@ import md.alasdair.cute.game.MoreState
 import md.alasdair.cute.game.NextStepButton
 import md.alasdair.cute.game.PromotionChoice
 import md.alasdair.cute.game.answerButtons
+import md.alasdair.cute.game.bareTotal
 import md.alasdair.cute.game.automaticAnswers
 import md.alasdair.cute.game.boardSummary
 import md.alasdair.cute.game.cancelPromotionButtons
@@ -55,6 +56,7 @@ import md.alasdair.cute.game.cubeLabel
 import md.alasdair.cute.game.doubleAnswers
 import md.alasdair.cute.game.lowerFirst
 import md.alasdair.cute.game.points
+import md.alasdair.cute.game.pointsTotal
 import md.alasdair.cute.game.promptText
 import md.alasdair.cute.game.rememberMore
 import md.alasdair.cute.game.retryButtons
@@ -181,6 +183,12 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         ),
         strip = { side, twoLines, cubeSlot, stripModifier ->
             val yours = side == seat
+            val total = if (yours) view.yourTotal else view.opponentTotal
+            val spokenName = stringResource(
+                R.string.online_strip_spoken,
+                if (yours) youSpoken else opponentName,
+                pointsTotal(total).spoken
+            )
             GameStrip(
                 side = side,
                 name = if (yours) you else opponentName,
@@ -189,9 +197,10 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 tag = (if (yours) view.yourTag else view.opponentTag)?.let { onlineTagText(it) },
                 cube = cubeSlot,
                 modifier = stripModifier,
-                nameSpoken = if (yours) youSpoken else opponentName,
+                nameSpoken = spokenName,
                 longName = !yours,
-                twoLines = twoLines
+                twoLines = twoLines,
+                score = bareTotal(total).shown
             )
         },
         board = {

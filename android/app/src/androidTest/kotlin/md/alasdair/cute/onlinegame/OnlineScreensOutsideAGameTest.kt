@@ -122,10 +122,11 @@ class OnlineScreensOutsideAGameTest {
 
     @Test fun c32_theOpponentsNameIsOnTheirStripAboveTheBoardAndYouOnYoursBelowIt() {
         gameScreen(fixture("lookup-playing"))
-        await(hasContentDescription("Grace is Black"))
+        await(hasContentDescription("Grace is Black, 0 points"))
 
-        val opponent = rule.onNodeWithContentDescription("Grace is Black").assertIsDisplayed()
-        val you = rule.onNodeWithContentDescription("You, White").assertIsDisplayed()
+        val opponent =
+            rule.onNodeWithContentDescription("Grace is Black, 0 points").assertIsDisplayed()
+        val you = rule.onNodeWithContentDescription("You, White, 0 points").assertIsDisplayed()
         val boardBounds = rule.onNodeWithTag("board").getBoundsInRoot()
         assertTrue(opponent.bottom() <= boardBounds.top)
         assertTrue(you.top() >= boardBounds.bottom)
@@ -138,7 +139,7 @@ class OnlineScreensOutsideAGameTest {
         response.getJSONObject("game")
             .put("names", JSONObject().put("white", "Ada").put("black", LONG_NAME))
         gameScreen(response, fontScale = 2f)
-        val name = "$LONG_NAME is Black"
+        val name = "$LONG_NAME is Black, 0 points"
         await(hasContentDescription(name))
 
         val strip = rule.onNode(hasContentDescription(name), useUnmergedTree = true)

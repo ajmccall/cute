@@ -25,6 +25,8 @@
     <string name="home_title">Chess Up to 11</string>
     <string name="home_modes">Choose how to play</string>
     <string name="online_match_title">Match to %1$d</string>
+    <!-- A strip's name read with its match total: “You, Black, 9 points”. -->
+    <string name="online_strip_spoken">%1$s, %2$s</string>
     <string name="online_next_game">Next game</string>
     <string name="online_waiting_ready">Waiting for your opponent</string>
     <string name="online_join_another_match">Join another match</string>

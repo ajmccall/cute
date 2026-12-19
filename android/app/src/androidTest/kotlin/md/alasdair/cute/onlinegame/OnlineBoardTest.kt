@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -87,6 +88,16 @@ class OnlineBoardTest {
 
     private fun move(from: String, to: String, promotion: PieceType? = null) =
         Move(Square.of(from), Square.of(to), promotion)
+
+    /**
+     * [side]'s strip shows its total as [shown] after the name, and the name is read with it,
+     * as [spoken].
+     */
+    private fun assertTotal(side: Side, shown: String, spoken: String) {
+        rule.onNodeWithTag("score-${side.name}").assertTextEquals(shown)
+        rule.onNode(hasAnyAncestor(hasTestTag("strip-${side.name}")) and hasContentDescription(spoken))
+            .assertExists()
+    }
 
     /** Waits, at most five seconds, for the band above's headline to read [text]. */
     private fun awaitHeadline(text: String) = rule.waitUntil(5000) {
@@ -462,6 +473,22 @@ class OnlineBoardTest {
         rule.onNodeWithTag("square-e8").assertIsNotEnabled()
     }
 
+    /**
+     * Each Player's confirmed total sits on their own strip after the name, without units, and
+     * is read with the name and its units (online-game#C42).
+     */
+    @Test
+    fun openingBoardShowsTheConfirmedMatchScoreAndColours() {
+        val fixture = fixtureResponse("lookup-playing.json")
+        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
+        awaitHeadline("Your move")
+
+        assertTotal(Side.White, "0", "You, White, 0 points")
+        assertTotal(Side.Black, "0", "Grace is Black, 0 points")
+        rule.onNodeWithText("You are White").assertDoesNotExist()
+    }
+
     @Test
     fun reachingTheTargetShowsTheMatchResultNotAnotherGame() {
         val lookup = java.util.concurrent.atomic.AtomicReference(
@@ -470,9 +497,7 @@ class OnlineBoardTest {
         val transport =
             ServiceTransport { _, _, _, _ -> HttpResponse(200, lookup.get().toString()) }
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
-        rule.waitUntil(5000) {
-            rule.onAllNodes(hasText("White to move")).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitHeadline("Your move")
         val final = fixtureResponse("lookup-between-games.json")
         val game = final.getJSONObject("game").put("state", "matchOver")
         game.getJSONObject("match")
@@ -483,6 +508,8 @@ class OnlineBoardTest {
         rule.waitUntil(5000) {
             rule.onAllNodes(hasText("You won the match")).fetchSemanticsNodes().isNotEmpty()
         }
+        assertTotal(Side.White, "16", "You, White, 16 points")
+        assertTotal(Side.Black, "½", "Grace is Black, half a point")
         rule.onNodeWithText("Join another match").performScrollTo().assertExists()
         rule.onNodeWithText("Next game").assertDoesNotExist()
         rule.onNodeWithText("Leave match").assertDoesNotExist()
@@ -580,7 +607,7 @@ class OnlineBoardTest {
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         rule.waitUntil(5000) {
-            rule.onAllNodes(hasContentDescription("Grace is Black")).fetchSemanticsNodes()
+            rule.onAllNodes(hasContentDescription("Grace is Black, 0 points")).fetchSemanticsNodes()
                 .isNotEmpty()
         }
         board.status().assertTextEquals("Your move")
@@ -594,7 +621,7 @@ class OnlineBoardTest {
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         awaitHeadline("You win 1 point")
-        rule.onNodeWithContentDescription("Grace is Black").assertExists()
+        rule.onNodeWithContentDescription("Grace is Black, 0 points").assertExists()
     }
 
     @Test

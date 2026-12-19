@@ -230,6 +230,21 @@ class OnlineBoardViewTest {
         )
     }
 
+    /** Your total is on your strip at the bottom and the opponent's on theirs, whatever the colours. */
+    @Test
+    fun `each strip holds its own Player's confirmed total, in half points`() {
+        val scored = snapshot().let {
+            it.copy(match = it.match.copy(score = MatchScore(whiteHalves = 22, blackHalves = 3)))
+        }
+
+        val black = viewOf(scored, Side.Black)
+        assertEquals(3, black.yourTotal)
+        assertEquals(22, black.opponentTotal)
+        val white = viewOf(scored, Side.White)
+        assertEquals(22, white.yourTotal)
+        assertEquals(3, white.opponentTotal)
+    }
+
     @Test
     fun `between games Next game goes once yours is confirmed, and Leave match stays`() {
         val oneReady = finished(GameResult(Side.Black, EndReason.Checkmate)).let {

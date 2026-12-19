@@ -7,6 +7,7 @@ import md.alasdair.cute.chess.kingSquare
 import md.alasdair.cute.game.CubePlace
 import md.alasdair.cute.game.CubeState
 import md.alasdair.cute.game.CubeView
+import md.alasdair.cute.localgame.data.MatchScore
 
 /**
  * What the online game screen says on this phone (online-game, Screens and surfaces): the band
@@ -35,7 +36,11 @@ data class OnlineBoardView(
      * Where the move this phone sent that isn't confirmed goes: its destination is marked, and
      * the piece stays where it was, never shown as played (design: 2.4).
      */
-    val unconfirmed: Set<Square> = emptySet()
+    val unconfirmed: Set<Square> = emptySet(),
+    /** Your confirmed match total, in half points, on your strip (online-game#C42). */
+    val yourTotal: Int = 0,
+    /** The opponent's confirmed match total, in half points, on their strip. */
+    val opponentTotal: Int = 0
 ) {
     /**
      * This screen while the resign confirmation is open: the game actions, the cube, the answers
@@ -101,7 +106,9 @@ data class OnlineBoardView(
                     promotion != null ||
                     confirming,
                 check = game.checkedKing(),
-                unconfirmed = state.unconfirmedMove?.let { setOf(it.to) }.orEmpty()
+                unconfirmed = state.unconfirmedMove?.let { setOf(it.to) }.orEmpty(),
+                yourTotal = game.match.score.halvesOf(seat),
+                opponentTotal = game.match.score.halvesOf(seat.opponent)
             )
         }
 
@@ -306,10 +313,12 @@ data class OnlineBoardView(
  * Whether [winner] winning this game's stake now takes them to the match's target, so a
  * resignation or a decline would end the match too.
  */
-internal fun Snapshot.awardEndsMatch(winner: Side): Boolean {
-    val halves = if (winner == Side.White) match.score.whiteHalves else match.score.blackHalves
-    return halves + stake * 2 >= match.target * 2
-}
+internal fun Snapshot.awardEndsMatch(winner: Side): Boolean =
+    match.score.halvesOf(winner) + stake * 2 >= match.target * 2
+
+/** [side]'s total in half points. */
+private fun MatchScore.halvesOf(side: Side): Int =
+    if (side == Side.White) whiteHalves else blackHalves
 
 /** The band above the board: an [eyebrow] when needed, the [headline], then its [lines]. */
 data class OnlineAbove(
