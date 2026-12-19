@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -304,6 +305,44 @@ class OnlineDrawBoardTest {
             "Waiting for Black. You offered a draw. Move queued: a7 to a8, Knight."
         )
         board.assertSquare("a7", "a7, White pawn")
+    }
+
+    /** An agreed draw awards half the stake to each, between games (online-game#C54). */
+    @Test
+    fun acceptedDrawAwardsHalfAPointToEachAndShowsBetweenGames() {
+        val accepted = response("draw-accepted")
+        show(ServiceTransport { _, _, _, _ -> HttpResponse(200, accepted.toString()) })
+        awaitHeadline("Draw: ½ point each")
+
+        board.status().assertContentDescriptionEquals(
+            "Game over. Draw: half a point each. Draw agreed. Grace not ready, Ada not ready."
+        )
+        rule.assertTotal(Side.White, "½", "You, White, half a point")
+        rule.assertTotal(Side.Black, "½", "Grace is Black, half a point")
+        answer("Next game").assertIsEnabled()
+        rule.onAllNodes(hasText("Join another match")).assertCountEquals(0)
+        action("Offer draw").assertIsNotEnabled()
+        board.assertCubeAction("Offer double", present = false)
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+    }
+
+    /** An agreed draw that takes a Player to the target ends the match (C43, C54). */
+    @Test
+    fun acceptedDrawThatReachesTheTargetShowsTheMatchResult() {
+        val accepted = response("draw-accepted")
+        accepted.getJSONObject("game").put("state", "matchOver").getJSONObject("match")
+            .put("ready", JSONObject.NULL)
+            .put("scoreHalfPoints", JSONObject().put("white", 30).put("black", 3))
+            .put("result", JSONObject().put("winner", "white").put("reason", "targetReached"))
+        show(ServiceTransport { _, _, _, _ -> HttpResponse(200, accepted.toString()) })
+        awaitHeadline("You won the match")
+
+        board.status().assert(hasContentDescription("Draw agreed.", substring = true))
+        rule.assertTotal(Side.White, "15", "You, White, 15 points")
+        rule.assertTotal(Side.Black, "1½", "Grace is Black, 1 and a half points")
+        answer("Join another match").assertIsEnabled()
+        rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
     }
 
     /**
