@@ -123,69 +123,14 @@ struct ColourSquare: View {
     }
 }
 
-/// The design's buttons outside a game (design system Button): the primary, an ink fill with its label in
-/// `button`; the secondary, an ink outline with its label in `action`; both 52 high and full width. A disabled
-/// button is paused in place: a dashed rule and its label in disabled ink.
-struct OutsideGameButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary }
-    let kind: Kind
-
-    func makeBody(configuration: Configuration) -> some View {
-        Styled(configuration: configuration, kind: kind)
-    }
-
-    private struct Styled: View {
-        let configuration: Configuration
-        let kind: Kind
-        @Environment(\.isEnabled) private var isEnabled
-
-        var body: some View {
-            configuration.label
-                .typeStyle(kind == .primary ? .button : .action)
-                .multilineTextAlignment(.center)
-            .foregroundStyle(foreground)
-            .padding(.vertical, Theme.space2)
-            .padding(.horizontal, Theme.space4)
-            .frame(maxWidth: .infinity, minHeight: Theme.buttonHeight)
-            .background(fill, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-            .overlay {
-                if !isEnabled {
-                    RoundedRectangle(cornerRadius: Theme.radiusSmall)
-                        .strokeBorder(Theme.disabledRule, style: StrokeStyle(lineWidth: Theme.ruleStrong, dash: [6, 4]))
-                } else if kind == .secondary {
-                    RoundedRectangle(cornerRadius: Theme.radiusSmall)
-                        .strokeBorder(Theme.ink, lineWidth: Theme.rule)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-
-        private var foreground: Color {
-            guard isEnabled else { return Theme.disabledInk }
-            switch kind {
-            case .primary: return Theme.onInk
-            case .secondary: return configuration.isPressed ? Theme.onInk : Theme.ink
-            }
-        }
-
-        private var fill: Color {
-            guard isEnabled else { return .clear }
-            switch kind {
-            case .primary: return configuration.isPressed ? Theme.inkSoft : Theme.ink
-            case .secondary: return configuration.isPressed ? Theme.ink : .clear
-            }
-        }
-    }
-}
-
 extension View {
     /// The primary button outside a game: the one next step.
     func primaryButton() -> some View {
-        buttonStyle(OutsideGameButtonStyle(kind: .primary))
+        buttonStyle(CuteButtonStyle(kind: .primary, minHeight: Theme.buttonHeight, placement: .outsideGame))
     }
 
     /// A second choice outside a game.
     func secondaryButton() -> some View {
-        buttonStyle(OutsideGameButtonStyle(kind: .secondary))
+        buttonStyle(CuteButtonStyle(kind: .secondary, minHeight: Theme.buttonHeight, placement: .outsideGame))
     }
 }

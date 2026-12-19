@@ -47,6 +47,7 @@ final class TapSafeguardUITests: XCTestCase {
         board.app.buttons["Stop"].tap()
         board.expectStatus("Game over. White wins 1 point. Automatic double: White continued, Black stopped. "
             + "White reaches 1 of 15.")
+        try board.auditAccessibility()
     }
 
     @MainActor func testATouchAlreadyDownWhenBlacksPromptAppearsDoesNotAnswerForBlack() throws {
@@ -62,6 +63,7 @@ final class TapSafeguardUITests: XCTestCase {
         // Black's own first tap answers.
         board.app.buttons["Continue"].tap()
         board.expectStatus("Black to move.")
+        try board.auditAccessibility()
     }
 
     @MainActor func testTheSecondTapOfADoubleTapOnTakeDoesNotActOnTheGameActionThatReplacesIt() throws {
@@ -92,6 +94,7 @@ final class TapSafeguardUITests: XCTestCase {
         // A tap of its own acts at once.
         board.app.buttons["Agree draw"].tap()
         XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
+        try board.auditAccessibility()
     }
 
     // MARK: C22
@@ -151,5 +154,6 @@ final class TapSafeguardUITests: XCTestCase {
         XCTAssertEqual(afterContinue.answers, ["Continue: Both continue: play for 2 points",
                                                "Stop: Both stop: draw, half a point each"])
         XCTAssertTrue(afterContinue.image == afterStop.image, "Black's prompt is drawn differently")
+        try BoardRobot().auditAccessibility()
     }
 }

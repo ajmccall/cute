@@ -295,15 +295,39 @@ import Testing
         #expect(game.bandAbove.eyebrow == "Game over")
         #expect(game.bandAbove.headline == "You win 1 point")
         #expect(game.bandAbove.reason == "Black resigned.")
-        #expect(game.bandAbove.note == "Ada not ready · Grace not ready")
-        #expect(game.bandAbove.spoken == "Game over. You win 1 point. Black resigned. Ada not ready. Grace not ready.")
+        #expect(game.bandAbove.note == "Grace not ready · Ada not ready")
+        #expect(game.bandAbove.spoken == "Game over. You win 1 point. Black resigned. Grace not ready. Ada not ready.")
+    }
+
+    /// The result's headline and reason line for each way an online game ends, at the stake it was played for: a
+    /// single Continue wins the old stake, and a half is spoken in words.
+    @Test(arguments: [
+        ("opponentStopped", "white", 2, 0, "You win 1 point", "Automatic double: you continued, Black stopped.",
+         "You win 1 point"),
+        ("bothStopped", "", 1, 1, "Draw: ½ point each", "Automatic double: you both stopped.",
+         "Draw: half a point each"),
+        ("agreedDraw", "", 1, 1, "Draw: ½ point each", "Draw agreed.", "Draw: half a point each"),
+        ("checkmate", "black", 0, 2, "Black wins 1 point", "Checkmate.", "Black wins 1 point"),
+        ("stalemate", "", 1, 1, "Draw: ½ point each", "Stalemate.", "Draw: half a point each"),
+    ])
+    func theResultNamesTheAwardAndHowTheGameEnded(reason: String, winner: String, white: Int, black: Int,
+                                                  headline: String, reasonLine: String, spoken: String) async throws {
+        let game = try await board(try betweenGames([
+            "legalMoves": [[String: String]](),
+            "result": ["winner": winner.isEmpty ? NSNull() : winner as Any, "reason": reason,
+                       "awardHalfPoints": ["white": white, "black": black]],
+        ], award: ["white": white, "black": black]))
+        #expect(game.bandAbove.headline == headline)
+        #expect(game.bandAbove.reason == reasonLine)
+        #expect(game.bandAbove.spoken
+                == "Game over. \(spoken). \(reasonLine) Grace not ready. Ada not ready.")
     }
 
     @Test func theOpponentsConfirmedReadinessIsShownByTheirCapturedName() async throws {
         let game = try await board(seat: "black", try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0],
                                                                     ready: ["white": true, "black": false]))
         #expect(game.bandAbove.headline == "White wins 1 point")
-        #expect(game.bandAbove.note == "Grace not ready · Ada ready", "This phone's Player first")
+        #expect(game.bandAbove.note == "Ada ready · Grace not ready", "The opponent first, as the strips are top to bottom")
         #expect(game.answerRow == .betweenGames(nextGame: true))
     }
 
@@ -313,8 +337,8 @@ import Testing
         #expect(game.bandAbove.eyebrow == nil)
         #expect(game.bandAbove.headline == "Waiting for your opponent")
         #expect(game.bandAbove.reason == nil)
-        #expect(game.bandAbove.note == "Ada ready · Grace not ready")
-        #expect(game.bandAbove.spoken == "Waiting for your opponent. Ada ready. Grace not ready.")
+        #expect(game.bandAbove.note == "Grace not ready · Ada ready")
+        #expect(game.bandAbove.spoken == "Waiting for your opponent. Grace not ready. Ada ready.")
         #expect(game.answerRow == .betweenGames(nextGame: false))
     }
 
@@ -436,6 +460,29 @@ import Testing
         #expect(game.connection == .current)
     }
 
+    // MARK: Resume (online-game Screens: Online play with the confirmed game status)
+
+    @Test func resumeShowsTheConfirmedGamesHeadlineFromThisPhonesPointOfView() async throws {
+        #expect(try await board().resumeStatus == "Your move")
+        #expect(try await board(seat: "black").resumeStatus == "White to move")
+        let offered = try await board(seat: "black", ["revision": 2, "state": "awaitingDouble",
+                                                      "legalMoves": [[String: String]](),
+                                                      "pendingDouble": ["offerer": "white", "responder": "black"]])
+        #expect(offered.resumeStatus == "White doubles to 2.")
+        let finished = try await board(try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0]))
+        #expect(finished.resumeStatus == "You win 1 point")
+        let waiting = try await board(["state": "waiting", "names": ["white": "Ada", "black": NSNull()],
+                                       "legalMoves": [[String: String]]()])
+        #expect(waiting.resumeStatus == "Waiting for an opponent")
+    }
+
+    @Test func resumeKeepsTheConfirmedStatusWhileTheGameIsChecked() async throws {
+        let (game, service) = try await boardAndService()
+        service.failing = true
+        await game.refresh()
+        #expect(game.resumeStatus == "Your move", "The last confirmed status, not the connection's")
+    }
+
     // MARK: Checking the game (online-game#C8, C38)
 
     @Test func onEntryAndRetryTheBandSaysTheLastConfirmedPositionIsBeingChecked() async throws {
@@ -492,9 +539,9 @@ import Testing
         #expect(game.bandAbove.headline == "You win 1 point")
         #expect(game.bandAbove.caption == "Action not applied.")
         #expect(game.bandAbove.reason == nil, "The reason line gives way to the notice, so the band keeps its height")
-        #expect(game.bandAbove.note == "Ada not ready · Grace not ready")
+        #expect(game.bandAbove.note == "Grace not ready · Ada not ready")
         #expect(game.bandAbove.spoken
-                == "Game over. You win 1 point. Action not applied. Ada not ready. Grace not ready.")
+                == "Game over. You win 1 point. Action not applied. Grace not ready. Ada not ready.")
         #expect(game.answerRow == .betweenGames(nextGame: true))
     }
 

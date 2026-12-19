@@ -87,7 +87,6 @@ enum OnlineBoardText {
     // MARK: Automatic double
 
     static var automaticPrivate: String { String(localized: "Your choice is private") }
-    static var automaticTitle: String { String(localized: "Automatic double") }
 
     static func choiceName(_ answer: OnlineAutomaticAnswer) -> String {
         switch answer {
@@ -162,6 +161,9 @@ enum OnlineBoardText {
         }
     }
 
+    /// The waiting screen's headline, and Resume's status while a seat waits.
+    static var waitingForAnOpponent: String { String(localized: "Waiting for an opponent") }
+
     /// The headline between games once your Next game is confirmed.
     static var waitingForOpponent: String { String(localized: "Waiting for your opponent") }
 
@@ -217,8 +219,8 @@ enum OnlineBoardText {
         let from = move.from.coordinate
         let to = move.to.coordinate
         if let promotion = move.promotion {
-            let piece = promotionName(promotion)
-            return String(localized: "\(from) to \(to), promote to \(piece)")
+            let piece = BoardText.promotionChoice(promotion)
+            return String(localized: "\(from) to \(to), \(piece)")
         }
         return String(localized: "\(from) to \(to)")
     }
@@ -227,16 +229,6 @@ enum OnlineBoardText {
     static func queuedMove(_ move: Move) -> String {
         let description = moveDescription(move)
         return String(localized: "Move queued: \(description).")
-    }
-
-    private static func promotionName(_ kind: PieceKind) -> String {
-        switch kind {
-        case .queen: String(localized: "queen")
-        case .rook: String(localized: "rook")
-        case .bishop: String(localized: "bishop")
-        case .knight: String(localized: "knight")
-        default: String(localized: "queen")
-        }
     }
 
     // MARK: Connection

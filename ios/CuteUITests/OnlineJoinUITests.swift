@@ -136,7 +136,7 @@ final class OnlineJoinUITests: XCTestCase {
         screenshot.name = "online-game-C2-C32-waiting"; screenshot.lifetime = .keepAlways; add(screenshot)
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.descendants(matching: .any)["cube"].label, "Doubling cube at 1, free.")
-        XCTAssertEqual(app.staticTexts["strip-black"].label, "Grace is Black")
+        XCTAssertEqual(app.staticTexts["strip-black"].label, "Grace is Black, 0 points")
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         try BoardRobot().auditAccessibility()
     }

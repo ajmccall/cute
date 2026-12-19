@@ -35,7 +35,8 @@ final class OnlineAutomaticUITests: XCTestCase {
         let board = BoardRobot()
         try open(board, decision(seat: "white"), answer: answered(seat: "white", choice: "continue"))
         board.app.buttons["Continue"].tap()
-        board.expectStatus("Your choice is private. Waiting for Black. You chose Continue.")
+        board.expectStatus("Your choice is private. Waiting for Black. You chose Continue. "
+                           + "If only one of you continues, they win 1 point.")
         XCTAssertFalse(board.app.buttons["Continue"].exists)
         XCTAssertFalse(board.app.buttons["Stop"].exists)
         XCTAssertFalse(board.app.staticTexts["Automatic double"].exists)
@@ -63,8 +64,10 @@ final class OnlineAutomaticUITests: XCTestCase {
     @MainActor func testASingleContinueWinsTheOldStakeWhicheverSeatAnswersFirst() throws {
         let board = BoardRobot()
         for (seat, ownChoice, expected) in [
-            ("white", "Stop", "Game over. Black wins 1 point. Automatic double: you stopped, Black continued."),
-            ("black", "Continue", "Game over. You win 1 point. Automatic double: you continued, White stopped."),
+            ("white", "Stop", "Game over. Black wins 1 point. Automatic double: you stopped, Black continued. "
+             + "Grace not ready. Ada not ready."),
+            ("black", "Continue", "Game over. You win 1 point. Automatic double: you continued, White stopped. "
+             + "Ada not ready. Grace not ready."),
         ] {
             try open(board, decision(seat: seat), answer: try resolution(seat: seat, white: "stop", black: "continue"))
             board.app.buttons[ownChoice].tap()
@@ -81,7 +84,8 @@ final class OnlineAutomaticUITests: XCTestCase {
         let board = BoardRobot()
         try open(board, decision(seat: "black"), answer: try resolution(seat: "black", white: "stop", black: "stop"))
         board.app.buttons["Stop"].tap()
-        board.expectStatus("Game over. Draw: half a point each. Automatic double: you both stopped.")
+        board.expectStatus("Game over. Draw: half a point each. Automatic double: you both stopped. "
+                           + "Ada not ready. Grace not ready.")
         XCTAssertFalse(board.app.staticTexts["Both continued"].exists)
         // This seat keeps its own colour at the bottom on the final board too.
         XCTAssertTrue(board.isAtBottom("Black"))
@@ -101,7 +105,8 @@ final class OnlineAutomaticUITests: XCTestCase {
         board.expectStatus("Your choice is private. Automatic double. If only one of you continues, they win 1 point.")
         // The answer this seat committed before quitting is what the reopened board shows, and only that.
         try open(board, answered(seat: "white", choice: "stop"))
-        board.expectStatus("Your choice is private. Waiting for Black. You chose Stop.")
+        board.expectStatus("Your choice is private. Waiting for Black. You chose Stop. "
+                           + "If only one of you continues, they win 1 point.")
         XCTAssertFalse(app.buttons["Continue"].exists)
         try board.auditAccessibility()
         capture("online-game-C27-reopened-own-answer")

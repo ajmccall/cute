@@ -12,7 +12,8 @@ import SwiftUI
 struct MoreSheet<Settings: View, Match: View>: View {
     let close: () -> Void
     @ViewBuilder let settings: Settings
-    /// The This match section's rows, given the sheet's own close; none online.
+    /// The This match section's rows, given the sheet's own close: New match in Pass-and-play, Leave match online
+    /// until the match is over; none once it is.
     let match: ((@escaping () -> Void) -> Match)?
 
     init(close: @escaping () -> Void, @ViewBuilder settings: () -> Settings,
@@ -75,7 +76,7 @@ struct MoreSheet<Settings: View, Match: View>: View {
                     .accessibilityFocused($titleFocused)
                     .onAppear { titleFocused = true }
                 Button(MoreText.done, action: dismiss)
-                    .buttonStyle(GameButtonStyle(kind: .secondary))
+                    .buttonStyle(CuteButtonStyle(kind: .secondary))
                     .frame(minWidth: 96)
                     .fixedSize()
             }
@@ -136,7 +137,7 @@ struct MoreSheet<Settings: View, Match: View>: View {
 }
 
 extension MoreSheet where Match == EmptyView {
-    /// More with no This match section, as online.
+    /// More with no This match section, as online once the match is over.
     init(close: @escaping () -> Void, @ViewBuilder settings: () -> Settings) {
         self.close = close
         self.settings = settings()

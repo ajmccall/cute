@@ -153,8 +153,8 @@ struct PlayerStrip: View {
     /// The name shown, and as screen readers read it: the colour in Pass-and-play; online, You or the opponent's
     /// captured name and colour.
     let name: StripName
-    /// Online, this Player's match total after the name, behind a rule, without units (online-game#C42); screen
-    /// readers hear it, with its units, in the name.
+    /// Online, this Player's match total after the name, behind a rule, without units (online-game#C42); at
+    /// accessibility text sizes it starts the second line instead. Screen readers hear it, with its units, in the name.
     var score: String?
     let captures: Captures
     let lead: MaterialLead?
@@ -185,7 +185,15 @@ struct PlayerStrip: View {
                         }
                         .hidden()
                         .accessibilityHidden(true)
-                        secondLine(lead: CapturesRow(side: side, captures: captures, lead: lead), tag: tag.map(tagView))
+                        // The total starts the second line, so a long name keeps the first line's width to wrap onto
+                        // its second line only (online-game#C32).
+                        secondLine(lead: HStack(spacing: Theme.space2) {
+                            if let score {
+                                Text(verbatim: score).typeStyle(.number).fixedSize().accessibilityHidden(true)
+                                Theme.ink.frame(width: Theme.rule, height: 20).accessibilityHidden(true)
+                            }
+                            CapturesRow(side: side, captures: captures, lead: lead)
+                        }, tag: tag.map(tagView))
                     }
                 }
                 .padding(.vertical, Theme.space1)
@@ -212,12 +220,16 @@ struct PlayerStrip: View {
             .frame(width: 10, height: 10)
             .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.ruleStrong))
             .accessibilityHidden(true)
+        // The name is drawn in capitals; its spoken label is its own element outside the capitals, so it is never
+        // read in them.
         Text(name.text)
             .typeStyle(.label)
             .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(name.spoken)
+            .accessibilityAddTraits(.isStaticText)
             .accessibilityIdentifier("strip-\(side.rawValue)")
-        if let score {
+        if let score, !dynamicTypeSize.isAccessibilitySize {
             HStack(spacing: Theme.space2) {
                 Theme.ink.frame(width: Theme.rule, height: 20)
                 Text(verbatim: score).typeStyle(.number).fixedSize()
@@ -399,11 +411,11 @@ struct ConfirmDialog: View {
 
     private var actionButton: some View {
         Button(content.action, action: action)
-            .buttonStyle(GameButtonStyle(kind: .primary, minHeight: 48))
+            .buttonStyle(CuteButtonStyle(kind: .primary, minHeight: 48))
     }
 
     private var keepPlayingButton: some View {
         Button(content.wayBack, action: keepPlaying)
-            .buttonStyle(GameButtonStyle(kind: .secondary, minHeight: 48))
+            .buttonStyle(CuteButtonStyle(kind: .secondary, minHeight: 48))
     }
 }

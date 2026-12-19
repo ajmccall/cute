@@ -72,8 +72,8 @@ import Testing
         #expect(OnlineBoardText.moveDescription(move) == "g1 to f3")
         #expect(OnlineBoardText.queuedMove(move) == "Move queued: g1 to f3.")
         let promotion = Move(from: Square("a7")!, to: Square("a8")!, promotion: .knight)
-        #expect(OnlineBoardText.moveDescription(promotion) == "a7 to a8, promote to knight")
-        #expect(OnlineBoardText.queuedMove(promotion) == "Move queued: a7 to a8, promote to knight.")
+        #expect(OnlineBoardText.moveDescription(promotion) == "a7 to a8, Knight")
+        #expect(OnlineBoardText.queuedMove(promotion) == "Move queued: a7 to a8, Knight.")
         #expect(OnlineBoardText.queueMoveAction == "Queue move")
         #expect(OnlineBoardText.queueConfirmationEffect
                 == "It will play if your opponent declines the draw. You can’t change it after queuing.")

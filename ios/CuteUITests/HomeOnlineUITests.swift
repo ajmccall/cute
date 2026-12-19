@@ -100,7 +100,8 @@ final class HomeOnlineUITests: XCTestCase {
             XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
         } else {
             let opponent = app.staticTexts[state == "awaitingDouble" ? "strip-white" : "strip-black"]
-            XCTAssertEqual(opponent.label, state == "awaitingDouble" ? "Grace is White" : "Grace is Black")
+            XCTAssertTrue(opponent.label.hasPrefix(state == "awaitingDouble" ? "Grace is White, " : "Grace is Black, "),
+                          opponent.label)
         }
         XCUIDevice.shared.press(.home); app.activate()
         XCTAssertTrue(app.staticTexts[status].waitForExistence(timeout: 10))

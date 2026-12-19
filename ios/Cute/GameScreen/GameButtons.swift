@@ -1,60 +1,77 @@
 import SwiftUI
 
-/// The design system's buttons (components/Button and AnswerButtons): primary in an ink fill, secondary in an ink
-/// outline, and paused, a dashed outline with a grey label, while a secondary button can't be used now.
-struct GameButtonStyle: ButtonStyle {
+/// The design system's Button (components/Button and AnswerButtons), in a game and outside one: primary in an ink
+/// fill with its label in `button`, secondary in an ink outline with its label in `action`. Paused, while it can't be
+/// used now, either keeps its place with a dashed `disabled-rule` outline and its label in `disabled-ink`. Pressed, a
+/// primary lightens to `ink-soft` and a secondary takes a faint ink wash.
+struct CuteButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary }
+    /// In a game's bands a button fills the height its row gives it, so buttons in a row are equally tall; outside a
+    /// game it is padded as the design's full-width buttons are and keeps its own height.
+    enum Placement { case band, outsideGame }
 
     var kind: Kind
     var minHeight: CGFloat = Theme.tapMin
-
-    @Environment(\.isEnabled) private var isEnabled
+    var placement: Placement = .band
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .typeStyle(kind == .primary ? .button : .action)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(foreground)
-            .padding(.horizontal, Theme.space1)
-            .padding(.vertical, Theme.space1)
-            // Fills the height a `ButtonRow` gives it, so buttons in a row are equally tall.
-            .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: .infinity)
-            .background { background(pressed: configuration.isPressed) }
+        Styled(configuration: configuration, style: self)
+    }
+
+    private struct Styled: View {
+        let configuration: Configuration
+        let style: CuteButtonStyle
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let label = configuration.label
+                .typeStyle(style.kind == .primary ? .button : .action)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(foreground)
+            Group {
+                switch style.placement {
+                case .band:
+                    label
+                        .padding(Theme.space1)
+                        .frame(maxWidth: .infinity, minHeight: style.minHeight, maxHeight: .infinity)
+                case .outsideGame:
+                    label
+                        .padding(.vertical, Theme.space2)
+                        .padding(.horizontal, Theme.space4)
+                        .frame(maxWidth: .infinity, minHeight: style.minHeight)
+                }
+            }
+            .background { background }
             .contentShape(Rectangle())
-    }
-
-    private var foreground: Color {
-        switch kind {
-        case .primary: Theme.onInk
-        case .secondary: isEnabled ? Theme.ink : Theme.disabledInk
         }
-    }
 
-    @ViewBuilder
-    private func background(pressed: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.radiusSmall)
-        switch kind {
-        case .primary:
-            shape.fill(pressed ? Theme.inkSoft : Theme.ink)
-        case .secondary:
-            if isEnabled {
-                shape.fill(pressed ? Theme.ink.opacity(0.08) : .clear)
-                    .overlay(shape.strokeBorder(Theme.ink, lineWidth: Theme.rule))
-            } else {
+        private var foreground: Color {
+            guard isEnabled else { return Theme.disabledInk }
+            return style.kind == .primary ? Theme.onInk : Theme.ink
+        }
+
+        @ViewBuilder private var background: some View {
+            let shape = RoundedRectangle(cornerRadius: Theme.radiusSmall)
+            if !isEnabled {
                 shape.strokeBorder(Theme.disabledRule, style: StrokeStyle(lineWidth: Theme.rule, dash: [4, 3]))
+            } else if style.kind == .primary {
+                shape.fill(configuration.isPressed ? Theme.inkSoft : Theme.ink)
+            } else {
+                shape.fill(configuration.isPressed ? Theme.ink.opacity(0.08) : .clear)
+                    .overlay(shape.strokeBorder(Theme.ink, lineWidth: Theme.rule))
             }
         }
     }
 }
 
-extension ButtonStyle where Self == GameButtonStyle {
+extension ButtonStyle where Self == CuteButtonStyle {
     /// An ink-filled button: the one next step.
-    static var primaryAction: GameButtonStyle { GameButtonStyle(kind: .primary, minHeight: Theme.buttonHeight) }
+    static var primaryAction: CuteButtonStyle { CuteButtonStyle(kind: .primary, minHeight: Theme.buttonHeight) }
     /// An outlined game action, paused in place while it can't be used.
-    static var gameAction: GameButtonStyle { GameButtonStyle(kind: .secondary) }
+    static var gameAction: CuteButtonStyle { CuteButtonStyle(kind: .secondary) }
     /// An outlined secondary choice at a primary button's height, such as New match beside Next game.
-    static var secondaryAction: GameButtonStyle { GameButtonStyle(kind: .secondary, minHeight: Theme.buttonHeight) }
+    static var secondaryAction: CuteButtonStyle { CuteButtonStyle(kind: .secondary, minHeight: Theme.buttonHeight) }
 }
 
 /// An answer to what the game asks: its label, and under it what choosing it does. Screen readers hear the label
@@ -62,6 +79,7 @@ extension ButtonStyle where Self == GameButtonStyle {
 struct AnswerButton: View {
     let answer: AnswerContent
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
@@ -70,11 +88,11 @@ struct AnswerButton: View {
                     .typeStyle(.answer)
                 Text(answer.consequence)
                     .typeStyle(.consequence)
-                    .foregroundStyle(Theme.onInk.opacity(0.78))
+                    .foregroundStyle(isEnabled ? Theme.onInk.opacity(0.78) : Theme.disabledInk)
             }
             .padding(.vertical, Theme.space1)
         }
-        .buttonStyle(GameButtonStyle(kind: .primary, minHeight: Theme.answerHeight))
+        .buttonStyle(CuteButtonStyle(kind: .primary, minHeight: Theme.answerHeight))
         .accessibilityLabel(answer.label)
         .accessibilityValue(answer.spokenConsequence)
     }

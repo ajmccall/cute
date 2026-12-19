@@ -44,7 +44,8 @@ struct OnlineBoardScreen: View {
         .navigationTitle(showsBoard ? game.title : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if showsBoard {
+            // On the board and on Waiting for an opponent (online-game Screens and surfaces: Connection chip).
+            if game.reply != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     ConnectionChip(connection: game.connection)
                 }

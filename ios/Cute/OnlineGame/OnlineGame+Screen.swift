@@ -66,6 +66,15 @@ extension OnlineGame {
         return band.content
     }
 
+    /// The confirmed game's status, as Resume shows it beside your colour: the board's own headline from this phone's
+    /// point of view, whatever the connection, or Waiting for an opponent.
+    var resumeStatus: String? {
+        guard let reply else { return nil }
+        if reply.game.state == .waiting { return OnlineBoardText.waitingForAnOpponent }
+        guard reply.game.position != nil else { return nil }
+        return stateBand(reply).headline
+    }
+
     /// The band above's lines, read in order.
     fileprivate struct Band {
         var eyebrow: String?
@@ -119,7 +128,7 @@ extension OnlineGame {
             let reason = BoardText.automaticOnlyOne(stake: decision.currentStake)
             guard let answer = decision.yourAnswer else {
                 return Band(eyebrow: OnlineBoardText.automaticPrivate, signal: true,
-                            headline: OnlineBoardText.automaticTitle, reason: reason)
+                            headline: BoardText.automaticTitle, reason: reason)
             }
             return Band(eyebrow: OnlineBoardText.automaticPrivate, signal: true,
                         headline: OnlineBoardText.waitingFor(seat.opponent),
@@ -149,8 +158,8 @@ extension OnlineGame {
                         .compactMap { $0 })
     }
 
-    /// Both Players' readiness between games, this phone's Player first, by captured name: shown as one caption,
-    /// "Ada ready · Grace not ready", and read as a sentence each.
+    /// Both Players' readiness between games by captured name, the opponent first, as the strips are top to bottom:
+    /// shown as one caption, "Grace not ready · Ada ready", and read as a sentence each.
     private var readinessNote: (shown: String, spoken: [String])? {
         guard let game = reply?.game, game.state == .betweenGames, let readiness = game.match.readiness else { return nil }
         return Self.readiness(names: game.names, seat: game.seat) { readiness[$0] }
@@ -158,7 +167,7 @@ extension OnlineGame {
 
     private static func readiness(names: OnlineSnapshot.CapturedNames, seat: PieceColor,
                                   isReady: (PieceColor) -> Bool) -> (shown: String, spoken: [String]) {
-        let players = [seat, seat.opponent].map { side in
+        let players = [seat.opponent, seat].map { side in
             OnlineBoardText.readiness(for: names.name(for: side) ?? BoardText.side(side), isReady: isReady(side))
         }
         return (players.joined(separator: " · "), players)

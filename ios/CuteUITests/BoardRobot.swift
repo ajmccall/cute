@@ -320,7 +320,8 @@ struct BoardRobot {
     }
 
     private func performAudit(scrolledEdgeText: [XCUIElement], coverage: inout ScrollContrastCoverage<ScrollAuditIdentity>,
-                              contrastOnly: Bool = false, hitRegionRecheck: Bool = false) throws {
+                              contrastOnly: Bool = false, hitRegionRecheck: Bool = false,
+                              settledContrastRecheck: Bool = false) throws {
         // XCTest's callback is escaping, but completes synchronously with this audit.
         var currentCoverage = coverage
         defer { coverage = currentCoverage }
@@ -335,17 +336,22 @@ struct BoardRobot {
         // still settling, such as the system Back's glass or a transition. It isn't waived: once the screen has
         // settled the hit areas are audited again, and any report then fails the test.
         var sawUnresolvedHitArea = false
-        let types: XCUIAccessibilityAuditType = hitRegionRecheck ? .hitRegion : contrastOnly ? .contrast : .all
-        try app.performAccessibilityAudit(for: types) { issue in
+        // Contrast reported on no element, just after a screen opens, belongs to something still drawing in, in the
+        // same way. It isn't waived either: once settled, contrast is audited again, and any report then fails.
+        var sawUnresolvedContrast = false
+        let types: XCUIAccessibilityAuditType = hitRegionRecheck ? .hitRegion
+            : contrastOnly || settledContrastRecheck ? .contrast : .all
+        let handler: (XCUIAccessibilityAuditIssue) throws -> Bool = { issue in
             if !hitRegionRecheck && issue.auditType == .hitRegion && issue.element == nil {
                 sawUnresolvedHitArea = true
                 return true
             }
-            // Stock bordered buttons are reported as "partially" supporting Dynamic Type, though their labels
-            // grow and wrap up to the largest accessibility size (checked by screenshot at
-            // accessibility-extra-extra-extra-large).
-            // A game action dimmed because it can't be used now, such as Resign while a confirmation is open, keeps
-            // the stock disabled look; WCAG 1.4.3 sets no contrast for inactive controls.
+            if !settledContrastRecheck && issue.auditType == .contrast && issue.element == nil {
+                sawUnresolvedContrast = true
+                return true
+            }
+            // A button paused because it can't be used now, such as Resign while a confirmation is open, takes the
+            // design's paused look, a dashed rule and a grey label; WCAG 1.4.3 sets no contrast for inactive controls.
             // A half is shown as ½ and spoken in words, "half a point" or "and a half" (local-game Interface text);
             // the audit measures the longer spoken label against the shown text and reports it clipped. Only a
             // label that is, from start to end, one of the spoken forms with a half in it is ignored
@@ -364,8 +370,8 @@ struct BoardRobot {
             // Every other issue fails the test.
             let isUnnamedScrollClipping = hasClippedEdgeText
                 && issue.auditType == .textClipped && issue.element == nil
-            let isGameAction = issue.element?.elementType == .button
-                && Self.isGameAction(issue.element?.label ?? "")
+            let isPausedButton = issue.auditType == .contrast && issue.element?.elementType == .button
+                && issue.element?.isEnabled == false
             let isSpokenHalfPoint = issue.auditType == .textClipped
                 && Self.isSpokenHalf(issue.element?.label ?? "", in: issue.element?.identifier ?? "")
             let isSpokenLead = issue.auditType == .textClipped
@@ -379,9 +385,8 @@ struct BoardRobot {
             // as meant, text they can't reach. Reported without an element, and only let through while one is open.
             let isBehindConfirmation = confirmationOpen && issue.element == nil
                 && issue.compactDescription.contains("Potentially inaccessible text")
-            let ignored = isUnnamedScrollClipping || isBehindConfirmation || isSpokenHalfPoint || isSpokenLead || isSystemBackHitArea || isGameAction && (
-                (issue.auditType == .dynamicType && issue.compactDescription.contains("partially"))
-                || (issue.auditType == .contrast && issue.element?.isEnabled == false))
+            let ignored = isUnnamedScrollClipping || isBehindConfirmation || isSpokenHalfPoint || isSpokenLead
+                || isSystemBackHitArea || isPausedButton
             if ignored { return true }
             if issue.auditType == .contrast, let reported = issue.element,
                let identity = ScrollAuditIdentity(reported),
@@ -396,12 +401,32 @@ struct BoardRobot {
             print("Accessibility audit issue: \(issue.compactDescription) [\(issue.detailedDescription)] on \(issue.element?.debugDescription ?? "no element")")
             return false
         }
+        do {
+            try app.performAccessibilityAudit(for: types, handler)
+        } catch let error as NSError where error.code == -56 || error.localizedDescription.contains("complete in time") {
+            // A long screen at the largest text sizes, such as More, can take longer to audit for every type at once
+            // than the audit allows. Nothing is skipped: each type is then audited on its own, within its own time.
+            print("Audit timed out: auditing each type on its own")
+            for type in Self.auditTypes where types.contains(type) {
+                try app.performAccessibilityAudit(for: type, handler)
+            }
+        }
         if sawUnresolvedHitArea {
             print("Hit area reported on an element that had gone: auditing hit areas again once settled")
             sleep(2)
             try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, hitRegionRecheck: true)
         }
+        if sawUnresolvedContrast {
+            print("Contrast reported on no element: auditing contrast again once settled")
+            sleep(2)
+            try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, settledContrastRecheck: true)
+        }
     }
+
+    /// Every type the audit checks, one at a time.
+    private static let auditTypes: [XCUIAccessibilityAuditType] = [
+        .contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .dynamicType, .textClipped, .trait,
+    ]
 
     /// An exact, unique type/identifier/label selector, retained across scrolling. Neither an
     /// unnamed report nor an ambiguous match can be deferred. Labels must remain unchanged.
@@ -486,16 +511,6 @@ struct BoardRobot {
         viewport.minX + viewport.width * 0.15
     }
 
-    static let gameActions: Set<String> = [
-        "New match", "Next game", "Resign", "Agree draw", "Take", "Decline", "Continue", "Stop",
-        "More", "Home", "Retry", "Keep playing", "Start new match",
-    ]
-    /// Whether the label is one of the game's own buttons, which keep their look and wrap rather than taking the stock
-    /// bordered style.
-    static func isGameAction(_ label: String) -> Bool {
-        gameActions.contains(label) || label.hasPrefix("Cancel: keep the pawn on ")
-    }
-
     /// Whether the label is, from start to end, a spoken form of the text with this identifier that says a half.
     static func isSpokenHalf(_ label: String, in identifier: String) -> Bool {
         guard label.contains("half"), let pattern = spokenHalves[identifier] else { return false }
@@ -504,11 +519,15 @@ struct BoardRobot {
 
     /// The spoken forms of each text that can say a half, as regular expressions (local-game Interface text).
     static let spokenHalves: [String: String] = [
-        "status": #"Game over\. (?:Draw: \#(points) each|(?:White|Black) wins \d+ points?|(?:White|Black) wins the match|Match drawn, \#(bareTotal) to \#(bareTotal))\. \#(reason)\.(?: (?:White|Black) reaches \#(bareTotal)(?: of 15)?\.)?"#,
+        "status": #"Game over\. (?:Draw: \#(points) each|(?:White|Black) wins \d+ points?|(?:White|Black) wins the match|Match drawn, \#(bareTotal) to \#(bareTotal))\. \#(reason)\.(?: (?:White|Black) reaches \#(bareTotal)(?: of 15)?\.)?\#(readiness)"#,
         "matchScore": #"Match to 15 points\. White \#(points), Black \#(points)\."#,
+        "strip-white": #"(?:You, White|.+ is White|White), \#(points)"#,
+        "strip-black": #"(?:You, Black|.+ is Black|Black), \#(points)"#,
         "cube": #"Final stake \d+, shared: \#(points) each\."#,
         "consequence": #"You each get half a point, half the stake of 1\.|This match ends without a winner, and the score of White \#(points), Black \#(points) is cleared\."#,
     ]
+    /// Online, between games, both Players' readiness after the reason: "Grace not ready. Ada ready."
+    static let readiness = #"(?: [^.]+ (?:not )?ready\.)*"#
     /// How a game ended, as the reason line says it.
     static let reason = #"(?:Checkmate|Stalemate|Insufficient material|(?:White|Black) resigned|(?:White|Black) declined the double|Draw agreed|Automatic double: (?:White|Black) continued, (?:White|Black) stopped|Automatic double: you both stopped)"#
     /// A spoken number of points: "1 point", "9 points", "9 and a half points", "half a point".

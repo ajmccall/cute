@@ -784,17 +784,6 @@
     "It will play if your opponent declines the draw. You can’t change it after queuing.": {
       "extractionState": "manual"
     },
-    "%@ to %@, promote to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ to %2$@, promote to %3$@"
-          }
-        }
-      }
-    },
     "%@ to %@": {
       "extractionState": "manual",
       "localizations": {
@@ -807,18 +796,6 @@
       }
     },
     "Move queued: %@.": {
-      "extractionState": "manual"
-    },
-    "queen": {
-      "extractionState": "manual"
-    },
-    "rook": {
-      "extractionState": "manual"
-    },
-    "bishop": {
-      "extractionState": "manual"
-    },
-    "knight": {
       "extractionState": "manual"
     },
     "Match to %lld": {
@@ -841,6 +818,17 @@
     },
     "Asks first. You lose the match.": {
       "extractionState": "manual"
+    },
+    "%@ to %@, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ to %2$@, %3$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

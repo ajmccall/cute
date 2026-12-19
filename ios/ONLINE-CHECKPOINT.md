@@ -57,9 +57,6 @@ account in the simulator; otherwise it skips.
 
 ### Online match device checks
 
-On the Redesign integration branch (#161) `OnlineMatchUITests` and `OnlineDrawUITests` are removed until the iOS port
-rebuilds matches and draws on the redesigned board; the port restores them, and the real-service setup below.
-
 `OnlineMatchUITests` checks the match board's accessibility labels and confirmed readiness using the shared
 contract fixtures. Its opt-in `testRealServiceResignationReadinessRestartAndConcessionRequeue` runs the real
 iOS app against the local v3 HTTPS service. Create a fresh test store and two confirmed Players named Ada and

@@ -57,7 +57,7 @@ struct OnlineEntryScreen: View {
         }
         switch signed.game {
         case .game(let game):
-            if let reply = game.reply { ResumeBlock(reply: reply) }
+            ResumeBlock(game: game)
         case .gone(let removal):
             OutsideGameParagraph(Self.removalText(removal))
         case .checking, .unreachable, .pendingJoin, .none:
@@ -137,15 +137,15 @@ struct OnlineEntryScreen: View {
     }
 }
 
-/// The held seat on Resume (design 1.4): your colour beside your captured name and colour, read as one element.
+/// The held seat on Resume (design 1.4): your colour beside the confirmed game's status, read as one element.
 private struct ResumeBlock: View {
-    let reply: OnlineGameReply
+    let game: OnlineGame
 
     var body: some View {
-        if let identity {
+        if let reply = game.reply, let status = game.resumeStatus {
             OutsideGameRuledBlock {
                 ColourSquare(side: reply.seat, size: Theme.cubeStrip)
-                Text(identity)
+                Text(status)
                     .typeStyle(.seat)
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -153,11 +153,5 @@ private struct ResumeBlock: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("resumeGame")
         }
-    }
-
-    /// Your captured name and colour, as the waiting screen gives them. The game's status is left to the board, so
-    /// turn and result text appear in one place only.
-    private var identity: String? {
-        reply.game.names.name(for: reply.seat).map { OnlineBoardText.waitingIdentity(side: reply.seat, name: $0) }
     }
 }

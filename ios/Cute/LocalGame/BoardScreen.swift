@@ -255,7 +255,7 @@ struct BoardScreen: View {
         }
     }
 
-    private func moreButton(_ style: GameButtonStyle, _ guarded: TapGuard) -> some View {
+    private func moreButton(_ style: CuteButtonStyle, _ guarded: TapGuard) -> some View {
         Button(MoreText.title, action: guarded { showMore($showingMore, true) })
             .buttonStyle(style)
             .accessibilityFocused($moreFocused)
@@ -277,28 +277,24 @@ struct BoardScreen: View {
         let close = guarded { self.confirmation = nil }
         switch confirmation {
         case .resign:
-            let winner = game.position.sideToMove.opponent
-            let stake = game.stake ?? 1
-            let consequence = BoardText.resignConsequence(
-                winner: winner, stake: stake,
-                endsMatch: game.matchScore[winner] + Points(stake) >= MatchScore.target)
-            ConfirmDialog(content: ConfirmationContent(eyebrow: BoardText.resignEyebrow,
-                                                       question: BoardText.confirmResign(game.position.sideToMove),
-                                                       consequence: consequence, action: BoardText.resignEyebrow),
+            ConfirmDialog(content: game.resignQuestion,
                           action: guarded { self.confirmation = nil; game.resign() }, keepPlaying: close)
         case .agreeDraw:
             let stake = game.stake ?? 1
-            ConfirmDialog(content: ConfirmationContent(eyebrow: BoardText.drawEyebrow, question: BoardText.drawQuestion,
-                                                       consequence: BoardText.drawConsequence(stake: stake, spoken: false),
-                                                       spokenConsequence: BoardText.drawConsequence(stake: stake, spoken: true),
-                                                       action: BoardText.drawEyebrow),
-                          action: guarded { self.confirmation = nil; game.agreeDraw() }, keepPlaying: close)
+            ConfirmDialog(
+                content: ConfirmationContent(eyebrow: BoardText.drawEyebrow, question: BoardText.drawQuestion,
+                                             consequence: BoardText.drawConsequence(stake: stake, spoken: false),
+                                             spokenConsequence: BoardText.drawConsequence(stake: stake, spoken: true),
+                                             action: BoardText.drawEyebrow),
+                action: guarded { self.confirmation = nil; game.agreeDraw() }, keepPlaying: close)
         case .replace:
-            ConfirmDialog(content: ConfirmationContent(eyebrow: BoardText.replaceEyebrow, question: BoardText.replaceQuestion,
-                                                       consequence: BoardText.replaceConsequence(game.matchScore, spoken: false),
-                                                       spokenConsequence: BoardText.replaceConsequence(game.matchScore, spoken: true),
-                                                       action: BoardText.replaceAction),
-                          action: guarded { self.confirmation = nil; game.newMatch() }, keepPlaying: close)
+            ConfirmDialog(
+                content: ConfirmationContent(
+                    eyebrow: BoardText.replaceEyebrow, question: BoardText.replaceQuestion,
+                    consequence: BoardText.replaceConsequence(game.matchScore, spoken: false),
+                    spokenConsequence: BoardText.replaceConsequence(game.matchScore, spoken: true),
+                    action: BoardText.replaceAction),
+                action: guarded { self.confirmation = nil; game.newMatch() }, keepPlaying: close)
         }
     }
 }

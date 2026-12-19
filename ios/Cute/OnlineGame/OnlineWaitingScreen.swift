@@ -7,7 +7,7 @@ struct OnlineWaitingScreen: View {
     let reply: OnlineGameReply
 
     var body: some View {
-        OutsideGameScreen(String(localized: "Waiting for an opponent")) {
+        OutsideGameScreen(OnlineBoardText.waitingForAnOpponent) {
             switch game.connection {
             case .checking:
                 OutsideGameParagraph(String(localized: "Checking game…"))

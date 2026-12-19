@@ -25,7 +25,7 @@ final class OnlineStatusUITests: XCTestCase {
         board.expectLabel(of: board.connectionChip, "Connected", "the connection chip")
         board.tap("e2", "e4")
 
-        board.expectStatus("Checking your action….")
+        board.expectStatus("Checking your action…")
         board.expectLabel(of: board.tag("white"), "Not confirmed", "your tag")
         board.expectLabel(of: board.connectionChip, "Checking…", "the connection chip")
         // The move is marked on the board as not confirmed, and the pawn is still where it was.
@@ -36,7 +36,7 @@ final class OnlineStatusUITests: XCTestCase {
         XCTAssertFalse(board.cube.isEnabled)
         board.attachScreenshot(named: "2.4-sending-your-move", to: self)
         try board.auditAccessibility()
-        board.expectAnnouncedOnce("Checking your action….")
+        board.expectAnnouncedOnce("Checking your action…")
 
         board.expectStatus("Black to move.")
         board.expectLabel(of: board.connectionChip, "Connected", "the connection chip")
@@ -57,7 +57,9 @@ final class OnlineStatusUITests: XCTestCase {
         board.expectLabel(of: board.connectionChip, "Offline", "the connection chip")
         board.expectLabel(of: board.tag("white"), "Paused", "your tag")
         board.expectSquare("e2", "e2, White pawn")
-        board.expectValue(of: "e4", "")
+        // The move isn't resolved: it stays marked on its destination, and is never shown as played.
+        board.expectValue(of: "e4", "Not confirmed")
+        board.expectSquare("e4", "e4, Empty")
         // The cube and the game actions pause, the board isn't playable, and Retry is in the answer row.
         XCTAssertFalse(board.cube.isEnabled)
         XCTAssertFalse(board.resign.isEnabled)
@@ -121,8 +123,10 @@ final class OnlineStatusUITests: XCTestCase {
         answered["revision"] = 13
         try board.launchOnline(automaticDecision(yourAnswer: nil), action: answered)
         board.app.buttons["Continue"].tap()
-        board.expectStatus("Your choice is private. Waiting for Black. You chose Continue.")
-        board.expectAnnouncedOnce("Your choice is private. Waiting for Black. You chose Continue.")
+        let waiting = "Your choice is private. Waiting for Black. You chose Continue. "
+            + "If only one of you continues, they win 1 point."
+        board.expectStatus(waiting)
+        board.expectAnnouncedOnce(waiting)
         XCTAssertFalse(board.announcements.contains { $0.contains("Black chose") || $0.contains("Black continued") },
                        "\(board.announcements)")
     }
@@ -138,7 +142,8 @@ final class OnlineStatusUITests: XCTestCase {
                                          "currentStake": 1, "proposedStake": 2,
                                          "choices": ["white": "continue", "black": "continue"], "outcome": "bothContinued"]
         try board.launchOnline(automaticDecision(yourAnswer: "continue"), poll: continued)
-        board.expectStatus("Your choice is private. Waiting for Black. You chose Continue.")
+        board.expectStatus("Your choice is private. Waiting for Black. You chose Continue. "
+                           + "If only one of you continues, they win 1 point.")
         board.expectStatus("Black to move. Both continued.")
         board.expectAnnouncedOnce("Black to move. Both continued.")
     }
