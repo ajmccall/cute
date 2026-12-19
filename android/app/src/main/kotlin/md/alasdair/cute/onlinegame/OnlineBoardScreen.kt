@@ -72,6 +72,8 @@ import md.alasdair.cute.ui.theme.CuteTheme
 /** What the online board's controls do; the screen decides when each is live. */
 class OnlineActions(
     val onMove: (Move) -> Unit = {},
+    /** Queues the draw offerer's move, once the confirmation over the board has asked first. */
+    val onQueueMove: (Move) -> Unit = {},
     val onOfferDraw: () -> Unit = {},
     val onOfferDouble: () -> Unit = {},
     val onAnswerDouble: (take: Boolean) -> Unit = {},
@@ -89,7 +91,7 @@ class OnlineActions(
 )
 
 /** Which confirmation is open over the board. */
-private enum class OnlineConfirmation { Resign, LeaveMatch }
+private enum class OnlineConfirmation { Resign, LeaveMatch, QueueMove }
 
 /**
  * The online board (design: GameScreen, online; online-game, Screens and surfaces) from this
@@ -120,20 +122,36 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     }
     val promoting = promotion.firstOrNull()
     var confirming by rememberSaveable { mutableStateOf<OnlineConfirmation?>(null) }
+    // The move the Queue move confirmation asks about.
+    var queueing by remember(game.id, game.revision, current) { mutableStateOf<Move?>(null) }
     val more = rememberMore()
     val unconfirmed = OnlineBoardView.of(state, promoting?.from) ?: return
     // A confirmation stays open only while its action could act on it.
     val canConfirm = when (confirming) {
         OnlineConfirmation.Resign -> unconfirmed.resignLive
         OnlineConfirmation.LeaveMatch -> current && game.canLeaveMatch
+        OnlineConfirmation.QueueMove -> queueing != null && unconfirmed.queuing
         null -> false
     }
-    LaunchedEffect(canConfirm) { if (!canConfirm) confirming = null }
-    // Back cancels the promotion choice, as Cancel does, and closes the confirmation, as Keep
-    // playing does, before it leaves the board.
+    val closeConfirmation = {
+        confirming = null
+        queueing = null
+    }
+    LaunchedEffect(canConfirm) { if (!canConfirm) closeConfirmation() }
+    // Back cancels the promotion choice, as Cancel does, and closes the confirmation, as its
+    // way back does, before it leaves the board.
     BackHandler(enabled = promoting != null) { promotion = emptyList() }
-    BackHandler(enabled = confirming != null) { confirming = null }
+    BackHandler(enabled = confirming != null) { closeConfirmation() }
     val confirmOpen = confirming != null && canConfirm
+    // A chosen move is played, or on the draw offerer's board asked about before it is queued.
+    val choose = { move: Move ->
+        if (unconfirmed.queuing) {
+            queueing = move
+            confirming = OnlineConfirmation.QueueMove
+        } else {
+            actions.onMove(move)
+        }
+    }
     val view = if (confirmOpen) unconfirmed.whileConfirming() else unconfirmed
     val above = onlineAboveText(view.above, seat)
     val prompt = decisionAnswers(view.answers, actions)?.let { promptText(above, it) }
@@ -221,7 +239,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                         if (chosen.any { it.promotion != null }) {
                             promotion = chosen.filter { it.promotion != null }
                         } else {
-                            actions.onMove(chosen.first())
+                            choose(chosen.first())
                         }
                     } else {
                         selection = square.takeIf { from ->
@@ -242,24 +260,30 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 PromotionChoice(promoting.to, seat, seat) { type ->
                     val move = promotion.firstOrNull { it.promotion == type }
                     promotion = emptyList()
-                    move?.let(actions.onMove)
+                    move?.let(choose)
                 }
             }
         },
         confirmation = if (confirmOpen) {
             { panelModifier ->
-                val resigning = confirming == OnlineConfirmation.Resign
+                val kind = confirming
+                val move = queueing
                 ConfirmPanel(
-                    if (resigning) {
-                        resignText(seat, game.stake, game.awardEndsMatch(seat.opponent))
-                    } else {
-                        leaveMatchText()
+                    when (kind) {
+                        OnlineConfirmation.Resign ->
+                            resignText(seat, game.stake, game.awardEndsMatch(seat.opponent))
+                        OnlineConfirmation.QueueMove -> queueMoveText(checkNotNull(move))
+                        else -> leaveMatchText()
                     },
                     onConfirm = {
-                        confirming = null
-                        if (resigning) actions.onResign() else actions.onLeaveMatch()
+                        closeConfirmation()
+                        when (kind) {
+                            OnlineConfirmation.Resign -> actions.onResign()
+                            OnlineConfirmation.QueueMove -> move?.let(actions.onQueueMove)
+                            else -> actions.onLeaveMatch()
+                        }
                     },
-                    onCancel = { confirming = null },
+                    onCancel = closeConfirmation,
                     panelModifier
                 )
             }
@@ -288,6 +312,16 @@ private fun resignText(seat: Side, stake: Int, endsMatch: Boolean) = ConfirmText
         points(stake)
     ),
     stringResource(R.string.resign)
+)
+
+/** The Queue move confirmation (`confirmQueueMove`) for the offerer's [move]. */
+@Composable
+private fun queueMoveText(move: Move) = ConfirmText(
+    stringResource(R.string.online_queue_move),
+    stringResource(R.string.online_confirm_queue_move, moveText(move)),
+    stringResource(R.string.online_confirm_queue_move_consequence),
+    stringResource(R.string.online_queue_move),
+    wayBack = stringResource(R.string.cancel)
 )
 
 /** The Leave match confirmation (`confirmLeaveMatch`). */

@@ -390,9 +390,72 @@ class OnlineBoardViewTest {
             ),
             aboveOf(offered, Side.White)
         )
-        assertFalse(viewOf(offered, Side.White).canMove)
         assertFalse(viewOf(offered, Side.Black).canMove)
         assertNull(viewOf(offered, Side.White).yourTag)
+    }
+
+    /**
+     * Only the offerer selects while the offer waits, to queue a move: the board isn't dimmed
+     * for them until it is queued, and the queued move is a caption under the waiting headline
+     * (online-game#C53).
+     */
+    @Test
+    fun `the offerer may queue one move, said under the waiting headline once confirmed`() {
+        val offered = drawOffered()
+        val queued = offered.copy(queuedMove = G1_F3)
+
+        assertTrue(viewOf(offered, Side.White).canMove)
+        assertTrue(viewOf(offered, Side.White).queuing)
+        assertFalse(viewOf(offered, Side.White).locked)
+        assertFalse(viewOf(offered, Side.White, Connection.ActionPending).canMove)
+        assertFalse(viewOf(offered, Side.White, promotion = Square.of("a8")).canMove)
+        assertTrue(viewOf(offered, Side.White, promotion = Square.of("a8")).queuing)
+        assertFalse(viewOf(offered, Side.Black).queuing)
+        assertTrue(viewOf(offered, Side.Black).locked)
+        assertFalse(viewOf(queued, Side.White).canMove)
+        assertTrue(viewOf(queued, Side.White).locked)
+        assertEquals(
+            OnlineAbove(
+                headline = OnlineHeadline.WaitingFor(Side.Black),
+                lines = listOf(OnlineLine.YouOfferedDraw, OnlineLine.QueuedMove(G1_F3))
+            ),
+            aboveOf(queued, Side.White)
+        )
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.DrawOffered(Side.White)),
+            aboveOf(queued, Side.Black)
+        )
+    }
+
+    /**
+     * Back on move after a declined offer, the offerer is told under their turn until they
+     * move, and told when their queue came too late (online-game#C55, C57).
+     */
+    @Test
+    fun `after a decline the offerer's turn says the draw was declined until they move`() {
+        val declined = snapshot().copy(offerDrawAvailable = false)
+
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.YourMove, lines = listOf(OnlineLine.DrawDeclined)),
+            aboveOf(declined, Side.White)
+        )
+        assertEquals(
+            OnlineAbove(
+                headline = OnlineHeadline.YourMove,
+                lines = listOf(OnlineLine.QueueTooLate)
+            ),
+            checkNotNull(
+                OnlineBoardView.of(state(declined, Side.White).copy(queueMoveTooLate = true))
+            ).above
+        )
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.YourMove),
+            aboveOf(snapshot().copy(offerDrawAvailable = true), Side.White)
+        )
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.ToMove(Side.White)),
+            aboveOf(declined, Side.Black)
+        )
     }
 
     /** Only the recipient answers, in the answer row, while current (online-game#C52). */
@@ -613,7 +676,9 @@ class OnlineBoardViewTest {
         pendingDouble: PendingDouble? = null,
         pendingDraw: PendingDraw? = null,
         result: GameResult? = null,
-        pendingAutomatic: PendingAutomatic? = null
+        pendingAutomatic: PendingAutomatic? = null,
+        // As the service says on any turn whose offer is unused.
+        offerDrawAvailable: Boolean = true
     ) = Snapshot(
         id = "game-example",
         match = openingMatch("match-example"),
@@ -628,10 +693,13 @@ class OnlineBoardViewTest {
         pendingDouble = pendingDouble,
         pendingDraw = pendingDraw,
         result = result,
-        pendingAutomatic = pendingAutomatic
+        pendingAutomatic = pendingAutomatic,
+        offerDrawAvailable = offerDrawAvailable
     )
 
     private companion object {
+        val G1_F3 = Move(Square.of("g1"), Square.of("f3"))
+
         /** Between games with no names captured, before either Player's Next game. */
         val NEITHER_READY =
             OnlineLine.Readiness(listOf(PlayerReady(null, false), PlayerReady(null, false)))

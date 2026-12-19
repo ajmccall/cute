@@ -357,20 +357,25 @@ internal fun BoardFrame(modifier: Modifier = Modifier, content: @Composable BoxS
     )
 }
 
-/** What a confirmation over the board says: its eyebrow, question, consequence and action. */
+/**
+ * What a confirmation over the board says: its eyebrow, question, consequence, action and way
+ * back.
+ */
 internal class ConfirmText(
     val eyebrow: String,
     val question: String,
     val consequence: String?,
-    val action: String
+    val action: String,
+    /** The way back, when it isn't Keep playing. */
+    val wayBack: String? = null
 )
 
 /**
  * A confirmation over the board (design: ConfirmDialog): a `white` panel in a `rule-strong` ink
  * rule, the [text]'s eyebrow naming the action, its question in `decision` and consequence in
- * `body`, then the action, [onConfirm], and Keep playing, [onCancel]. Screen readers get it as a
- * pane named by its question. It is placed by its caller over the board, never where the tapped
- * control was; Back closes it there.
+ * `body`, then the action, [onConfirm], and the way back, Keep playing unless the [text] says
+ * otherwise, [onCancel]. Screen readers get it as a pane named by its question. It is placed by
+ * its caller over the board, never where the tapped control was; Back closes it there.
  */
 @Composable
 internal fun ConfirmPanel(
@@ -409,7 +414,7 @@ internal fun ConfirmPanel(
                 minHeight = CuteTheme.sizes.tapMin
             )
             ActionButton(
-                stringResource(R.string.keep_playing),
+                text.wayBack ?: stringResource(R.string.keep_playing),
                 onCancel,
                 Modifier.weight(1f).fillMaxHeight().testTag("keep-playing")
             )
@@ -487,6 +492,9 @@ private val promotionChoices = listOf(
     PieceType.Bishop to R.string.bishop,
     PieceType.Knight to R.string.knight
 )
+
+/** The name of a promotion piece [type], as the promotion choice labels it. */
+internal fun promotionName(type: PieceType): Int = promotionChoices.first { it.first == type }.second
 
 @Preview(widthDp = 360)
 @Composable

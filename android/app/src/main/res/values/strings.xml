@@ -116,6 +116,16 @@
     <string name="online_accept_draw">Accept draw</string>
     <string name="online_decline_draw">Decline draw</string>
     <string name="online_play_on">Play on</string>
+    <string name="online_queue_move">Queue move</string>
+    <string name="online_confirm_queue_move">Queue %1$s?</string>
+    <string name="online_confirm_queue_move_consequence">It will play if your opponent declines the draw. You can’t change it after queuing.</string>
+    <string name="online_queued_move">Move queued: %1$s.</string>
+    <string name="online_draw_declined">Draw declined.</string>
+    <string name="online_queue_move_too_late">Draw declined. Your move wasn’t played.</string>
+    <!-- A move by its from and to squares: "g1 to f3". -->
+    <string name="move_to">%1$s to %2$s</string>
+    <!-- A promotion by its squares and the piece chosen: "a7 to a8, Knight". -->
+    <string name="move_to_promotion">%1$s to %2$s, %3$s</string>
     <string name="online_you_offered_draw">You offered a draw</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
@@ -250,6 +260,7 @@
     <string name="confirm_replace_consequence">This match ends without a winner, and the score of White %1$s, Black %2$s is cleared.</string>
     <string name="start_new_match">Start new match</string>
     <string name="keep_playing">Keep playing</string>
+    <string name="cancel">Cancel</string>
     <string name="more">More</string>
     <string name="done">Done</string>
     <!-- More (local-game, Interface text): its sections in this order, and their rows. -->

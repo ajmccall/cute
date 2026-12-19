@@ -70,6 +70,7 @@ fun OnlineGameScreen(
         state,
         OnlineActions(
             onMove = viewModel::move,
+            onQueueMove = viewModel::queueMove,
             onOfferDraw = viewModel::offerDraw,
             onOfferDouble = viewModel::offerDouble,
             onAnswerDouble = viewModel::answerDouble,

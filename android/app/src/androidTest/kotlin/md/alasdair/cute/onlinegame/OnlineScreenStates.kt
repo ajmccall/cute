@@ -28,12 +28,19 @@ internal object OnlineScreenStates {
         match: OnlineMatch = MATCH.copy(
             ready = MatchReadiness(white = false, black = false)
                 .takeIf { state == Snapshot.State.BetweenGames }
-        )
+        ),
+        pendingDraw: PendingDraw? = null,
+        queuedMove: Move? = null,
+        // As the service says: on White's turn while playing, until this turn's offer is used.
+        offerDrawAvailable: Boolean =
+            state == Snapshot.State.Playing && position.sideToMove == Side.White
     ) = OnlineGameState(
         game = Snapshot(
             "game", match, 1, state, position, inCheck, stake, nextDoubler, CAPTURES,
             legalMoves, pendingDouble, result = result, pendingAutomatic = pendingAutomatic,
-            automaticOutcome = automaticOutcome, names = SeatNames("Ada", "Grace")
+            automaticOutcome = automaticOutcome, names = SeatNames("Ada", "Grace"),
+            pendingDraw = pendingDraw, queuedMove = queuedMove,
+            offerDrawAvailable = offerDrawAvailable
         ),
         seat = Side.White,
         connection = Connection.Current
@@ -113,6 +120,33 @@ internal object OnlineScreenStates {
         inCheck = true,
         result = GameResult(Side.Black, EndReason.Checkmate)
     )
+
+    /** White offered a draw and may queue a move. */
+    fun youOfferedDraw() = game(
+        state = Snapshot.State.AwaitingDraw,
+        legalMoves = OPENING_MOVES,
+        pendingDraw = PendingDraw(offerer = Side.White, responder = Side.Black)
+    )
+
+    /** White offered a draw and queued g1 to f3. */
+    fun youQueued() = game(
+        state = Snapshot.State.AwaitingDraw,
+        pendingDraw = PendingDraw(offerer = Side.White, responder = Side.Black),
+        queuedMove = Move(Square.of("g1"), Square.of("f3"))
+    )
+
+    /** Black offered a draw; White answers. */
+    fun theyOfferedDraw() = game(
+        state = Snapshot.State.AwaitingDraw,
+        position = AFTER_E4,
+        pendingDraw = PendingDraw(offerer = Side.Black, responder = Side.White)
+    )
+
+    /** Black declined White's draw offer: White is on move with the offer used. */
+    fun drawDeclined() = game(legalMoves = OPENING_MOVES, offerDrawAvailable = false)
+
+    /** As [drawDeclined], after White's queue came too late. */
+    fun queueTooLate() = drawDeclined().copy(queueMoveTooLate = true)
 
     /** Between games, White's Next game confirmed and Black's not: White waits. */
     fun youAreReady() = game(

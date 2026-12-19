@@ -1,6 +1,7 @@
 package md.alasdair.cute.onlinegame
 
 import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.kingSquare
@@ -29,6 +30,11 @@ data class OnlineBoardView(
      * (online-game#C51); otherwise it pauses in place.
      */
     val offerDrawLive: Boolean = false,
+    /**
+     * Whether a move chosen on the board is queued, after Queue move confirms it, rather than
+     * played: the draw offerer's one private move while the offer waits (online-game#C53).
+     */
+    val queuing: Boolean = false,
     val answers: OnlineAnswers?,
     val answersLive: Boolean,
     /** Whether a piece of yours can be selected and moved now. */
@@ -59,6 +65,7 @@ data class OnlineBoardView(
         cubeAnswers = false,
         resignLive = false,
         offerDrawLive = false,
+        queuing = false,
         answers = null,
         answersLive = false,
         canMove = false,
@@ -85,6 +92,8 @@ data class OnlineBoardView(
             // Your move now: current, your turn, and no promotion choice open.
             val yourMoveNow = current && yourTurn && promotion == null
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
+            // The draw offerer's one queued move, before it is confirmed.
+            val queuing = current && game.canQueueFrom(seat)
             val mayDouble = yourMoveNow &&
                 !game.atMaximumStake &&
                 (game.nextDoubler == null || game.nextDoubler == seat)
@@ -105,12 +114,13 @@ data class OnlineBoardView(
                 },
                 resignLive = yourMoveNow,
                 offerDrawLive = yourMoveNow && game.offerDrawAvailable,
+                queuing = queuing,
                 answers = answers,
                 answersLive = when (answers) {
                     OnlineAnswers.Retry, is OnlineAnswers.CancelPromotion -> true
                     else -> current
                 },
-                canMove = yourMoveNow,
+                canMove = yourMoveNow || (queuing && promotion == null),
                 locked = offer != null ||
                     game.state == Snapshot.State.AwaitingAutomatic ||
                     (game.state == Snapshot.State.AwaitingDraw && !game.canQueueFrom(seat)) ||
@@ -228,7 +238,10 @@ data class OnlineBoardView(
                     } else {
                         OnlineAbove(
                             headline = OnlineHeadline.WaitingFor(draw.responder),
-                            lines = listOf(OnlineLine.YouOfferedDraw)
+                            lines = listOfNotNull(
+                                OnlineLine.YouOfferedDraw,
+                                queuedMove?.let { OnlineLine.QueuedMove(it) }
+                            )
                         )
                     }
                 this.state == Snapshot.State.AwaitingDouble && offer != null ->
@@ -267,6 +280,14 @@ data class OnlineBoardView(
                         },
                         lines = listOfNotNull(
                             OnlineLine.Check.takeIf { inCheck == true },
+                            when {
+                                position.sideToMove != seat -> null
+                                state.queueMoveTooLate -> OnlineLine.QueueTooLate
+                                // This turn's offer is used and the game is playing again: it
+                                // was declined (online-game#C55).
+                                !offerDrawAvailable -> OnlineLine.DrawDeclined
+                                else -> null
+                            },
                             when {
                                 took == null -> null
                                 took.taker == seat -> OnlineLine.YouTook(took.stake)
@@ -447,6 +468,15 @@ sealed interface OnlineLine {
 
     /** `youOfferedDraw`: the offerer's caption while the offer waits. */
     data object YouOfferedDraw : OnlineLine
+
+    /** `queuedMove`: the offerer's own confirmed queued [move], under the waiting headline. */
+    data class QueuedMove(val move: Move) : OnlineLine
+
+    /** `drawDeclined`: under the offerer's turn after a decline, until they move. */
+    data object DrawDeclined : OnlineLine
+
+    /** `queueMoveTooLate`: as [DrawDeclined], when their queue arrived after it. */
+    data object QueueTooLate : OnlineLine
 
     /**
      * `ready` / `notReady`: each Player's readiness between games, the caption under the
