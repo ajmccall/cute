@@ -89,6 +89,9 @@ data class OnlineBoardView(
             val current = state.connection == Connection.Current && !confirming
             val playing = game.state == Snapshot.State.Playing
             val yourTurn = playing && position.sideToMove == seat
+            // Whose move it is is said only over a current board: a cached one is not
+            // presented as current (online-game, Checking or retry status).
+            val turnShown = playing && state.connection == Connection.Current
             // Your move now: current, your turn, and no promotion choice open.
             val yourMoveNow = current && yourTurn && promotion == null
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
@@ -106,11 +109,11 @@ data class OnlineBoardView(
                 yourTag = when {
                     state.connection == Connection.Disconnected -> StripTag.Paused
                     state.connection == Connection.ActionPending -> StripTag.NotConfirmed
-                    yourTurn -> StripTag.YourMove
+                    turnShown && position.sideToMove == seat -> StripTag.YourMove
                     else -> null
                 },
                 opponentTag = StripTag.ToMove.takeIf {
-                    playing && position.sideToMove == seat.opponent
+                    turnShown && position.sideToMove == seat.opponent
                 },
                 resignLive = yourMoveNow,
                 offerDrawLive = yourMoveNow && game.offerDrawAvailable,
@@ -165,20 +168,20 @@ data class OnlineBoardView(
             promotion: Square?
         ): OnlineAbove {
             val lastConfirmed = OnlineEyebrow.LastConfirmed
-            // A rejected action is said over the position as it was. While play goes on it is
-            // the headline; when the refresh lands on something that comes to you, a double,
-            // an automatic double or the result, it is said under that one's headline, so
-            // neither is lost (online-game#C38).
+            // A rejected action is said over the position as it was, once the refresh after it
+            // is current. While play goes on it is the headline; when the refresh lands on
+            // something that comes to you, a double, an automatic double or the result, it is
+            // said under that one's headline, so neither is lost (online-game#C38).
             val rejected = state.actionRejected
             return when {
                 state.connection == Connection.Disconnected ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Disconnected)
                 state.connection == Connection.ActionPending ->
                     OnlineAbove(headline = OnlineHeadline.CheckingAction)
-                rejected && game.state == Snapshot.State.Playing ->
-                    OnlineAbove(headline = OnlineHeadline.Rejected)
                 state.connection == Connection.Checking ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Checking)
+                rejected && game.state == Snapshot.State.Playing ->
+                    OnlineAbove(headline = OnlineHeadline.Rejected)
                 promotion != null -> OnlineAbove(headline = OnlineHeadline.PromotePawn)
                 rejected -> game.aboveFor(seat, state).let { above ->
                     above.copy(lines = listOf(OnlineLine.Rejected) + above.lines)
@@ -238,9 +241,11 @@ data class OnlineBoardView(
                     } else {
                         OnlineAbove(
                             headline = OnlineHeadline.WaitingFor(draw.responder),
-                            lines = listOfNotNull(
-                                OnlineLine.YouOfferedDraw,
+                            // One caption: You offered a draw, then the queued move in its
+                            // place once confirmed (online-game, queuedMove).
+                            lines = listOf(
                                 queuedMove?.let { OnlineLine.QueuedMove(it) }
+                                    ?: OnlineLine.YouOfferedDraw
                             )
                         )
                     }

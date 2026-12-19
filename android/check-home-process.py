@@ -31,11 +31,16 @@ def hierarchy():
     return adb("shell", "cat", "/sdcard/window_dump.xml")
 
 
+def shows(node, text):
+    """The node's text is [text], or what it says to screen readers starts with it."""
+    return node.get("text") == text or (node.get("content-desc") or "").startswith(text)
+
+
 def wait_for(text):
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
         tree = hierarchy()
-        if any(text in (node.get("text"), node.get("content-desc")) for node in ET.fromstring(tree).iter("node")):
+        if any(shows(node, text) for node in ET.fromstring(tree).iter("node")):
             return tree
         time.sleep(0.2)
     raise AssertionError(f"Missing {text}")
@@ -43,7 +48,7 @@ def wait_for(text):
 
 def tap(text):
     tree = wait_for(text)
-    node = next(n for n in ET.fromstring(tree).iter("node") if text in (n.get("text"), n.get("content-desc")))
+    node = next(n for n in ET.fromstring(tree).iter("node") if shows(n, text))
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
@@ -55,11 +60,11 @@ def launch():
 
 def assert_home(fixture, phase):
     tree = wait_for("Pass-and-play")
-    for text in ("Cute", "Chess Up To Eleven", "Two players on one phone. Play a match to 15 points.",
+    for text in ("Chess Up to 11", "Two players on one phone. Play a match to 15 points.",
                  "Online play", "Two players on separate phones using the same Wi-Fi."):
         assert text in tree, text
-    assert "Resume online match" not in tree and "White to move" not in tree
-    assert "first to 15 points" not in tree
+    assert "Resume online match" not in tree and "to move" not in tree
+    assert "Match to 15" not in tree
     for node in ET.fromstring(tree).iter("node"):
         assert node.get("selected") != "true"
     (EVIDENCE / f"home-C1-{fixture}-{phase}.xml").write_text(tree)
@@ -80,11 +85,12 @@ for fixture in ("local", "seat", "pending", "voluntary", "automatic-first", "aut
     launch()
     assert adb("shell", "pidof", PACKAGE) == pid
     assert_home(fixture, "foreground")
+    # The band above as screen readers hear it: whose turn or decision it is.
     local_expected = {
-        "voluntary": "White, answer the double",
-        "automatic-first": "White, continue at 2 points?",
-        "automatic-second": "Black, continue at 2 points?",
-    }.get(fixture, "Black to move")
+        "voluntary": "White to answer. Black doubles to 2.",
+        "automatic-first": "White, choose privately. Automatic double.",
+        "automatic-second": "Black, choose privately. Automatic double.",
+    }.get(fixture, "Black to move.")
     if fixture not in ("seat", "pending"):
         tap("Pass-and-play")
         expected = local_expected
@@ -129,5 +135,5 @@ for fixture in ("local", "seat", "pending", "voluntary", "automatic-first", "aut
     tap("Pass-and-play")
     tree = wait_for(local_expected)
     assert "White stopped" not in tree and "White continued" not in tree
-    wait_for("White 3 points · Black 5 points · first to 15 points")
+    wait_for("Match to 15 · White 3 · Black 5")
     print(f"PASS {fixture}: fresh launch, foreground, actual process death / saved-task relaunch, local separation", flush=True)

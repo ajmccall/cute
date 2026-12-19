@@ -407,7 +407,7 @@ class OnlineMatchServiceTest {
             rule.onNodeWithTag("square-f3").performScrollTo().performClick()
             await("Queue g1 to f3?")
             rule.onNodeWithTag("confirm-action").performClick()
-            awaitStatus("$OFFERED Move queued: g1 to f3.")
+            awaitStatus("$WAITING Move queued: g1 to f3.")
 
             val offered = lookup(client, black)
             assertEquals(Snapshot.State.AwaitingDraw, offered.game.state)
@@ -486,7 +486,7 @@ class OnlineMatchServiceTest {
             rule.onNodeWithContentDescription("Knight").performClick()
             await("Queue b7 to a8, Knight?")
             rule.onNodeWithTag("confirm-action").performClick()
-            awaitStatus("$OFFERED Move queued: b7 to a8, Knight.")
+            awaitStatus("$WAITING Move queued: b7 to a8, Knight.")
 
             val offered = lookup(client, black)
             assertEquals(null, offered.game.queuedMove)
@@ -554,7 +554,7 @@ class OnlineMatchServiceTest {
             rule.onNodeWithTag("square-g5").performScrollTo().performClick()
             await("Queue c1 to g5?")
             rule.onNodeWithTag("confirm-action").performClick()
-            awaitStatus("$OFFERED Move queued: c1 to g5.")
+            awaitStatus("$WAITING Move queued: c1 to g5.")
 
             val declined = act(client, black, "declineDraw")
             assertEquals(Snapshot.State.AwaitingAutomatic, declined.game.state)
@@ -609,7 +609,7 @@ class OnlineMatchServiceTest {
             rule.onNodeWithTag("square-f3").performScrollTo().performClick()
             await("Queue g1 to f3?")
             rule.onNodeWithTag("confirm-action").performClick()
-            awaitStatus("$OFFERED Move queued: g1 to f3.")
+            awaitStatus("$WAITING Move queued: g1 to f3.")
 
             rule.runOnIdle { repository = phone(black) }
             openEntry()
@@ -692,7 +692,7 @@ class OnlineMatchServiceTest {
             rule.onNodeWithTag("confirm-action").performClick()
             await("Retry")
             tapAnswer("Retry")
-            awaitStatus("$OFFERED Move queued: g1 to f3.")
+            awaitStatus("$WAITING Move queued: g1 to f3.")
             transport.assertRetriedExactly()
             assertEquals(moveOf("g1", "f3"), lookup(client, white).game.queuedMove)
             assertEquals(null, lookup(client, black).game.queuedMove)
@@ -724,6 +724,9 @@ class OnlineMatchServiceTest {
     private companion object {
         /** What White's phone says once its draw offer is open. */
         const val OFFERED = "Waiting for Black. You offered a draw."
+
+        /** White's headline while its offer waits; a queued move is the caption under it. */
+        const val WAITING = "Waiting for Black."
 
         /** What Black's phone says to answer White's offer, at a stake of one. */
         const val ANSWER =
