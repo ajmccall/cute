@@ -259,11 +259,8 @@ extension OnlineGame {
     /// Resign's confirmation over the board (online-game#C46): the consequence says "and the match" when the stake
     /// would take the opponent to the match's target.
     func resignQuestion(_ snapshot: OnlineSnapshot) -> ConfirmationContent {
-        let winner = snapshot.seat.opponent
-        let consequence = BoardText.resignConsequence(winner: winner, stake: snapshot.stake,
-                                                      endsMatch: Self.endsMatch(snapshot, winner: winner))
-        return ConfirmationContent(eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(snapshot.seat),
-                                   consequence: consequence, action: BoardText.resignEyebrow)
+        .resignation(by: snapshot.seat, stake: snapshot.stake, winnerTotal: snapshot.match[snapshot.seat.opponent],
+                     target: Points(snapshot.match.target))
     }
 
     /// Leave match's confirmation over the board (online-game#C47).
@@ -283,7 +280,7 @@ extension OnlineGame {
 
     /// Whether the current stake, awarded to this side, would take them to the match's target.
     private static func endsMatch(_ snapshot: OnlineSnapshot, winner: PieceColor) -> Bool {
-        snapshot.match[winner].halves + snapshot.stake * 2 >= snapshot.match.target * 2
+        Points.awardEndsMatch(total: snapshot.match[winner], stake: snapshot.stake, target: Points(snapshot.match.target))
     }
 
     /// What is announced once when a question comes to this seat, with its choices; nil while none waits.

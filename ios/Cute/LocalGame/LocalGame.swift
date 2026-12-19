@@ -92,7 +92,7 @@ final class LocalGame {
     /// Declining the pending offer would take the offerer's total, with the stake added, to the target or past it.
     var declineEndsMatch: Bool {
         guard isAwaitingDoubleResponse, let stake else { return false }
-        return matchScore[position.sideToMove] + Points(stake) >= MatchScore.target
+        return Points.awardEndsMatch(total: matchScore[position.sideToMove], stake: stake, target: MatchScore.target)
     }
 
     var isChoosingPromotion: Bool { promotionMove != nil }

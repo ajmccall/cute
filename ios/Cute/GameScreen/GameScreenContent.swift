@@ -39,6 +39,19 @@ nonisolated struct ConfirmationContent: Equatable, Sendable {
     }
 }
 
+extension ConfirmationContent {
+    /// Resign's confirmation over the board, in both modes (local-game#C33, online-game#C46): the consequence says
+    /// "and the match" when the stake would take the winner, with their total, to the match's target.
+    @MainActor static func resignation(by loser: PieceColor, stake: Int, winnerTotal: Points,
+                                       target: Points) -> ConfirmationContent {
+        let endsMatch = Points.awardEndsMatch(total: winnerTotal, stake: stake, target: target)
+        return ConfirmationContent(
+            eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(loser),
+            consequence: BoardText.resignConsequence(winner: loser.opponent, stake: stake, endsMatch: endsMatch),
+            action: BoardText.resignEyebrow)
+    }
+}
+
 /// One answer button: its label and, under it, what choosing it does.
 nonisolated struct AnswerContent: Hashable, Sendable {
     let label: String

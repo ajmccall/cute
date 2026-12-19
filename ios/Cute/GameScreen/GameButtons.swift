@@ -162,14 +162,17 @@ struct TallestAnswers: View {
     var body: some View {
         Group {
             ButtonRow {
-                AnswerButton(answer: AnswerContent(label: "Take", consequence: BoardText.takeConsequence(stake: 32))) {}
-                AnswerButton(answer: AnswerContent(label: "Decline", consequence: decline)) {}
+                AnswerButton(answer: AnswerContent(label: CubeAction.take.name,
+                                                   consequence: BoardText.takeConsequence(stake: 32))) {}
+                AnswerButton(answer: AnswerContent(label: CubeAction.decline.name, consequence: decline)) {}
             }
             ButtonRow {
                 AnswerButton(answer: AnswerContent(
-                    label: "Continue", consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
+                    label: String(localized: "Continue"),
+                    consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
                 AnswerButton(answer: AnswerContent(
-                    label: "Stop", consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
+                    label: String(localized: "Stop"),
+                    consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
             }
         }
         .hidden()

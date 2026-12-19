@@ -320,9 +320,7 @@ struct BoardRobot {
     }
 
     private func performAudit(scrolledEdgeText: [XCUIElement], coverage: inout ScrollContrastCoverage<ScrollAuditIdentity>,
-                              contrastOnly: Bool = false, hitRegionRecheck: Bool = false,
-                              settledContrastRecheck: Bool = false,
-                              settledTextRecheck: XCUIAccessibilityAuditType? = nil) throws {
+                              contrastOnly: Bool = false, settledRecheck: XCUIAccessibilityAuditType? = nil) throws {
         // XCTest's callback is escaping, but completes synchronously with this audit.
         var currentCoverage = coverage
         defer { coverage = currentCoverage }
@@ -333,31 +331,20 @@ struct BoardRobot {
             let frame = element.frame
             return frame.intersects(window) && !window.contains(frame)
         }
-        // A hit area reported on an element that is gone by the time it is resolved belongs to something that was
-        // still settling, such as the system Back's glass or a transition. It isn't waived: once the screen has
-        // settled the hit areas are audited again, and any report then fails the test.
-        var sawUnresolvedHitArea = false
-        // Contrast reported on no element, just after a screen opens, belongs to something still drawing in, in the
-        // same way. It isn't waived either: once settled, contrast is audited again, and any report then fails.
-        var sawUnresolvedContrast = false
-        // Text reported as not exposed, on no element, just after a screen opens, is the same: audited again once
-        // settled, and any report then fails.
-        var unresolvedText: XCUIAccessibilityAuditType = []
-        let types: XCUIAccessibilityAuditType = hitRegionRecheck ? .hitRegion
-            : settledTextRecheck ?? (contrastOnly || settledContrastRecheck ? .contrast : .all)
+        // Some reports, just after a screen opens, belong to something still settling, such as the system Back's
+        // glass, a transition or text drawing in: a hit area on an element that is gone by the time it is resolved,
+        // contrast on no element, and text reported as not exposed on no element. None is waived: once the screen has
+        // settled, the types they were reported under are audited again, once, with none of these let through, and
+        // any report then fails the test.
+        var unsettled: XCUIAccessibilityAuditType = []
+        let types: XCUIAccessibilityAuditType = settledRecheck ?? (contrastOnly ? .contrast : .all)
         let handler: (XCUIAccessibilityAuditIssue) throws -> Bool = { issue in
-            if !hitRegionRecheck && issue.auditType == .hitRegion && issue.element == nil {
-                sawUnresolvedHitArea = true
-                return true
-            }
-            if !settledContrastRecheck && issue.auditType == .contrast && issue.element == nil {
-                sawUnresolvedContrast = true
-                return true
-            }
-            if settledTextRecheck == nil && !confirmationOpen && issue.element == nil
-                && issue.compactDescription.contains("Potentially inaccessible text") {
-                unresolvedText.insert(issue.auditType)
-                return true
+            if settledRecheck == nil && issue.element == nil {
+                if issue.auditType == .hitRegion || issue.auditType == .contrast
+                    || (!confirmationOpen && issue.compactDescription.contains("Potentially inaccessible text")) {
+                    unsettled.insert(issue.auditType)
+                    return true
+                }
             }
             // A button paused because it can't be used now, such as Resign while a confirmation is open, takes the
             // design's paused look, a dashed rule and a grey label; WCAG 1.4.3 sets no contrast for inactive controls.
@@ -420,20 +407,10 @@ struct BoardRobot {
                 try app.performAccessibilityAudit(for: type, handler)
             }
         }
-        if sawUnresolvedHitArea {
-            print("Hit area reported on an element that had gone: auditing hit areas again once settled")
+        if !unsettled.isEmpty {
+            print("Reported on no element while the screen settled: auditing those types again, once, once settled")
             sleep(2)
-            try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, hitRegionRecheck: true)
-        }
-        if sawUnresolvedContrast {
-            print("Contrast reported on no element: auditing contrast again once settled")
-            sleep(2)
-            try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, settledContrastRecheck: true)
-        }
-        if !unresolvedText.isEmpty {
-            print("Text not exposed reported on no element: auditing for it again once settled")
-            sleep(2)
-            try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, settledTextRecheck: unresolvedText)
+            try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, settledRecheck: unsettled)
         }
     }
 
