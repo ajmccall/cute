@@ -435,6 +435,36 @@ import Testing
         #expect(game.reply?.game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
     }
 
+    @Test func offlineAPollDoesNotResendTheUnresolvedMoveSoTheBoardStillSaysItCouldntConfirm() async throws {
+        let (game, service) = try await boardAndService(action: [
+            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            "legalMoves": [[String: String]](),
+        ])
+        service.failing = true
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.connection == .disconnected)
+        let sent = service.actionsReceived
+
+        // The service is reachable again, but only Enter, return or Retry checks the saved move (online-game#C38).
+        service.failing = false
+        await game.refresh(polling: true)
+        await game.refresh(polling: true)
+        #expect(service.actionsReceived == sent, "A poll doesn't resend the saved move")
+        #expect(game.connection == .disconnected)
+        #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
+        #expect(game.tag(on: .white) == "Paused")
+        #expect(game.answerRow == .retry)
+        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.reply?.game.position?[Square("e4")!] == nil, "Never shown as played")
+
+        await game.refresh() // Retry
+        #expect(service.actionsReceived == sent + 1, "Retry resends the saved move")
+        #expect(game.connection == .current)
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.reply?.game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+    }
+
     @Test func reopeningWithASavedMoveChecksItAsYourActionWithItsSquareMarked() async throws {
         let store = ScreenPendingStore()
         let transport = ScreenTransport(game: try screenSnapshot(seat: "white", [:]))
@@ -736,6 +766,8 @@ private final class ScreenFixtureBundle: NSObject {}
     var holdingActions = false
     /// Lookups wait for `releaseLookup()` before they're answered.
     var holdingLookups = false
+    /// Actions that reached the service.
+    private(set) var actionsReceived = 0
     private var held: CheckedContinuation<Void, Never>?
     private var arrival: CheckedContinuation<Void, Never>?
     private var heldLookup: CheckedContinuation<Void, Never>?
@@ -768,6 +800,7 @@ private final class ScreenFixtureBundle: NSObject {}
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         if failing { throw URLError(.notConnectedToInternet) }
+        if request.httpMethod == "POST" { actionsReceived += 1 }
         if holdingLookups, request.httpMethod == "GET" {
             await withCheckedContinuation { continuation in
                 heldLookup = continuation

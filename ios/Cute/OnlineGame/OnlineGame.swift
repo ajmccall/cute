@@ -221,8 +221,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// The board is visible and active for as long as this runs. It refreshes on entry, then
     /// polls every two seconds while the game is available, until it is cancelled, when it
-    /// suspends the board. The view's `.task` owns it (iOS rule 2.5). A visit that a later one
-    /// has already superseded leaves the board alone.
+    /// suspends the board. A poll never resends a saved action; entry and return do. The view's
+    /// `.task` owns it (iOS rule 2.5). A visit that a later one has already superseded leaves
+    /// the board alone.
     func refreshWhileVisible(clock: some Clock<Duration> = ContinuousClock()) async {
         visits += 1
         let visit = visits
@@ -253,10 +254,13 @@ enum OnlineAutomaticAnswer: String, Sendable {
             if let cancellation = try pendingStore.cancellation() {
                 try await sendCancellation(cancellation, generation: generation)
             } else if let pending = try pendingStore.load() {
+                // Only entry, return and Retry check the saved action, so a poll leaves the board saying it couldn't
+                // confirm (online-game Connection, #C38).
+                guard !polling else { return }
                 hasUnresolvedAction = true
                 unresolvedMove = Self.destination(of: pending)
-                // Resent on entry, return or Retry, it is checked as this phone's action.
-                if !polling { connection = .unconfirmed }
+                // Resent, it is checked as this phone's action.
+                connection = .unconfirmed
                 try await send(pending, generation: generation)
             } else {
                 let next = try await currentGame()

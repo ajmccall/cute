@@ -346,6 +346,45 @@ import Testing
         #expect(transport.requests.count == 4)
     }
 
+    @Test func anUnresolvedActionIsResentOnReturnToTheBoardButNeverByItsPoll() async throws {
+        let transport = OnlineGameTestTransport(body: try playingReply())
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
+        let clock = TestClock()
+        let visible = Task { await game.refreshWhileVisible(clock: clock) }
+        while clock.sleepers == 0 { await Task.yield() }
+        transport.failActions = true
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.connection == .disconnected)
+        let saved = try #require(store.pending)
+        let posts = { transport.requests.filter { $0.httpMethod == "POST" } }
+        #expect(posts().count == 1)
+
+        transport.failActions = false
+        transport.body = try fixtureResponse("move-accepted")
+        for _ in 0..<3 {
+            clock.advance(by: .seconds(2))
+            while clock.sleepers == 0 { await Task.yield() }
+        }
+        #expect(posts().count == 1, "The board's poll doesn't resend the saved action")
+        #expect(game.connection == .disconnected)
+        #expect(store.pending == saved)
+
+        // The app goes to the background and returns: the visible board's task ends and starts again.
+        visible.cancel()
+        await visible.value
+        let returned = Task { await game.refreshWhileVisible(clock: clock) }
+        while clock.sleepers == 0 { await Task.yield() }
+        #expect(posts().count == 2, "Return resends it")
+        #expect(posts().last?.httpBody == posts().first?.httpBody, "The same request")
+        #expect(game.connection == .current)
+        #expect(game.reply?.game.revision == 2)
+        #expect(store.pending == nil)
+        returned.cancel()
+        await returned.value
+    }
+
     @Test(.timeLimit(.minutes(1))) func removedGameStopsPollingAndStillSuspendsWhenItsTaskEnds() async throws {
         let transport = OnlineGameTestTransport(body: try playingReply())
         transport.removalCode = "gameRemoved"
