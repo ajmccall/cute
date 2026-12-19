@@ -65,9 +65,9 @@ final class OnlineAutomaticUITests: XCTestCase {
         let board = BoardRobot()
         for (seat, ownChoice, expected) in [
             ("white", "Stop", "Game over. Black wins 1 point. Automatic double: you stopped, Black continued. "
-             + "Grace not ready. Ada not ready."),
+             + "Grace not ready, Ada not ready."),
             ("black", "Continue", "Game over. You win 1 point. Automatic double: you continued, White stopped. "
-             + "Ada not ready. Grace not ready."),
+             + "Ada not ready, Grace not ready."),
         ] {
             try open(board, decision(seat: seat), answer: try resolution(seat: seat, white: "stop", black: "continue"))
             board.app.buttons[ownChoice].tap()
@@ -85,7 +85,7 @@ final class OnlineAutomaticUITests: XCTestCase {
         try open(board, decision(seat: "black"), answer: try resolution(seat: "black", white: "stop", black: "stop"))
         board.app.buttons["Stop"].tap()
         board.expectStatus("Game over. Draw: half a point each. Automatic double: you both stopped. "
-                           + "Ada not ready. Grace not ready.")
+                           + "Ada not ready, Grace not ready.")
         XCTAssertFalse(board.app.staticTexts["Both continued"].exists)
         // This seat keeps its own colour at the bottom on the final board too.
         XCTAssertTrue(board.isAtBottom("Black"))

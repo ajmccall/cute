@@ -296,7 +296,8 @@ import Testing
         #expect(game.bandAbove.headline == "You win 1 point")
         #expect(game.bandAbove.reason == "Black resigned.")
         #expect(game.bandAbove.note == "Grace not ready · Ada not ready")
-        #expect(game.bandAbove.spoken == "Game over. You win 1 point. Black resigned. Grace not ready. Ada not ready.")
+        #expect(game.bandAbove.spoken == "Game over. You win 1 point. Black resigned. Grace not ready, Ada not ready.",
+                "Read as one sentence, as it is one caption")
     }
 
     /// The result's headline and reason line for each way an online game ends, at the stake it was played for: a
@@ -320,7 +321,7 @@ import Testing
         #expect(game.bandAbove.headline == headline)
         #expect(game.bandAbove.reason == reasonLine)
         #expect(game.bandAbove.spoken
-                == "Game over. \(spoken). \(reasonLine) Grace not ready. Ada not ready.")
+                == "Game over. \(spoken). \(reasonLine) Grace not ready, Ada not ready.")
     }
 
     @Test func theOpponentsConfirmedReadinessIsShownByTheirCapturedName() async throws {
@@ -331,14 +332,14 @@ import Testing
         #expect(game.answerRow == .betweenGames(nextGame: true))
     }
 
-    @Test func onceYourNextGameIsConfirmedTheHeadlineWaitsForYourOpponentOverTheReadiness() async throws {
+    @Test func onceYourNextGameIsConfirmedOnlyTheHeadlineChangesToWaitForYourOpponent() async throws {
         let game = try await board(try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0],
                                                     ready: ["white": true, "black": false]))
-        #expect(game.bandAbove.eyebrow == nil)
+        #expect(game.bandAbove.eyebrow == "Game over")
         #expect(game.bandAbove.headline == "Waiting for your opponent")
-        #expect(game.bandAbove.reason == nil)
+        #expect(game.bandAbove.reason == "Black resigned.")
         #expect(game.bandAbove.note == "Grace not ready · Ada ready")
-        #expect(game.bandAbove.spoken == "Waiting for your opponent. Grace not ready. Ada ready.")
+        #expect(game.bandAbove.spoken == "Game over. Waiting for your opponent. Black resigned. Grace not ready, Ada ready.")
         #expect(game.answerRow == .betweenGames(nextGame: false))
     }
 
@@ -524,7 +525,8 @@ import Testing
         #expect(game.connection == .current)
     }
 
-    @Test func aRejectedActionIsACaptionUnderTheResultWhenTheRefreshLandsBetweenGames() async throws {
+    @Test func aRejectedActionIsALineOfItsOwnUnderTheResultKeepingItsReasonWhenTheRefreshLandsBetweenGames()
+        async throws {
         let (game, service) = try await boardAndService()
         service.rejecting = true
         // Meanwhile the opponent resigned: the refresh lands on the finished game.
@@ -538,11 +540,23 @@ import Testing
         #expect(game.bandAbove.eyebrow == "Game over")
         #expect(game.bandAbove.headline == "You win 1 point")
         #expect(game.bandAbove.caption == "Action not applied.")
-        #expect(game.bandAbove.reason == nil, "The reason line gives way to the notice, so the band keeps its height")
+        #expect(game.bandAbove.reason == "Black resigned.", "The result keeps its reason line (online-game#C11)")
         #expect(game.bandAbove.note == "Grace not ready · Ada not ready")
         #expect(game.bandAbove.spoken
-                == "Game over. You win 1 point. Action not applied. Grace not ready. Ada not ready.")
+                == "Game over. You win 1 point. Action not applied. Black resigned. Grace not ready, Ada not ready.")
         #expect(game.answerRow == .betweenGames(nextGame: true))
+    }
+
+    @Test func aRejectedActionIsAddedOverTheCaptionsOfTheStateTheRefreshLandsOn() async throws {
+        let (game, service) = try await boardAndService()
+        service.rejecting = true
+        // Meanwhile this phone's double was confirmed elsewhere: the refresh lands on it, waiting for Black.
+        service.game = try screenSnapshot(seat: "white", Self.offered.merging(["revision": 2]) { $1 })
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.bandAbove.headline == "Waiting for Black")
+        #expect(game.bandAbove.caption == "Action not applied.\nYou doubled to 8")
+        #expect(game.bandAbove.spoken == "Waiting for Black. Action not applied. You doubled to 8.")
     }
 
     @Test func aRejectedActionIsACaptionUnderADoubleItLandsOnAndThePromptKeepsTheQuestion() async throws {
@@ -608,10 +622,14 @@ import Testing
         func lines(_ band: BandAboveContent) -> [Bool] {
             [band.eyebrow != nil, band.caption != nil, band.reason != nil, band.note != nil]
         }
+        func captionLines(_ band: BandAboveContent) -> Int {
+            band.caption?.split(separator: "\n").count ?? 0
+        }
         func isReserved(_ game: OnlineGame) -> Bool {
             let band = game.bandAbove
             return game.reservedBands.contains { reserved in
                 lines(reserved) == lines(band) && reserved.headline.count >= band.headline.count
+                    && captionLines(reserved) >= captionLines(band)
                     && (reserved.note?.count ?? 0) >= (band.note?.count ?? 0)
             }
         }
@@ -628,6 +646,28 @@ import Testing
         #expect(isReserved(waiting), "Waiting for your opponent")
         let conceded = try await board(try matchOver([:], winner: "black", concession: true))
         #expect(isReserved(conceded), "A conceded match")
+        // Your turn after Black took your double, in check, after a declined draw offer and with both continuing.
+        let (turn, service) = try await boardAndService(seat: "white", Self.offered)
+        service.game = try screenSnapshot(seat: "white", [
+            "revision": 2, "stake": 8, "nextDoubler": "black", "inCheck": true, "offerDrawAvailable": false,
+            "automaticOutcome": ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 4,
+                                 "proposedStake": 8, "choices": ["white": "continue", "black": "continue"],
+                                 "outcome": "bothContinued"],
+        ])
+        await turn.refresh(polling: true)
+        #expect(turn.bandAbove.caption == "Check\nDraw declined.\nBlack took 8\nBoth continued")
+        #expect(isReserved(turn), "A turn with all four of its captions")
+        // A rejected action between games: while you're ready, only Leave match can be sent, and whatever made it
+        // stale ends the wait, so the notice never shows over Waiting for your opponent.
+        let (rejected, rejecting) = try await boardAndService()
+        rejecting.rejecting = true
+        rejecting.game = try screenSnapshot(seat: "white", try betweenGames(
+            Self.blackResigned.merging(["revision": 2]) { $1 }, award: ["white": 2, "black": 0],
+            ready: ["white": false, "black": true]))
+        rejected.tap(Square("e2")!)
+        await rejected.move(to: Square("e4")!)
+        #expect(rejected.bandAbove.caption == "Action not applied.")
+        #expect(isReserved(rejected), "A rejected action between games")
     }
 
     // MARK: Helpers

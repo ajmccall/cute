@@ -80,9 +80,9 @@ final class OnlineGameScreenUITests: XCTestCase {
             ("draw queued", try BoardRobot.onlineFixtureGame("draw-queued"), "Waiting for Black. Move queued: g1 to f3."),
             ("a draw to answer", try BoardRobot.onlineFixtureGame("draw-recipient-read"), "White offered a draw."),
             ("between games", try betweenGames(Self.blackResigned(), award: ["white": 2, "black": 0]),
-             "Game over. You win 1 point. Black resigned. Grace not ready. Ada not ready."),
+             "Game over. You win 1 point. Black resigned. Grace not ready, Ada not ready."),
             ("waiting for your opponent", try Self.readyForNextGame(),
-             "Waiting for your opponent. Grace not ready. Ada ready."),
+             "Game over. Waiting for your opponent. Black resigned. Grace not ready, Ada ready."),
             ("match over", try matchOver(Self.blackResigned(), winner: "white"),
              "Game over. You won the match. Black resigned."),
             ("match conceded", try matchOver(BoardRobot.onlineGame(), winner: "black", concession: true),
@@ -165,7 +165,7 @@ final class OnlineGameScreenUITests: XCTestCase {
             "fen": "R3k3/8/4K3/8/8/8/8/8 b - - 0 1", "legalMoves": Self.noMoves,
             "result": ["winner": "white", "reason": "checkmate", "awardHalfPoints": ["white": 2, "black": 0]],
         ]), award: ["white": 2, "black": 0]))
-        board.expectStatus("Game over. You win 1 point. Checkmate. Grace not ready. Ada not ready.")
+        board.expectStatus("Game over. You win 1 point. Checkmate. Grace not ready, Ada not ready.")
         board.expectValue(of: "e8", "In check")
         board.expectCube("Final stake 1, to you.")
         board.reveal([board.app.staticTexts["status"]])
@@ -199,7 +199,7 @@ final class OnlineGameScreenUITests: XCTestCase {
         let board = BoardRobot()
         try board.launchOnline(betweenGames(Self.blackResigned(), award: ["white": 2, "black": 0]),
                                action: Self.readyForNextGame().merging(["revision": 2]) { $1 })
-        board.expectStatus("Game over. You win 1 point. Black resigned. Grace not ready. Ada not ready.")
+        board.expectStatus("Game over. You win 1 point. Black resigned. Grace not ready, Ada not ready.")
         let next = board.app.buttons["Next game"], leave = board.app.buttons["Leave match"]
         board.reveal([next, leave])
         XCTAssertGreaterThan(next.frame.minY, board.resign.frame.maxY, "in the answer row, under the actions")
@@ -214,10 +214,10 @@ final class OnlineGameScreenUITests: XCTestCase {
         XCTAssertLessThan(board.confirmation.frame.maxY, leaveFrame.minY, "Over the board, not where Leave match was")
         try board.auditAccessibility()
         board.keepPlaying()
-        board.expectStatus("Game over. You win 1 point. Black resigned. Grace not ready. Ada not ready.")
+        board.expectStatus("Game over. You win 1 point. Black resigned. Grace not ready, Ada not ready.")
         board.handOver()
         next.tap()
-        board.expectStatus("Waiting for your opponent. Grace not ready. Ada ready.")
+        board.expectStatus("Game over. Waiting for your opponent. Black resigned. Grace not ready, Ada ready.")
         XCTAssertFalse(board.app.buttons["Next game"].exists)
         XCTAssertTrue(board.app.buttons["Leave match"].wait(for: \.isEnabled, toEqual: true,
                                                             timeout: BoardRobot.settleTimeout), "Leave match stays live")

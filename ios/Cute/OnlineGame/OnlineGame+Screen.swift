@@ -94,14 +94,12 @@ extension OnlineGame {
                                     reason: reason, note: note?.shown, spoken: BoardText.sentences(spoken))
         }
 
-        /// A notice, such as "Action not applied.": the headline over a turn, and otherwise the caption under the
-        /// state's own headline, in place of its captions. Between games the reason line gives way to it, so the band
-        /// keeps the height it reserves.
+        /// A notice, such as "Action not applied.": the headline over a turn, and otherwise a line of its own under
+        /// the state's own headline, over its captions, reason line and readiness, which all stay.
         func noting(_ notice: String, replacingTurn: Bool) -> Band {
             if replacingTurn { return Band(headline: notice) }
             var band = self
-            if band.captions.isEmpty, band.note != nil { band.reason = nil }
-            band.captions = [notice]
+            band.captions.insert(notice, at: 0)
             return band
         }
     }
@@ -114,12 +112,13 @@ extension OnlineGame {
             return matchOverBand(matchResult, seat: seat)
         }
         if let result = game.result, let award = game.award {
-            if game.state == .betweenGames, game.match.readiness?[seat] == true {
-                // Once your Next game is confirmed, you wait for the other Player, over both Players' readiness
-                // (online-game#C44).
-                return Band(headline: OnlineBoardText.waitingForOpponent, note: readinessNote)
-            }
             var band = finishedBand(result, award: award, seat: seat)
+            if game.state == .betweenGames, game.match.readiness?[seat] == true {
+                // Once your Next game is confirmed, only the headline changes: you wait for the other Player, still
+                // under Game over and over the result's reason line and both Players' readiness (online-game#C44).
+                band.headline = OnlineBoardText.waitingForOpponent
+                band.spokenHeadline = nil
+            }
             band.note = readinessNote
             return band
         }
@@ -159,7 +158,7 @@ extension OnlineGame {
     }
 
     /// Both Players' readiness between games by captured name, the opponent first, as the strips are top to bottom:
-    /// shown as one caption, "Grace not ready · Ada ready", and read as a sentence each.
+    /// shown as one caption, "Grace not ready · Ada ready", and read as one sentence, "Grace not ready, Ada ready.".
     private var readinessNote: (shown: String, spoken: [String])? {
         guard let game = reply?.game, game.state == .betweenGames, let readiness = game.match.readiness else { return nil }
         return Self.readiness(names: game.names, seat: game.seat) { readiness[$0] }
@@ -170,13 +169,14 @@ extension OnlineGame {
         let players = [seat.opponent, seat].map { side in
             OnlineBoardText.readiness(for: names.name(for: side) ?? BoardText.side(side), isReady: isReady(side))
         }
-        return (players.joined(separator: " · "), players)
+        return (players.joined(separator: " · "), [String(localized: "\(players[0]), \(players[1])")])
     }
 
     /// The tallest bands above this match's board ever shows, laid out but never shown so the board never moves
     /// (local-game#C30 via online-game#C40): the connection's last confirmed position over its two-line headline; an
     /// answered automatic double with its reason line; a result with its reason and both Players' readiness, by this
-    /// match's captured names; waiting for your opponent over it; a conceded match; and a turn with its captions.
+    /// match's captured names, with a rejected action's notice too, and waiting for your opponent over it; a
+    /// conceded match; and a turn with all four of its captions.
     var reservedBands: [BandAboveContent] {
         let names = reply?.game.names ?? OnlineSnapshot.CapturedNames(white: nil, black: nil)
         let seat = reply?.seat ?? .white
@@ -187,10 +187,15 @@ extension OnlineGame {
                  captions: [OnlineBoardText.ownChoice(.continuePlay)], reason: BoardText.automaticOnlyOne(stake: 32)),
             Band(eyebrow: BoardText.gameOver, headline: BoardText.wins(.white, stake: 32),
                  reason: OnlineBoardText.reason(.win(.white, .automaticDouble), seat: .black), note: readiness),
-            Band(headline: OnlineBoardText.waitingForOpponent, note: readiness),
+            Band(eyebrow: BoardText.gameOver, headline: OnlineBoardText.waitingForOpponent,
+                 reason: OnlineBoardText.reason(.win(.white, .automaticDouble), seat: .black), note: readiness),
+            Band(eyebrow: BoardText.gameOver, headline: BoardText.wins(.white, stake: 32),
+                 captions: [OnlineBoardText.rejectedAction],
+                 reason: OnlineBoardText.reason(.win(.white, .automaticDouble), seat: .black), note: readiness),
             Band(headline: OnlineBoardText.matchResult(.concession(winner: .white), seat: .black)),
             Band(headline: BoardText.toMove(.white),
-                 captions: [BoardText.check, OnlineBoardText.queueMoveTooLate, BoardText.took(.white, stake: 64)]),
+                 captions: [BoardText.check, OnlineBoardText.queueMoveTooLate, BoardText.took(.white, stake: 64),
+                            OnlineBoardText.automaticBothContinued]),
         ].map(\.content)
     }
 
