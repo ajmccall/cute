@@ -61,6 +61,8 @@ final class OnlineGameScreenUITests: XCTestCase {
         board.tap("e2", "e4")
         board.expectStatus("Checking your action…")
         expectSamePlace("unconfirmed move")
+        let size = board.app.launchArguments.isEmpty ? "default" : "largest"
+        board.attachScreenshot(named: "\(size)-2.4-sending-your-move-destination-marked", to: self)
         board.expectStatus("Black to move.")
         expectSamePlace("opponent's move")
 
@@ -85,11 +87,20 @@ final class OnlineGameScreenUITests: XCTestCase {
              "Game over. You won the match. Black resigned."),
             ("match conceded", try matchOver(BoardRobot.onlineGame(), winner: "black", concession: true),
              "You conceded the match."),
+            ("opponent conceded", try matchOver(BoardRobot.onlineGame(), winner: "white", concession: true),
+             "You won by concession."),
         ]
+        // The design's reference screen each state is captured as, for comparing by eye.
+        let reference = ["draw offered": "3.5-you-offered-a-draw", "draw queued": "3.6-move-queued",
+                         "a draw to answer": "3.7-answer-a-draw-offer",
+                         "between games": "8.3-game-over-match-goes-on",
+                         "waiting for your opponent": "8.4-waiting-for-the-next-game", "match over": "8.7-match-over",
+                         "opponent conceded": "8.9-they-left-you-win"]
         for (state, game, status) in states {
             try board.launchOnline(game)
             board.expectStatus(status)
             expectSamePlace(state)
+            if let name = reference[state] { board.attachScreenshot(named: "\(size)-\(name)", to: self) }
         }
 
         try board.launchOnline(BoardRobot.onlineGame(["fen": "4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "legalMoves":

@@ -89,6 +89,7 @@ final class OnlineMatchUITests: XCTestCase {
         board.expectLabel(of: board.strip("white"), "You, White, 0 points", "your strip after the colours swap")
         board.expectLabel(of: board.strip("black"), "Ada Augusta Lovelace is Black, 1 point", "the opponent's strip")
         XCTAssertTrue(board.isAtBottom("White"))
+        board.attachScreenshot(named: "largest-8.6-next-game-colours-swapped", to: self)
 
         board.reveal([board.resign])
         board.resign.tap()

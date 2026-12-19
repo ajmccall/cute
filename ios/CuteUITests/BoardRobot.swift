@@ -321,7 +321,8 @@ struct BoardRobot {
 
     private func performAudit(scrolledEdgeText: [XCUIElement], coverage: inout ScrollContrastCoverage<ScrollAuditIdentity>,
                               contrastOnly: Bool = false, hitRegionRecheck: Bool = false,
-                              settledContrastRecheck: Bool = false) throws {
+                              settledContrastRecheck: Bool = false,
+                              settledTextRecheck: XCUIAccessibilityAuditType? = nil) throws {
         // XCTest's callback is escaping, but completes synchronously with this audit.
         var currentCoverage = coverage
         defer { coverage = currentCoverage }
@@ -339,8 +340,11 @@ struct BoardRobot {
         // Contrast reported on no element, just after a screen opens, belongs to something still drawing in, in the
         // same way. It isn't waived either: once settled, contrast is audited again, and any report then fails.
         var sawUnresolvedContrast = false
+        // Text reported as not exposed, on no element, just after a screen opens, is the same: audited again once
+        // settled, and any report then fails.
+        var unresolvedText: XCUIAccessibilityAuditType = []
         let types: XCUIAccessibilityAuditType = hitRegionRecheck ? .hitRegion
-            : contrastOnly || settledContrastRecheck ? .contrast : .all
+            : settledTextRecheck ?? (contrastOnly || settledContrastRecheck ? .contrast : .all)
         let handler: (XCUIAccessibilityAuditIssue) throws -> Bool = { issue in
             if !hitRegionRecheck && issue.auditType == .hitRegion && issue.element == nil {
                 sawUnresolvedHitArea = true
@@ -348,6 +352,11 @@ struct BoardRobot {
             }
             if !settledContrastRecheck && issue.auditType == .contrast && issue.element == nil {
                 sawUnresolvedContrast = true
+                return true
+            }
+            if settledTextRecheck == nil && !confirmationOpen && issue.element == nil
+                && issue.compactDescription.contains("Potentially inaccessible text") {
+                unresolvedText.insert(issue.auditType)
                 return true
             }
             // A button paused because it can't be used now, such as Resign while a confirmation is open, takes the
@@ -420,6 +429,11 @@ struct BoardRobot {
             print("Contrast reported on no element: auditing contrast again once settled")
             sleep(2)
             try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, settledContrastRecheck: true)
+        }
+        if !unresolvedText.isEmpty {
+            print("Text not exposed reported on no element: auditing for it again once settled")
+            sleep(2)
+            try performAudit(scrolledEdgeText: scrolledEdgeText, coverage: &coverage, settledTextRecheck: unresolvedText)
         }
     }
 
