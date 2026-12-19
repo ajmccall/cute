@@ -367,6 +367,26 @@ internal class ConfirmText(
 )
 
 /**
+ * The resign confirmation on either board (`confirmResign`): [side] resigns at [stake], with
+ * the match consequence when the opponent's award [endsMatch].
+ */
+@Composable
+internal fun resignConfirmText(side: Side, stake: Int, endsMatch: Boolean) = ConfirmText(
+    stringResource(R.string.resign),
+    stringResource(R.string.confirm_resign, sideName(side)),
+    stringResource(
+        if (endsMatch) {
+            R.string.confirm_resign_consequence_match
+        } else {
+            R.string.confirm_resign_consequence
+        },
+        sideName(side.opponent),
+        points(stake)
+    ),
+    stringResource(R.string.resign)
+)
+
+/**
  * A confirmation over the board (design: ConfirmDialog): a `white` panel in a `rule-strong` ink
  * rule, the [text]'s eyebrow naming the action, its question in `decision` and consequence in
  * `body`, then the action, [onConfirm], and the way back, Keep playing unless the [text] says

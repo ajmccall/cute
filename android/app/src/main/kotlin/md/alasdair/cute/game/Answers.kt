@@ -13,9 +13,9 @@ import md.alasdair.cute.ui.components.AnswerButton
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /*
- * What comes to a player on either board: the two answers to a double or an automatic double,
- * each with its consequence, and the prompt that reads them as it arrives; Retry; and Cancel
- * during promotion.
+ * What comes to a player on either board: the two answers to a double, an automatic double or,
+ * online, a draw offer, each with its consequence, and the prompt that reads them as it
+ * arrives; Retry; and Cancel during promotion.
  */
 
 /**
@@ -45,6 +45,25 @@ internal fun doubleAnswers(
     return listOf(
         Answer(stringResource(R.string.take), take, lowerFirst(take), onTake),
         Answer(stringResource(R.string.decline), decline, declineInPrompt, onDecline)
+    )
+}
+
+/**
+ * Accept draw, for half the [stake] each, and Decline draw, to play on: the recipient's answers
+ * to an online draw offer.
+ */
+@Composable
+internal fun drawAnswers(stake: Int, onAccept: () -> Unit, onDecline: () -> Unit): List<Answer> {
+    val each = pointsTotal(stake)
+    val play = stringResource(R.string.online_play_on)
+    return listOf(
+        Answer(
+            stringResource(R.string.online_accept_draw),
+            stringResource(R.string.draw_each, each.shown),
+            lowerFirst(stringResource(R.string.draw_each, each.spoken)),
+            onAccept
+        ),
+        Answer(stringResource(R.string.online_decline_draw), play, lowerFirst(play), onDecline)
     )
 }
 
