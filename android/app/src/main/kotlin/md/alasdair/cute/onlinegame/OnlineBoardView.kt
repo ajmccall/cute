@@ -89,6 +89,9 @@ data class OnlineBoardView(
             val current = state.connection == Connection.Current && !confirming
             val playing = game.state == Snapshot.State.Playing
             val yourTurn = playing && position.sideToMove == seat
+            // Whose move it is is said only over a current board: a cached one is not
+            // presented as current (online-game, Checking or retry status).
+            val turnShown = playing && state.connection == Connection.Current
             // Your move now: current, your turn, and no promotion choice open.
             val yourMoveNow = current && yourTurn && promotion == null
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
@@ -106,11 +109,11 @@ data class OnlineBoardView(
                 yourTag = when {
                     state.connection == Connection.Disconnected -> StripTag.Paused
                     state.connection == Connection.ActionPending -> StripTag.NotConfirmed
-                    yourTurn -> StripTag.YourMove
+                    turnShown && position.sideToMove == seat -> StripTag.YourMove
                     else -> null
                 },
                 opponentTag = StripTag.ToMove.takeIf {
-                    playing && position.sideToMove == seat.opponent
+                    turnShown && position.sideToMove == seat.opponent
                 },
                 resignLive = yourMoveNow,
                 offerDrawLive = yourMoveNow && game.offerDrawAvailable,
