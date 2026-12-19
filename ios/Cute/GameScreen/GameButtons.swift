@@ -134,3 +134,28 @@ struct BandButtons<Content: View>: View {
         }
     }
 }
+
+/// The tallest answers a band below holds, laid out but never shown, so the answer row keeps their height in every
+/// state and the board above never moves: Take and Decline, and Continue and Stop, at the largest stake, with the
+/// mode's own longest Decline.
+struct TallestAnswers: View {
+    let decline: String
+
+    var body: some View {
+        Group {
+            ButtonRow {
+                AnswerButton(answer: AnswerContent(label: "Take", consequence: BoardText.takeConsequence(stake: 32))) {}
+                AnswerButton(answer: AnswerContent(label: "Decline", consequence: decline)) {}
+            }
+            ButtonRow {
+                AnswerButton(answer: AnswerContent(
+                    label: "Continue", consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
+                AnswerButton(answer: AnswerContent(
+                    label: "Stop", consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
+            }
+        }
+        .hidden()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}

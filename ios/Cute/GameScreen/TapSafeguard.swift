@@ -131,6 +131,13 @@ struct SafeguardedControls<Key: Hashable, Content: View>: View {
     }
 }
 
+extension SafeguardedControls where Key == Bool {
+    /// Controls that stay the same controls for as long as they're shown, such as More.
+    init(_ safeguard: TapSafeguard, @ViewBuilder content: @escaping (TapGuard) -> Content) {
+        self.init(safeguard, key: true, content: content)
+    }
+}
+
 extension View {
     /// Gives this screen its tap safeguard, which watches every touch on the screen without taking any.
     func tapSafeguard(_ safeguard: TapSafeguard) -> some View {

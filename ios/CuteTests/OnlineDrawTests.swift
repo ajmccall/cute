@@ -41,10 +41,83 @@ import Testing
         #expect(game.destinations == Set([Square("f3")!, Square("h3")!]))
         #expect(game.tag(on: .white) == nil && game.tag(on: .black) == nil,
                 "No ordinary turn is announced while the offer waits")
-        withKnownIssue("The draw offer's band above is the iOS port's (online-game#C51–C58): it still says the turn") {
-            #expect(game.bandAbove.headline != OnlineBoardText.yourMove,
-                    "No ordinary turn is announced while the offer waits")
-        }
+        #expect(game.bandAbove.headline == "Waiting for Black", "No ordinary turn is announced while the offer waits")
+        #expect(game.bandAbove.caption == "You offered a draw")
+    }
+
+    // MARK: The draw on the board (online-game#C51–C58)
+
+    @Test func offerDrawIsAGameActionLiveOnlyOnYourTurnWhenTheServiceAllowsIt() async throws {
+        let game = try await openDraw(DrawTransport(body: try drawLookup("lookup-playing")))
+        #expect(game.actions == OnlineGame.GameActions(offerDraw: true, resign: true))
+        let spent = try await openDraw(DrawTransport(body: try drawLookup(try declinedOfferer())))
+        #expect(spent.actions == OnlineGame.GameActions(offerDraw: false, resign: true))
+        let waiting = try await openDraw(DrawTransport(body: try drawLookup(drawGame("draw-offered"))))
+        #expect(waiting.actions == OnlineGame.GameActions(offerDraw: false, resign: false),
+                "While the offer waits, Offer draw and Resign pause in place")
+    }
+
+    @Test func theOffererWaitsWithTheirOfferAsTheCaptionAndNothingToAnswer() async throws {
+        let game = try await openDraw(DrawTransport(body: try drawLookup(drawGame("draw-offered"))))
+        #expect(game.bandAbove.headline == "Waiting for Black")
+        #expect(game.bandAbove.caption == "You offered a draw")
+        #expect(game.bandAbove.spoken == "Waiting for Black. You offered a draw.")
+        #expect(game.answerRow == .none)
+        #expect(game.prompt == nil)
+        #expect(!game.isBoardLocked, "The offerer may still select a move to queue")
+    }
+
+    @Test func theOffererSeesTheirConfirmedQueuedMoveAsTheCaptionInstead() async throws {
+        let game = try await openDraw(DrawTransport(body: try drawLookup(drawGame("draw-queued"))))
+        #expect(game.bandAbove.headline == "Waiting for Black")
+        #expect(game.bandAbove.caption == "Move queued: g1 to f3.")
+        #expect(game.bandAbove.spoken == "Waiting for Black. Move queued: g1 to f3.")
+        #expect(game.isBoardLocked, "The one queued move can't be replaced")
+    }
+
+    @Test func theRecipientIsAskedWithAcceptDrawAndDeclineDrawInTheAnswerRow() async throws {
+        let game = try await openDraw(DrawTransport(body: try drawLookup(drawGame("draw-recipient-read"))))
+        #expect(game.bandAbove.headline == "White offered a draw.")
+        #expect(game.bandAbove.caption == nil, "The recipient never learns of a queued move")
+        #expect(game.answerRow == .drawAnswers(
+            accept: AnswerContent(label: "Accept draw", consequence: "Draw: ½ point each",
+                                  spokenConsequence: "Draw: half a point each"),
+            decline: AnswerContent(label: "Decline draw", consequence: "Play on")))
+        #expect(game.prompt == "White offered a draw. Accept draw: draw: half a point each. Decline draw: play on.")
+        #expect(game.isBoardLocked)
+        #expect(game.tag(on: .white) == nil && game.tag(on: .black) == nil)
+    }
+
+    @Test func afterADeclineTheOffererSeesDrawDeclinedUnderTheirTurnUntilTheyMove() async throws {
+        let game = try await openDraw(DrawTransport(body: try drawLookup(try declinedOfferer())))
+        #expect(game.bandAbove.headline == "Your move")
+        #expect(game.bandAbove.caption == "Draw declined.")
+        #expect(game.bandAbove.spoken == "Your move. Draw declined.")
+    }
+
+    @Test func aLateQueueAfterADeclineExplainsYourMoveWasntPlayed() async throws {
+        let transport = DrawTransport(body: try drawLookup(drawGame("draw-offered")))
+        let game = try await openDraw(transport)
+        game.tap(Square("g1")!)
+        await game.move(to: Square("f3")!)
+        let candidate = try #require(game.queueCandidate)
+        transport.rejectActions = true
+        transport.body = try drawLookup(try declinedOfferer())
+        await game.confirmQueueMove(candidate)
+        #expect(game.bandAbove.headline == "Your move")
+        #expect(game.bandAbove.caption == "Draw declined. Your move wasn’t played.")
+    }
+
+    @Test func queueingAsksFirstOverTheBoardNamingTheMove() async throws {
+        let game = try await openDraw(DrawTransport(body: try drawLookup(drawGame("draw-offered"))))
+        game.tap(Square("g1")!)
+        await game.move(to: Square("f3")!)
+        let question = try #require(game.queueQuestion)
+        #expect(question.eyebrow == "Queue move")
+        #expect(question.question == "Queue g1 to f3?")
+        #expect(question.consequence == "It will play if your opponent declines the draw. You can’t change it after queuing.")
+        #expect(question.action == "Queue move")
+        #expect(question.wayBack == "Cancel")
     }
 
     @Test func offeringIsNotPossibleOffTurnOrDuringEitherDouble() async throws {

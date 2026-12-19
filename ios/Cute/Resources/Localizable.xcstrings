@@ -820,6 +820,27 @@
     },
     "knight": {
       "extractionState": "manual"
+    },
+    "Match to %lld": {
+      "extractionState": "manual"
+    },
+    "You offered a draw": {
+      "extractionState": "manual"
+    },
+    "Play on": {
+      "extractionState": "manual"
+    },
+    "Cancel": {
+      "extractionState": "manual"
+    },
+    "Queue %@?": {
+      "extractionState": "manual"
+    },
+    "Lose %@ and the match": {
+      "extractionState": "manual"
+    },
+    "Asks first. You lose the match.": {
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

@@ -26,8 +26,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private(set) var selection: Square?
     private(set) var actionRejected = false
     private var hasUnresolvedAction: Bool
-    /// Where the move being sent goes, while it is.
-    private var submittedDestination: Square?
+    /// Where a move this phone has sent goes, until the service confirms or rejects it, across offline, Retry and
+    /// reopening (online-game#C38).
+    private var unresolvedMove: Square?
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
     /// The take this phone saw commit, shown under the turn headline until the next move. Like Pass-and-play's, it
@@ -71,12 +72,10 @@ enum OnlineAutomaticAnswer: String, Sendable {
         connection == .current && reply?.game.state == .awaitingAutomatic && pendingAutomatic?.yourAnswer == nil
     }
 
-    /// The square of a move this phone has sent and the service hasn't yet confirmed, marked as not confirmed on the
-    /// board, which still shows the last confirmed position (online-game#C38). A queued move is private and not
-    /// played, so it is never marked.
-    var unconfirmedMove: Square? {
-        connection == .unconfirmed ? submittedDestination : nil
-    }
+    /// The square of a move this phone has sent and the service hasn't yet confirmed or rejected, marked as not
+    /// confirmed on the board, which still shows the last confirmed position, offline too (online-game#C38). A queued
+    /// move is private and not played, so it is never marked.
+    var unconfirmedMove: Square? { unresolvedMove }
 
     /// Resign is live only on your turn while nothing waits, a promotion choice included.
     var canResign: Bool { canMove && promotionChoices.isEmpty }
@@ -248,6 +247,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
                 try await sendCancellation(cancellation, generation: generation)
             } else if let pending = try pendingStore.load() {
                 hasUnresolvedAction = true
+                unresolvedMove = Self.destination(of: pending)
+                // Resent on entry, return or Retry, it is checked as this phone's action.
+                if !polling { connection = .unconfirmed }
                 try await send(pending, generation: generation)
             } else {
                 let next = try await currentGame()
@@ -314,7 +316,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
         reply = nil
         clearPendingSelection()
         if let action = try? pendingStore.load() { try? pendingStore.clear(action) }
-        hasUnresolvedAction = false
+        resolveAction()
         try? pendingStore.clearCancellation()
         connection = .unavailable
         onRemoved?(code)
@@ -430,6 +432,17 @@ enum OnlineAutomaticAnswer: String, Sendable {
         await submitAction(action)
     }
 
+    /// Where a move goes; nil for any other action.
+    private static func destination(of action: OnlineAction) -> Square? {
+        action.kind == "move" ? action.to.flatMap { Square($0) } : nil
+    }
+
+    /// The saved action has been confirmed, rejected or discarded.
+    private func resolveAction() {
+        hasUnresolvedAction = false
+        unresolvedMove = nil
+    }
+
     private func waitForRefresh() async {
         while busy && !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(10))
@@ -445,15 +458,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
         guard !Task.isCancelled, !busy, connection == .current, reply?.game.id == action.gameId else { return }
         clearNotices()
         busy = true
-        submittedDestination = action.kind == "move" ? action.to.flatMap { Square($0) } : nil
         let generation = lifecycleGeneration
-        defer {
-            busy = false
-            submittedDestination = nil
-        }
+        defer { busy = false }
         do {
             try pendingStore.save(action)
             hasUnresolvedAction = true
+            unresolvedMove = Self.destination(of: action)
             connection = .unconfirmed
             clearPendingSelection()
             try await send(action, generation: generation)
@@ -478,13 +488,13 @@ enum OnlineAutomaticAnswer: String, Sendable {
             let next = OnlineGameReply(seat: response.seat, game: response.game)
             try validate(next)
             try pendingStore.clear(action)
-            hasUnresolvedAction = false
+            resolveAction()
             guard generation == lifecycleGeneration else { return }
             try accept(next)
             connection = .current
         } catch OnlineServiceError.server(let status, _) where status == 400 || status == 409 || status == 422 {
             try pendingStore.clear(action)
-            hasUnresolvedAction = false
+            resolveAction()
             actionRejected = true
             guard generation == lifecycleGeneration else { return }
             let next = try await currentGame()
@@ -539,6 +549,26 @@ enum OnlineAutomaticAnswer: String, Sendable {
             took = (offer.responder, next.stake)
         } else if previous?.position != next.position {
             took = nil
+        }
+    }
+
+    /// A tap on a square: one of the selection's legal destinations moves there, or holds the move for Queue move's
+    /// confirmation while the offerer waits; any other square selects or clears.
+    func tapSquare(_ square: Square) async {
+        if destinations.contains(square) {
+            await move(to: square)
+        } else {
+            tap(square)
+        }
+    }
+
+    /// The piece chosen for a promoting pawn: the move is sent, or held for Queue move's confirmation while the
+    /// offerer waits for a draw answer.
+    func choosePromotion(_ kind: PieceKind) async {
+        if canQueueMove {
+            prepareQueuePromotion(kind)
+        } else if let action = preparePromotion(kind) {
+            await submitPreparedPromotion(action)
         }
     }
 

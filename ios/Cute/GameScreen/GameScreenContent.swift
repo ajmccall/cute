@@ -11,8 +11,32 @@ nonisolated struct BandAboveContent: Equatable, Sendable {
     var caption: String?
     /// A reason line under the headline, such as "Checkmate. Black reaches 13 of 15."
     var reason: String?
+    /// A caption in the label style under the reason line, such as the Players' readiness between online games.
+    var note: String?
     /// The whole band as screen readers read it, halves in words.
     var spoken: String
+}
+
+/// A confirmation over the board (local-game#C33's dialogs, and the online board's): its eyebrow, the question, what
+/// confirming does, the action's label and the way back.
+nonisolated struct ConfirmationContent: Equatable, Sendable {
+    let eyebrow: String
+    let question: String
+    let consequence: String
+    /// The consequence as screen readers read it, halves in words.
+    let spokenConsequence: String
+    let action: String
+    let wayBack: String
+
+    @MainActor init(eyebrow: String, question: String, consequence: String, spokenConsequence: String? = nil,
+                    action: String, wayBack: String? = nil) {
+        self.eyebrow = eyebrow
+        self.question = question
+        self.consequence = consequence
+        self.spokenConsequence = spokenConsequence ?? consequence
+        self.action = action
+        self.wayBack = wayBack ?? BoardText.keepPlaying
+    }
 }
 
 /// One answer button: its label and, under it, what choosing it does.
@@ -66,6 +90,14 @@ nonisolated struct CubeDisplay: Equatable, Sendable {
     /// The cube's screen-reader label.
     let label: String
     var control: Control = .none
+
+    /// The cube paused, like the game actions, while a confirmation is open over the board.
+    func paused(_ paused: Bool) -> CubeDisplay {
+        guard paused else { return self }
+        var cube = self
+        cube.control = .none
+        return cube
+    }
 
     /// The screen-reader actions, in order: Offer double while live on its player's move, Take and Decline while
     /// answering.
