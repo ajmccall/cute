@@ -31,7 +31,10 @@ data class OnlineBoardView(
     val locked: Boolean,
     /** The king marked in check while the game is played, or the mated king on the result. */
     val check: Square?,
-    /** The squares of the move this phone sent that isn't confirmed: marked, never played. */
+    /**
+     * Where the move this phone sent that isn't confirmed goes: its destination is marked, and
+     * the piece stays where it was, never shown as played (design: 2.4).
+     */
     val unconfirmed: Set<Square> = emptySet()
 ) {
     /**
@@ -98,7 +101,7 @@ data class OnlineBoardView(
                     promotion != null ||
                     confirming,
                 check = game.checkedKing(),
-                unconfirmed = state.unconfirmedMove?.let { setOf(it.from, it.to) }.orEmpty()
+                unconfirmed = state.unconfirmedMove?.let { setOf(it.to) }.orEmpty()
             )
         }
 

@@ -355,7 +355,7 @@ class OnlineBoardViewTest {
     }
 
     @Test
-    fun `an unconfirmed action says Checking your action and Not confirmed, and marks the move`() {
+    fun `an unconfirmed action says Checking your action and Not confirmed, and marks where it goes`() {
         val move = Move(Square.of("e2"), Square.of("e4"))
         val view = checkNotNull(
             OnlineBoardView.of(
@@ -366,7 +366,8 @@ class OnlineBoardViewTest {
 
         assertEquals(OnlineAbove(headline = OnlineHeadline.CheckingAction), view.above)
         assertEquals(StripTag.NotConfirmed, view.yourTag)
-        assertEquals(setOf(Square.of("e2"), Square.of("e4")), view.unconfirmed)
+        // The destination only, as the design draws it (2.4); the piece stays on its square.
+        assertEquals(setOf(Square.of("e4")), view.unconfirmed)
         assertFalse(view.canMove)
         assertFalse(view.resignLive)
         assertNull(view.answers)

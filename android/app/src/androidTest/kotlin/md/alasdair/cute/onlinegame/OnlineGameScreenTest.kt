@@ -273,7 +273,7 @@ class OnlineGameScreenTest {
         )
 
         board.awaitStatus("Checking your action…")
-        board.assertSquare("e2", "e2, White pawn", "Not confirmed")
+        board.assertSquare("e2", "e2, White pawn")
         board.assertSquare("e4", "e4, Empty", "Not confirmed")
         board.square("e2").assertIsNotEnabled()
         rule.onNode(
