@@ -5,42 +5,106 @@ final class HomeUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     @MainActor
-    func testLargestTextChoicesHaveOrderedSpokenDescriptionsAndBothActivate() throws {
+    func testLargestTextKeepsLockupSizeAndBothChoicesReadableAndActionable() throws {
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "home-\(UUID().uuidString).json",
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
+        app.launch()
+        let lockup = app.descendants(matching: .any)["Chess Up to 11"]
+        XCTAssertTrue(lockup.waitForExistence(timeout: 10))
+        let lockupSize = lockup.frame.size
+        let regularDescription = Home(app).local.frame.height
+        app.terminate()
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        let title = app.staticTexts["Cute"]
-        let subtitle = app.staticTexts["Chess Up To Eleven"]
-        let local = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pass-and-play")).firstMatch
-        let online = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Online play")).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
-        XCTAssertLessThan(title.frame.minY, subtitle.frame.minY)
-        XCTAssertLessThan(subtitle.frame.minY, local.frame.minY)
-        XCTAssertLessThan(local.frame.minY, online.frame.minY)
-        XCTAssertEqual(local.label, "Pass-and-play, Two players on one phone. Play a match to 15 points.")
-        XCTAssertEqual(online.label, "Online play, Two players on separate phones using the same Wi-Fi.")
-        XCTAssertFalse(local.isSelected); XCTAssertFalse(online.isSelected)
+        let home = Home(app)
+        XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+        XCTAssertEqual(home.lockup.frame.width, lockupSize.width, accuracy: 0.5)
+        XCTAssertEqual(home.lockup.frame.height, lockupSize.height, accuracy: 0.5)
+        XCTAssertGreaterThan(home.local.frame.height, regularDescription * 2, "the row grows with its text")
+        XCTAssertLessThan(home.lockup.frame.minY, home.local.frame.minY)
+        XCTAssertLessThan(home.local.frame.minY, home.online.frame.minY)
+        XCTAssertEqual(home.local.label, "Pass-and-play, Two players on one phone. Play a match to 15 points.")
+        XCTAssertEqual(home.online.label, "Online play, Two players on separate phones using the same Wi-Fi.")
+        XCTAssertFalse(home.local.isSelected); XCTAssertFalse(home.online.isSelected)
         XCTAssertEqual(app.buttons.count, 2)
         try app.performAccessibilityAudit()
         attach("home-C2-C6-C7-largest-top")
-        app.swipeUp()
-        XCTAssertTrue(online.isHittable)
+        for _ in 0..<4 where home.online.frame.maxY > app.windows.firstMatch.frame.maxY { app.swipeUp() }
+        XCTAssertTrue(home.online.isHittable)
+        XCTAssertLessThanOrEqual(home.online.frame.maxY, app.windows.firstMatch.frame.maxY, "the last row scrolls fully into view")
         attach("home-C7-largest-online")
-        online.tap()
+        home.online.tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Join match"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         attach("home-C4-C6-C7-largest-online-entry-back")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons["Home"].tap()
         app.swipeDown()
-        local.tap()
+        home.local.tap()
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Online play"].exists)
         attach("home-C3-C6-C7-largest-local-back")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        app.navigationBars.buttons["Home"].tap()
+        XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+    }
+
+    /// home#C11: Home, the board and the Online play entry look the same in light and dark appearance,
+    /// on the design's paper ground.
+    @MainActor
+    func testEveryScreenLooksTheSameInLightAndDarkAppearance() throws {
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "appearance-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
+        let home = Home(app)
+        let screens: [(String, () -> Void)] = [
+            ("home", {}),
+            ("board", { home.local.tap(); XCTAssertTrue(app.buttons["square-e2"].waitForExistence(timeout: 10)) }),
+            ("online", { home.online.tap(); XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10)) }),
+        ]
+        for (name, open) in screens {
+            var looks: [ScreenLook] = []
+            for appearance in [XCUIDevice.Appearance.light, .dark] {
+                XCUIDevice.shared.appearance = appearance
+                app.terminate(); app.launch()
+                XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+                open()
+                let look = ScreenLook(app)
+                attach("home-C11-\(name)-\(appearance == .dark ? "dark" : "light")")
+                looks.append(look)
+            }
+            XCTAssertEqual(looks[0], looks[1], "\(name) changes with the device's appearance")
+            if name == "home" { XCTAssertEqual(looks[0].ground, 0xF7F6F2, "Home's ground is paper") }
+        }
+    }
+
+    /// home#C12: below Home, the system Back names Home, and Back and the edge swipe each go up one level.
+    @MainActor
+    func testBackNamesHomeAndGoesUpOneLevelByButtonAndEdgeSwipe() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "back-\(UUID().uuidString).json",
+                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
+        app.launch()
+        let home = Home(app)
+        for (name, row, ready) in [("local", home.local, app.buttons["square-e2"]),
+                                   ("online", home.online, app.buttons["Sign in with Google"])] {
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            row.tap()
+            XCTAssertTrue(ready.waitForExistence(timeout: 10))
+            let back = app.navigationBars.buttons["Home"]
+            XCTAssertTrue(back.exists, "Back is named after the previous screen")
+            XCTAssertGreaterThan(back.frame.width, back.frame.height * 1.5, "Back shows that name beside its chevron")
+            XCTAssertGreaterThanOrEqual(back.frame.height, 44)
+            attach("home-C12-back-\(name)")
+            back.tap()
+            XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+            row.tap()
+            XCTAssertTrue(ready.waitForExistence(timeout: 10))
+            self.back(app, swipe: true)
+            XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+            XCTAssertFalse(ready.exists)
+        }
     }
 
     private func attach(_ name: String) {
@@ -52,12 +116,11 @@ final class HomeUITests: XCTestCase {
     func testScoredMatchCaptureAndSettingSurviveOtherModeForegroundAndFreshLaunch() throws {
         let board = BoardRobot()
         board.launch(seedFile: #"{"version":4,"position":"rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq -","result":null,"stake":2,"nextDoubler":"black","doublePending":false,"whiteTotal":3.5,"blackTotal":2,"captures":{"white":["pawn"],"black":[]}}"#)
-        board.app.swipeUp()
-        board.app.switches["Automatic doubles"].tap()
+        board.toggleAutomaticDoubles()
         board.tap("g8", "f6")
-        board.expectStatus("White to move")
+        board.expectStatus("White to move.")
         backgroundAndReturn(board.app)
-        board.expectStatus("White to move")
+        board.expectStatus("White to move.")
         back(board.app, swipe: true)
         expectHome(board.app)
         backgroundAndReturn(board.app)
@@ -83,38 +146,26 @@ final class HomeUITests: XCTestCase {
     func testVoluntaryDoubleStaysPendingAcrossNativeBackOtherModeAndRelaunch() throws {
         let board = BoardRobot()
         board.launch(seedFile: DoublingUITests.savedGame("4k2r/8/8/8/8/8/4P3/R3K3 w - -", stake: 2, nextDoubler: "white"))
-        board.offerDouble.tap()
+        board.doubleTapCube()
         back(board.app, swipe: true)
         expectHome(board.app)
         board.app.staticTexts["Online play"].tap()
         back(board.app)
         board.app.staticTexts["Pass-and-play"].tap()
-        board.expectStatus("Black, answer the double")
-        board.expectText("stake", "Stake: 2 points")
+        board.expectStatus("Black to answer. White doubles to 4.")
+        board.expectCube("Doubling cube at 4, in the middle of the board, offered.")
         XCTAssertTrue(board.app.buttons["Take"].exists)
         XCTAssertTrue(board.app.buttons["Decline"].exists)
         board.app.launchEnvironment.removeValue(forKey: "CUTE_UITEST_SEED_FILE")
         board.app.terminate(); board.app.launch()
         expectHome(board.app)
         board.app.staticTexts["Pass-and-play"].tap()
-        board.expectStatus("Black, answer the double")
-        board.expectText("stake", "Stake: 2 points")
+        board.expectStatus("Black to answer. White doubles to 4.")
+        board.expectCube("Doubling cube at 4, in the middle of the board, offered.")
         board.expectSquare("e2", "e2, White pawn")
         XCTAssertTrue(board.isAtBottom("Black"))
-        // Clear the disabled switch's label from the window edge without putting the score
-        // underneath Back. The response, not the offscreen testing switch, is this viewport.
-        let window = board.app.windows.firstMatch.frame
-        let bar = board.app.navigationBars.firstMatch.frame
-        let correction = max(0, board.app.staticTexts["Automatic doubles"].frame.maxY - window.maxY + 2)
-        XCTAssertLessThanOrEqual(correction, board.app.staticTexts["matchScore"].frame.minY - bar.maxY)
-        if correction > 0 {
-            let start = board.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -correction - 12)),
-                        withVelocity: .slow, thenHoldForDuration: 0.1)
-        }
-        board.reveal([board.app.staticTexts["matchScore"], board.app.staticTexts["status"],
-                      board.app.staticTexts["takeEffect"], board.app.staticTexts["declineEffect"],
-                      board.app.buttons["Take"], board.app.buttons["Decline"]])
+        XCTAssertEqual(board.app.buttons["Take"].value as? String, "Play for 4 points")
+        XCTAssertEqual(board.app.buttons["Decline"].value as? String, "White wins 2 points")
         attach("home-C5-C6-voluntary-pending")
         try board.auditAccessibility()
     }
@@ -124,11 +175,11 @@ final class HomeUITests: XCTestCase {
         for firstAnswer in [nil, "Continue", "Stop"] as [String?] {
             let board = BoardRobot()
             board.launch(seed: "4k2r/8/8/8/8/8/4P3/R3K3 w - -")
-            board.app.swipeUp()
-            board.app.switches["Automatic doubles"].tap()
+            board.toggleAutomaticDoubles()
             board.tap("e2", "e4")
             if let firstAnswer { board.app.buttons[firstAnswer].tap() }
-            let expected = firstAnswer == nil ? "White, continue at 2 points?" : "Black, continue at 2 points?"
+            let expected = "\(firstAnswer == nil ? "White" : "Black"), choose privately. Automatic double. "
+                + "If only one of you continues, they win 1 point."
             back(board.app, swipe: firstAnswer != nil)
             expectHome(board.app)
             board.app.staticTexts["Online play"].tap()
@@ -140,9 +191,10 @@ final class HomeUITests: XCTestCase {
             expectHome(board.app)
             board.app.staticTexts["Pass-and-play"].tap()
             board.expectStatus(expected)
-            board.expectText("stake", "Stake: 1 point")
+            board.expectCube("Doubling cube at 1, free, about to double automatically.")
             board.expectSquare("e4", "e4, White pawn")
-            board.expectText("automaticEffects", "If both continue, play for 2 points. If only one continues, they win 1 point. If both stop, it’s a draw and each earns half a point.")
+            XCTAssertEqual(board.app.buttons["Continue"].value as? String, "Both continue: play for 2 points")
+            XCTAssertEqual(board.app.buttons["Stop"].value as? String, "Both stop: draw, half a point each")
             XCTAssertFalse(board.app.buttons["Continue"].isSelected)
             XCTAssertFalse(board.app.buttons["Stop"].isSelected)
             XCTAssertFalse(board.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "chose")).firstMatch.exists)
@@ -154,32 +206,32 @@ final class HomeUITests: XCTestCase {
             board.app.buttons["Continue"].tap()
             if firstAnswer == nil { board.app.buttons["Continue"].tap() }
             if firstAnswer == "Stop" {
-                board.expectStatus("Black wins · Opponent stopped at automatic double")
-                board.expectText("award", "Black earns 1 point.")
+                board.expectStatus("Game over. Black wins 1 point. Automatic double: Black continued, White stopped. Black reaches 1 of 15.")
             } else {
-                board.expectStatus("Black to move")
-                board.expectText("stake", "Stake: 2 points")
+                board.expectStatus("Black to move.")
+                board.expectCube("Doubling cube at 2, free.")
             }
         }
     }
 
     @MainActor private func checkScoredMatch(_ board: BoardRobot) {
-        board.expectStatus("White to move")
+        board.expectStatus("White to move.")
         board.expectSquare("f6", "f6, Black knight")
         board.expectSquare("d5", "d5, White pawn")
-        board.expectText("matchScore", "White 3 and a half points · Black 2 points · first to 15 points")
+        board.expectLedger(white: "3 and a half points", black: "2 points")
         board.expectText("captures-white", "Captured by White: 1 pawn")
         board.expectText("captures-black", "Captured by Black: none")
-        board.expectText("stake", "Stake: 2 points")
-        board.expectText("doubleRight", "Only Black can offer")
-        XCTAssertEqual(board.app.switches["Automatic doubles"].value as? String, "1")
+        board.expectCube("Doubling cube at 2, on Black's side.")
+        board.openMore()
+        XCTAssertEqual(board.automaticDoubles.value as? String, "1")
+        board.closeMore()
     }
 
     @MainActor private func expectHome(_ app: XCUIApplication) {
-        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Chess Up To Eleven"].exists)
-        XCTAssertTrue(app.staticTexts["Pass-and-play"].exists)
-        XCTAssertTrue(app.staticTexts["Online play"].exists)
+        let home = Home(app)
+        XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+        XCTAssertTrue(home.local.exists)
+        XCTAssertTrue(home.online.exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         XCTAssertFalse(app.buttons["square-e2"].exists)
     }
@@ -253,25 +305,68 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Pass-and-play"].waitForExistence(timeout: 10))
         app.staticTexts["Pass-and-play"].tap()
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
-        board.reveal([app.buttons["New match"], app.buttons["Resign"], app.buttons["Agree draw"], app.buttons["Offer double"]])
-        try app.performAccessibilityAudit()
+        board.reveal([app.buttons["More"], app.buttons["Resign"], app.buttons["Agree draw"]])
+        try board.auditAccessibility()
     }
 
     @MainActor
-    func testFreshLaunchShowsModeChoices() throws {
+    func testFreshLaunchShowsLockupHeadingOverTheTwoModeRows() throws {
         let app = XCUIApplication()
         app.launchEnvironment["CUTE_UITEST_GAME_FILE"] = "uitest-\(UUID().uuidString).json"
         app.launch()
-        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Chess Up To Eleven"].exists)
-        XCTAssertTrue(app.staticTexts["Two players on one phone. Play a match to 15 points."].exists)
-        XCTAssertTrue(app.staticTexts["Two players on separate phones using the same Wi-Fi."].exists)
-        XCTAssertTrue(app.staticTexts["Pass-and-play"].exists)
-        XCTAssertTrue(app.staticTexts["Online play"].exists)
-        XCTAssertLessThan(app.staticTexts["Cute"].frame.minY, app.staticTexts["Chess Up To Eleven"].frame.minY)
-        XCTAssertLessThan(app.staticTexts["Chess Up To Eleven"].frame.minY, app.staticTexts["Pass-and-play"].frame.minY)
-        XCTAssertLessThan(app.staticTexts["Pass-and-play"].frame.minY, app.staticTexts["Online play"].frame.minY)
+        let home = Home(app)
+        XCTAssertTrue(home.lockup.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Up to 11")).count, 1,
+                       "the lockup is read once, as one heading")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS[c] %@", "Cute", "Up To Eleven")).firstMatch.exists)
+        XCTAssertEqual(home.lockup.frame.width, 250.99, accuracy: 0.5)
+        XCTAssertEqual(home.lockup.frame.height, 162.84, accuracy: 0.5)
+        XCTAssertEqual(home.lockup.frame.minX, 20, accuracy: 0.5)
+        XCTAssertEqual(home.local.label, "Pass-and-play, Two players on one phone. Play a match to 15 points.")
+        XCTAssertEqual(home.online.label, "Online play, Two players on separate phones using the same Wi-Fi.")
+        XCTAssertEqual(app.buttons.count, 2, "each row is one button")
+        XCTAssertFalse(home.local.isSelected); XCTAssertFalse(home.online.isSelected)
+        XCTAssertLessThan(home.lockup.frame.maxY, home.local.frame.minY)
+        XCTAssertLessThan(home.local.frame.maxY, home.online.frame.minY + 1)
+        XCTAssertGreaterThanOrEqual(home.local.frame.height, 120)
+        XCTAssertEqual(home.online.frame.maxY, app.windows.firstMatch.frame.maxY - 40, accuracy: 1, "the list ends 40 above the screen's edge")
+        XCTAssertFalse(app.navigationBars.firstMatch.exists, "Home shows no bar")
         try app.performAccessibilityAudit()
-        attach("home-C1-C2-native-menu")
+        attach("home-C1-C2-C6")
+    }
+}
+
+/// Home as a player finds it: the lockup, read as one heading, over the two mode rows.
+@MainActor
+struct Home {
+    let app: XCUIApplication
+    init(_ app: XCUIApplication) { self.app = app }
+    var lockup: XCUIElement { app.descendants(matching: .any)["Chess Up to 11"] }
+    var local: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Pass-and-play")).firstMatch }
+    var online: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Online play")).firstMatch }
+}
+
+/// What a person sees of the app's window below the status bar, whose clock may tick between captures,
+/// and the colour of its ground at the bottom-left corner.
+struct ScreenLook: Equatable {
+    let pixels: Data
+    let ground: Int
+
+    @MainActor init(_ app: XCUIApplication) {
+        let image = app.windows.firstMatch.screenshot().image
+        let cg = image.cgImage!
+        let width = cg.width, height = cg.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let context = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        // The status bar and the home indicator are the system's: the indicator fades in and out on its own, so it
+        // shows in one capture of a pair and not the other. Both are left out of the comparison.
+        let statusBar = Int(60 * image.scale) * width * 4
+        let homeIndicator = (height - Int(34 * image.scale)) * width * 4
+        pixels = Data(bytes[statusBar..<homeIndicator])
+        let corner = (height - 4) * width * 4 + 4 * 4
+        ground = Int(bytes[corner]) << 16 | Int(bytes[corner + 1]) << 8 | Int(bytes[corner + 2])
     }
 }

@@ -7,17 +7,27 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -46,7 +56,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Run with check-online-match: real UI, real HTTPS service and a peer using the same wire client. */
+/**
+ * Run with check-online-match: the redesigned online board, the real HTTPS service and a peer
+ * using the same wire client. Each Player reads their own match total on their own strip, the
+ * band above says the turn, offer, readiness and result, and Leave match is in More.
+ */
 @RunWith(AndroidJUnit4::class)
 class OnlineMatchServiceTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -95,62 +109,74 @@ class OnlineMatchServiceTest {
                 peer.playerToken,
                 UUID.randomUUID().toString()
             ) as ServiceReply.Game
-            await("You 0 points · Opponent 0 points · First to 15")
             val initial = lookup(client, first)
-            await("Ada is ${initial.seat}")
-            await("Stake: 1 point")
+            awaitTotals(initial.seat, you = "0", opponent = "0")
+            assertStrips(initial.seat, "Grace", you = "0 points", opponentTotal = "0 points")
+            rule.onNodeWithTag("title").assertTextEquals("Match to 15")
+            rule.onNodeWithTag("cube").assertContentDescriptionEquals("Doubling cube at 1, free.")
             if (initial.seat == Side.Black) {
                 client.move(peer.playerToken, action(paired, "move").copy(from = "e2", to = "e4"))
                     as ServiceReply.Game
             }
-            tap("Resign game")
-            await("Resign this game? Your opponent earns 1 point.")
-            tap("Cancel", scroll = false)
+            awaitStatus("Your move.")
+            tapAction("Resign")
+            await("Resign as ${initial.seat}?")
+            await("${initial.seat.opponent} wins 1 point and the game.")
+            rule.onNodeWithTag("keep-playing").performClick()
             assertEquals(Snapshot.State.Playing, lookup(client, first).game.state)
 
             transport.arm("resign")
-            tap("Resign game")
-            tap("Confirm", scroll = false)
-            await("Last confirmed position")
-            await("Retry")
-            await("You 0 points · Opponent 0 points · First to 15")
-            rule.onNodeWithText("Leave match").assertIsNotEnabled()
+            tapAction("Resign")
+            rule.onNodeWithTag("confirm-action").performClick()
+            awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+            answer("Retry").assertIsEnabled()
+            awaitTotals(initial.seat, you = "0", opponent = "0")
+            assertLeaveMatchPaused()
             val scored = lookup(client, first)
             assertEquals(Snapshot.State.BetweenGames, scored.game.state)
             rule.runOnIdle { repository = phone(first) }
             openEntry()
             tap("Resume online match")
-            await("You 0 points · Opponent 1 point · First to 15")
-            await("${initial.seat.opponent} wins · Resignation")
+            awaitStatus(
+                "Game over. ${initial.seat.opponent} wins 1 point. You resigned. " +
+                    "Grace not ready, Ada not ready."
+            )
+            awaitTotals(initial.seat, you = "0", opponent = "1")
             transport.assertRetriedExactly()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
-            rule.onNodeWithText("Join another match").assertDoesNotExist()
-            assertVisible("Ada not ready", "Grace not ready")
+            rule.onAllNodes(hasText("Join another match")).assertCountEquals(0)
 
             transport.arm("nextGame")
-            tap("Next game")
+            tapAnswer("Next game")
             await("Retry")
             val firstReady = lookup(client, first)
             assertEquals(true, firstReady.game.match.ready?.of(initial.seat))
-            assertVisible("Ada not ready", "Grace not ready")
-            rule.onNodeWithText("Next game").assertIsNotEnabled()
-            tap("Retry")
-            assertVisible("Ada ready", "Grace not ready", "Waiting for your opponent")
+            // Offline, the band above says only the last confirmed position (C38).
+            awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+            rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
+            tapAnswer("Retry")
+            awaitStatus(
+                "Game over. Waiting for your opponent. You resigned. Grace not ready, Ada ready."
+            )
             transport.assertRetriedExactly()
-            rule.onNodeWithText("Next game").assertDoesNotExist()
+            rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
 
             rule.runOnIdle { repository = phone(peer) }
             openEntry()
             tap("Resume online match")
-            assertVisible("Ada ready", "Grace not ready", "Next game")
-            rule.onNodeWithText("Waiting for your opponent").assertDoesNotExist()
+            awaitStatus(
+                "Game over. You win 1 point. ${initial.seat} resigned. Ada ready, Grace not ready."
+            )
+            answer("Next game").assertIsEnabled()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
 
             rule.runOnIdle { repository = phone(first) }
             openEntry()
             tap("Resume online match")
-            assertVisible("Ada ready", "Grace not ready", "Waiting for your opponent")
-            rule.onNodeWithText("Next game").assertDoesNotExist()
+            awaitStatus(
+                "Game over. Waiting for your opponent. You resigned. Grace not ready, Ada ready."
+            )
+            rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
 
             val advanced = client.move(
@@ -159,56 +185,53 @@ class OnlineMatchServiceTest {
             ) as ServiceReply.Game
             assertNotEquals(scored.game.id, advanced.game.id)
             assertEquals(scored.game.match.id, advanced.game.match.id)
-            await("Ada is ${initial.seat.opponent}")
-            await("Grace is ${initial.seat}")
-            await("You 0 points · Opponent 1 point · First to 15")
-            await("Stake: 1 point")
-            await("White to move")
+            val swapped = initial.seat.opponent
+            awaitStatus(if (swapped == Side.White) "Your move." else "White to move.")
+            awaitTotals(swapped, you = "0", opponent = "1")
+            assertStrips(swapped, "Grace", you = "0 points", opponentTotal = "1 point")
+            rule.onNodeWithTag("cube").assertContentDescriptionEquals("Doubling cube at 1, free.")
             rule.onNodeWithTag("square-e2").assertContentDescriptionEquals("e2, White pawn")
             assertEquals(
                 ServiceReply.Error(409, "staleRevision"),
                 client.move(peer.playerToken, action(scored, "leaveMatch"))
             )
 
-            tap("Leave match")
-            await(
-                "Leave this match? You will lose the match. " +
-                    "No points are awarded for an unfinished game."
-            )
-            tap("Cancel", scroll = false)
+            leaveMatchFromMore()
+            await("Leave this match?")
+            rule.onNodeWithTag("keep-playing").performClick()
             assertEquals(Snapshot.State.Playing, lookup(client, first).game.state)
             if (initial.seat == Side.White) {
                 client.move(peer.playerToken, action(advanced, "offerDouble")) as ServiceReply.Game
-                await("Black, answer the double")
+                awaitStatus("White doubles to 2.", substring = true)
             } else {
-                tap("Offer double")
-                await("Waiting for Black to answer the double")
+                rule.onNodeWithTag("cube").performScrollTo().performTouchInput { doubleClick() }
+                awaitStatus("Waiting for Black. You doubled to 2.")
             }
-            rule.onNodeWithText("Resign game").assertDoesNotExist()
+            action("Resign").assertIsNotEnabled()
             transport.arm("leaveMatch")
-            tap("Leave match")
-            tap("Confirm", scroll = false)
+            leaveMatchFromMore()
+            rule.onNodeWithTag("confirm-action").performClick()
             await("Retry")
             val over = lookup(client, first)
             assertEquals(Snapshot.State.MatchOver, over.game.state)
             assertEquals(null, over.game.result)
             assertEquals(advanced.game.match.score, over.game.match.score)
             assertEquals(advanced.game.position, over.game.position)
-            tap("Retry")
-            await("You conceded the match")
+            tapAnswer("Retry")
+            awaitStatus("You conceded the match", substring = true)
             transport.assertRetriedExactly()
-            rule.onNodeWithText("Next game").assertDoesNotExist()
-            tap("Join another match")
+            rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
+            tapAnswer("Join another match")
             await("Waiting for an opponent")
             assertNotEquals(over.game.match.id, lookup(client, first).game.match.id)
 
             rule.runOnIdle { repository = phone(peer) }
             openEntry()
             tap("Resume online match")
-            await("You won by concession")
-            await("You 1 point · Opponent 0 points · First to 15")
+            awaitStatus("You won by concession", substring = true)
+            awaitTotals(initial.seat, you = "1", opponent = "0")
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
-            rule.onNodeWithText("Join another match").performScrollTo().assertExists()
+            answer("Join another match").assertIsEnabled()
         } finally {
             // Leave no waiting match behind for a later check to be matched into.
             runCatching { client.cancelWaiting(first.playerToken, UUID.randomUUID().toString()) }
@@ -247,9 +270,9 @@ class OnlineMatchServiceTest {
             }
             openEntry()
             tap("Resume online match")
-            await("White to move")
-            tap("Offer draw")
-            await("Waiting for your opponent to answer the draw offer.")
+            awaitStatus("Your move.")
+            tapAction("Offer draw")
+            awaitStatus(OFFERED)
             val offered = lookup(client, black)
             assertEquals(Snapshot.State.AwaitingDraw, offered.game.state)
             assertEquals(PendingDraw(Side.White, Side.Black), offered.game.pendingDraw)
@@ -259,16 +282,14 @@ class OnlineMatchServiceTest {
             rule.runOnIdle { repository = phone(black) }
             openEntry()
             tap("Resume online match")
-            await("White offered a draw.")
-            assertVisible("Each player earns ½ point.", "Accept draw", "Decline draw")
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
-            tap("Accept draw")
-            await("Draw · Agreed draw")
-            assertVisible(
-                "Each player earns ½ point.",
-                "You ½ point · Opponent ½ point · First to 15",
-                "Next game"
-            )
+            awaitStatus(ANSWER)
+            answer("Accept draw").assertIsEnabled()
+            answer("Decline draw").assertIsEnabled()
+            assertNoQueueSaid()
+            tapAnswer("Accept draw")
+            awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
+            awaitTotals(Side.Black, you = "½", opponent = "½")
+            answer("Next game").assertIsEnabled()
             val acceptedForBlack = lookup(client, black)
             val acceptedForWhite = lookup(client, white)
             for (view in listOf(acceptedForBlack, acceptedForWhite)) {
@@ -285,9 +306,9 @@ class OnlineMatchServiceTest {
             rule.runOnIdle { repository = phone(white) }
             openEntry()
             tap("Resume online match")
-            await("Draw · Agreed draw")
-            assertVisible("You ½ point · Opponent ½ point · First to 15")
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
+            awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
+            awaitTotals(Side.White, you = "½", opponent = "½")
+            assertNoQueueSaid()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         } finally {
             clean()
@@ -321,28 +342,26 @@ class OnlineMatchServiceTest {
             }
             openEntry()
             tap("Resume online match")
-            await("White to move")
-            tap("Offer draw")
-            await("Waiting for your opponent to answer the draw offer.")
+            awaitStatus("Your move.")
+            tapAction("Offer draw")
+            awaitStatus(OFFERED)
 
             rule.runOnIdle { repository = phone(black) }
             openEntry()
             tap("Resume online match")
-            await("White offered a draw.")
-            tap("Decline draw")
-            await("White to move")
-            rule.onNodeWithText("White offered a draw.").assertDoesNotExist()
+            awaitStatus(ANSWER)
+            tapAnswer("Decline draw")
+            awaitStatus("White to move.")
 
             rule.runOnIdle { repository = phone(white) }
             openEntry()
             tap("Resume online match")
-            await("Draw declined.")
-            await("White to move")
-            rule.onNodeWithText("Offer draw").assertDoesNotExist()
-            rule.onNodeWithText("Offer double").assertExists()
+            awaitStatus("Your move. Draw declined.")
+            action("Offer draw").assertIsNotEnabled()
+            rule.onNodeWithTag("cube").assertContentDescriptionEquals("Doubling cube at 1, free.")
             rule.onNodeWithTag("square-e2").performScrollTo().performClick()
             rule.onNodeWithTag("square-e4").performScrollTo().performClick()
-            await("Black to move")
+            awaitStatus("Black to move.")
             val moved = lookup(client, white)
             assertEquals(Snapshot.State.Playing, moved.game.state)
             assertEquals(null, moved.game.pendingDraw)
@@ -381,13 +400,14 @@ class OnlineMatchServiceTest {
             }
             openEntry()
             tap("Resume online match")
-            await("White to move")
-            tap("Offer draw")
-            await("Waiting for your opponent to answer the draw offer.")
+            awaitStatus("Your move.")
+            tapAction("Offer draw")
+            awaitStatus(OFFERED)
             rule.onNodeWithTag("square-g1").performScrollTo().performClick()
             rule.onNodeWithTag("square-f3").performScrollTo().performClick()
-            rule.onNodeWithText("Queue move").performClick()
-            await("Move queued: g1 to f3.")
+            await("Queue g1 to f3?")
+            rule.onNodeWithTag("confirm-action").performClick()
+            awaitStatus("$WAITING Move queued: g1 to f3.")
 
             val offered = lookup(client, black)
             assertEquals(Snapshot.State.AwaitingDraw, offered.game.state)
@@ -398,13 +418,13 @@ class OnlineMatchServiceTest {
             rule.runOnIdle { repository = phone(black) }
             openEntry()
             tap("Resume online match")
-            await("White offered a draw.")
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
-            tap("Decline draw")
-            await("Black to move")
+            awaitStatus(ANSWER)
+            assertNoQueueSaid()
+            tapAnswer("Decline draw")
+            awaitStatus("Your move.")
             rule.onNodeWithTag("square-f3")
                 .assertContentDescriptionEquals("f3, White knight")
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
+            assertNoQueueSaid()
 
             val played = lookup(client, white)
             assertEquals(Snapshot.State.Playing, played.game.state)
@@ -455,18 +475,18 @@ class OnlineMatchServiceTest {
             }
             openEntry()
             tap("Resume online match")
-            await("White to move")
+            awaitStatus("Your move.")
             rule.onNodeWithTag("square-b7")
                 .assertContentDescriptionEquals("b7, White pawn")
-            tap("Offer draw")
-            await("Waiting for your opponent to answer the draw offer.")
+            tapAction("Offer draw")
+            awaitStatus(OFFERED)
             rule.onNodeWithTag("square-b7").performScrollTo().performClick()
             rule.onNodeWithTag("square-a8").performScrollTo().performClick()
-            rule.onNodeWithText("Promote pawn").assertExists()
-            rule.onNodeWithText("Knight").performClick()
-            rule.onNodeWithText("b7 to a8, Knight").assertExists()
-            rule.onNodeWithText("Queue move").performClick()
-            await("Move queued: b7 to a8, Knight.")
+            rule.onNodeWithTag("promotion").assertExists()
+            rule.onNodeWithContentDescription("Knight").performClick()
+            await("Queue b7 to a8, Knight?")
+            rule.onNodeWithTag("confirm-action").performClick()
+            awaitStatus("$WAITING Move queued: b7 to a8, Knight.")
 
             val offered = lookup(client, black)
             assertEquals(null, offered.game.queuedMove)
@@ -479,13 +499,12 @@ class OnlineMatchServiceTest {
             val declined = act(client, black, "declineDraw")
             assertEquals(Snapshot.State.Playing, declined.game.state)
             assertEquals(Side.Black, declined.game.position?.sideToMove)
-            await("Black to move")
+            awaitStatus("Black to move.")
             rule.onNodeWithTag("square-a8")
                 .assertContentDescriptionEquals("a8, White knight")
             rule.onNodeWithTag("captures-White")
                 .assertContentDescriptionEquals("Captured by White: 3 pawns, 1 rook")
-            rule.onNodeWithText("Draw declined.").assertDoesNotExist()
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
+            assertNoQueueSaid()
         } finally {
             clean()
         }
@@ -528,26 +547,28 @@ class OnlineMatchServiceTest {
             }
             openEntry()
             tap("Resume online match")
-            await("White to move")
-            tap("Offer draw")
-            await("Waiting for your opponent to answer the draw offer.")
+            awaitStatus("Your move.")
+            tapAction("Offer draw")
+            awaitStatus(OFFERED)
             rule.onNodeWithTag("square-c1").performScrollTo().performClick()
             rule.onNodeWithTag("square-g5").performScrollTo().performClick()
-            rule.onNodeWithText("Queue move").performClick()
-            await("Move queued: c1 to g5.")
+            await("Queue c1 to g5?")
+            rule.onNodeWithTag("confirm-action").performClick()
+            awaitStatus("$WAITING Move queued: c1 to g5.")
 
             val declined = act(client, black, "declineDraw")
             assertEquals(Snapshot.State.AwaitingAutomatic, declined.game.state)
             assertEquals(1, declined.game.pendingAutomatic?.currentStake)
             assertEquals(2, declined.game.pendingAutomatic?.proposedStake)
-            await("Automatic double")
-            await("Continue for 2 points?")
-            rule.onNodeWithText("Continue").performScrollTo().assertIsEnabled()
-            rule.onNodeWithText("Stop").performScrollTo().assertIsEnabled()
-            rule.onNodeWithText("Draw declined.").assertDoesNotExist()
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
-            rule.onNodeWithText("Accept draw").assertDoesNotExist()
-            rule.onNodeWithText("Leave match").performScrollTo().assertIsEnabled()
+            awaitStatus("Your choice is private. Automatic double.", substring = true)
+            await("Both continue: play for 2 points")
+            answer("Continue").assertIsEnabled()
+            answer("Stop").assertIsEnabled()
+            assertNoQueueSaid()
+            rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
+            tapAction("More")
+            inMore("Leave match").assertIsEnabled()
+            rule.onNodeWithText("Done").performClick()
             rule.onNodeWithTag("square-e7").assertIsNotEnabled()
         } finally {
             clean()
@@ -581,28 +602,26 @@ class OnlineMatchServiceTest {
             }
             openEntry()
             tap("Resume online match")
-            await("White to move")
-            tap("Offer draw")
-            await("Waiting for your opponent to answer the draw offer.")
+            awaitStatus("Your move.")
+            tapAction("Offer draw")
+            awaitStatus(OFFERED)
             rule.onNodeWithTag("square-g1").performScrollTo().performClick()
             rule.onNodeWithTag("square-f3").performScrollTo().performClick()
-            rule.onNodeWithText("Queue move").performClick()
-            await("Move queued: g1 to f3.")
+            await("Queue g1 to f3?")
+            rule.onNodeWithTag("confirm-action").performClick()
+            awaitStatus("$WAITING Move queued: g1 to f3.")
 
             rule.runOnIdle { repository = phone(black) }
             openEntry()
             tap("Resume online match")
-            await("White offered a draw.")
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
-            tap("Leave match")
-            await(
-                "Leave this match? You will lose the match. " +
-                    "No points are awarded for an unfinished game."
-            )
-            tap("Confirm", scroll = false)
-            await("You conceded the match")
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
-            rule.onNodeWithText("White offered a draw.").assertDoesNotExist()
+            awaitStatus(ANSWER)
+            assertNoQueueSaid()
+            leaveMatchFromMore()
+            await("Leave this match?")
+            rule.onNodeWithTag("confirm-action").performClick()
+            awaitStatus("You conceded the match", substring = true)
+            assertNoQueueSaid()
+            rule.onAllNodes(hasText("offered a draw", substring = true)).assertCountEquals(0)
             val overForWhite = lookup(client, white)
             val overForBlack = lookup(client, black)
             for (view in listOf(overForWhite, overForBlack)) {
@@ -622,9 +641,8 @@ class OnlineMatchServiceTest {
             rule.runOnIdle { repository = phone(white) }
             openEntry()
             tap("Resume online match")
-            await("You won by concession")
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
-            rule.onNodeWithText("Draw declined.").assertDoesNotExist()
+            awaitStatus("You won by concession", substring = true)
+            assertNoQueueSaid()
         } finally {
             clean()
         }
@@ -657,12 +675,12 @@ class OnlineMatchServiceTest {
             }
             openEntry()
             tap("Resume online match")
-            await("White to move")
+            awaitStatus("Your move.")
             transport.arm("offerDraw")
-            tap("Offer draw")
+            tapAction("Offer draw")
             await("Retry")
-            tap("Retry")
-            await("Waiting for your opponent to answer the draw offer.")
+            tapAnswer("Retry")
+            awaitStatus(OFFERED)
             transport.assertRetriedExactly()
             val offered = lookup(client, white)
             assertEquals(Snapshot.State.AwaitingDraw, offered.game.state)
@@ -671,10 +689,10 @@ class OnlineMatchServiceTest {
             transport.arm("queueMove")
             rule.onNodeWithTag("square-g1").performScrollTo().performClick()
             rule.onNodeWithTag("square-f3").performScrollTo().performClick()
-            rule.onNodeWithText("Queue move").performClick()
+            rule.onNodeWithTag("confirm-action").performClick()
             await("Retry")
-            tap("Retry")
-            await("Move queued: g1 to f3.")
+            tapAnswer("Retry")
+            awaitStatus("$WAITING Move queued: g1 to f3.")
             transport.assertRetriedExactly()
             assertEquals(moveOf("g1", "f3"), lookup(client, white).game.queuedMove)
             assertEquals(null, lookup(client, black).game.queuedMove)
@@ -683,13 +701,13 @@ class OnlineMatchServiceTest {
             rule.runOnIdle { repository = phone(black) }
             openEntry()
             tap("Resume online match")
-            await("White offered a draw.")
-            rule.onNodeWithText("Move queued:").assertDoesNotExist()
+            awaitStatus(ANSWER)
+            assertNoQueueSaid()
             transport.arm("acceptDraw")
-            tap("Accept draw")
+            tapAnswer("Accept draw")
             await("Retry")
-            tap("Retry")
-            await("Draw · Agreed draw")
+            tapAnswer("Retry")
+            awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
             transport.assertRetriedExactly()
             for (view in listOf(lookup(client, white), lookup(client, black))) {
                 assertEquals(Snapshot.State.BetweenGames, view.game.state)
@@ -701,6 +719,18 @@ class OnlineMatchServiceTest {
         } finally {
             clean()
         }
+    }
+
+    private companion object {
+        /** What White's phone says once its draw offer is open. */
+        const val OFFERED = "Waiting for Black. You offered a draw."
+
+        /** White's headline while its offer waits; a queued move is the caption under it. */
+        const val WAITING = "Waiting for Black."
+
+        /** What Black's phone says to answer White's offer, at a stake of one. */
+        const val ANSWER =
+            "White offered a draw. Accept draw: draw: half a point each. Decline draw: play on."
     }
 
     private fun pair(
@@ -755,11 +785,83 @@ class OnlineMatchServiceTest {
         rule.waitUntil(15_000) { rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    private fun assertVisible(vararg labels: String) {
-        for (label in labels) {
-            await(label)
-            rule.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+    /** Waits for the band above to read [spoken], whole or, with [substring], in part. */
+    private fun awaitStatus(spoken: String, substring: Boolean = false) {
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag("status")).fetchSemanticsNodes().any { node ->
+                val said = node.config.getOrNull(SemanticsProperties.ContentDescription)
+                    ?.joinToString().orEmpty()
+                if (substring) spoken in said else said == spoken
+            }
         }
+    }
+
+    /** Waits for [seat]'s strip and the opponent's to show these match totals. */
+    private fun awaitTotals(seat: Side, you: String, opponent: String) {
+        rule.waitUntil(15_000) {
+            listOf(seat to you, seat.opponent to opponent).all { (side, total) ->
+                rule.onAllNodes(hasTestTag("score-${side.name}") and hasText(total))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
+    /** Each strip says its Player, colour and total: You at the bottom, [opponent] above. */
+    private fun assertStrips(seat: Side, opponent: String, you: String, opponentTotal: String) {
+        stripSays(seat, "You, $seat, $you")
+        stripSays(seat.opponent, "$opponent is ${seat.opponent}, $opponentTotal")
+    }
+
+    private fun stripSays(side: Side, spoken: String) {
+        rule.onNode(
+            hasAnyAncestor(hasTestTag("strip-${side.name}")) and
+                hasContentDescription(spoken)
+        ).assertExists()
+    }
+
+    /** Nothing on this phone says a queued move or a declined draw. */
+    private fun assertNoQueueSaid() {
+        for (text in listOf("Move queued", "Draw declined")) {
+            rule.onAllNodes(
+                hasContentDescription(text, substring = true)
+            ).assertCountEquals(0)
+            rule.onAllNodes(hasText(text, substring = true, ignoreCase = true))
+                .assertCountEquals(0)
+        }
+    }
+
+    private fun action(label: String) =
+        rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("actions")))
+
+    /** The answer row's button labelled [label]: the only control with that label. */
+    private fun answer(label: String) = rule.onNode(
+        hasText(label, substring = true) and hasClickAction() and
+            !hasAnyAncestor(hasTestTag("actions"))
+    )
+
+    private fun inMore(label: String) =
+        rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("more")))
+
+    private fun tapAction(label: String) {
+        await(label)
+        action(label).performScrollTo().performClick()
+    }
+
+    private fun tapAnswer(label: String) {
+        await(label)
+        answer(label).performScrollTo().performClick()
+    }
+
+    private fun leaveMatchFromMore() {
+        tapAction("More")
+        inMore("Leave match").performClick()
+    }
+
+    /** Leave match pauses in More while the connection can't confirm it (C38, C47). */
+    private fun assertLeaveMatchPaused() {
+        tapAction("More")
+        inMore("Leave match").assertIsNotEnabled()
+        rule.onNodeWithText("Done").performClick()
     }
 
     private fun tap(text: String, scroll: Boolean = true) {
@@ -849,19 +951,24 @@ private class DropAcceptedActionReply(private val live: ServiceTransport) : Serv
 @androidx.compose.runtime.Composable
 private fun MatchTestNavigation(repository: OnlinePlayerRepository) {
     CuteNavigation(
-        local = {},
+        local = { _ -> },
         online = { resume, chooseName, up ->
             val entry = remember { OnlineEntryViewModel(repository) }
             OnlineEntryRoute(resume, chooseName, entry, up)
         },
         name = {},
-        game = {
+        game = { _, _ ->
             val destination = remember { OnlineGameSeatViewModel(repository) }
             val state by destination.uiState.collectAsStateWithLifecycle()
             val matchId = (state as? OnlineEntryState.Ready)?.matchId
             if (matchId != null) {
                 val model = remember(matchId) { OnlineGameViewModel(matchId, repository) }
-                OnlineGameScreen(model, destination::cancelWaiting, destination::joinAnother)
+                OnlineGameScreen(
+                    model,
+                    onHome = {},
+                    onCancel = destination::cancelWaiting,
+                    onJoinNew = destination::joinAnother
+                )
             } else {
                 OnlineEntryScreen(
                     state,

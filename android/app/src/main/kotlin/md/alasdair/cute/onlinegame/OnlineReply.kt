@@ -8,7 +8,6 @@ import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.positionFromFen
-import md.alasdair.cute.localgame.BoardStatus
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
 
@@ -131,30 +130,7 @@ data class AutomaticOutcome(
     enum class Outcome { BothContinued, WhiteContinued, BlackContinued, BothStopped }
 }
 
-/**
- * What the board's status line reports to [seat], once the Game has a position. While a double
- * waits for its answer, the offerer is told it waits for the responder and the responder is
- * asked to answer. Check is what the service says. While an automatic decision waits, no move is
- * legal: its own panel carries the stakes, the consequences and this Seat's choice, so no turn
- * or check is announced beside it.
- */
-internal fun Snapshot.status(seat: Side): BoardStatus? {
-    val position = position ?: return null
-    if (state == Snapshot.State.AwaitingAutomatic || state == Snapshot.State.AwaitingDraw) {
-        return null
-    }
-    if (state == Snapshot.State.BetweenGames || state == Snapshot.State.MatchOver) {
-        return result?.let { BoardStatus.Finished(it) }
-    }
-    val offer = pendingDouble?.takeIf { state == Snapshot.State.AwaitingDouble }
-    return when {
-        offer != null && seat == offer.offerer -> BoardStatus.WaitingForAnswer(offer.responder)
-        offer != null -> BoardStatus.AnswerDouble(offer.responder)
-        else -> BoardStatus.ToMove(position.sideToMove, inCheck = inCheck == true)
-    }
-}
-
-/** Game wire values and the decoded match supplied with every snapshot. */
+/** A Game exactly as the service writes it: each value as its text in the reply. */
 internal data class WireGame(
     val id: String,
     val revision: Long,

@@ -59,7 +59,7 @@ account in the simulator; otherwise it skips.
 
 `OnlineMatchUITests` checks the match board's accessibility labels and confirmed readiness using the shared
 contract fixtures. Its opt-in `testRealServiceResignationReadinessRestartAndConcessionRequeue` runs the real
-iOS app against the local v3 HTTPS service. Create a fresh test store and two confirmed Players named Ada and
+iOS app against the local version 5 HTTPS service. Create a fresh test store and two confirmed Players named Ada and
 Grace through `POST /v1/sessions` and `PUT /v1/me/name`. The App uses its ordinary transport: only a test-only
 Keychain account with a confirmed token is seeded. For automated setup, Google keys and ID tokens can be
 controlled outside the app (as in the service suite); this does not show live Google sign-in.

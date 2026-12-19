@@ -3,15 +3,22 @@ package md.alasdair.cute
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -60,9 +67,9 @@ class HomeLaunchTest {
     @Test
     fun localBoardReturnsHome() {
         rule.onNodeWithText("Pass-and-play").performClick()
-        rule.onNodeWithText("White to move").assertExists()
+        awaitText("White to move")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.onNodeWithText("Pass-and-play").assertExists()
+        awaitText("Pass-and-play")
     }
 
     @Test
@@ -83,10 +90,12 @@ class HomeLaunchTest {
     @Test
     fun sameProcessRecreationRetainsLocalDestination() {
         rule.onNodeWithText("Pass-and-play").performClick()
-        rule.onNodeWithText("White to move").assertExists()
+        awaitText("White to move")
         rule.activityRule.scenario.recreate()
-        rule.onNodeWithText("White to move").assertExists()
-        rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
+        awaitText("White to move")
+        // Still the board, titled Pass-and-play, not Home's Pass-and-play button.
+        rule.onNodeWithTag("title").assertTextEquals("Pass-and-play")
+        rule.onNode(hasText("Pass-and-play") and hasClickAction()).assertDoesNotExist()
     }
 
     @Test
@@ -103,7 +112,7 @@ class HomeLaunchTest {
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         rule.onNodeWithText("Pass-and-play").assertExists()
-        rule.onNodeWithText("Chess Up To Eleven").assertExists()
+        rule.onNode(isHeading() and hasContentDescription("Chess Up to 11")).assertExists()
     }
 
     @Test
@@ -144,7 +153,7 @@ class HomeLaunchTest {
     @Test
     fun backDuringPendingDoubleLeavesDecisionUnanswered() {
         rule.onNodeWithText("Pass-and-play").performClick()
-        rule.onNodeWithText("Offer double").performScrollTo().performClick()
+        rule.onNodeWithTag("cube").performScrollTo().performTouchInput { doubleClick() }
         rule.waitUntil(5000) { rule.onAllNodes(hasText("Take")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Take").assertExists()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
@@ -178,20 +187,28 @@ class HomeLaunchTest {
 
     @Test
     fun freshLaunchShowsBothModeChoices() {
-        rule.onNodeWithText("Cute").assertExists()
-        rule.onNodeWithText("Chess Up To Eleven").assertExists()
+        val lockup = rule.onNode(isHeading() and hasContentDescription("Chess Up to 11"))
+        lockup.assertExists()
         rule.onNodeWithText("Pass-and-play").assertExists()
         rule.onNodeWithText("Two players on one phone. Play a match to 15 points.").assertExists()
         rule.onNodeWithText("Online play").assertExists()
         rule.onNodeWithText("Two players on separate phones using the same Wi-Fi.").assertExists()
-        val title = rule.onNodeWithText("Cute").getBoundsInRoot()
-        val subtitle = rule.onNodeWithText("Chess Up To Eleven").getBoundsInRoot()
+        val title = lockup.getBoundsInRoot()
         val local = rule.onNodeWithText("Pass-and-play")
         val online = rule.onNodeWithText("Online play")
         local.assertHasClickAction()
         online.assertHasClickAction()
-        assertTrue(title.top < subtitle.top)
-        assertTrue(subtitle.top < local.getBoundsInRoot().top)
+        assertTrue(title.bottom < local.getBoundsInRoot().top)
         assertTrue(local.getBoundsInRoot().top < online.getBoundsInRoot().top)
+    }
+
+    /**
+     * Waits, at most five seconds, for [text]: the saved game is read off the main thread,
+     * which the test doesn't wait for, and the board draws nothing until it has been.
+     */
+    private fun awaitText(text: String) {
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 }

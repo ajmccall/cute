@@ -29,6 +29,8 @@ final class LocalGame {
     private(set) var selection: Square?
     /// A pawn's move to the last rank, waiting for the player to choose its new piece; never saved.
     private var promotionMove: Move?
+    /// The last take, named under the turn headline until the next move; never saved.
+    private(set) var took: (taker: PieceColor, stake: Int)?
 
     init(store: GameStore, automaticDoublesEnabled: @escaping () -> Bool = { false }) {
         self.store = store
@@ -79,16 +81,6 @@ final class LocalGame {
     /// Whether the side to move is in check while the game is still being played.
     var isInCheck: Bool { result == nil && position.isInCheck(position.sideToMove) }
 
-    /// What the board's status line reports: the result, who answers a pending double, or the side to move.
-    var status: BoardStatus {
-        if let result { return .finished(result) }
-        if isAwaitingAutomaticResponse {
-            return .answerAutomaticDouble(responder: automaticResponder, proposedStake: (stake ?? 1) * 2)
-        }
-        if isAwaitingDoubleResponse { return .answerDouble(responder: responder) }
-        return .toMove(position.sideToMove, inCheck: isInCheck)
-    }
-
     var canResignOrAgreeDraw: Bool { isAwaitingMove }
 
     /// New match is offered at any time except while an offer waits for its answer.
@@ -100,17 +92,21 @@ final class LocalGame {
     /// Declining the pending offer would take the offerer's total, with the stake added, to the target or past it.
     var declineEndsMatch: Bool {
         guard isAwaitingDoubleResponse, let stake else { return false }
-        return matchScore[position.sideToMove] + Points(stake) >= MatchScore.target
+        return Points.awardEndsMatch(total: matchScore[position.sideToMove], stake: stake, target: MatchScore.target)
     }
 
     var isChoosingPromotion: Bool { promotionMove != nil }
+
+    /// The square the pawn waiting for its promotion choice is moving to.
+    var promotionTarget: Square? { promotionMove?.to }
 
     /// The colour ahead in material on the committed position, and by how much; nil when material is equal.
     /// A promotion still being chosen isn't committed, so it doesn't count.
     var materialLead: MaterialLead? { MaterialLead(in: position) }
 
-    /// Whether the side to move may offer to double the stake now (`SavedGame.sideToMoveMayOffer`).
-    var canOfferDouble: Bool { isAwaitingMove && committed.sideToMoveMayOffer }
+    /// Whether the side to move may offer to double the stake now (`SavedGame.sideToMoveMayOffer`): not while
+    /// choosing a promotion, which is part of a move.
+    var canOfferDouble: Bool { isAwaitingMove && !isChoosingPromotion && committed.sideToMoveMayOffer }
 
     /// Reads the current game, or starts the first game of a match when none is saved.
     /// A saved position the rules have already ended opens with that result, and its award added to the totals.
@@ -181,31 +177,36 @@ final class LocalGame {
     }
 
     /// Saves the side to move's offer to double the stake, leaving position, turn and stake as they were.
-    /// The offer can't be withdrawn.
-    func offerDouble() {
-        guard canOfferDouble else { return }
+    /// The offer can't be withdrawn. True when the offer was saved.
+    @discardableResult
+    func offerDouble() -> Bool {
+        guard canOfferDouble else { return false }
         clearSelection()
         var change = committed
         change.cube.doublePending = true
-        commit(change)
+        return commit(change)
     }
 
     /// The responder takes the pending offer: the game goes on from the same position, with the offerer
-    /// to move, at twice the stake, and only the taker may offer the next double.
-    func takeDouble() {
-        guard isAwaitingDoubleResponse, let stake else { return }
+    /// to move, at twice the stake, and only the taker may offer the next double. True when the take was saved.
+    @discardableResult
+    func takeDouble() -> Bool {
+        guard isAwaitingDoubleResponse, let stake else { return false }
         var change = committed
         change.cube.stake = stake * 2
         change.cube.nextDoubler = responder
         change.cube.doublePending = false
-        commit(change)
+        guard commit(change) else { return false }
+        took = (responder, stake * 2)
+        return true
     }
 
     /// The responder declines the pending offer: the game ends without a move, and the offerer wins
-    /// the stake as it was before the offer.
-    func declineDouble() {
-        guard isAwaitingDoubleResponse else { return }
-        commit(committed.ending(with: .win(position.sideToMove, .doubleDeclined)))
+    /// the stake as it was before the offer. True when the decline was saved.
+    @discardableResult
+    func declineDouble() -> Bool {
+        guard isAwaitingDoubleResponse else { return false }
+        return commit(committed.ending(with: .win(position.sideToMove, .doubleDeclined)))
     }
 
     func answerAutomatic(continuePlaying: Bool) {
@@ -292,17 +293,20 @@ final class LocalGame {
         promotionMove = nil
     }
 
-    /// Saves a change, and shows it only once it is saved.
-    /// A failed save leaves an unread saved game unread, so no board is offered in its place.
-    private func commit(_ game: SavedGame) {
+    /// Saves a change, and shows it only once it is saved. Any change saved ends a take's caption; a take sets it
+    /// again. A failed save leaves an unread saved game unread, so no board is offered in its place.
+    @discardableResult
+    private func commit(_ game: SavedGame) -> Bool {
         do {
             try store.save(game)
         } catch {
             unsavedChange = game
-            return
+            return false
         }
         unsavedChange = nil
         couldNotReadSavedGame = false
         committed = game
+        took = nil
+        return true
     }
 }

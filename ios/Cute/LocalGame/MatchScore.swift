@@ -41,6 +41,14 @@ nonisolated struct Points: Comparable, Hashable, Sendable, ExpressibleByIntegerL
     static func < (lhs: Points, rhs: Points) -> Bool { lhs.halves < rhs.halves }
 }
 
+extension Points {
+    /// Whether awarding this stake to a Player with this total takes them to the match's target or past it: the
+    /// award ends the match. One check for resigning and declining, in both modes.
+    static func awardEndsMatch(total: Points, stake: Int, target: Points) -> Bool {
+        total + Points(stake) >= target
+    }
+}
+
 /// White's and Black's points in the current match: the sum of the points awarded to each colour in its games,
 /// including the current game once it has finished. Colours stay fixed for the whole match.
 nonisolated struct MatchScore: Equatable, Sendable {

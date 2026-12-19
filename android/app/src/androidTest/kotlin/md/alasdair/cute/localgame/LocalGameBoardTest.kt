@@ -6,8 +6,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -149,14 +151,16 @@ class LocalGameBoardTest {
 
         board.tap("b7", "b8")
         rule.onNodeWithText("Promote pawn").assertIsDisplayed()
-        board.tapText("Cancel")
+        board.tapText("Cancel: keep the pawn on b7")
         status().assertTextEquals("White to move")
         board.assertSquare("b7", "b7, White pawn", "Selected")
         board.assertSquare("b8", "b8, Empty", "Legal destination")
 
         board.tap("b8")
-        listOf("Queen", "Rook", "Bishop").forEach { rule.onNodeWithText(it).assertIsDisplayed() }
-        board.tapText("Knight")
+        listOf("Queen", "Rook", "Bishop").forEach {
+            rule.onNodeWithContentDescription(it).assertIsDisplayed()
+        }
+        rule.onNodeWithContentDescription("Knight").performClick()
         board.awaitText("Black to move")
         board.assertSquare("b8", "b8, White knight")
     }
@@ -181,7 +185,7 @@ class LocalGameBoardTest {
 
         board.tap("b8")
         rule.onNodeWithText("Promote pawn").assertIsDisplayed()
-        board.tapText("Knight")
+        rule.onNodeWithContentDescription("Knight").performClick()
         board.awaitText("Black to move")
         board.assertSquare("b8", "b8, White knight")
     }
@@ -194,7 +198,7 @@ class LocalGameBoardTest {
         assertBottomLeft("a1", topRight = "h8")
 
         board.tap("h1", "h8")
-        board.awaitText("Black to move · Check")
+        board.awaitStatus("Black to move. Check.")
 
         assertBottomLeft("h8", topRight = "a1")
         rule.onNodeWithText("Confirm").assertDoesNotExist()
@@ -214,14 +218,15 @@ class LocalGameBoardTest {
             board.awaitText(if (i % 2 == 0) "Black to move" else "White to move")
         }
         board.tap("d8", "h4")
-        board.awaitText("Black wins · Checkmate")
+        board.awaitStatus("Game over. Black wins 1 point. Checkmate. Black reaches 1 of 15.")
 
         board.square("e1").assertIsNotEnabled()
         board.assertSquare("h4", "h4, Black queen")
         rule.onNodeWithText("Resign").assertDoesNotExist()
         rule.onNodeWithText("Agree draw").assertDoesNotExist()
         board.relaunch()
-        board.awaitText("Black wins · Checkmate")
+        board.awaitText("Black wins 1 point")
+        board.assertSquare("e1", "e1, White king", "In check")
 
         rule.onNodeWithText("Next game").performScrollTo()
         board.tapText("Next game")
@@ -237,20 +242,20 @@ class LocalGameBoardTest {
         board.awaitText("White to move")
 
         board.tap("f1", "f7")
-        board.awaitText("Draw · Stalemate")
+        board.awaitStatus("Game over. Draw: half a point each. Stalemate.")
 
         board.seed("4k3/8/8/8/8/8/3p4/4K1B1 w - - 0 1")
         board.relaunch()
-        board.awaitText("White to move · Check")
+        board.awaitStatus("White to move. Check.")
         board.tap("e1", "d2")
-        board.awaitText("Draw · Insufficient material")
+        board.awaitStatus("Game over. Draw: half a point each. Insufficient material.")
     }
 
     @Test
     fun c4_twoKnightsAgainstAKingPlaysOn() {
         board.seed("4k3/8/8/8/8/8/3p4/4K1NN w - - 0 1")
         board.launch()
-        board.awaitText("White to move · Check")
+        board.awaitStatus("White to move. Check.")
 
         board.tap("e1", "d2")
 
@@ -264,12 +269,14 @@ class LocalGameBoardTest {
 
         board.tapText("Resign")
         rule.onNodeWithText("Resign as White?").assertIsDisplayed()
-        board.tapText("Cancel")
+        rule.onNodeWithText("Black wins 1 point and the game.").assertIsDisplayed()
+        board.keepPlaying()
         status().assertTextEquals("White to move")
+        rule.onNodeWithText("Resign as White?").assertDoesNotExist()
 
         board.tapText("Resign")
-        board.tapText("Confirm")
-        board.awaitText("Black wins · Resignation")
+        board.confirm()
+        board.awaitStatus("Game over. Black wins 1 point. White resigned. Black reaches 1 of 15.")
     }
 
     @Test
@@ -279,12 +286,13 @@ class LocalGameBoardTest {
 
         board.tapText("Agree draw")
         rule.onNodeWithText("Do both players agree to a draw?").assertIsDisplayed()
-        board.tapText("Cancel")
+        rule.onNodeWithText("You each get ½ point, half the stake of 1.").assertIsDisplayed()
+        board.keepPlaying()
         status().assertTextEquals("White to move")
 
         board.tapText("Agree draw")
-        board.tapText("Confirm")
-        board.awaitText("Draw · Agreement")
+        board.confirm()
+        board.awaitStatus("Game over. Draw: half a point each. Draw agreed.")
     }
 
     @Test
@@ -294,14 +302,14 @@ class LocalGameBoardTest {
         board.tap("e2", "e4")
         board.awaitText("Black to move")
 
-        board.tapText("New match")
+        board.newMatchFromMore()
         rule.onNodeWithText("Replace this match?").assertIsDisplayed()
-        board.tapText("Cancel")
+        board.keepPlaying()
         status().assertTextEquals("Black to move")
         board.assertSquare("e4", "e4, White pawn")
 
-        board.tapText("New match")
-        board.tapText("Confirm")
+        board.newMatchFromMore()
+        board.confirm()
         board.awaitText("White to move")
         board.assertSquare("e2", "e2, White pawn")
         board.assertSquare("e4", "e4, Empty")
@@ -316,6 +324,7 @@ class LocalGameBoardTest {
 
         board.awaitText("Couldn’t open the saved game.")
         rule.onNodeWithTag("board").assertDoesNotExist()
+        rule.onNodeWithText("New match").assertIsDisplayed()
         assertTrue(board.gameFile.readText() == "damaged")
 
         board.gameFile.writeText(saved)
@@ -333,9 +342,12 @@ class LocalGameBoardTest {
 
         board.tap("e2", "e4")
         board.awaitText("Change not saved.")
-        status().assertTextEquals("White to move")
+        status().assertTextEquals("Change not saved.")
         board.assertSquare("e2", "e2, White pawn")
         board.assertSquare("e4", "e4, Empty")
+        listOf("Resign", "Agree draw", "More").forEach {
+            rule.onNodeWithText(it).assertDoesNotExist()
+        }
 
         board.folder.setWritable(true)
         board.tapText("Retry")
@@ -380,7 +392,7 @@ class LocalGameBoardTest {
         board.assertSquare("d3", "d3, Empty")
     }
 
-    private fun status() = rule.onNodeWithTag("status")
+    private fun status() = board.status()
 
     private fun assertBottomLeft(bottomLeft: String, topRight: String) {
         val low = board.square(bottomLeft).fetchSemanticsNode().boundsInRoot

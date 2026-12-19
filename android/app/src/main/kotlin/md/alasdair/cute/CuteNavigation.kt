@@ -3,20 +3,14 @@ package md.alasdair.cute
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -24,6 +18,10 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import kotlinx.serialization.Serializable
+import md.alasdair.cute.ui.components.CuteTopAppBar
+import md.alasdair.cute.ui.components.LocalTopBarSlot
+import md.alasdair.cute.ui.components.TopBarSlot
+import md.alasdair.cute.ui.components.TopBarTitleText
 import md.alasdair.cute.ui.theme.CuteTheme
 
 @Serializable private data object Home : NavKey
@@ -38,12 +36,13 @@ import md.alasdair.cute.ui.theme.CuteTheme
 
 @Composable
 fun CuteNavigation(
-    local: @Composable () -> Unit,
+    local: @Composable (home: () -> Unit) -> Unit,
     online: @Composable (resume: () -> Unit, chooseName: () -> Unit, up: () -> Unit) -> Unit,
     name: @Composable (done: () -> Unit) -> Unit,
-    game: @Composable (backToEntry: () -> Unit) -> Unit
+    game: @Composable (backToEntry: () -> Unit, home: () -> Unit) -> Unit
 ) {
     val backStack = rememberNavBackStack(Home)
+    val home = { while (backStack.size > 1) backStack.removeLastOrNull() }
     NavDisplay(
         backStack = backStack,
         onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
@@ -58,7 +57,12 @@ fun CuteNavigation(
                     onOnline = { backStack.add(OnlineEntry) }
                 )
             }
-            entry<LocalBoard> { DestinationWithUp({ backStack.removeLastOrNull() }, local) }
+            entry<LocalBoard> {
+                DestinationWithUp(
+                    { backStack.removeLastOrNull() },
+                    { local(home) }
+                )
+            }
             entry<OnlineEntry> {
                 online(
                     { backStack.add(OnlineGame) },
@@ -75,38 +79,38 @@ fun CuteNavigation(
             entry<OnlineGame> {
                 DestinationWithUp(
                     { backStack.removeLastOrNull() },
-                    { game { backStack.removeLastOrNull() } }
+                    {
+                        game({ backStack.removeLastOrNull() }, home)
+                    }
                 )
             }
         }
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * A destination below Home, under the app's top bar with its up arrow (home#C12). Its content
+ * can give the bar a [TopBarTitle] and put [TopBarActions] at its end.
+ */
 @Composable
 internal fun DestinationWithUp(
     onUp: () -> Unit,
     content: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val slot = remember { TopBarSlot() }
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(onClick = onUp, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.navigation_up)
-                        )
-                    }
-                }
+            CuteTopAppBar(
+                onUp = onUp,
+                title = { slot.title?.let { TopBarTitleText(it) } },
+                actions = { slot.actions?.invoke(this) }
             )
         }
     ) { innerPadding ->
         Box(Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)) {
-            content()
+            CompositionLocalProvider(LocalTopBarSlot provides slot) { content() }
         }
     }
 }

@@ -7,14 +7,20 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
+import md.alasdair.cute.BuildConfig
+import md.alasdair.cute.onlinegame.assertWhollyShown
+import md.alasdair.cute.onlinegame.textLayout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -83,27 +89,31 @@ class LargeTextTest {
         board.tap("b7", "b8")
 
         for (choice in listOf("Queen", "Rook", "Bishop", "Knight")) {
-            rule.onNodeWithText(choice).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithContentDescription(choice).performScrollTo().assertIsDisplayed()
         }
-        // Cancel is a dialog button, outside the scrolling choices, and always shown.
-        rule.onNodeWithText("Cancel").assertIsDisplayed()
-        board.tapText("Knight")
+        rule.onNodeWithText("Cancel: keep the pawn on b7").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Knight").performScrollTo().performClick()
 
         board.awaitText("Black to move")
         board.assertSquare("b8", "b8, White knight")
     }
 
     @Test
-    fun c4_everyConfirmationShowsConfirmAndCancel() {
+    fun c4_everyConfirmationShowsItsActionAndKeepPlaying() {
         board.launch()
         board.awaitText("White to move")
 
         for (action in listOf("Resign", "Agree draw", "New match")) {
-            rule.onNodeWithText(action).performScrollTo()
-            board.tapText(action)
-            rule.onNodeWithText("Confirm").assertIsDisplayed()
-            rule.onNodeWithText("Cancel").assertIsDisplayed()
-            board.tapText("Cancel")
+            if (action == "New match") {
+                rule.onNodeWithText("More").performScrollTo()
+                board.newMatchFromMore()
+            } else {
+                rule.onNodeWithText(action).performScrollTo()
+                board.tapText(action)
+            }
+            rule.onNodeWithTag("confirm-action").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Keep playing").performScrollTo().assertIsDisplayed()
+            board.keepPlaying()
         }
     }
 
@@ -112,22 +122,23 @@ class LargeTextTest {
         board.launch()
         board.awaitText("White to move")
 
-        rule.onNodeWithText("Offer double").performScrollTo()
-        board.tapText("Offer double")
-        board.awaitText("Black, answer the double")
+        board.offer()
+        board.awaitText("White doubles to 2.")
 
         for (text in listOf(
-            "Stake: 1 point",
-            "Take: play for 2 points.",
-            "Decline: White wins 1 point.",
+            "White doubles to 2.",
+            "Play for 2 points",
+            "White wins 1 point",
             "Decline",
             "Take"
         )) {
             rule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
         }
+        rule.onNodeWithTag("cube").performScrollTo().assertIsDisplayed()
         board.tapText("Take")
         board.awaitText("White to move")
-        rule.onNodeWithText("Stake: 2 points").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Doubling cube at 2, on Black's side.")
+            .performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -135,21 +146,29 @@ class LargeTextTest {
         board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
         board.launch()
         board.awaitText("White to move")
-        rule.onNodeWithText("Automatic doubles").performScrollTo().performClick()
+        rule.onNodeWithText("More").performScrollTo()
+        board.openMore()
+        board.automaticDoubles().performScrollTo().performClick()
         rule.waitUntil(BoardHarness.TIMEOUT) {
             rule.onAllNodes(hasText("Automatic doubles") and isOn())
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        rule.onNodeWithText("Done").performScrollTo()
+        board.closeMore()
         board.square("e4").performScrollTo()
         board.square("e2").performScrollTo()
         board.tap("e2", "e4")
         for (side in listOf("White", "Black")) {
-            board.awaitText("$side, continue at 2 points?")
+            board.awaitStatus(
+                "$side, choose privately. Automatic double. " +
+                    "If only one of you continues, they win 1 point. " +
+                    "Continue: both continue: play for 2 points. " +
+                    "Stop: both stop: draw, half a point each."
+            )
+            board.status().performScrollTo().assertIsDisplayed()
             for (text in listOf(
-                "$side, continue at 2 points?",
-                "Stake: 1 point",
-                "If both continue, play for 2 points. If only one continues, they win 1 point. " +
-                    "If both stop, it’s a draw and each earns ½ point.",
+                "Both continue: play for 2 points",
+                "Both stop: draw, ½ point each",
                 "Continue",
                 "Stop"
             )) {
@@ -167,26 +186,29 @@ class LargeTextTest {
         )
         board.launch()
         board.awaitText("White to move")
-        rule.onNodeWithText("White 4½ points · Black 13 points · first to 15 points")
+        rule.onNodeWithText("Match to 15 · White 4½ · Black 13")
             .performScrollTo().assertIsDisplayed()
 
         rule.onNodeWithText("Agree draw").performScrollTo()
         board.tapText("Agree draw")
-        board.tapText("Confirm")
-        board.awaitText("Draw · Agreement")
+        rule.onNodeWithTag("confirm-action").performScrollTo()
+        board.confirm()
+        board.awaitText("Draw: 1 point each")
         rule.onNodeWithText("Next game").performScrollTo().assertIsDisplayed()
         board.tapText("Next game")
         board.awaitText("White to move")
 
         rule.onNodeWithText("Resign").performScrollTo()
         board.tapText("Resign")
-        board.tapText("Confirm")
-        board.awaitText("Black wins the match, 15 to 5½")
-        rule.onNodeWithText("Black wins the match, 15 to 5½").performScrollTo()
+        rule.onNodeWithTag("confirm-action").performScrollTo()
+        board.confirm()
+        board.awaitText("Black wins the match")
+        rule.onNodeWithText("Black wins the match").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Match to 15 · White 5½ · Black 15").performScrollTo()
             .assertIsDisplayed()
         rule.onNodeWithText("New match").performScrollTo().assertIsDisplayed()
         board.tapText("New match")
-        board.awaitText("White 0 points · Black 0 points · first to 15 points")
+        board.awaitText("Match to 15 · White 0 · Black 0")
     }
 
     @Test
@@ -207,6 +229,129 @@ class LargeTextTest {
         }
     }
 
+    @Test
+    fun c33_c34_moreAndAboutAreWhollyShownAndUsableAtLargeText() {
+        board.launch()
+        board.awaitText("White to move")
+        rule.onNodeWithText("More").performScrollTo()
+        board.openMore()
+        assertWhollyShown(
+            "more",
+            "More",
+            "Done",
+            "SETTINGS",
+            "Automatic doubles",
+            "At set points in a game you both choose privately: continue at twice the stake, " +
+                "or stop.",
+            "THIS MATCH",
+            "New match",
+            "Asks first, then clears the score.",
+            "HELP",
+            "About Chess Up to 11"
+        )
+        board.tapText("About Chess Up to 11")
+        rule.onNodeWithContentDescription("Chess Up to 11").assertIsDisplayed()
+        rule.onNodeWithText("About").assertIsDisplayed()
+        assertWhollyShown(
+            "about",
+            "VERSION ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            "FONTS",
+            "Space Grotesk",
+            "SIL Open Font License 1.1. Copyright 2020 The Space Grotesk Project Authors",
+            "IBM Plex Mono",
+            "SIL Open Font License 1.1. Copyright 2017 IBM Corp., with Reserved Font Name " +
+                "“Plex”"
+        )
+        board.tapText("IBM Plex Mono")
+        rule.onNode(
+            hasText("OTHER DEALINGS IN THE FONT SOFTWARE.", substring = true),
+            useUnmergedTree = true
+        ).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        rule.onNodeWithText("Done").performScrollTo()
+        board.closeMore()
+        board.status().assertIsDisplayed()
+    }
+
+    @Test
+    fun c35_theBandsStackBelowTheBoard_withTheActionsAsFullWidthButtonsUnderYourStrip() {
+        board.launch()
+        board.awaitText("White to move")
+
+        StackedBoard(rule, board).run {
+            assertStacked(columns = true)
+            assertWhollyShown("TO MOVE", "Agree draw", "Resign", "More", "MATCH TO", "15")
+        }
+    }
+
+    @Test
+    fun c35_onAShortPhone_aDoubleShowsOnTheFirstScreen_andNothingMovesOrScrolls() {
+        val stacked = StackedBoard(rule, board, ShortPhoneTest.SHORT_PHONE)
+        board.launch(ShortPhoneTest.SHORT_PHONE)
+        board.awaitText("White to move")
+        stacked.assertStacked(columns = true)
+        val place = stacked.place()
+
+        board.offer()
+        board.awaitStatus(
+            "Black to answer. White doubles to 2. Take: play for 2 points. " +
+                "Decline: White wins 1 point."
+        )
+
+        stacked.assertInPlace(place, "a double to answer")
+        stacked.assertPromptBelow(listOf("Take", "Decline"), columns = true)
+        stacked.assertWhollyShown(
+            "Take",
+            "Play for 2 points",
+            "Decline",
+            "White wins 1 point"
+        )
+    }
+
+    @Test
+    fun c35_onAShortPhone_eachAutomaticPromptShowsAsTheLockedBoard_andNothingMovesOrScrolls() {
+        val stacked = StackedBoard(rule, board, ShortPhoneTest.SHORT_PHONE)
+        board.seed("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1")
+        board.launch(ShortPhoneTest.SHORT_PHONE)
+        board.awaitText("White to move")
+        rule.onNodeWithText("More").performScrollTo()
+        board.turnOnAutomaticDoubles()
+        stacked.scrollToTop()
+        val place = stacked.place()
+
+        board.tap("e2", "e4")
+        for (side in listOf("White", "Black")) {
+            board.awaitAutomaticChoice(side, proposed = 2)
+            stacked.assertInPlace(place, "$side's automatic prompt")
+            stacked.assertPromptBelow(
+                listOf("Continue", "Stop"),
+                columns = true,
+                cubeInCentre = false
+            )
+            stacked.assertWhollyShown(
+                "Both continue: play for 2 points",
+                "Both stop: draw, ½ point each"
+            )
+            rule.onNodeWithText("Continue").performScrollTo().performClick()
+            stacked.scrollToTop()
+        }
+        board.awaitText("Black to move")
+        stacked.assertInPlace(place, "after both continue")
+    }
+
+    /** Each of [texts], on the page tagged [page], scrolled to and laid out whole. */
+    private fun assertWhollyShown(page: String, vararg texts: String) {
+        for (text in texts) {
+            val node = rule.onNode(
+                hasText(text) and hasAnyAncestor(hasTestTag(page)),
+                useUnmergedTree = true
+            )
+            node.performScrollTo().assertIsDisplayed()
+            node.textLayout().assertWhollyShown(text)
+        }
+    }
+
     companion object {
         const val OPENING = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
         const val FONT_SCALE = 2.0f
@@ -220,7 +365,7 @@ class LargeTextTest {
  * locks the rotation when asked. Afterwards it puts back the font scale it found (or none, if
  * none was set) and frees the rotation, even when a step fails.
  */
-private class DisplaySettings(private val fontScale: Float) : ExternalResource() {
+internal class DisplaySettings(private val fontScale: Float) : ExternalResource() {
     private val automation: UiAutomation get() =
         InstrumentationRegistry.getInstrumentation().uiAutomation
     private var previousFontScale: String? = null

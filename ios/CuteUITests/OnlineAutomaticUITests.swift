@@ -5,164 +5,121 @@ import XCTest
 /// in `OnlineRealServiceTests`.
 final class OnlineAutomaticUITests: XCTestCase {
     @MainActor func testUnansweredDecisionShowsStakesConsequencesAndBothChoices() throws {
-        let app = try open(decision(seat: "white"))
-        XCTAssertTrue(app.staticTexts["Automatic double"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["automaticStake"].label, "Stake: 1 point")
-        XCTAssertEqual(app.staticTexts["automaticQuestion"].label, "Continue for 2 points?")
-        XCTAssertEqual(effects(app).label,
-                       "If both continue, play for 2 points. If only one continues, they win 1 point. If both stop, it’s a draw and each earns half a point.")
-        XCTAssertTrue(app.buttons["Continue"].isEnabled)
-        XCTAssertTrue(app.buttons["Stop"].isEnabled)
-        // At the largest text size the choices sit below the fold; scrolling reaches both of them.
-        var swipes = 0
-        while !(app.buttons["Continue"].isHittable && app.buttons["Stop"].isHittable) && swipes < 4 {
-            app.swipeUp(); swipes += 1
-        }
-        XCTAssertTrue(app.buttons["Continue"].isHittable && app.buttons["Stop"].isHittable)
-        for _ in 0..<swipes { app.swipeDown() }
-        // No other game action is possible while the decision is pending.
-        XCTAssertFalse(app.buttons["Offer double"].exists)
-        XCTAssertFalse(app.buttons["Resign game"].exists)
-        XCTAssertFalse(app.buttons["Take"].exists)
-        XCTAssertFalse(app.staticTexts["Either player can offer"].exists)
-        // Automatic doubles are on in every online game: there is no switch here, and the saved local match's
-        // setting is not shown or changed by this screen.
-        XCTAssertFalse(app.switches["Automatic doubles"].exists)
-        // No move is legal while the decision waits, so VoiceOver is told no turn or check.
-        XCTAssertFalse(app.staticTexts["online-status"].exists, "No turn is announced beside the decision")
+        let board = BoardRobot()
+        try open(board, decision(seat: "white"))
+        board.expectStatus("Your choice is private. Automatic double. If only one of you continues, they win 1 point.")
+        board.expectCube("Doubling cube at 1, free, about to double automatically.")
+        let continueButton = board.app.buttons["Continue"], stop = board.app.buttons["Stop"]
+        XCTAssertEqual(continueButton.value as? String, "Both continue: play for 2 points")
+        XCTAssertEqual(stop.value as? String, "Both stop: draw, half a point each")
+        XCTAssertTrue(continueButton.isEnabled)
+        XCTAssertTrue(stop.isEnabled)
+        // The choices are in the answer row, under the paused actions; no other game action is possible.
+        XCTAssertGreaterThan(continueButton.frame.minY, board.resign.frame.maxY)
+        XCTAssertFalse(board.resign.isEnabled)
+        XCTAssertFalse(board.cube.isEnabled)
+        XCTAssertTrue(board.moreButton.isEnabled)
+        XCTAssertFalse(board.app.buttons["Take"].exists)
+        // Automatic doubles are on in every online game: there is no switch here.
+        XCTAssertFalse(board.app.switches["Automatic doubles"].exists)
         // The triggering move's position, captures and material stay on the board, this seat at the bottom.
-        XCTAssertEqual(app.buttons["square-c3"].label, "c3, White knight")
-        XCTAssertTrue(app.staticTexts["captures-white"].exists)
-        XCTAssertTrue(app.staticTexts["captures-black"].exists)
-        XCTAssertGreaterThan(app.buttons["square-a1"].frame.midY, app.buttons["square-a8"].frame.midY)
-        try app.performAccessibilityAudit()
-        capture(app, "online-game-C21-C28-decision")
+        board.expectSquare("c3", "c3, White knight")
+        XCTAssertTrue(board.app.staticTexts["captures-white"].exists)
+        XCTAssertTrue(board.app.staticTexts["captures-black"].exists)
+        XCTAssertTrue(board.isAtBottom("White"))
+        try board.auditAccessibility()
+        capture("4.1-automatic-double")
     }
 
     @MainActor func testAConfirmedAnswerShowsOnlyThisSeatsChoiceWhileWaiting() throws {
-        let app = try open(decision(seat: "white"), answer: answered(seat: "white", choice: "continue"))
-        answer(app, "Continue")
-        XCTAssertTrue(app.staticTexts["automaticOwnChoice"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["automaticOwnChoice"].label, "You chose Continue.")
-        XCTAssertEqual(app.staticTexts["automaticWaiting"].label, "Waiting for your opponent to answer.")
-        XCTAssertFalse(app.buttons["Continue"].exists)
-        XCTAssertFalse(app.buttons["Stop"].exists)
-        XCTAssertFalse(app.staticTexts["automaticQuestion"].exists)
-        XCTAssertFalse(app.staticTexts["automaticChoices"].exists, "The other seat's choice is not revealed")
-        XCTAssertEqual(effects(app).label,
-                       "If both continue, play for 2 points. If only one continues, they win 1 point. If both stop, it’s a draw and each earns half a point.")
-        try app.performAccessibilityAudit()
-        capture(app, "online-game-C22-C23-own-answer")
+        let board = BoardRobot()
+        try open(board, decision(seat: "white"), answer: answered(seat: "white", choice: "continue"))
+        board.app.buttons["Continue"].tap()
+        board.expectStatus("Your choice is private. Waiting for Black. You chose Continue. "
+                           + "If only one of you continues, they win 1 point.")
+        XCTAssertFalse(board.app.buttons["Continue"].exists)
+        XCTAssertFalse(board.app.buttons["Stop"].exists)
+        XCTAssertFalse(board.app.staticTexts["Automatic double"].exists)
+        XCTAssertFalse(board.resign.isEnabled)
+        try board.auditAccessibility()
+        capture("4.2-after-you-answer")
     }
 
-    @MainActor func testBothContinueShowsBothChoicesAtTheNewStakeAndResumesPlay() throws {
+    @MainActor func testBothContinueShowsBothContinuedAtTheNewStakeAndResumesPlay() throws {
+        let board = BoardRobot()
         let continued = try resolution(seat: "white", white: "continue", black: "continue")
-        let app = try open(decision(seat: "white"), answer: continued)
-        answer(app, "Continue")
-        XCTAssertTrue(app.staticTexts["automaticChoices"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["automaticChoices"].label, "White chose Continue. Black chose Continue.")
-        XCTAssertEqual(app.staticTexts["automaticContinued"].label, "Play continues for 2 points.")
-        XCTAssertEqual(app.staticTexts["online-status"].label, "Black to move")
-        XCTAssertFalse(app.staticTexts["Automatic double"].exists)
-        XCTAssertFalse(app.buttons["Continue"].exists, "No acknowledgement step")
-        XCTAssertEqual(app.buttons["square-c3"].label, "c3, White knight")
-        try app.performAccessibilityAudit()
-        capture(app, "online-game-C24-both-continue")
+        try open(board, decision(seat: "white"), answer: continued)
+        board.app.buttons["Continue"].tap()
+        board.expectStatus("Black to move. Both continued.")
+        board.expectCube("Doubling cube at 2, free.")
+        XCTAssertFalse(board.app.staticTexts["Automatic double"].exists)
+        XCTAssertFalse(board.app.buttons["Continue"].exists, "No acknowledgement step")
+        board.expectSquare("c3", "c3, White knight")
+        try board.auditAccessibility()
+        capture("4.3-both-continued")
     }
 
     /// White stops and Black continues, from White's seat and then from Black's: the sole player choosing
     /// Continue wins at the old stake whichever seat answers first.
     @MainActor func testASingleContinueWinsTheOldStakeWhicheverSeatAnswersFirst() throws {
-        for (seat, ownChoice) in [("white", "Stop"), ("black", "Continue")] {
-            let app = try open(decision(seat: seat), answer: try resolution(seat: seat, white: "stop", black: "continue"))
-            answer(app, ownChoice)
-            XCTAssertTrue(app.staticTexts["Black wins · Opponent stopped at automatic double"].waitForExistence(timeout: 10))
-            XCTAssertEqual(app.staticTexts["automaticChoices"].label, "White chose Stop. Black chose Continue.")
-            XCTAssertTrue(app.staticTexts["Black earns 1 point."].exists, "The award is at the old stake")
-            XCTAssertFalse(app.buttons["Offer double"].exists)
-            XCTAssertFalse(app.buttons["Resign game"].exists)
-            try app.performAccessibilityAudit()
-            capture(app, "online-game-C24-\(seat)-answered-first")
-            app.terminate()
+        let board = BoardRobot()
+        for (seat, ownChoice, expected) in [
+            ("white", "Stop", "Game over. Black wins 1 point. Automatic double: you stopped, Black continued. "
+             + "Grace not ready, Ada not ready."),
+            ("black", "Continue", "Game over. You win 1 point. Automatic double: you continued, White stopped. "
+             + "Ada not ready, Grace not ready."),
+        ] {
+            try open(board, decision(seat: seat), answer: try resolution(seat: seat, white: "stop", black: "continue"))
+            board.app.buttons[ownChoice].tap()
+            board.expectStatus(expected)
+            board.expectCube(seat == "black" ? "Final stake 1, to you." : "Final stake 1, to Black.")
+            XCTAssertFalse(board.resign.isEnabled)
+            XCTAssertTrue(board.app.buttons["Next game"].exists)
+            try board.auditAccessibility()
+            capture("4.4-one-stopped-\(seat)")
         }
     }
 
     @MainActor func testBothStopDrawsAndAwardsHalfEach() throws {
-        let app = try open(decision(seat: "black"), answer: try resolution(seat: "black", white: "stop", black: "stop"))
-        answer(app, "Stop")
-        XCTAssertTrue(app.staticTexts["Draw · Both stopped at automatic double"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Each player earns half a point."].exists)
-        XCTAssertEqual(app.staticTexts["automaticChoices"].label, "White chose Stop. Black chose Stop.")
-        XCTAssertFalse(app.staticTexts["automaticContinued"].exists)
+        let board = BoardRobot()
+        try open(board, decision(seat: "black"), answer: try resolution(seat: "black", white: "stop", black: "stop"))
+        board.app.buttons["Stop"].tap()
+        board.expectStatus("Game over. Draw: half a point each. Automatic double: you both stopped. "
+                           + "Ada not ready, Grace not ready.")
+        XCTAssertFalse(board.app.staticTexts["Both continued"].exists)
         // This seat keeps its own colour at the bottom on the final board too.
-        XCTAssertGreaterThan(app.buttons["square-a8"].frame.midY, app.buttons["square-a1"].frame.midY)
-        try app.performAccessibilityAudit()
-        capture(app, "online-game-C24-both-stopped-black")
+        XCTAssertTrue(board.isAtBottom("Black"))
+        try board.auditAccessibility()
+        capture("4.5-both-stopped")
     }
 
     @MainActor func testAnUnansweredDecisionSurvivesLeavingAndRelaunchAndNeverAnswersItself() throws {
-        let app = try open(decision(seat: "white"))
+        let board = BoardRobot()
+        let app = board.app
+        try open(board, decision(seat: "white"))
         XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10), "Native back returns without answering")
         app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["automaticQuestion"].label, "Continue for 2 points?")
-        app.terminate()
+        board.expectStatus("Your choice is private. Automatic double. If only one of you continues, they win 1 point.")
         // The answer this seat committed before quitting is what the reopened board shows, and only that.
-        app.launchEnvironment["CUTE_UITEST_ONLINE_REPLY"] = json(try answered(seat: "white", choice: "stop"))
-        app.launch()
-        app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
-        XCTAssertTrue(app.staticTexts["automaticOwnChoice"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["automaticOwnChoice"].label, "You chose Stop.")
-        XCTAssertEqual(app.staticTexts["automaticWaiting"].label, "Waiting for your opponent to answer.")
-        XCTAssertFalse(app.staticTexts["online-status"].exists, "Neither a result nor a move is announced yet")
-        try app.performAccessibilityAudit()
-        capture(app, "online-game-C27-reopened-own-answer")
+        try open(board, answered(seat: "white", choice: "stop"))
+        board.expectStatus("Your choice is private. Waiting for Black. You chose Stop. "
+                           + "If only one of you continues, they win 1 point.")
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        try board.auditAccessibility()
+        capture("online-game-C27-reopened-own-answer")
     }
 
-    /// The consequences, which are one accessibility element rather than three lines of text.
-    private func effects(_ app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "automaticEffects").firstMatch
+    @MainActor private func open(_ board: BoardRobot, _ reply: [String: Any], answer: [String: Any]? = nil) throws {
+        let game = try XCTUnwrap(reply["game"] as? [String: Any])
+        try board.launchOnline(game, action: try answer.map { try XCTUnwrap($0["game"] as? [String: Any]) })
     }
 
-    /// Scroll the decision surface into view before answering: at the largest text size its choices sit below
-    /// the fold, and `isHittable` is true for an element scrolled off screen (rule 8.6).
-    @MainActor private func answer(_ app: XCUIApplication, _ choice: String) {
-        let button = app.buttons[choice]
-        XCTAssertTrue(button.waitForExistence(timeout: 10))
-        var swipes = 0
-        while !button.isHittable && swipes < 4 { app.swipeUp(); swipes += 1 }
-        XCTAssertTrue(button.isHittable, "\(choice) is reachable at this text size")
-        button.tap()
-        // Return to the top so the audit sees the whole surface, not a panel scrolled off screen.
-        for _ in 0..<swipes { app.swipeDown() }
-    }
-
-    @MainActor private func open(_ reply: [String: Any], answer: [String: Any]? = nil) throws -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "automatic-\(UUID().uuidString).json",
-                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
-                                 "CUTE_UITEST_ONLINE_REPLY": json(reply)]
-        if let answer { app.launchEnvironment["CUTE_UITEST_ONLINE_MOVE_REPLY"] = json(accepted(answer)) }
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
-        return app
-    }
-
-    private func capture(_ app: XCUIApplication, _ name: String) {
+    private func capture(_ name: String) {
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = name; screenshot.lifetime = .keepAlways; add(screenshot)
-    }
-
-    /// An accepted action's reply: the seat-private snapshot with the revision the action committed.
-    private func accepted(_ object: [String: Any]) -> [String: Any] {
-        var reply = object
-        if let game = reply["game"] as? [String: Any] { reply["acceptedRevision"] = game["revision"] }
-        return reply
-    }
-
-    private func json(_ object: [String: Any]) -> String {
-        String(decoding: (try? JSONSerialization.data(withJSONObject: object)) ?? Data(), as: UTF8.self)
     }
 
     private func base() throws -> [String: Any] {

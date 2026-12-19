@@ -1,0 +1,847 @@
+import Foundation
+import Testing
+@testable import Cute
+
+/// What the online board shows, derived from this phone's confirmed game: the band above, the strips' names and tags,
+/// the cube's place and state, and the two rows below the board (docs/schema/online-game.md, C9, C10, C35, C36, C39).
+@MainActor @Suite struct OnlineGameScreenTests {
+    // MARK: Headline and tags (online-game#C39)
+
+    @Test func yourTurnReadsYourMoveWithTheTagOnYourStrip() async throws {
+        let game = try await board()
+        #expect(game.bandAbove.headline == "Your move")
+        #expect(game.bandAbove.caption == nil)
+        #expect(game.tag(on: .white) == "Your move")
+        #expect(game.tag(on: .black) == nil)
+    }
+
+    @Test func theOpponentsTurnNamesTheirColourWithToMoveOnTheirStrip() async throws {
+        let game = try await board(["fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+                                    "legalMoves": [[String: String]]()])
+        #expect(game.bandAbove.headline == "Black to move")
+        #expect(game.tag(on: .black) == "To move")
+        #expect(game.tag(on: .white) == nil)
+    }
+
+    @Test func checkIsTheCaptionUnderTheHeadlineAndReadWithIt() async throws {
+        let game = try await board(seat: "black", ["fen": "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1", "inCheck": true,
+                                                   "legalMoves": [[String: String]]()])
+        #expect(game.bandAbove.headline == "White to move")
+        #expect(game.bandAbove.caption == "Check")
+        #expect(game.bandAbove.spoken == "White to move. Check.")
+        #expect(game.checkedKing == Square("e1"))
+    }
+
+    // MARK: Strips (online-game#C32)
+
+    @Test func yourStripIsYouAndTheOpponentsCarriesTheirCapturedName() async throws {
+        let game = try await board(seat: "black")
+        #expect(game.stripName(.black) == StripName(text: "You", spoken: "You, Black, 0 points"))
+        #expect(game.stripName(.white) == StripName(text: "Ada is White", spoken: "Ada is White, 0 points"))
+    }
+
+    // MARK: Match score (online-game#C42)
+
+    @Test func eachPlayersTotalIsOnTheirOwnStripShownWithoutUnitsAndReadWithThem() async throws {
+        var match = try #require(try screenSnapshot(seat: "black", [:])["match"] as? [String: Any])
+        match["scoreHalfPoints"] = ["white": 19, "black": 1]
+        let game = try await board(seat: "black", ["match": match])
+        #expect(game.stripScore(.white) == "9½")
+        #expect(game.stripScore(.black) == "½")
+        #expect(game.stripName(.white).spoken == "Ada is White, 9 and a half points")
+        #expect(game.stripName(.black).spoken == "You, Black, half a point")
+    }
+
+    @Test func theTitleNamesTheMatchTarget() async throws {
+        let game = try await board()
+        #expect(game.title == "Match to 15")
+    }
+
+    // MARK: The cube's place on each phone (online-game#C35)
+
+    @Test(arguments: ["white", "black"])
+    func atTheStartEachPhoneShowsTheFreeCubeOnItsOwnStrip(seat: String) async throws {
+        let game = try await board(seat: seat)
+        let own: PieceColor = seat == "white" ? .white : .black
+        let cube = try #require(game.cube)
+        #expect(cube.place == .strip(own))
+        #expect(cube.stake == 1)
+        #expect(cube.label == "Doubling cube at 1, free.")
+        // Live only for the seat whose turn it is: White moves first.
+        #expect(cube.control == (own == .white ? .double : .none))
+        #expect(cube.state == (own == .white ? .live : .held))
+    }
+
+    @Test func afterYourTakeTheCubeIsOnYourSideAndLiveOnYourTurn() async throws {
+        let game = try await board(["stake": 2, "nextDoubler": "white"])
+        let cube = try #require(game.cube)
+        #expect(cube.place == .strip(.white))
+        #expect(cube.label == "Doubling cube at 2, on your side.")
+        #expect(cube.control == .double)
+    }
+
+    @Test func afterTheOpponentsTakeTheCubeIsOnTheirStripAndHeld() async throws {
+        let game = try await board(["stake": 4, "nextDoubler": "black"])
+        let cube = try #require(game.cube)
+        #expect(cube.place == .strip(.black))
+        #expect(cube.label == "Doubling cube at 4, on Black's side.")
+        #expect(cube.state == .held)
+        #expect(cube.control == .none)
+    }
+
+    @Test func atTheTopStakeTheCubeIsNeverLive() async throws {
+        let game = try await board(["stake": 64])
+        #expect(game.cube?.control == CubeDisplay.Control.none)
+        #expect(game.cube?.state == .held)
+    }
+
+    @Test(arguments: [("white", true), ("black", false)])
+    func whileAnOfferWaitsBothPhonesShowTheCubeInTheCentreAtTheNextStake(seat: String, offerer: Bool) async throws {
+        let game = try await board(seat: seat, ["stake": 4, "state": "awaitingDouble",
+                                                "pendingDouble": ["offerer": "white", "responder": "black"],
+                                                "legalMoves": [[String: String]]()])
+        let cube = try #require(game.cube)
+        #expect(cube.place == .centre)
+        #expect(cube.stake == 8)
+        #expect(cube.state == .offered)
+        #expect(cube.label == "Doubling cube at 8, in the middle of the board, offered.")
+        // Live only for the responder, who answers with it.
+        #expect(cube.control == (offerer ? .none : .answer(responder: .black, offerer: .white)))
+    }
+
+    @Test func theCubeIsNeverLiveWhileDisconnected() async throws {
+        let (game, transport) = try await boardAndService()
+        transport.failing = true
+        await game.refresh()
+        #expect(game.connection == .disconnected)
+        #expect(game.cube?.place == .strip(.white))
+        #expect(game.cube?.control == CubeDisplay.Control.none)
+    }
+
+    @Test func theFinishedBoardShowsTheFinalStakeOnTheWinnersStrip() async throws {
+        let game = try await board(seat: "black", try betweenGames([
+            "stake": 4, "legalMoves": [[String: String]](),
+            "result": ["winner": "black", "reason": "doubleDeclined", "awardHalfPoints": ["white": 0, "black": 8]],
+        ], award: ["white": 0, "black": 8]))
+        let cube = try #require(game.cube)
+        #expect(cube.place == .strip(.black))
+        #expect(cube.stake == 4)
+        #expect(cube.label == "Final stake 4, to you.")
+        #expect(cube.control == .none)
+    }
+
+    // MARK: A double (online-game#C9, C10)
+
+    private static let offered: [String: Any] = ["stake": 4, "state": "awaitingDouble",
+                                                 "pendingDouble": ["offerer": "white", "responder": "black"],
+                                                 "legalMoves": [[String: String]]()]
+
+    @Test func theResponderIsAskedWithTakeAndDeclineAndTheirConsequencesInTheAnswerRow() async throws {
+        let game = try await board(seat: "black", Self.offered)
+        #expect(game.bandAbove.headline == "White doubles to 8.")
+        #expect(game.bandAbove.eyebrow == nil)
+        #expect(game.answerRow == .doubleAnswers(
+            take: AnswerContent(label: "Take", consequence: "Play for 8 points"),
+            decline: AnswerContent(label: "Decline", consequence: "Lose 4 points")))
+        #expect(game.prompt == "White doubles to 8. Take: play for 8 points. Decline: lose 4 points.")
+        #expect(!game.canResign)
+        #expect(game.isBoardLocked)
+    }
+
+    @Test func declineSaysAndTheMatchWhenTheAwardWouldTakeTheOffererToTheTarget() async throws {
+        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+        match["scoreHalfPoints"] = ["white": 0, "black": 26]
+        let game = try await board(["revision": 2, "state": "awaitingDouble", "stake": 2, "legalMoves": [[String: String]](),
+                                    "pendingDouble": ["offerer": "black", "responder": "white"], "match": match])
+        guard case let .doubleAnswers(_, decline) = game.answerRow else {
+            Issue.record("Expected Take and Decline")
+            return
+        }
+        #expect(decline.consequence == "Lose 2 points and the match")
+    }
+
+    @Test func theOffererWaitsForTheResponderWithNothingToAnswer() async throws {
+        let game = try await board(seat: "white", Self.offered)
+        #expect(game.bandAbove.headline == "Waiting for Black")
+        #expect(game.bandAbove.caption == "You doubled to 8")
+        #expect(game.bandAbove.spoken == "Waiting for Black. You doubled to 8.")
+        #expect(game.answerRow == .none)
+        #expect(game.prompt == nil)
+        #expect(!game.canResign)
+        #expect(game.isBoardLocked)
+        #expect(game.tag(on: .white) == nil)
+    }
+
+    @Test func afterTakingTheTakersPhoneSaysYouTookUntilTheNextMove() async throws {
+        let (game, service) = try await boardAndService(seat: "black", Self.offered, action: [
+            "revision": 2, "state": "playing", "stake": 8, "nextDoubler": "black", "pendingDouble": NSNull(),
+        ])
+        await game.answerDouble(take: true)
+        #expect(game.bandAbove.headline == "White to move")
+        #expect(game.bandAbove.caption == "You took 8")
+        #expect(game.cube?.place == .strip(.black))
+        #expect(game.cube?.label == "Doubling cube at 8, on your side.")
+        // White moves: the caption lasts only until then.
+        var moved = service.game
+        moved["revision"] = 3
+        moved["fen"] = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+        service.game = moved
+        await game.refresh(polling: true)
+        #expect(game.bandAbove.headline == "Your move")
+        #expect(game.bandAbove.caption == nil)
+    }
+
+    @Test func theOfferersPhoneSaysTheResponderTookOnItsNextRead() async throws {
+        let (game, service) = try await boardAndService(seat: "white", Self.offered)
+        var taken = service.game
+        taken["revision"] = 2; taken["state"] = "playing"; taken["stake"] = 8
+        taken["nextDoubler"] = "black"; taken["pendingDouble"] = NSNull()
+        service.game = taken
+        await game.refresh(polling: true)
+        #expect(game.bandAbove.headline == "Your move")
+        #expect(game.bandAbove.caption == "Black took 8")
+        #expect(game.cube?.place == .strip(.black))
+    }
+
+    @Test func decliningFinishesTheGameWithTheOffererWinningTheOldStakeOnBothPhones() async throws {
+        let declined = try betweenGames([
+            "revision": 2, "pendingDouble": NSNull(),
+            "result": ["winner": "white", "reason": "doubleDeclined", "awardHalfPoints": ["white": 8, "black": 0]],
+        ], award: ["white": 8, "black": 0])
+        let (responder, _) = try await boardAndService(seat: "black", Self.offered, action: declined)
+        await responder.answerDouble(take: false)
+        #expect(responder.bandAbove.eyebrow == "Game over")
+        #expect(responder.bandAbove.headline == "White wins 4 points")
+        #expect(responder.bandAbove.reason == "You declined the double.")
+        #expect(responder.cube?.place == .strip(.white))
+        #expect(responder.cube?.label == "Final stake 4, to White.")
+        let offerer = try await board(seat: "white", Self.offered.merging(declined) { $1 })
+        #expect(offerer.bandAbove.headline == "You win 4 points")
+        #expect(offerer.bandAbove.reason == "Black declined your double.")
+        #expect(offerer.cube?.place == .strip(.white))
+    }
+
+    // MARK: The band below (online-game#C36)
+
+    @Test func whilePlayingTheAnswerRowIsEmptyAndResignIsLiveOnlyOnYourTurn() async throws {
+        let yours = try await board(seat: "white")
+        #expect(yours.answerRow == .none)
+        #expect(yours.canResign)
+        let theirs = try await board(seat: "black")
+        #expect(theirs.answerRow == .none)
+        #expect(!theirs.canResign)
+    }
+
+    @Test func promotionsCancelIsInTheAnswerRowAndResignPausesWhileItWaits() async throws {
+        let game = try await board(["fen": "4k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+                                    "legalMoves": ["queen", "rook", "bishop", "knight"].map {
+                                        ["from": "a7", "to": "a8", "promotion": $0] }])
+        game.tap(Square("a7")!)
+        await game.move(to: Square("a8")!)
+        #expect(game.answerRow == .cancelPromotion(Square("a7")!))
+        #expect(game.bandAbove.headline == "Promote pawn")
+        #expect(!game.canResign)
+        game.cancelPromotion()
+        #expect(game.answerRow == .none)
+        #expect(game.canResign)
+    }
+
+    // MARK: Confirmations over the board (online-game#C46, C47)
+
+    @Test func resignAsksFirstWithTheGameOrTheMatchAsItsConsequence() async throws {
+        let game = try await board()
+        let snapshot = try #require(game.reply?.game)
+        #expect(game.resignQuestion(snapshot) == ConfirmationContent(
+            eyebrow: "Resign", question: "Resign as White?", consequence: "Black wins 1 point and the game.",
+            action: "Resign", wayBack: "Keep playing"))
+
+        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+        match["scoreHalfPoints"] = ["white": 0, "black": 28]
+        let late = try await board(["match": match])
+        #expect(late.resignQuestion(try #require(late.reply?.game)).consequence == "Black wins 1 point and the match.")
+    }
+
+    @Test func leaveMatchAsksFirstAndSaysYouLoseTheMatch() async throws {
+        let game = try await board()
+        #expect(game.leaveMatchQuestion == ConfirmationContent(
+            eyebrow: "Leave match", question: "Leave this match?",
+            consequence: "You will lose the match. No points are awarded for an unfinished game.",
+            action: "Leave match", wayBack: "Keep playing"))
+    }
+
+    @Test func betweenGamesTheAnswerRowOffersNextGameAndLeaveMatchUntilYouAreReady() async throws {
+        let stalemate: [String: Any] = ["legalMoves": [[String: String]](),
+                                        "result": ["winner": NSNull(), "reason": "stalemate",
+                                                   "awardHalfPoints": ["white": 1, "black": 1]]]
+        let ready = try betweenGames(stalemate, award: ["white": 1, "black": 1], ready: ["white": true, "black": false])
+        let (game, _) = try await boardAndService(try betweenGames(stalemate, award: ["white": 1, "black": 1]),
+                                                  action: ready.merging(["revision": 2]) { $1 })
+        #expect(game.answerRow == .betweenGames(nextGame: true))
+        #expect(game.bandAbove.headline == "Draw: ½ point each")
+        #expect(game.bandAbove.reason == "Stalemate.")
+        #expect(!game.canResign)
+        #expect(game.canStartNextGame)
+        #expect(game.canLeaveMatch)
+        await game.startNextGame()
+        #expect(game.answerRow == .betweenGames(nextGame: false), "Next game goes once you're ready; Leave match stays")
+        #expect(game.bandAbove.headline == "Waiting for your opponent")
+        #expect(game.canLeaveMatch)
+    }
+
+    // MARK: Readiness between games (online-game#C44)
+
+    @Test func betweenGamesBothPlayersReadinessIsTheCaptionUnderTheResultsReasonLine() async throws {
+        let game = try await board(try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0]))
+        #expect(game.bandAbove.eyebrow == "Game over")
+        #expect(game.bandAbove.headline == "You win 1 point")
+        #expect(game.bandAbove.reason == "Black resigned.")
+        #expect(game.bandAbove.note == "Grace not ready · Ada not ready")
+        #expect(game.bandAbove.spoken == "Game over. You win 1 point. Black resigned. Grace not ready, Ada not ready.",
+                "Read as one sentence, as it is one caption")
+    }
+
+    /// The result's headline and reason line for each way an online game ends, at the stake it was played for: a
+    /// single Continue wins the old stake, and a half is spoken in words.
+    @Test(arguments: [
+        ("opponentStopped", "white", 2, 0, "You win 1 point", "Automatic double: you continued, Black stopped.",
+         "You win 1 point"),
+        ("bothStopped", "", 1, 1, "Draw: ½ point each", "Automatic double: you both stopped.",
+         "Draw: half a point each"),
+        ("agreedDraw", "", 1, 1, "Draw: ½ point each", "Draw agreed.", "Draw: half a point each"),
+        ("checkmate", "black", 0, 2, "Black wins 1 point", "Checkmate.", "Black wins 1 point"),
+        ("stalemate", "", 1, 1, "Draw: ½ point each", "Stalemate.", "Draw: half a point each"),
+    ])
+    func theResultNamesTheAwardAndHowTheGameEnded(reason: String, winner: String, white: Int, black: Int,
+                                                  headline: String, reasonLine: String, spoken: String) async throws {
+        let game = try await board(try betweenGames([
+            "legalMoves": [[String: String]](),
+            "result": ["winner": winner.isEmpty ? NSNull() : winner as Any, "reason": reason,
+                       "awardHalfPoints": ["white": white, "black": black]],
+        ], award: ["white": white, "black": black]))
+        #expect(game.bandAbove.headline == headline)
+        #expect(game.bandAbove.reason == reasonLine)
+        #expect(game.bandAbove.spoken
+                == "Game over. \(spoken). \(reasonLine) Grace not ready, Ada not ready.")
+    }
+
+    @Test func theOpponentsConfirmedReadinessIsShownByTheirCapturedName() async throws {
+        let game = try await board(seat: "black", try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0],
+                                                                    ready: ["white": true, "black": false]))
+        #expect(game.bandAbove.headline == "White wins 1 point")
+        #expect(game.bandAbove.note == "Ada ready · Grace not ready", "The opponent first, as the strips are top to bottom")
+        #expect(game.answerRow == .betweenGames(nextGame: true))
+    }
+
+    @Test func onceYourNextGameIsConfirmedOnlyTheHeadlineChangesToWaitForYourOpponent() async throws {
+        let game = try await board(try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0],
+                                                    ready: ["white": true, "black": false]))
+        #expect(game.bandAbove.eyebrow == "Game over")
+        #expect(game.bandAbove.headline == "Waiting for your opponent")
+        #expect(game.bandAbove.reason == "Black resigned.")
+        #expect(game.bandAbove.note == "Grace not ready · Ada ready")
+        #expect(game.bandAbove.spoken == "Game over. Waiting for your opponent. Black resigned. Grace not ready, Ada ready.")
+        #expect(game.answerRow == .betweenGames(nextGame: false))
+    }
+
+    @Test func atMatchOverThereIsNoReadiness() async throws {
+        let game = try await board(try matchOver(Self.blackResigned, winner: "white"))
+        #expect(game.bandAbove.note == nil)
+    }
+
+    /// White's game won by Black's resignation, before its match state is set.
+    private static let blackResigned: [String: Any] = [
+        "legalMoves": [[String: String]](),
+        "result": ["winner": "white", "reason": "resignation", "awardHalfPoints": ["white": 2, "black": 0]],
+    ]
+
+    @Test func theCompletedMatchOffersJoinAnotherMatchAndHomeInTheAnswerRow() async throws {
+        let game = try await board(try matchOver(["legalMoves": [[String: String]](),
+                                                  "result": ["winner": "white", "reason": "checkmate",
+                                                             "awardHalfPoints": ["white": 2, "black": 0]]],
+                                                 winner: "white"))
+        #expect(game.answerRow == .nextSteps)
+        #expect(game.bandAbove.eyebrow == "Game over")
+        #expect(game.bandAbove.headline == "You won the match")
+        #expect(game.bandAbove.reason == "Checkmate.")
+        #expect(!game.canResign)
+        #expect(!game.canLeaveMatch)
+        #expect(game.canJoinAnotherMatch)
+    }
+
+    @Test func aConcededMatchSaysSoWithNoGameOverOrAward() async throws {
+        let conceded = try matchOver([:], winner: "black", concession: true)
+        let winner = try await board(seat: "black", conceded)
+        #expect(winner.bandAbove.headline == "You won by concession")
+        #expect(winner.bandAbove.eyebrow == nil)
+        #expect(winner.bandAbove.reason == nil)
+        #expect(winner.answerRow == .nextSteps)
+        let loser = try await board(seat: "white", conceded)
+        #expect(loser.bandAbove.headline == "You conceded the match")
+    }
+
+    @Test func disconnectedTheAnswerRowHoldsRetryAndResignPauses() async throws {
+        let (game, service) = try await boardAndService()
+        service.failing = true
+        await game.refresh()
+        #expect(game.answerRow == .retry)
+        #expect(!game.canResign)
+    }
+
+    // MARK: An unconfirmed move (online-game#C38)
+
+    @Test func anUnconfirmedMoveIsMarkedOnItsSquareAndNeverShownAsPlayed() async throws {
+        let (game, service) = try await boardAndService(action: [
+            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            "legalMoves": [[String: String]](),
+        ])
+        service.holdingActions = true
+        game.tap(Square("e2")!)
+        let move = Task { await game.move(to: Square("e4")!) }
+        await service.actionArrived()
+        #expect(game.connection == .unconfirmed)
+        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.reply?.game.position?[Square("e2")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.reply?.game.position?[Square("e4")!] == nil)
+        service.releaseAction()
+        await move.value
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.reply?.game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+    }
+
+    @Test func offlineAnUnresolvedMoveStaysMarkedAndOnRetryIsCheckedAsYourAction() async throws {
+        let (game, service) = try await boardAndService(action: [
+            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            "legalMoves": [[String: String]](),
+        ])
+        service.failing = true
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.connection == .disconnected)
+        #expect(game.unconfirmedMove == Square("e4")!, "The move is still unresolved, so still marked")
+        #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
+        #expect(game.tag(on: .white) == "Paused")
+
+        service.failing = false
+        service.holdingActions = true
+        let retry = Task { await game.refresh() }
+        await service.actionArrived()
+        #expect(game.connection == .unconfirmed, "Retry resends the saved action: it is checked as yours")
+        #expect(game.bandAbove.headline == "Checking your action…")
+        #expect(game.tag(on: .white) == "Not confirmed")
+        #expect(game.unconfirmedMove == Square("e4")!)
+        service.releaseAction()
+        await retry.value
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.reply?.game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+    }
+
+    @Test func offlineAPollDoesNotResendTheUnresolvedMoveSoTheBoardStillSaysItCouldntConfirm() async throws {
+        let (game, service) = try await boardAndService(action: [
+            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            "legalMoves": [[String: String]](),
+        ])
+        service.failing = true
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.connection == .disconnected)
+        let sent = service.actionsReceived
+
+        // The service is reachable again, but only Enter, return or Retry checks the saved move (online-game#C38).
+        service.failing = false
+        await game.refresh(polling: true)
+        await game.refresh(polling: true)
+        #expect(service.actionsReceived == sent, "A poll doesn't resend the saved move")
+        #expect(game.connection == .disconnected)
+        #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
+        #expect(game.tag(on: .white) == "Paused")
+        #expect(game.answerRow == .retry)
+        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.reply?.game.position?[Square("e4")!] == nil, "Never shown as played")
+
+        await game.refresh() // Retry
+        #expect(service.actionsReceived == sent + 1, "Retry resends the saved move")
+        #expect(game.connection == .current)
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.reply?.game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+    }
+
+    @Test func reopeningWithASavedMoveChecksItAsYourActionWithItsSquareMarked() async throws {
+        let store = ScreenPendingStore()
+        let transport = ScreenTransport(game: try screenSnapshot(seat: "white", [:]))
+        transport.actionGame = try screenSnapshot(seat: "white", [
+            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            "legalMoves": [[String: String]](),
+        ])
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport),
+                              matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat",
+                              pendingStore: store)
+        await game.refresh()
+        // A move sent before the app closed, whose reply never came.
+        try store.save(OnlineAction(actionId: "saved", gameId: try #require(transport.game["id"] as? String),
+                                    expectedRevision: 1, kind: "move", from: "e2", to: "e4", promotion: nil))
+        transport.holdingActions = true
+        let reopen = Task { await game.refresh() }
+        await transport.actionArrived()
+        #expect(game.connection == .unconfirmed)
+        #expect(game.bandAbove.headline == "Checking your action…")
+        #expect(game.unconfirmedMove == Square("e4")!)
+        transport.releaseAction()
+        await reopen.value
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.connection == .current)
+    }
+
+    // MARK: Resume (online-game Screens: Online play with the confirmed game status)
+
+    @Test func resumeShowsTheConfirmedGamesHeadlineFromThisPhonesPointOfView() async throws {
+        #expect(try await board().resumeStatus == "Your move")
+        #expect(try await board(seat: "black").resumeStatus == "White to move")
+        let offered = try await board(seat: "black", ["revision": 2, "state": "awaitingDouble",
+                                                      "legalMoves": [[String: String]](),
+                                                      "pendingDouble": ["offerer": "white", "responder": "black"]])
+        #expect(offered.resumeStatus == "White doubles to 2.")
+        let finished = try await board(try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0]))
+        #expect(finished.resumeStatus == "You win 1 point")
+        let waiting = try await board(["state": "waiting", "names": ["white": "Ada", "black": NSNull()],
+                                       "legalMoves": [[String: String]]()])
+        #expect(waiting.resumeStatus == "Waiting for an opponent")
+    }
+
+    @Test func resumeKeepsTheConfirmedStatusWhileTheGameIsChecked() async throws {
+        let (game, service) = try await boardAndService()
+        service.failing = true
+        await game.refresh()
+        #expect(game.resumeStatus == "Your move", "The last confirmed status, not the connection's")
+    }
+
+    // MARK: Checking the game (online-game#C8, C38)
+
+    @Test func onEntryAndRetryTheBandSaysTheLastConfirmedPositionIsBeingChecked() async throws {
+        let (game, service) = try await boardAndService()
+        service.holdingLookups = true
+        let check = Task { await game.refresh() }
+        await service.lookupArrived()
+        #expect(game.connection == .checking)
+        #expect(game.bandAbove.eyebrow == "Last confirmed position")
+        #expect(game.bandAbove.headline == "Checking game…")
+        #expect(game.bandAbove.spoken == "Last confirmed position. Checking game…")
+        #expect(game.tag(on: .white) == nil, "A board being checked isn't presented as your move")
+        service.releaseLookup()
+        await check.value
+        #expect(game.bandAbove.headline == "Your move")
+    }
+
+    @Test func aDoubleWaitingForConfirmationMarksNoSquare() async throws {
+        let (game, service) = try await boardAndService()
+        service.holdingActions = true
+        let offer = Task { await game.offerDouble() }
+        await service.actionArrived()
+        #expect(game.connection == .unconfirmed)
+        #expect(game.unconfirmedMove == nil)
+        service.releaseAction()
+        await offer.value
+    }
+
+    // MARK: A rejected action (online-game#C38)
+
+    @Test func aRejectedMoveSaysActionNotAppliedWithThePositionAsItWas() async throws {
+        let (game, service) = try await boardAndService()
+        service.rejecting = true
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.bandAbove.headline == "Action not applied.")
+        #expect(game.bandAbove.spoken == "Action not applied.")
+        #expect(game.reply?.game.position?[Square("e2")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.connection == .current)
+    }
+
+    @Test func aRejectedActionIsALineOfItsOwnUnderTheResultKeepingItsReasonWhenTheRefreshLandsBetweenGames()
+        async throws {
+        let (game, service) = try await boardAndService()
+        service.rejecting = true
+        // Meanwhile the opponent resigned: the refresh lands on the finished game.
+        service.game = try screenSnapshot(seat: "white", try betweenGames([
+            "revision": 2, "legalMoves": [[String: String]](),
+            "result": ["winner": "white", "reason": "resignation", "awardHalfPoints": ["white": 2, "black": 0]],
+        ], award: ["white": 2, "black": 0]))
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.reply?.game.revision == 2)
+        #expect(game.bandAbove.eyebrow == "Game over")
+        #expect(game.bandAbove.headline == "You win 1 point")
+        #expect(game.bandAbove.caption == "Action not applied.")
+        #expect(game.bandAbove.reason == "Black resigned.", "The result keeps its reason line (online-game#C11)")
+        #expect(game.bandAbove.note == "Grace not ready · Ada not ready")
+        #expect(game.bandAbove.spoken
+                == "Game over. You win 1 point. Action not applied. Black resigned. Grace not ready, Ada not ready.")
+        #expect(game.answerRow == .betweenGames(nextGame: true))
+    }
+
+    @Test func aRejectedActionIsAddedOverTheCaptionsOfTheStateTheRefreshLandsOn() async throws {
+        let (game, service) = try await boardAndService()
+        service.rejecting = true
+        // Meanwhile this phone's double was confirmed elsewhere: the refresh lands on it, waiting for Black.
+        service.game = try screenSnapshot(seat: "white", Self.offered.merging(["revision": 2]) { $1 })
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.bandAbove.headline == "Waiting for Black")
+        #expect(game.bandAbove.caption == "Action not applied.\nYou doubled to 8")
+        #expect(game.bandAbove.spoken == "Waiting for Black. Action not applied. You doubled to 8.")
+    }
+
+    @Test func aRejectedActionIsACaptionUnderADoubleItLandsOnAndThePromptKeepsTheQuestion() async throws {
+        let (game, service) = try await boardAndService()
+        service.rejecting = true
+        service.game = try screenSnapshot(seat: "white", [
+            "revision": 2, "state": "awaitingDouble", "legalMoves": [[String: String]](),
+            "pendingDouble": ["offerer": "black", "responder": "white"],
+        ])
+        game.tap(Square("e2")!)
+        await game.move(to: Square("e4")!)
+        #expect(game.bandAbove.headline == "Black doubles to 2.")
+        #expect(game.bandAbove.caption == "Action not applied.")
+        #expect(game.prompt?.hasPrefix("Black doubles to 2. Action not applied. Take: ") == true)
+    }
+
+    // MARK: Automatic double (online-game#C21)
+
+    @Test func anUnansweredAutomaticDoubleIsPrivateWithItsReasonLineAndBothChoices() async throws {
+        let game = try await board(Self.automatic(answered: nil))
+        #expect(game.bandAbove.eyebrow == "Your choice is private")
+        #expect(game.bandAbove.signal)
+        #expect(game.bandAbove.headline == "Automatic double")
+        #expect(game.bandAbove.reason == "If only one of you continues, they win 2 points.")
+        #expect(game.answerRow == .automaticAnswers(
+            continue: AnswerContent(label: "Continue", consequence: "Both continue: play for 4 points"),
+            stop: AnswerContent(label: "Stop", consequence: "Both stop: draw, 1 point each")))
+        #expect(game.prompt == "Your choice is private. Automatic double. If only one of you continues, they win 2 points. "
+                + "Continue: both continue: play for 4 points. Stop: both stop: draw, 1 point each.")
+        #expect(game.isBoardLocked)
+    }
+
+    @Test func afterAnsweringTheReasonLineStaysUnderYourChoiceWhileYouWait() async throws {
+        let game = try await board(Self.automatic(answered: "continue"))
+        #expect(game.bandAbove.eyebrow == "Your choice is private")
+        #expect(game.bandAbove.headline == "Waiting for Black")
+        #expect(game.bandAbove.caption == "You chose Continue")
+        #expect(game.bandAbove.reason == "If only one of you continues, they win 2 points.")
+        #expect(game.bandAbove.spoken == "Your choice is private. Waiting for Black. You chose Continue. "
+                + "If only one of you continues, they win 2 points.")
+        #expect(game.answerRow == .none)
+    }
+
+    @Test func bothContinuingIsTheCaptionUnderTheTurnWithTheCubeDoubled() async throws {
+        let game = try await board(["stake": 4, "automaticOutcome": [
+            "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 2, "proposedStake": 4,
+            "choices": ["white": "continue", "black": "continue"], "outcome": "bothContinued"]])
+        #expect(game.bandAbove.headline == "Your move")
+        #expect(game.bandAbove.caption == "Both continued")
+        #expect(game.cube?.stake == 4)
+    }
+
+    private static func automatic(answered: String?) -> [String: Any] {
+        ["state": "awaitingAutomatic", "stake": 2, "legalMoves": [[String: String]](),
+         "pendingAutomatic": ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 2, "proposedStake": 4,
+                              "yourAnswer": answered.map { $0 as Any } ?? NSNull()]]
+    }
+
+    // MARK: The band above keeps its height (local-game#C30 via online-game#C40)
+
+    @Test func everyTallestBandTheOnlineBoardShowsIsAmongTheContentsItReserves() async throws {
+        // Each tallest kind of band, by the lines it holds, is one the board's reserve lays out at least as long.
+        func lines(_ band: BandAboveContent) -> [Bool] {
+            [band.eyebrow != nil, band.caption != nil, band.reason != nil, band.note != nil]
+        }
+        func captionLines(_ band: BandAboveContent) -> Int {
+            band.caption?.split(separator: "\n").count ?? 0
+        }
+        func isReserved(_ game: OnlineGame) -> Bool {
+            let band = game.bandAbove
+            return game.reservedBands.contains { reserved in
+                lines(reserved) == lines(band) && reserved.headline.count >= band.headline.count
+                    && captionLines(reserved) >= captionLines(band)
+                    && (reserved.note?.count ?? 0) >= (band.note?.count ?? 0)
+            }
+        }
+        let offline = try await boardAndService()
+        offline.service.failing = true
+        await offline.game.refresh()
+        #expect(isReserved(offline.game), "Offline")
+        let finished = try await board(try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0]))
+        #expect(isReserved(finished), "A result between games")
+        let answered = try await board(Self.automatic(answered: "stop"))
+        #expect(isReserved(answered), "An answered automatic double")
+        let waiting = try await board(try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0],
+                                                       ready: ["white": true, "black": false]))
+        #expect(isReserved(waiting), "Waiting for your opponent")
+        let conceded = try await board(try matchOver([:], winner: "black", concession: true))
+        #expect(isReserved(conceded), "A conceded match")
+        // Your turn after Black took your double, in check, after a declined draw offer and with both continuing.
+        let (turn, service) = try await boardAndService(seat: "white", Self.offered)
+        service.game = try screenSnapshot(seat: "white", [
+            "revision": 2, "stake": 8, "nextDoubler": "black", "inCheck": true, "offerDrawAvailable": false,
+            "automaticOutcome": ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 4,
+                                 "proposedStake": 8, "choices": ["white": "continue", "black": "continue"],
+                                 "outcome": "bothContinued"],
+        ])
+        await turn.refresh(polling: true)
+        #expect(turn.bandAbove.caption == "Check\nDraw declined.\nBlack took 8\nBoth continued")
+        #expect(isReserved(turn), "A turn with all four of its captions")
+        // A rejected action between games: while you're ready, only Leave match can be sent, and whatever made it
+        // stale ends the wait, so the notice never shows over Waiting for your opponent.
+        let (rejected, rejecting) = try await boardAndService()
+        rejecting.rejecting = true
+        rejecting.game = try screenSnapshot(seat: "white", try betweenGames(
+            Self.blackResigned.merging(["revision": 2]) { $1 }, award: ["white": 2, "black": 0],
+            ready: ["white": false, "black": true]))
+        rejected.tap(Square("e2")!)
+        await rejected.move(to: Square("e4")!)
+        #expect(rejected.bandAbove.caption == "Action not applied.")
+        #expect(isReserved(rejected), "A rejected action between games")
+    }
+
+    // MARK: Helpers
+
+    /// A board on this phone's seat, current with the service, from the contract's playing snapshot and overrides.
+    private func board(seat: String = "white", _ overrides: [String: Any] = [:],
+                       action: [String: Any]? = nil) async throws -> OnlineGame {
+        try await boardAndService(seat: seat, overrides, action: action).game
+    }
+
+    /// The board and the service behind it, to change what the service says next.
+    private func boardAndService(seat: String = "white", _ overrides: [String: Any] = [:],
+                                 action: [String: Any]? = nil) async throws -> (game: OnlineGame, service: ScreenTransport) {
+        let transport = ScreenTransport(game: try screenSnapshot(seat: seat, overrides))
+        if let action { transport.actionGame = try screenSnapshot(seat: seat, overrides.merging(action) { $1 }) }
+        let match = try #require(transport.game["match"] as? [String: Any])
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport),
+                              matchID: try #require(match["id"] as? String), playerToken: "private-seat",
+                              pendingStore: ScreenPendingStore())
+        await game.refresh()
+        return (game, transport)
+    }
+
+    /// Overrides that end the game between games of the contract's match, with its award as the match score.
+    private func betweenGames(_ overrides: [String: Any], award: [String: Int],
+                              ready: [String: Bool] = ["white": false, "black": false]) throws -> [String: Any] {
+        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+        match["scoreHalfPoints"] = award
+        match["ready"] = ready
+        match["result"] = NSNull()
+        return overrides.merging(["state": "betweenGames", "match": match]) { $1 }
+    }
+
+    /// Overrides that end the contract's match: the winner reaching the target, or by concession.
+    private func matchOver(_ overrides: [String: Any], winner: String, concession: Bool = false) throws -> [String: Any] {
+        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+        match["scoreHalfPoints"] = ["white": winner == "white" ? 30 : 0, "black": winner == "black" ? 30 : 0]
+        match["ready"] = NSNull()
+        match["result"] = ["reason": concession ? "concession" : "targetReached", "winner": winner]
+        if concession { match["scoreHalfPoints"] = ["white": 0, "black": 0] }
+        return overrides.merging(["state": "matchOver", "match": match]) { $1 }
+    }
+}
+
+/// The contract's playing snapshot for a seat, with fields replaced.
+@MainActor func screenSnapshot(seat: String, _ overrides: [String: Any]) throws -> [String: Any] {
+    let url = try #require(Bundle(for: ScreenFixtureBundle.self).url(forResource: "lookup-playing", withExtension: "json"))
+    let fixture = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    let response = try #require(fixture["response"] as? [String: Any])
+    var game = try #require(response["game"] as? [String: Any])
+    game["seat"] = seat
+    for (key, value) in overrides { game[key] = value }
+    return game
+}
+
+private final class ScreenFixtureBundle: NSObject {}
+
+/// The service as the contract describes it: the Player's game on lookup and, for an action, the game it committed.
+/// `failing` makes every request fail as if the phone were offline; `rejecting` refuses actions as stale.
+@MainActor final class ScreenTransport: OnlineTransport {
+    var game: [String: Any]
+    var actionGame: [String: Any]?
+    var failing = false
+    var rejecting = false
+    /// Actions wait for `releaseAction()` before they're answered.
+    var holdingActions = false
+    /// Lookups wait for `releaseLookup()` before they're answered.
+    var holdingLookups = false
+    /// Actions that reached the service.
+    private(set) var actionsReceived = 0
+    private var held: CheckedContinuation<Void, Never>?
+    private var arrival: CheckedContinuation<Void, Never>?
+    private var heldLookup: CheckedContinuation<Void, Never>?
+    private var lookupArrival: CheckedContinuation<Void, Never>?
+
+    init(game: [String: Any]) { self.game = game }
+
+    /// Returns once a held action has reached the service.
+    func actionArrived() async {
+        if held != nil { return }
+        await withCheckedContinuation { arrival = $0 }
+    }
+
+    func releaseAction() {
+        held?.resume()
+        held = nil
+    }
+
+    /// Returns once a held lookup has reached the service.
+    func lookupArrived() async {
+        if heldLookup != nil { return }
+        await withCheckedContinuation { lookupArrival = $0 }
+    }
+
+    func releaseLookup() {
+        holdingLookups = false
+        heldLookup?.resume()
+        heldLookup = nil
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if failing { throw URLError(.notConnectedToInternet) }
+        if request.httpMethod == "POST" { actionsReceived += 1 }
+        if holdingLookups, request.httpMethod == "GET" {
+            await withCheckedContinuation { continuation in
+                heldLookup = continuation
+                lookupArrival?.resume()
+                lookupArrival = nil
+            }
+        }
+        if holdingActions, request.httpMethod == "POST" {
+            await withCheckedContinuation { continuation in
+                held = continuation
+                arrival?.resume()
+                arrival = nil
+            }
+        }
+        let seat = game["seat"] as? String ?? "white"
+        let body: [String: Any]
+        var status = 200
+        if request.httpMethod == "POST" {
+            if rejecting {
+                status = 409
+                body = ["error": "staleRevision"]
+            } else {
+                let committed = actionGame ?? game
+                game = committed
+                body = ["seat": seat, "acceptedRevision": committed["revision"] ?? 0, "game": committed]
+            }
+        } else {
+            body = ["game": game]
+        }
+        return (try JSONSerialization.data(withJSONObject: body),
+                HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    }
+}
+
+final class ScreenPendingStore: OnlinePendingStore {
+    private var pending: OnlineAction?
+    private var cancellationID: String?
+    func cancellation() throws -> String? { cancellationID }
+    func saveCancellation(_ id: String) throws { cancellationID = id }
+    func clearCancellation() throws { cancellationID = nil }
+    func load() throws -> OnlineAction? { pending }
+    func save(_ action: OnlineAction) throws { pending = action }
+    func clear(_ action: OnlineAction) throws { if pending?.actionId == action.actionId { pending = nil } }
+}

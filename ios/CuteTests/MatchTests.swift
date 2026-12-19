@@ -234,17 +234,6 @@ import Testing
         #expect(game.declineEndsMatch == endsMatch)
     }
 
-    @Test(arguments: [
-        (PieceColor.white, 4, false, "Decline: White wins 4 points."),
-        (PieceColor.white, 4, true, "Decline: White wins 4 points and the match."),
-        (PieceColor.black, 1, true, "Decline: Black wins 1 point and the match."),
-    ])
-    func theDeclineTextNamesTheMatchWhenDecliningEndsIt(
-        offerer: PieceColor, stake: Int, endsMatch: Bool, text: String
-    ) {
-        #expect(BoardText.declineEffect(offerer: offerer, stake: stake, endsMatch: endsMatch) == text)
-    }
-
     // MARK: C15
 
     /// Games saved before matches, each opening as the first game of a match.
@@ -366,41 +355,6 @@ import Testing
         #expect(game.position == .opening)
         #expect(game.matchScore == (action == "nextGame" ? MatchScore(white: 5, black: 2) : .zero))
         #expect(try storage.store.load()?.matchScore == game.matchScore)
-    }
-
-    // MARK: Interface text
-
-    /// The match score line, which XCUITest reads only as spoken: a half is shown as ½.
-    @Test(arguments: [
-        (MatchScore.zero, "White 0 points · Black 0 points · first to 15 points",
-         "White 0 points · Black 0 points · first to 15 points"),
-        (MatchScore(white: 1, black: 0.5), "White 1 point · Black ½ point · first to 15 points",
-         "White 1 point · Black half a point · first to 15 points"),
-        (MatchScore(white: 4.5, black: 16), "White 4½ points · Black 16 points · first to 15 points",
-         "White 4 and a half points · Black 16 points · first to 15 points"),
-        (MatchScore(white: 1.5, black: 0), "White 1½ points · Black 0 points · first to 15 points",
-         "White 1 and a half points · Black 0 points · first to 15 points"),
-    ])
-    func theMatchScoreLineShowsBothTotalsAndTheTargetWithTheirUnits(matchScore: MatchScore, shown: String, spoken: String) {
-        #expect(BoardText.matchScore(matchScore, spoken: false) == shown)
-        #expect(BoardText.matchScore(matchScore, spoken: true) == spoken)
-    }
-
-    /// The match result, with totals in the winner's-first order and without units.
-    @Test(arguments: [
-        (MatchScore(white: 16, black: 9), "White wins the match, 16 to 9", "White wins the match, 16 to 9"),
-        (MatchScore(white: 3, black: 15), "Black wins the match, 15 to 3", "Black wins the match, 15 to 3"),
-        (MatchScore(white: 16.5, black: 15), "White wins the match, 16½ to 15",
-         "White wins the match, 16 and a half to 15"),
-        (MatchScore(white: 15, black: 15), "Match drawn, 15 to 15", "Match drawn, 15 to 15"),
-        (MatchScore(white: 15.5, black: 15.5), "Match drawn, 15½ to 15½",
-         "Match drawn, 15 and a half to 15 and a half"),
-        (MatchScore(white: 0.5, black: 64.5), "Black wins the match, 64½ to ½",
-         "Black wins the match, 64 and a half to a half"),
-    ])
-    func theMatchResultNamesTheWinnerAndBothTotals(matchScore: MatchScore, shown: String, spoken: String) {
-        #expect(BoardText.matchResult(matchScore, spoken: false) == shown)
-        #expect(BoardText.matchResult(matchScore, spoken: true) == spoken)
     }
 
     nonisolated static let afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -"

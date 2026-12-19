@@ -58,7 +58,7 @@ final class OnlineJoinUITests: XCTestCase {
         app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "200"
         app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_REPLY"] = try json(joinReply(fresh))
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.textFields["Invite"].exists)
     }
@@ -84,8 +84,8 @@ final class OnlineJoinUITests: XCTestCase {
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
         app.terminate(); app.launch(); app.staticTexts["Pass-and-play"].tap()
         XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
-        board.reveal([app.buttons["New match"], app.buttons["Resign"], app.buttons["Agree draw"], app.buttons["Offer double"]])
-        try app.performAccessibilityAudit()
+        board.reveal([app.buttons["More"], app.buttons["Resign"], app.buttons["Agree draw"], board.cube])
+        try board.auditAccessibility()
     }
 
     @MainActor func testJoinedBoardRemainsVisibleWhenFirstRefreshFails() throws {
@@ -99,11 +99,11 @@ final class OnlineJoinUITests: XCTestCase {
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
         XCTAssertTrue(app.staticTexts["Last confirmed position"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
-        XCTAssertFalse(app.buttons["Offer double"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["cube"].isEnabled)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.staticTexts["Cute"].waitForExistence(timeout: 10))
+        XCTAssertTrue(Home(app).lockup.waitForExistence(timeout: 10))
         app.staticTexts["Pass-and-play"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -113,7 +113,7 @@ final class OnlineJoinUITests: XCTestCase {
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         app.buttons["square-e2"].tap()
         XCTAssertNotEqual(app.buttons["square-e2"].value as? String, "Selected")
-        XCTAssertFalse(app.buttons["Offer double"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["cube"].isEnabled)
         XCTAssertTrue(app.buttons["Retry"].exists)
         try app.performAccessibilityAudit()
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -134,9 +134,9 @@ final class OnlineJoinUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = "online-game-C2-C32-waiting"; screenshot.lifetime = .keepAlways; add(screenshot)
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts["Stake: 1 point"].exists)
-        XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Grace is Black")
+        XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.descendants(matching: .any)["cube"].label, "Doubling cube at 1, free.")
+        XCTAssertEqual(app.staticTexts["strip-black"].label, "Grace is Black, 0 points")
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         try BoardRobot().auditAccessibility()
     }
@@ -150,7 +150,7 @@ final class OnlineJoinUITests: XCTestCase {
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
         XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Retry"].exists)
-        XCTAssertFalse(app.staticTexts["White to move"].exists)
+        XCTAssertFalse(app.staticTexts["Your move"].exists)
         try app.performAccessibilityAudit()
     }
 
@@ -183,7 +183,7 @@ final class OnlineJoinUITests: XCTestCase {
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].exists)
-        XCTAssertFalse(app.staticTexts["White to move"].exists)
+        XCTAssertFalse(app.staticTexts["Your move"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Join match"].exists)

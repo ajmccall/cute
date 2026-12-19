@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
 
 /**
@@ -35,16 +37,28 @@ class OnlineGameViewModel @AssistedInject constructor(
     private val online = repository.openGame(matchId)
 
     private val state = MutableStateFlow(
-        online.initialGame?.let { OnlineGameState(game = it.game, seat = it.seat) }
-            ?: OnlineGameState()
+        online.initialGame?.let {
+            OnlineGameState(game = it.game, seat = it.seat, took = online.tookIn(it.game))
+        } ?: OnlineGameState()
     )
     val uiState = state.asStateFlow()
     private var generation = 0L
     private var refreshSequence = 0L
-    private var pending: OnlineAction? = online.pendingAction
+    private var pending: OnlineAction? = null
+        set(value) {
+            field = value
+            state.update { it.copy(unconfirmedMove = value?.asMove()) }
+        }
     private var rejectedQueueMove = false
 
+    /**
+     * The revision a rejected action was first said over: it is said until the game moves on
+     * from there (online-game#C38).
+     */
+    private var rejectedAt: Long? = null
+
     init {
+        pending = online.pendingAction
         if (pending != null) sendPending()
     }
 
@@ -53,6 +67,7 @@ class OnlineGameViewModel @AssistedInject constructor(
         state.value.game == game
 
     private fun clearNotices(connection: Connection? = null) {
+        rejectedAt = null
         state.update {
             it.copy(
                 connection = connection ?: it.connection,
@@ -388,14 +403,15 @@ class OnlineGameViewModel @AssistedInject constructor(
                                 reply.code == "actionIdReused" -> {
                                 online.savePendingAction(null)
                                 pending = null
+                                // Said over the position as it was, while the game is checked.
                                 if (action.kind == "queueMove") {
                                     rejectedQueueMove = true
-                                    clearNotices(connection = Connection.Disconnected)
+                                    clearNotices(connection = Connection.Checking)
                                 } else {
+                                    rejected(true)
                                     state.update {
                                         it.copy(
-                                            connection = Connection.Disconnected,
-                                            actionRejected = true,
+                                            connection = Connection.Checking,
                                             queueMoveTooLate = false
                                         )
                                     }
@@ -419,6 +435,11 @@ class OnlineGameViewModel @AssistedInject constructor(
         }
     }
 
+    private fun rejected(rejected: Boolean) {
+        rejectedAt = null
+        state.update { it.copy(actionRejected = rejected) }
+    }
+
     private suspend fun accept(reply: ServiceReply.Game, fromLookup: Boolean) {
         if (!online.publish(reply, fromLookup)) {
             if (state.value.connection != Connection.Current) {
@@ -433,19 +454,49 @@ class OnlineGameViewModel @AssistedInject constructor(
                 reply.game.position?.sideToMove == reply.seat &&
                 !reply.game.offerDrawAvailable
             val tooLate = queueRejected && declinedOwnTurn
+            if (queueRejected) rejected(!tooLate)
+            if (state.value.actionRejected) {
+                val at = rejectedAt
+                when {
+                    at == null -> rejectedAt = reply.game.revision
+                    reply.game.revision > at -> rejected(false)
+                }
+            }
             state.update {
                 it.copy(
                     game = reply.game,
                     seat = reply.seat,
                     connection = Connection.Current,
-                    actionRejected = if (queueRejected) !tooLate else it.actionRejected,
                     queueMoveTooLate = if (queueRejected) {
                         tooLate
                     } else {
                         it.queueMoveTooLate && declinedOwnTurn
-                    }
+                    },
+                    took = tookAfter(it, reply.game)
                 )
             }
+            online.rememberTook(reply.game, state.value.took)
+        }
+    }
+
+    /**
+     * Who took the last double once [game] replaces what [old] showed: a take this phone saw
+     * happen, from an offer to the same position at twice the stake, kept until the position
+     * changes.
+     */
+    private fun tookAfter(old: OnlineGameState, game: Snapshot): Took? {
+        val previous = old.game ?: return null
+        val taker = game.nextDoubler
+        if (game.state != Snapshot.State.Playing || game.position != previous.position) {
+            return null
+        }
+        return if (previous.state == Snapshot.State.AwaitingDouble &&
+            taker != null &&
+            game.stake == previous.stake * 2
+        ) {
+            Took(taker, game.stake)
+        } else {
+            old.took?.takeIf { it.stake == game.stake }
         }
     }
 }
@@ -455,8 +506,23 @@ data class OnlineGameState(
     val seat: Side? = null,
     val connection: Connection = Connection.Checking,
     val actionRejected: Boolean = false,
-    val queueMoveTooLate: Boolean = false
-)
+    val queueMoveTooLate: Boolean = false,
+    /**
+     * The move this phone sent that the service hasn't confirmed: marked on the board as not
+     * confirmed, never shown as played (online-game#C38). A queued move is private and never
+     * marked.
+     */
+    val unconfirmedMove: Move? = null,
+    /**
+     * Who took the last double and at what stake, from the take this phone saw until the next
+     * move, through Home and back (online-game#C10). Not saved: a phone that didn't see the
+     * take, or was relaunched since, doesn't show it.
+     */
+    val took: Took? = null
+) {
+    /** Whether there is a board to show: a confirmed position and this phone's Seat. */
+    val hasBoard: Boolean get() = game?.position != null && seat != null
+}
 
 enum class Connection {
     Checking,
@@ -468,3 +534,7 @@ enum class Connection {
     Cancelled,
     SignedOut
 }
+
+/** The move this action sends, or null for any other action, a queued move included. */
+private fun OnlineAction.asMove(): Move? =
+    if (kind == "move") Move(Square.of(from), Square.of(to)) else null

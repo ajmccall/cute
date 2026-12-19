@@ -32,6 +32,9 @@ class HomePreservationTest {
 
     @After fun cleanUp() = board.cleanUp()
 
+    /** The app's one repository, as Hilt keeps it, for the whole of each test. */
+    private val repository by lazy { FileGameRepository(board.gameFile, Dispatchers.IO) }
+
     private fun launch() {
         board.enableAccessibilityChecks()
         rule.setContent {
@@ -39,18 +42,15 @@ class HomePreservationTest {
                 CuteNavigation(
                     local = {
                         BoardRoute(
-                            remember {
-                                LocalGameViewModel(
-                                    FileGameRepository(board.gameFile, Dispatchers.IO)
-                                )
-                            }
+                            viewModel = remember { LocalGameViewModel(repository) },
+                            onHome = {}
                         )
                     },
                     online = { _, _, up ->
                         OnlineEntryScreen(OnlineEntryState.SignedOut(), onUp = up)
                     },
                     name = {},
-                    game = {}
+                    game = { _, _ -> }
                 )
             }
         }
@@ -60,15 +60,22 @@ class HomePreservationTest {
         rule.onNodeWithText(text).performScrollTo().performClick()
     }
 
+    /** The system's edge-swipe Back, the gesture itself, from the board to Home. */
     private fun nativeBack() {
         nativeBackGesture()
         board.awaitText("Pass-and-play")
     }
 
+    /** Back through the activity's dispatcher, where the gesture isn't what's under test. */
+    private fun back() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        board.awaitText("Pass-and-play")
+    }
+
     private fun visitOtherMode() {
         choose("Online play")
-        rule.onNodeWithText("Sign in with Google").assertExists()
-        nativeBack()
+        board.awaitText("Sign in with Google")
+        back()
         choose("Pass-and-play")
     }
 
@@ -91,15 +98,14 @@ class HomePreservationTest {
         board.awaitText("Black to move")
         board.assertSquare("e4", "e4, White pawn")
         board.assertSquare("e2", "e2, Empty")
-        rule.onNodeWithTag("matchScore").assertTextEquals(
-            "White 3 points · Black 5 points · first to 15 points"
-        )
-        rule.onNodeWithText("Stake: 1 point").assertExists()
+        rule.onNodeWithTag("matchScore").assertTextEquals("Match to 15 · White 3 · Black 5")
+        rule.onNodeWithContentDescription("Doubling cube at 1, free.").assertExists()
         rule.onNodeWithTag("captures-White")
             .assertContentDescriptionEquals("Captured by White: 1 pawn")
         rule.onNodeWithTag("captures-Black")
             .assertContentDescriptionEquals("Captured by Black: 1 queen")
-        rule.onNodeWithText("Automatic doubles").performScrollTo().assertIsOn()
+        board.openMore()
+        board.automaticDoubles().assertIsOn()
     }
 
     @Test fun bothAutomaticAnswerStepsSurviveHomeWithoutRevealingFirstAnswer() {
@@ -109,43 +115,68 @@ class HomePreservationTest {
         choose("Pass-and-play")
         board.awaitText("White to move")
         board.tap("e2", "e4")
-        board.awaitText("White, continue at 2 points?")
+        board.awaitStatus(prompt("White"))
         rule.onNodeWithContentDescription("Navigate up").performClick()
         visitOtherMode()
-        board.awaitText("White, continue at 2 points?")
+        board.awaitStatus(prompt("White"))
         board.assertSquare("e4", "e4, White pawn")
         choose("Stop")
-        board.awaitText("Black, continue at 2 points?")
+        board.awaitStatus(prompt("Black"))
         nativeBack()
         visitOtherMode()
-        board.awaitText("Black, continue at 2 points?")
+        board.awaitStatus(prompt("Black"))
         rule.onNodeWithText("White stopped", substring = true).assertDoesNotExist()
         rule.onNodeWithText("White continued", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Continue").assertExists()
         rule.onNodeWithText("Stop").assertExists()
         choose("Continue")
-        board.awaitText("Black wins · Opponent stopped at automatic double")
-        rule.onNodeWithTag("matchScore").assertTextEquals(
-            "White 0 points · Black 1 point · first to 15 points"
-        )
+        board.awaitText("Black wins 1 point")
+        rule.onNodeWithTag("matchScore").assertTextEquals("Match to 15 · White 0 · Black 1")
     }
+
+    /** The automatic double prompt as [responder] hears it, at a stake of 1. */
+    private fun prompt(responder: String) = "$responder, choose privately. Automatic double. " +
+        "If only one of you continues, they win 1 point. " +
+        "Continue: both continue: play for 2 points. " +
+        "Stop: both stop: draw, half a point each."
 
     @Test fun voluntaryOfferSurvivesHomeAndOtherModeUnanswered() {
         launch()
         choose("Pass-and-play")
         board.awaitText("White to move")
-        choose("Offer double")
-        board.awaitText("Black, answer the double")
+        board.offer()
+        board.awaitText("White doubles to 2.")
         rule.onNodeWithContentDescription("Navigate up").performClick()
         visitOtherMode()
-        board.awaitText("Black, answer the double")
-        rule.onNodeWithText("Stake: 1 point").assertExists()
+        board.awaitText("White doubles to 2.")
+        rule.onNodeWithContentDescription(
+            "Doubling cube at 2, in the middle of the board, offered."
+        ).assertExists()
         rule.onNodeWithTag("square-e2").assertContentDescriptionEquals("e2, White pawn")
         rule.onNodeWithText("Take").assertExists()
         rule.onNodeWithText("Decline").assertExists()
-        rule.onNodeWithTag("matchScore").assertTextEquals(
-            "White 0 points · Black 0 points · first to 15 points"
-        )
+        rule.onNodeWithTag("matchScore").assertTextEquals("Match to 15 · White 0 · Black 0")
+    }
+
+    /** "{taker} took {stake}" stays under the turn through Home and back, until the next move. */
+    @Test fun tookCaptionSurvivesHomeUntilTheNextMove() {
+        launch()
+        choose("Pass-and-play")
+        board.awaitText("White to move")
+        board.offer()
+        board.awaitText("White doubles to 2.")
+        choose("Take")
+        board.awaitStatus("White to move. Black took 2.")
+
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        visitOtherMode()
+        board.awaitStatus("White to move. Black took 2.")
+
+        board.tap("e2", "e4")
+        board.awaitStatus("Black to move.")
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        choose("Pass-and-play")
+        board.awaitStatus("Black to move.")
     }
 
     @Test fun unreadableSaveStillFailsSafelyAfterHomeRoundTrip() {

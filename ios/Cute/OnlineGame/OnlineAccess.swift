@@ -389,7 +389,8 @@ import Security
                 // Lookup can still return the previous completed match while a requeue is unresolved.
                 gameState = .pendingJoin(previousPendingStep(previous))
             } else if let snapshot {
-                gameState = .game(try makeGame(snapshot, signIn: confirmedSignIn, generation: g))
+                let earlier: OnlineGame? = if case .game(let game) = previous?.game { game } else { nil }
+                gameState = .game(try makeGame(snapshot, signIn: confirmedSignIn, generation: g, previous: earlier))
             } else {
                 gameState = .none
             }
@@ -454,14 +455,16 @@ import Security
         try? store.clearPendingGameRequests(for: playerKey)
     }
 
-    private func makeGame(_ snapshot: OnlineSnapshot, signIn: OnlineSignIn, generation g: Int) throws -> OnlineGame {
+    private func makeGame(_ snapshot: OnlineSnapshot, signIn: OnlineSignIn, generation g: Int,
+                          previous: OnlineGame? = nil) throws -> OnlineGame {
         let service = OnlineService(baseURL: signIn.endpoint, transport: transport)
         let reply = OnlineGameReply(seat: snapshot.seat, game: snapshot)
         let matchID = snapshot.match.id
         let pendingStore = store.pendingStore(playerKey: signIn.playerKey, matchID: matchID)
         let playerKey = signIn.playerKey
         return OnlineGame(service: service, matchID: matchID, playerToken: signIn.playerToken,
-                          pendingStore: pendingStore, initialReply: reply, hasUnresolvedAction: try pendingStore.load() != nil,
+                          pendingStore: pendingStore, initialReply: reply, previous: previous,
+                          hasUnresolvedAction: try pendingStore.load() != nil,
                           onInvalidCredential: { [weak self] in self?.invalidCredential(from: g) },
                           onRemoved: { [weak self] code in
                               self?.gameRemoved(matchID: matchID, playerKey: playerKey, code: code, generation: g)

@@ -3,9 +3,13 @@ package md.alasdair.cute.onlinegame
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -133,11 +137,12 @@ class HomeOnlinePreservationTest {
                 CuteNavigation(
                     local = {
                         BoardRoute(
-                            remember {
+                            viewModel = remember {
                                 LocalGameViewModel(
                                     FileGameRepository(board.gameFile, Dispatchers.IO)
                                 )
-                            }
+                            },
+                            onHome = {}
                         )
                     },
                     online = { resume, chooseName, up ->
@@ -148,7 +153,7 @@ class HomeOnlinePreservationTest {
                         val model = remember { OnlineNameViewModel(repository) }
                         OnlineNameRoute(done, model)
                     },
-                    game = { _ ->
+                    game = { _, _ ->
                         val destination = remember { OnlineGameSeatViewModel(repository) }
                         val state by destination.uiState.collectAsStateWithLifecycle()
                         val matchId = (state as? OnlineEntryState.Ready)?.matchId
@@ -158,7 +163,8 @@ class HomeOnlinePreservationTest {
                             OnlineGameScreen(
                                 model,
                                 onCancel = destination::cancelWaiting,
-                                onJoinNew = destination::joinAnother
+                                onJoinNew = destination::joinAnother,
+                                onHome = {}
                             )
                         } else {
                             OnlineEntryScreen(
@@ -205,7 +211,7 @@ class HomeOnlinePreservationTest {
     private fun visitLocal() {
         rule.onNodeWithText("Pass-and-play").performClick()
         await("Black to move")
-        rule.onNodeWithText("White 3 points · Black 5 points · first to 15 points").assertExists()
+        rule.onNodeWithTag("matchScore").assertTextEquals("Match to 15 · White 3 · Black 5")
         rule.onNodeWithTag("square-e4").assertContentDescriptionEquals("e4, White pawn")
         rule.onNodeWithContentDescription("Navigate up").performClick()
     }
@@ -228,7 +234,7 @@ class HomeOnlinePreservationTest {
     }
 
     @Test fun liveSeatSurvivesHomeAndForegroundRefresh() {
-        roundTrip("White to move")
+        roundTrip("Your move")
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         response.set(fixtureResponse("move-accepted.json"))
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
@@ -245,9 +251,46 @@ class HomeOnlinePreservationTest {
                 .put("awardHalfPoints", JSONObject().put("white", 2).put("black", 0))
         )
         response.set(json.withFirstGameAward())
-        roundTrip("White wins · Double declined")
-        rule.onNodeWithText("White earns 1 point.").assertExists()
+        roundTrip("You win 1 point")
+        rule.onNodeWithTag("status")
+            .assertContentDescriptionEquals(
+                "Game over. You win 1 point. Black declined your double. " +
+                    "Grace not ready, Ada not ready."
+            )
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+    }
+
+    /** "{side} took {stake}" stays under the turn through Home and back, until the next move. */
+    @Test fun tookCaptionSurvivesHomeUntilTheNextMove() {
+        val offered = fixtureResponse("lookup-playing.json")
+        offered.getJSONObject("game").put("state", "awaitingDouble").put("revision", 2).put(
+            "pendingDouble",
+            JSONObject().put("offerer", "white").put("responder", "black")
+        )
+        val taken = JSONObject(offered.toString())
+        taken.getJSONObject("game").put("state", "playing").put("revision", 3).put("stake", 2)
+            .put("nextDoubler", "black").put("pendingDouble", JSONObject.NULL)
+        response.set(offered)
+        launch()
+        openGame()
+        board.awaitStatus("Waiting for Black. You doubled to 2.")
+        response.set(taken)
+        rule.waitUntil(10_000) {
+            runCatching { board.status().assertContentDescriptionEquals(TOOK) }.isSuccess
+        }
+
+        homeViaEntry()
+        visitLocal()
+        openGame()
+        board.awaitStatus(TOOK)
+
+        val moved = fixtureResponse("move-accepted.json")
+        moved.getJSONObject("game").put("revision", 4).put("stake", 2).put("nextDoubler", "black")
+        response.set(moved)
+        rule.waitUntil(10_000) {
+            runCatching { board.status().assertContentDescriptionEquals("Black to move.") }
+                .isSuccess
+        }
     }
 
     @Test fun pendingDoubleSurvivesUpAndBackWithoutAnswering() {
@@ -258,10 +301,12 @@ class HomeOnlinePreservationTest {
             JSONObject().put("offerer", "white").put("responder", "black")
         )
         response.set(json)
-        roundTrip("Black, answer the double")
+        roundTrip("White doubles to 2.")
         rule.onNodeWithText("Take").assertExists()
         rule.onNodeWithText("Decline").assertExists()
-        rule.onNodeWithText("Stake: 1 point").assertExists()
+        rule.onNodeWithTag("cube").assertContentDescriptionEquals(
+            "Doubling cube at 2, in the middle of the board, offered."
+        )
     }
 
     @Test fun unresolvedActionSurvivesHomeAndChecksOriginalRequestOnReturn() {
@@ -278,11 +323,12 @@ class HomeOnlinePreservationTest {
         }
         launch()
         openGame()
-        await("White to move")
+        await("Your move")
         rule.onNodeWithTag("square-e2").performClick()
         rule.onNodeWithTag("square-e4").performClick()
         await("Retry")
-        rule.onNodeWithText("Last confirmed position").assertExists()
+        rule.onNodeWithTag("status")
+            .assert(hasContentDescription("Last confirmed position", substring = true))
         homeViaEntry()
         visitLocal()
         offline.set(true)
@@ -301,7 +347,7 @@ class HomeOnlinePreservationTest {
     @Test fun disconnectedReturnKeepsSeatAndAllowsRetry() {
         launch()
         openGame()
-        await("White to move")
+        await("Your move")
         homeViaEntry()
         offline.set(true)
         rule.onNodeWithText("Online play").performClick()
@@ -312,18 +358,21 @@ class HomeOnlinePreservationTest {
         rule.onNodeWithText("Retry").performClick()
         await("Resume online match")
         rule.onNodeWithText("Resume online match").performClick()
-        await("White to move")
-        rule.onNodeWithText("Offer double").assertExists()
+        await("Your move")
+        rule.onNodeWithTag("cube").assertHasClickAction()
     }
 
     @Test fun pendingAutomaticDecisionSurvivesHomeAndLocalPlay() {
         response.set(fixtureResponse("automatic-triggered.json"))
         roundTrip("Automatic double")
-        rule.onNodeWithText("Continue for 2 points?").assertExists()
+        rule.onNodeWithText("Both continue: play for 2 points").assertExists()
         rule.onNodeWithText("Continue").assertExists()
         rule.onNodeWithText("Stop").assertExists()
-        rule.onNodeWithText("Offer double").assertDoesNotExist()
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithTag("cube")
+            .assertContentDescriptionEquals(
+                "Doubling cube at 1, free, about to double automatically."
+            )
+        rule.onNodeWithText("Join another match").assertDoesNotExist()
         back()
         await("Resume online match")
         rule.onNodeWithText("Join match").assertDoesNotExist()
@@ -337,13 +386,18 @@ class HomeOnlinePreservationTest {
         homeViaEntry()
         rule.onNodeWithText("Pass-and-play").performClick()
         await("Black to move")
-        rule.onNodeWithText("Automatic doubles").performScrollTo().performClick()
-        rule.onNodeWithText("Automatic doubles").performScrollTo().assertIsOn()
+        rule.onNodeWithText("More").performScrollTo().performClick()
+        rule.onNodeWithText("Automatic doubles").performClick()
+        rule.onNodeWithText("Automatic doubles").assertIsOn()
+        rule.onNodeWithText("Done").performClick()
         rule.onNodeWithContentDescription("Navigate up").performClick()
         openGame()
         await("Automatic double")
         rule.onNodeWithText("Continue").assertExists()
-        rule.onNodeWithText("Stake: 1 point").assertExists()
+        rule.onNodeWithTag("cube")
+            .assertContentDescriptionEquals(
+                "Doubling cube at 1, free, about to double automatically."
+            )
     }
 
     @Test fun ownConfirmedAnswerSurvivesHomeWithoutRevealingTheOpponent() {
@@ -353,8 +407,11 @@ class HomeOnlinePreservationTest {
             .put("yourAnswer", "stop")
         response.set(answered)
 
-        roundTrip("You chose Stop.")
-        rule.onNodeWithText("Waiting for your opponent to answer.").assertExists()
+        roundTrip("Waiting for Black")
+        rule.onNodeWithTag("status").assertContentDescriptionEquals(
+            "Your choice is private. Waiting for Black. You chose Stop. " +
+                "If only one of you continues, they win 1 point."
+        )
         rule.onNodeWithText("White chose Continue.").assertDoesNotExist()
         rule.onNodeWithText("Continue").assertDoesNotExist()
     }
@@ -377,9 +434,11 @@ class HomeOnlinePreservationTest {
             )
         response.set(resolved.withFirstGameAward())
 
-        roundTrip("White chose Continue. Black chose Stop.")
-        rule.onNodeWithText("White wins · Opponent stopped at automatic double").assertExists()
-        rule.onNodeWithText("White earns 1 point.").assertExists()
+        roundTrip("You win 1 point")
+        rule.onNodeWithTag("status").assertContentDescriptionEquals(
+            "Game over. You win 1 point. Automatic double: you continued, Black stopped. " +
+                "Grace not ready, Ada not ready."
+        )
     }
 
     @Test fun aDecisionLeftInTheBackgroundPicksUpTheOtherAnswerOnReturn() {
@@ -404,9 +463,11 @@ class HomeOnlinePreservationTest {
         response.set(continued)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
 
-        await("White chose Continue. Black chose Continue.")
-        rule.onNodeWithText("Play continues for 2 points.").assertExists()
-        rule.onNodeWithText("Stake: 2 points").assertExists()
+        await("Black to move")
+        rule.onNodeWithTag(
+            "status"
+        ).assertContentDescriptionEquals("Black to move. Both continued.")
+        rule.onNodeWithTag("cube").assertContentDescriptionEquals("Doubling cube at 2, free.")
     }
 
     @Test fun pendingJoinSurvivesHomeWithoutAskingForInviteAgain() {
@@ -427,5 +488,9 @@ class HomeOnlinePreservationTest {
         rule.onNodeWithText("Resume online match").performClick()
         await("Waiting for an opponent")
         rule.onNodeWithText("Cancel waiting").assertExists()
+    }
+
+    private companion object {
+        const val TOOK = "Your move. Black took 2."
     }
 }

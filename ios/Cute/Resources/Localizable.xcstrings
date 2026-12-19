@@ -1,10 +1,13 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Cute": {
+    "Chess Up to 11": {
       "extractionState": "manual"
     },
-    "Chess Up To Eleven": {
+    "Home": {
+      "extractionState": "manual"
+    },
+    "Choose how to play": {
       "extractionState": "manual"
     },
     "Pass-and-play": {
@@ -16,16 +19,10 @@
     "Two players on separate phones using the same Wi-Fi.": {
       "extractionState": "manual"
     },
-    "Join match": {
-      "extractionState": "manual"
-    },
     "Waiting for an opponent": {
       "extractionState": "manual"
     },
     "Cancel waiting": {
-      "extractionState": "manual"
-    },
-    "Join another match": {
       "extractionState": "manual"
     },
     "Your waiting game was cancelled.": {
@@ -40,60 +37,6 @@
     "Online play": {
       "extractionState": "manual"
     },
-    "Resume online match": {
-      "extractionState": "manual"
-    },
-    "You %@ · Opponent %@ · First to %lld": {
-      "extractionState": "manual"
-    },
-    "You: %@. Opponent: %@. First to %@.": {
-      "extractionState": "manual"
-    },
-    "You are %@": {
-      "extractionState": "manual"
-    },
-    "You won the match": {
-      "extractionState": "manual"
-    },
-    "You lost the match": {
-      "extractionState": "manual"
-    },
-    "Match drawn": {
-      "extractionState": "manual"
-    },
-    "You won by concession": {
-      "extractionState": "manual"
-    },
-    "You conceded the match": {
-      "extractionState": "manual"
-    },
-    "%@ ready": {
-      "extractionState": "manual"
-    },
-    "%@ not ready": {
-      "extractionState": "manual"
-    },
-    "Waiting for your opponent": {
-      "extractionState": "manual"
-    },
-    "Resign game": {
-      "extractionState": "manual"
-    },
-    "Resign this game?": {
-      "extractionState": "manual"
-    },
-    "Your opponent earns %@.": {
-      "extractionState": "manual"
-    },
-    "Leave match": {
-      "extractionState": "manual"
-    },
-    "Leave this match?": {
-      "extractionState": "manual"
-    },
-    "You will lose the match. No points are awarded for an unfinished game.": {
-      "extractionState": "manual"
-    },
     "Checking game…": {
       "extractionState": "manual"
     },
@@ -106,63 +49,11 @@
     "Last confirmed position": {
       "extractionState": "manual"
     },
-    "This match is no longer available.": {
-      "extractionState": "manual"
-    },
     "Action not applied.": {
-      "extractionState": "manual"
-    },
-    "Waiting for %@ to answer the double": {
       "extractionState": "manual"
     },
     "Automatic double": {
       "extractionState": "manual"
-    },
-    "Continue for %@?": {
-      "extractionState": "manual"
-    },
-    "You chose %@.": {
-      "extractionState": "manual"
-    },
-    "Waiting for your opponent to answer.": {
-      "extractionState": "manual"
-    },
-    "White chose %@. Black chose %@.": {
-      "extractionState": "manual"
-    },
-    "Play continues for %@.": {
-      "extractionState": "manual"
-    },
-    "If both continue, play for %@.": {
-      "extractionState": "manual"
-    },
-    "If only one continues, they win %@.": {
-      "extractionState": "manual"
-    },
-    "If both stop, it’s a draw and each earns %@.": {
-      "extractionState": "manual"
-    },
-    "%@, continue at %@?": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@, continue at %2$@?"
-          }
-        }
-      }
-    },
-    "If both continue, play for %@. If only one continues, they win %@. If both stop, it’s a draw and each earns %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If both continue, play for %1$@. If only one continues, they win %2$@. If both stop, it’s a draw and each earns %3$@."
-          }
-        }
-      }
     },
     "Automatic doubles": {
       "extractionState": "manual"
@@ -171,12 +62,6 @@
       "extractionState": "manual"
     },
     "Stop": {
-      "extractionState": "manual"
-    },
-    "Opponent stopped at automatic double": {
-      "extractionState": "manual"
-    },
-    "Both stopped at automatic double": {
       "extractionState": "manual"
     },
     "%@ ahead by %lld in material": {
@@ -192,17 +77,6 @@
     },
     "%@ bishop": {
       "extractionState": "manual"
-    },
-    "%@ earns %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ earns %2$@."
-          }
-        }
-      }
     },
     "%@ king": {
       "extractionState": "manual"
@@ -222,31 +96,6 @@
     "%@ to move": {
       "extractionState": "manual"
     },
-    "%@ to move · Check": {
-      "extractionState": "manual"
-    },
-    "%@ wins the match, %@ to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ wins the match, %2$@ to %3$@"
-          }
-        }
-      }
-    },
-    "%@ wins · %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ wins · %2$@"
-          }
-        }
-      }
-    },
     "%@, %@": {
       "extractionState": "manual",
       "localizations": {
@@ -257,9 +106,6 @@
           }
         }
       }
-    },
-    "%@, answer the double": {
-      "extractionState": "manual"
     },
     "%lld": {
       "comment": "A match total that is a whole number of points, without its unit, as it appears in the match result: the 15 and the 9 in “White wins the match, 15 to 9”. The number is formatted for the locale.",
@@ -449,19 +295,10 @@
     "Agree draw": {
       "extractionState": "manual"
     },
-    "Agreement": {
-      "extractionState": "manual"
-    },
     "Bishop": {
       "extractionState": "manual"
     },
     "Black": {
-      "extractionState": "manual"
-    },
-    "Cancel": {
-      "extractionState": "manual"
-    },
-    "Captured by %@:": {
       "extractionState": "manual"
     },
     "Captured by %@: %@": {
@@ -481,62 +318,16 @@
     "Change not saved.": {
       "extractionState": "manual"
     },
-    "Checkmate": {
-      "extractionState": "manual"
-    },
-    "Chessboard": {
-      "extractionState": "manual"
-    },
-    "Confirm": {
-      "extractionState": "manual"
-    },
     "Couldn’t open the saved game.": {
       "extractionState": "manual"
     },
     "Decline": {
       "extractionState": "manual"
     },
-    "Decline: %@ wins %@ and the match.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Decline: %1$@ wins %2$@ and the match."
-          }
-        }
-      }
-    },
-    "Decline: %@ wins %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Decline: %1$@ wins %2$@."
-          }
-        }
-      }
-    },
     "Do both players agree to a draw?": {
       "extractionState": "manual"
     },
-    "Double declined": {
-      "extractionState": "manual"
-    },
-    "Draw · %@": {
-      "extractionState": "manual"
-    },
-    "Each player earns %@.": {
-      "extractionState": "manual"
-    },
-    "Either player can offer": {
-      "extractionState": "manual"
-    },
     "Empty": {
-      "extractionState": "manual"
-    },
-    "Insufficient material": {
       "extractionState": "manual"
     },
     "Knight": {
@@ -556,9 +347,6 @@
         }
       }
     },
-    "Maximum stake reached": {
-      "extractionState": "manual"
-    },
     "New match": {
       "extractionState": "manual"
     },
@@ -566,9 +354,6 @@
       "extractionState": "manual"
     },
     "Offer double": {
-      "extractionState": "manual"
-    },
-    "Only %@ can offer": {
       "extractionState": "manual"
     },
     "Opens the saved game again": {
@@ -589,9 +374,6 @@
     "Resign as %@?": {
       "extractionState": "manual"
     },
-    "Resignation": {
-      "extractionState": "manual"
-    },
     "Retry": {
       "extractionState": "manual"
     },
@@ -604,31 +386,11 @@
     "Selected": {
       "extractionState": "manual"
     },
-    "Stake: %@": {
-      "extractionState": "manual"
-    },
-    "Stalemate": {
-      "extractionState": "manual"
-    },
     "Take": {
-      "extractionState": "manual"
-    },
-    "Take: play for %@.": {
       "extractionState": "manual"
     },
     "White": {
       "extractionState": "manual"
-    },
-    "White %@ · Black %@ · first to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "White %1$@ · Black %2$@ · first to %3$@"
-          }
-        }
-      }
     },
     "a half": {
       "comment": "A match total of exactly half a point, without its unit, as VoiceOver speaks it in the match result: “a half” in “White wins the match, 15 to a half”. Shown on screen as “½”.",
@@ -644,10 +406,6 @@
     },
     "½ point": {
       "comment": "Half a point with its unit, as shown in a match total or a point award: “Each player earns ½ point.” VoiceOver speaks “half a point”.",
-      "extractionState": "manual"
-    },
-    "×%lld": {
-      "comment": "How many pieces of one kind a player has captured, shown beside that piece’s icon: “×2”.",
       "extractionState": "manual"
     },
     "Sign in with Google": {
@@ -703,6 +461,12 @@
         }
       }
     },
+    "You": {
+      "extractionState": "manual"
+    },
+    "You, %@": {
+      "extractionState": "manual"
+    },
     "%@ is %@": {
       "extractionState": "manual",
       "localizations": {
@@ -714,7 +478,286 @@
         }
       }
     },
-    "Agreed draw": {
+    "%@ to answer": {
+      "extractionState": "manual"
+    },
+    "%@ doubles to %lld.": {
+      "extractionState": "manual"
+    },
+    "%@, choose privately": {
+      "extractionState": "manual"
+    },
+    "If only one of you continues, they win %@.": {
+      "extractionState": "manual"
+    },
+    "%@ wins %@": {
+      "extractionState": "manual"
+    },
+    "Draw: %@ each": {
+      "extractionState": "manual"
+    },
+    "%@ wins": {
+      "extractionState": "manual"
+    },
+    "%@ resigned.": {
+      "extractionState": "manual"
+    },
+    "%@ declined the double.": {
+      "extractionState": "manual"
+    },
+    "Automatic double: %@ continued, %@ stopped.": {
+      "extractionState": "manual"
+    },
+    "Automatic double: you both stopped.": {
+      "extractionState": "manual"
+    },
+    "%@ reaches %@ of %lld.": {
+      "extractionState": "manual"
+    },
+    "%@ reaches %@.": {
+      "extractionState": "manual"
+    },
+    "%@ wins the match": {
+      "extractionState": "manual"
+    },
+    "Cancel: keep the pawn on %@": {
+      "extractionState": "manual"
+    },
+    "Match to %@. White %@, Black %@.": {
+      "extractionState": "manual"
+    },
+    "Play for %@": {
+      "extractionState": "manual"
+    },
+    "%@ wins %@ and the match": {
+      "extractionState": "manual"
+    },
+    "Both continue: play for %@": {
+      "extractionState": "manual"
+    },
+    "Both stop: draw, %@ each": {
+      "extractionState": "manual"
+    },
+    "free": {
+      "extractionState": "manual"
+    },
+    "on %@'s side": {
+      "extractionState": "manual"
+    },
+    "Doubling cube at %lld, %@, about to double automatically.": {
+      "extractionState": "manual"
+    },
+    "Doubling cube at %lld, %@.": {
+      "extractionState": "manual"
+    },
+    "Double-tap, or drag it onto the board, to double to %lld.": {
+      "extractionState": "manual"
+    },
+    "Double-tap the cube, or drag it to your strip, to take. Drag it back to %@ to decline.": {
+      "extractionState": "manual"
+    },
+    "%@ took %lld": {
+      "extractionState": "manual"
+    },
+    "Final stake %lld, shared: %@ each.": {
+      "extractionState": "manual"
+    },
+    "Final stake %lld, to %@.": {
+      "extractionState": "manual"
+    },
+    "%@ wins %@ and the match.": {
+      "extractionState": "manual"
+    },
+    "%@ wins %@ and the game.": {
+      "extractionState": "manual"
+    },
+    "You each get %@, half the stake of %lld.": {
+      "extractionState": "manual"
+    },
+    "This match ends without a winner, and the score of White %@, Black %@ is cleared.": {
+      "extractionState": "manual"
+    },
+    "%@ on %@": {
+      "extractionState": "manual"
+    },
+    "Board, %@ at the bottom": {
+      "extractionState": "manual"
+    },
+    "Check": {
+      "extractionState": "manual"
+    },
+    "Checkmate.": {
+      "extractionState": "manual"
+    },
+    "Draw agreed.": {
+      "extractionState": "manual"
+    },
+    "Draw": {
+      "extractionState": "manual"
+    },
+    "every other piece on its starting square": {
+      "extractionState": "manual"
+    },
+    "Every piece on its starting square": {
+      "extractionState": "manual"
+    },
+    "Game over": {
+      "extractionState": "manual"
+    },
+    "In check": {
+      "extractionState": "manual"
+    },
+    "in the middle of the board, offered": {
+      "extractionState": "manual"
+    },
+    "Insufficient material.": {
+      "extractionState": "manual"
+    },
+    "Keep playing": {
+      "extractionState": "manual"
+    },
+    "Match to": {
+      "extractionState": "manual"
+    },
+    "Stalemate.": {
+      "extractionState": "manual"
+    },
+    "Start new match": {
+      "extractionState": "manual"
+    },
+    "To move": {
+      "extractionState": "manual"
+    },
+    "At set points in a game you both choose privately: continue at twice the stake, or stop.": {
+      "extractionState": "manual"
+    },
+    "Done": {
+      "extractionState": "manual"
+    },
+    "More": {
+      "extractionState": "manual"
+    },
+    "Settings": {
+      "extractionState": "manual"
+    },
+    "This match": {
+      "extractionState": "manual"
+    },
+    "%@ declined your double.": {
+      "extractionState": "manual"
+    },
+    "Always on": {
+      "extractionState": "manual"
+    },
+    "Always on in online games.": {
+      "extractionState": "manual"
+    },
+    "Automatic double: you continued, %@ stopped.": {
+      "extractionState": "manual"
+    },
+    "Automatic double: you stopped, %@ continued.": {
+      "extractionState": "manual"
+    },
+    "Both continued": {
+      "extractionState": "manual"
+    },
+    "Checking…": {
+      "extractionState": "manual"
+    },
+    "Connected": {
+      "extractionState": "manual"
+    },
+    "Doubling cube at %lld, on your side, about to double automatically.": {
+      "extractionState": "manual"
+    },
+    "Doubling cube at %lld, on your side.": {
+      "extractionState": "manual"
+    },
+    "Final stake %lld, to you.": {
+      "extractionState": "manual"
+    },
+    "Lose %@": {
+      "extractionState": "manual"
+    },
+    "Not confirmed": {
+      "extractionState": "manual"
+    },
+    "Offline": {
+      "extractionState": "manual"
+    },
+    "Paused": {
+      "extractionState": "manual"
+    },
+    "Waiting for %@": {
+      "extractionState": "manual"
+    },
+    "You chose %@": {
+      "extractionState": "manual"
+    },
+    "You declined the double.": {
+      "extractionState": "manual"
+    },
+    "You doubled to %lld": {
+      "extractionState": "manual"
+    },
+    "You resigned.": {
+      "extractionState": "manual"
+    },
+    "You took %lld": {
+      "extractionState": "manual"
+    },
+    "You win %@": {
+      "extractionState": "manual"
+    },
+    "Your choice is private": {
+      "extractionState": "manual"
+    },
+    "Your move": {
+      "extractionState": "manual"
+    },
+    "Join match": {
+      "extractionState": "manual"
+    },
+    "Join another match": {
+      "extractionState": "manual"
+    },
+    "Resume online match": {
+      "extractionState": "manual"
+    },
+    "You won the match": {
+      "extractionState": "manual"
+    },
+    "You lost the match": {
+      "extractionState": "manual"
+    },
+    "Match drawn": {
+      "extractionState": "manual"
+    },
+    "You won by concession": {
+      "extractionState": "manual"
+    },
+    "You conceded the match": {
+      "extractionState": "manual"
+    },
+    "%@ ready": {
+      "extractionState": "manual"
+    },
+    "%@ not ready": {
+      "extractionState": "manual"
+    },
+    "Waiting for your opponent": {
+      "extractionState": "manual"
+    },
+    "Leave match": {
+      "extractionState": "manual"
+    },
+    "Leave this match?": {
+      "extractionState": "manual"
+    },
+    "You will lose the match. No points are awarded for an unfinished game.": {
+      "extractionState": "manual"
+    },
+    "This match is no longer available.": {
       "extractionState": "manual"
     },
     "Offer draw": {
@@ -729,9 +772,6 @@
     "%@ offered a draw.": {
       "extractionState": "manual"
     },
-    "Waiting for your opponent to answer the draw offer.": {
-      "extractionState": "manual"
-    },
     "Draw declined.": {
       "extractionState": "manual"
     },
@@ -741,22 +781,8 @@
     "Queue move": {
       "extractionState": "manual"
     },
-    "Queue this move?": {
-      "extractionState": "manual"
-    },
     "It will play if your opponent declines the draw. You can’t change it after queuing.": {
       "extractionState": "manual"
-    },
-    "%@ to %@, promote to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ to %2$@, promote to %3$@"
-          }
-        }
-      }
     },
     "%@ to %@": {
       "extractionState": "manual",
@@ -772,17 +798,37 @@
     "Move queued: %@.": {
       "extractionState": "manual"
     },
-    "queen": {
+    "Match to %lld": {
       "extractionState": "manual"
     },
-    "rook": {
+    "You offered a draw": {
       "extractionState": "manual"
     },
-    "bishop": {
+    "Play on": {
       "extractionState": "manual"
     },
-    "knight": {
+    "Cancel": {
       "extractionState": "manual"
+    },
+    "Queue %@?": {
+      "extractionState": "manual"
+    },
+    "Lose %@ and the match": {
+      "extractionState": "manual"
+    },
+    "Asks first. You lose the match.": {
+      "extractionState": "manual"
+    },
+    "%@ to %@, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ to %2$@, %3$@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -1,0 +1,403 @@
+import Foundation
+
+/// A strip's name as shown, and as screen readers read it.
+nonisolated struct StripName: Equatable, Sendable {
+    let text: String
+    let spoken: String
+}
+
+/// What the online game screen shows, derived from this phone's confirmed game and its connection: the band above,
+/// the strips' names and tags, the cube, the two rows of the band below, and the board's marks and summary
+/// (docs/schema/online-game.md, Screens and surfaces). Your seat is always at the bottom.
+extension OnlineGame {
+    /// The band below's answer row, under the actions row: what comes to you, or the next step (online-game#C36).
+    enum AnswerRow: Hashable {
+        /// Nothing comes to you now.
+        case none
+        /// Take and Decline, for the responder to a double.
+        case doubleAnswers(take: AnswerContent, decline: AnswerContent)
+        /// Continue and Stop, for a seat that hasn't answered an automatic double.
+        case automaticAnswers(continue: AnswerContent, stop: AnswerContent)
+        /// Accept draw and Decline draw, for the recipient of a draw offer.
+        case drawAnswers(accept: AnswerContent, decline: AnswerContent)
+        /// Cancel, keeping the pawn on its square.
+        case cancelPromotion(Square)
+        /// Retry, while the latest game can't be confirmed.
+        case retry
+        /// Between games: Next game while this Player isn't ready yet, and Leave match (online-game#C44, C47).
+        case betweenGames(nextGame: Bool)
+        /// Join another match and Home, once the match is over (online-game#C48).
+        case nextSteps
+    }
+
+    /// The game actions, in the actions row: Offer draw and Resign, each live only when this seat may use it now, and
+    /// otherwise paused in place (online-game#C36). More is always live.
+    struct GameActions: Equatable {
+        let offerDraw: Bool
+        let resign: Bool
+    }
+
+    var actions: GameActions {
+        GameActions(offerDraw: canOfferDraw && promotionChoices.isEmpty, resign: canResign)
+    }
+
+    /// What's happening, in the band above the board: the connection's status over the last confirmed board, a
+    /// promotion, or the game's own status from this phone's point of view, with a rejected action's notice.
+    var bandAbove: BandAboveContent {
+        guard let reply, reply.game.position != nil else {
+            return BandAboveContent(headline: "", spoken: "")
+        }
+        switch connection {
+        case .disconnected:
+            return Band(eyebrow: OnlineBoardText.lastConfirmed, headline: OnlineBoardText.disconnected).content
+        case .checking:
+            // A cached board is never presented as current while it is checked (online-game#C8).
+            return Band(eyebrow: OnlineBoardText.lastConfirmed, headline: OnlineBoardText.checking).content
+        case .unconfirmed:
+            return Band(headline: OnlineBoardText.checkingAction).content
+        case .current, .unavailable:
+            break
+        }
+        if promotionTarget != nil { return Band(headline: BoardText.promotionHeadline).content }
+        var band = stateBand(reply)
+        if actionRejected {
+            band = band.noting(OnlineBoardText.rejectedAction, replacingTurn: reply.game.state == .playing)
+        }
+        return band.content
+    }
+
+    /// The confirmed game's status, as Resume shows it beside your colour: the board's own headline from this phone's
+    /// point of view, whatever the connection, or Waiting for an opponent.
+    var resumeStatus: String? {
+        guard let reply else { return nil }
+        if reply.game.state == .waiting { return OnlineBoardText.waitingForAnOpponent }
+        guard reply.game.position != nil else { return nil }
+        return stateBand(reply).headline
+    }
+
+    /// The band above's lines, read in order.
+    fileprivate struct Band {
+        var eyebrow: String?
+        var signal = false
+        var headline: String
+        /// The headline as screen readers read it, halves in words.
+        var spokenHeadline: String?
+        var captions: [String] = []
+        var reason: String?
+        var note: (shown: String, spoken: [String])?
+
+        var content: BandAboveContent {
+            let spoken = [eyebrow, spokenHeadline ?? headline].compactMap { $0 } + captions + [reason].compactMap { $0 }
+                + (note?.spoken ?? [])
+            return BandAboveContent(eyebrow: eyebrow, signal: signal, headline: headline,
+                                    caption: captions.isEmpty ? nil : captions.joined(separator: "\n"),
+                                    reason: reason, note: note?.shown, spoken: BoardText.sentences(spoken))
+        }
+
+        /// A notice, such as "Action not applied.": the headline over a turn, and otherwise a line of its own under
+        /// the state's own headline, over its captions, reason line and readiness, which all stay.
+        func noting(_ notice: String, replacingTurn: Bool) -> Band {
+            if replacingTurn { return Band(headline: notice) }
+            var band = self
+            band.captions.insert(notice, at: 0)
+            return band
+        }
+    }
+
+    /// The band for the confirmed game's state, from this phone's point of view.
+    private func stateBand(_ reply: OnlineGameReply) -> Band {
+        let game = reply.game
+        let seat = reply.seat
+        if game.state == .matchOver, let matchResult = game.match.result {
+            return matchOverBand(matchResult, seat: seat)
+        }
+        if let result = game.result, let award = game.award {
+            var band = finishedBand(result, award: award, seat: seat)
+            if game.state == .betweenGames, game.match.readiness?[seat] == true {
+                // Once your Next game is confirmed, only the headline changes: you wait for the other Player, still
+                // under Game over and over the result's reason line and both Players' readiness (online-game#C44).
+                band.headline = OnlineBoardText.waitingForOpponent
+                band.spokenHeadline = nil
+            }
+            band.note = readinessNote
+            return band
+        }
+        if game.state == .awaitingAutomatic, let decision = game.pendingAutomatic {
+            // The reason line stays once you have answered (online-game#C21): only the choices go.
+            let reason = BoardText.automaticOnlyOne(stake: decision.currentStake)
+            guard let answer = decision.yourAnswer else {
+                return Band(eyebrow: OnlineBoardText.automaticPrivate, signal: true,
+                            headline: BoardText.automaticTitle, reason: reason)
+            }
+            return Band(eyebrow: OnlineBoardText.automaticPrivate, signal: true,
+                        headline: OnlineBoardText.waitingFor(seat.opponent),
+                        captions: [OnlineBoardText.ownChoice(answer)], reason: reason)
+        }
+        if game.state == .awaitingDouble, let offer = game.pendingDouble {
+            if offer.offerer == seat {
+                return Band(headline: OnlineBoardText.waitingFor(offer.responder),
+                            captions: [OnlineBoardText.youDoubled(to: game.stake * 2)])
+            }
+            return Band(headline: BoardText.doubles(offerer: offer.offerer, to: game.stake * 2))
+        }
+        if game.state == .awaitingDraw, let offer = game.pendingDraw {
+            guard offer.offerer == seat else { return Band(headline: OnlineBoardText.drawOffered(offerer: offer.offerer)) }
+            // The offerer's own confirmed queued move replaces their offer as the caption (online-game#C53).
+            let caption = game.queuedMove.map(OnlineBoardText.queuedMove) ?? OnlineBoardText.youOfferedDraw
+            return Band(headline: OnlineBoardText.waitingFor(offer.responder), captions: [caption])
+        }
+        let sideToMove = game.position?.sideToMove ?? seat
+        let headline = sideToMove == seat ? OnlineBoardText.yourMove : BoardText.toMove(sideToMove)
+        let drawNotice = queueMoveTooLate ? OnlineBoardText.queueMoveTooLate
+            : drawDeclined ? OnlineBoardText.drawDeclined : nil
+        let bothContinued = game.automaticOutcome?.outcome == .bothContinued ? OnlineBoardText.automaticBothContinued : nil
+        let tookCaption: String? = took.map { OnlineBoardText.took($0.taker, stake: $0.stake, seat: seat) }
+        return Band(headline: headline,
+                    captions: [game.inCheck == true ? BoardText.check : nil, drawNotice, tookCaption, bothContinued]
+                        .compactMap { $0 })
+    }
+
+    /// Both Players' readiness between games by captured name, the opponent first, as the strips are top to bottom:
+    /// shown as one caption, "Grace not ready · Ada ready", and read as one sentence, "Grace not ready, Ada ready.".
+    private var readinessNote: (shown: String, spoken: [String])? {
+        guard let game = reply?.game, game.state == .betweenGames, let readiness = game.match.readiness else { return nil }
+        return Self.readiness(names: game.names, seat: game.seat) { readiness[$0] }
+    }
+
+    private static func readiness(names: OnlineSnapshot.CapturedNames, seat: PieceColor,
+                                  isReady: (PieceColor) -> Bool) -> (shown: String, spoken: [String]) {
+        let players = [seat.opponent, seat].map { side in
+            OnlineBoardText.readiness(for: names.name(for: side) ?? BoardText.side(side), isReady: isReady(side))
+        }
+        return (players.joined(separator: " · "), [String(localized: "\(players[0]), \(players[1])")])
+    }
+
+    /// The tallest bands above this match's board ever shows, laid out but never shown so the board never moves
+    /// (local-game#C30 via online-game#C40): the connection's last confirmed position over its two-line headline; an
+    /// answered automatic double with its reason line; a result with its reason and both Players' readiness, by this
+    /// match's captured names, with a rejected action's notice too, and waiting for your opponent over it; a
+    /// conceded match; and a turn with all four of its captions.
+    var reservedBands: [BandAboveContent] {
+        let names = reply?.game.names ?? OnlineSnapshot.CapturedNames(white: nil, black: nil)
+        let seat = reply?.seat ?? .white
+        let readiness = Self.readiness(names: names, seat: seat) { _ in false }
+        return [
+            Band(eyebrow: OnlineBoardText.lastConfirmed, headline: OnlineBoardText.disconnected),
+            Band(eyebrow: OnlineBoardText.automaticPrivate, signal: true, headline: OnlineBoardText.waitingFor(.white),
+                 captions: [OnlineBoardText.ownChoice(.continuePlay)], reason: BoardText.automaticOnlyOne(stake: 32)),
+            Band(eyebrow: BoardText.gameOver, headline: BoardText.wins(.white, stake: 32),
+                 reason: OnlineBoardText.reason(.win(.white, .automaticDouble), seat: .black), note: readiness),
+            Band(eyebrow: BoardText.gameOver, headline: OnlineBoardText.waitingForOpponent,
+                 reason: OnlineBoardText.reason(.win(.white, .automaticDouble), seat: .black), note: readiness),
+            Band(eyebrow: BoardText.gameOver, headline: BoardText.wins(.white, stake: 32),
+                 captions: [OnlineBoardText.rejectedAction],
+                 reason: OnlineBoardText.reason(.win(.white, .automaticDouble), seat: .black), note: readiness),
+            Band(headline: OnlineBoardText.matchResult(.concession(winner: .white), seat: .black)),
+            Band(headline: BoardText.toMove(.white),
+                 captions: [BoardText.check, OnlineBoardText.queueMoveTooLate, BoardText.took(.white, stake: 64),
+                            OnlineBoardText.automaticBothContinued]),
+        ].map(\.content)
+    }
+
+    /// Game over, the points from this phone's point of view, and how it ended.
+    private func finishedBand(_ result: GameResult, award: PointAward, seat: PieceColor) -> Band {
+        let reason = OnlineBoardText.reason(result, seat: seat)
+        switch award {
+        case let .win(winner, stake):
+            let headline = winner == seat ? OnlineBoardText.youWin(stake) : BoardText.wins(winner, stake: stake)
+            return Band(eyebrow: BoardText.gameOver, headline: headline, reason: reason)
+        case let .split(stake):
+            return Band(eyebrow: BoardText.gameOver, headline: BoardText.drawEach(stake: stake, spoken: false),
+                        spokenHeadline: BoardText.drawEach(stake: stake, spoken: true), reason: reason)
+        }
+    }
+
+    /// The match's result from this phone's point of view (online-game#C48): after a finished game, Game over, the
+    /// match result and the game's reason line; by concession, the concession alone, with no game award.
+    private func matchOverBand(_ matchResult: OnlineMatch.Result, seat: PieceColor) -> Band {
+        let headline = OnlineBoardText.matchResult(matchResult, seat: seat)
+        if case .concession = matchResult { return Band(headline: headline) }
+        guard let result = reply?.game.result else { return Band(headline: headline) }
+        return Band(eyebrow: BoardText.gameOver, headline: headline, reason: OnlineBoardText.reason(result, seat: seat))
+    }
+
+    /// The answer row: Retry while the game can't be confirmed, Cancel while a promotion is chosen, then what the
+    /// game asks this seat, or the next steps once it has ended.
+    var answerRow: AnswerRow {
+        guard let reply, reply.game.position != nil else { return .none }
+        let game = reply.game
+        if connection == .disconnected { return .retry }
+        if promotionTarget != nil, let selection { return .cancelPromotion(selection) }
+        if game.state == .matchOver { return .nextSteps }
+        if game.state == .betweenGames { return .betweenGames(nextGame: game.match.readiness?[reply.seat] == false) }
+        if game.state == .awaitingDouble, let offer = game.pendingDouble, offer.responder == reply.seat {
+            return .doubleAnswers(
+                take: AnswerContent(label: String(localized: "Take"), consequence: BoardText.takeConsequence(stake: game.stake)),
+                decline: AnswerContent(label: String(localized: "Decline"),
+                                       consequence: OnlineBoardText.declineConsequence(
+                                           stake: game.stake, endsMatch: Self.endsMatch(game, winner: offer.offerer))))
+        }
+        if game.state == .awaitingDraw, game.pendingDraw?.responder == reply.seat {
+            return .drawAnswers(
+                accept: AnswerContent(label: OnlineBoardText.acceptDrawAction,
+                                      consequence: BoardText.drawEach(stake: game.stake, spoken: false),
+                                      spokenConsequence: BoardText.drawEach(stake: game.stake, spoken: true)),
+                decline: AnswerContent(label: OnlineBoardText.declineDrawAction, consequence: OnlineBoardText.playOn))
+        }
+        if let decision = game.pendingAutomatic, decision.yourAnswer == nil {
+            let stake = decision.currentStake
+            return .automaticAnswers(
+                continue: AnswerContent(label: OnlineBoardText.choiceName(.continuePlay),
+                                        consequence: BoardText.automaticContinueConsequence(stake: stake)),
+                stop: AnswerContent(label: OnlineBoardText.choiceName(.stop),
+                                    consequence: BoardText.automaticStopConsequence(stake: stake, spoken: false),
+                                    spokenConsequence: BoardText.automaticStopConsequence(stake: stake, spoken: true)))
+        }
+        return .none
+    }
+
+    /// Resign's confirmation over the board (online-game#C46): the consequence says "and the match" when the stake
+    /// would take the opponent to the match's target.
+    func resignQuestion(_ snapshot: OnlineSnapshot) -> ConfirmationContent {
+        .resignation(by: snapshot.seat, stake: snapshot.stake, winnerTotal: snapshot.match[snapshot.seat.opponent],
+                     target: Points(snapshot.match.target))
+    }
+
+    /// Leave match's confirmation over the board (online-game#C47).
+    var leaveMatchQuestion: ConfirmationContent {
+        ConfirmationContent(eyebrow: OnlineBoardText.leaveMatch, question: OnlineBoardText.confirmLeaveMatchQuestion,
+                            consequence: OnlineBoardText.confirmLeaveMatchConsequence, action: OnlineBoardText.leaveMatch)
+    }
+
+    /// Queue move's confirmation over the board, while the offerer's selected move waits for it (online-game#C53).
+    var queueQuestion: ConfirmationContent? {
+        queueCandidate.map { move in
+            ConfirmationContent(eyebrow: OnlineBoardText.queueMoveAction, question: OnlineBoardText.queueQuestion(move),
+                                consequence: OnlineBoardText.queueConfirmationEffect,
+                                action: OnlineBoardText.queueMoveAction, wayBack: OnlineBoardText.queueMoveCancel)
+        }
+    }
+
+    /// Whether the current stake, awarded to this side, would take them to the match's target.
+    private static func endsMatch(_ snapshot: OnlineSnapshot, winner: PieceColor) -> Bool {
+        Points.awardEndsMatch(total: snapshot.match[winner], stake: snapshot.stake, target: Points(snapshot.match.target))
+    }
+
+    /// What is announced once when a question comes to this seat, with its choices; nil while none waits.
+    var prompt: String? {
+        let answers: [AnswerContent]
+        switch answerRow {
+        case let .doubleAnswers(take, decline): answers = [take, decline]
+        case let .automaticAnswers(continuing, stop): answers = [continuing, stop]
+        case let .drawAnswers(accept, decline): answers = [accept, decline]
+        default: return nil
+        }
+        return BoardText.prompt(band: bandAbove.spoken, answers: answers.map { ($0.label, $0.spokenConsequence) })
+    }
+
+    /// The board shows as locked, and accepts no moves, while either kind of doubling decision waits.
+    var isBoardLocked: Bool {
+        guard let game = reply?.game else { return false }
+        switch game.state {
+        case .awaitingDouble, .awaitingAutomatic: return true
+        // Only the offerer may still select, to queue their one move (online-game#C53).
+        case .awaitingDraw: return !(game.pendingDraw?.offerer == game.seat && game.queuedMove == nil)
+        default: return false
+        }
+    }
+
+    /// The board's one summary for screen readers, your seat at the bottom.
+    var boardSummary: String {
+        guard let reply, let position = reply.game.position else { return "" }
+        return BoardText.boardSummary(position, sideAtBottom: reply.seat, headline: bandAbove.headline)
+    }
+
+    /// The tag on a side's strip: Your move on yours and To move on the opponent's, by turn.
+    /// Not confirmed on yours while your action is unconfirmed, and Paused while disconnected.
+    /// Every tag a strip can show: To move on the opponent's; Your move, Not confirmed or Paused on yours.
+    static func tags(on side: PieceColor, seat: PieceColor) -> [String] {
+        side == seat ? [OnlineBoardText.yourMoveTag, OnlineBoardText.notConfirmedTag, OnlineBoardText.pausedTag]
+            : [BoardText.toMoveTag]
+    }
+
+    func tag(on side: PieceColor) -> String? {
+        guard let reply else { return nil }
+        switch connection {
+        case .unconfirmed: return side == reply.seat ? OnlineBoardText.notConfirmedTag : nil
+        case .disconnected: return side == reply.seat ? OnlineBoardText.pausedTag : nil
+        case .checking: return nil
+        case .current, .unavailable: break
+        }
+        guard reply.game.state == .playing, reply.game.position?.sideToMove == side else { return nil }
+        return side == reply.seat ? OnlineBoardText.yourMoveTag : BoardText.toMoveTag
+    }
+
+    /// Your strip is You, read "You, {side}"; the opponent's carries their captured name and colour. Each is read with
+    /// that Player's match total and its units (online-game#C42): "You, Black, 9 points".
+    func stripName(_ side: PieceColor) -> StripName {
+        guard let reply else { return StripName(text: BoardText.side(side), spoken: BoardText.side(side)) }
+        let total = BoardText.total(reply.game.match[side], spoken: true)
+        if side == reply.seat {
+            let you = OnlineBoardText.youSpoken(side: side)
+            return StripName(text: OnlineBoardText.you, spoken: String(localized: "\(you), \(total)"))
+        }
+        guard let name = reply.game.names.name(for: side) else {
+            let colour = BoardText.side(side)
+            return StripName(text: colour, spoken: String(localized: "\(colour), \(total)"))
+        }
+        let identity = OnlineBoardText.opponentIdentity(name: name, side: side)
+        return StripName(text: identity, spoken: String(localized: "\(identity), \(total)"))
+    }
+
+    /// The match total of the Player on this side, after the name on their strip, without units: "9", "4½", "½".
+    func stripScore(_ side: PieceColor) -> String? {
+        reply.map { BoardText.ledgerValue($0.game.match[side]) }
+    }
+
+    /// The board's title, which names the match's target: "Match to 15".
+    var title: String {
+        OnlineBoardText.matchTitle(target: reply?.game.match.target ?? MatchScore.target.whole)
+    }
+
+    /// The cube on this phone, from the committed cube (online-game#C35): before the first take free on your own strip,
+    /// after a take on the taker's, in the centre at the next stake while an offer waits, and at the final stake once
+    /// the game has ended, on the winner's strip after a win. Live only while this seat may double on its turn or is
+    /// answering an offer, and never while the connection isn't current.
+    var cube: CubeDisplay? {
+        guard let reply, reply.game.position != nil else { return nil }
+        let game = reply.game
+        let owner = game.nextDoubler ?? reply.seat
+        if let result = game.result {
+            let winner: PieceColor? = if case let .win(winner, _) = result { winner } else { nil }
+            return CubeDisplay(stake: game.stake, place: .strip(winner ?? owner), state: .held,
+                               label: OnlineBoardText.cubeFinal(stake: game.stake, winner: winner, seat: reply.seat))
+        }
+        if game.state == .awaitingDouble, let offer = game.pendingDouble {
+            let next = game.stake * 2
+            return CubeDisplay(stake: next, place: .centre, state: .offered,
+                               label: BoardText.cube(stake: next, place: .centre, free: false, automatic: false),
+                               control: canAnswerDouble ? .answer(responder: offer.responder, offerer: offer.offerer) : .none)
+        }
+        let automatic = game.state == .awaitingAutomatic
+        let state: CubeDisplay.State = automatic ? .automatic : (canOfferDouble ? .live : .held)
+        return CubeDisplay(stake: game.stake, place: .strip(owner), state: state,
+                           label: OnlineBoardText.cube(stake: game.stake, owner: owner, seat: reply.seat,
+                                                       free: game.nextDoubler == nil, automatic: automatic),
+                           control: canOfferDouble ? .double : .none)
+    }
+
+    /// The king's square marked In check: the side to move's while the service says it is in check, and a mated
+    /// king's on the result.
+    var checkedKing: Square? {
+        guard let game = reply?.game, let position = game.position else { return nil }
+        switch game.result {
+        case nil:
+            guard game.inCheck == true else { return nil }
+        case .win(_, .checkmate)?:
+            break
+        default:
+            return nil
+        }
+        return position.pieces.first { $0.value == Piece(color: position.sideToMove, kind: .king) }?.key
+    }
+}

@@ -1,0 +1,236 @@
+import SwiftUI
+import UIKit
+
+/// The tap safeguard, without delay (local-game#C32; docs/design/handoff.md, Input timing): every tap acts the moment
+/// it lands, but a touch already down when a control appears doesn't act on that control when it lifts, and the
+/// second tap of a double-tap, a tap within 360 ms and 24 points of a tap on a control that has since gone, is
+/// ignored. A first tap on a new screen always counts. Times are seconds since the phone started, places points in the
+/// window.
+nonisolated struct TapRules {
+    static let doubleTapInterval = CubeTouches.doubleTapInterval
+    static let doubleTapReach: CGFloat = 24
+
+    /// Controls that appear together and go together, such as one row of answers or one confirmation.
+    struct Controls: Hashable, Sendable {
+        private let id = UUID()
+    }
+
+    /// A tap: when its finger went down and lifted, or is lifting now, and where it went down.
+    struct Touch: Equatable, Sendable {
+        var began: TimeInterval
+        var ended: TimeInterval
+        var location: CGPoint
+    }
+
+    /// When each set of controls on screen appeared.
+    private var shown: [Controls: TimeInterval] = [:]
+    /// The last tap a control acted on.
+    private var lastTap: (touch: Touch, controls: Controls)?
+
+    mutating func appeared(_ controls: Controls, at time: TimeInterval) {
+        shown[controls] = time
+    }
+
+    mutating func went(_ controls: Controls) {
+        shown[controls] = nil
+    }
+
+    /// Whether a tap acts: on these controls, or with `controls` nil on one that stays on the screen, such as a square;
+    /// by this touch, or with `touch` nil by a screen reader or a keyboard, which always acts.
+    mutating func tap(on controls: Controls?, by touch: Touch?) -> Bool {
+        guard let touch else { return true }
+        if let controls, let appeared = shown[controls], touch.began < appeared {
+            return false
+        }
+        if let (first, firstControls) = lastTap, shown[firstControls] == nil,
+           touch.ended - first.ended <= Self.doubleTapInterval + 1e-9,
+           hypot(touch.location.x - first.location.x, touch.location.y - first.location.y)
+               <= Self.doubleTapReach + 1e-9 {
+            return false
+        }
+        if let controls {
+            lastTap = (touch, controls)
+        }
+        return true
+    }
+}
+
+/// One screen's tap safeguard: it watches where touches land, and the controls it guards ask it whether a tap acts.
+/// Give the screen `.tapSafeguard(_:)`, wrap controls that come and go in `SafeguardedControls`, and pass taps on
+/// controls that stay, such as squares, through `screened(_:)`.
+@MainActor
+final class TapSafeguard {
+    private var rules = TapRules()
+    fileprivate let watcher = TouchWatcher()
+
+    fileprivate func appeared(_ controls: TapRules.Controls) {
+        rules.appeared(controls, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    fileprivate func went(_ controls: TapRules.Controls) {
+        rules.went(controls)
+    }
+
+    /// Does what a tap on these controls asks, unless the safeguard ignores the tap.
+    fileprivate func tap(on controls: TapRules.Controls?, _ action: () -> Void) {
+        if rules.tap(on: controls, by: watcher.lifting()) {
+            action()
+        }
+    }
+
+    /// A tap on a control that stays on the screen, such as a square: it acts unless it is the second tap of a
+    /// double-tap whose first went to a control that has since gone.
+    func screened<Value>(_ action: @escaping (Value) -> Void) -> (Value) -> Void {
+        { [weak self] value in
+            guard let self else { return action(value) }
+            tap(on: nil) { action(value) }
+        }
+    }
+}
+
+/// What a control in `SafeguardedControls` calls in place of its action.
+struct TapGuard {
+    fileprivate let safeguard: TapSafeguard
+    fileprivate let controls: TapRules.Controls
+
+    /// The action, done when the safeguard lets the tap act.
+    func callAsFunction(_ action: @escaping () -> Void) -> () -> Void {
+        { [safeguard, controls] in safeguard.tap(on: controls, action) }
+    }
+}
+
+/// Controls that appear together and go together, such as one row of answers: each new `key` makes them new
+/// controls, so a touch that went down on the ones before doesn't act on them, and a double-tap's second tap on them
+/// stays with its first.
+struct SafeguardedControls<Key: Hashable, Content: View>: View {
+    let safeguard: TapSafeguard
+    let key: Key
+    @ViewBuilder let content: (TapGuard) -> Content
+
+    init(_ safeguard: TapSafeguard, key: Key, @ViewBuilder content: @escaping (TapGuard) -> Content) {
+        self.safeguard = safeguard
+        self.key = key
+        self.content = content
+    }
+
+    var body: some View {
+        Shown(safeguard: safeguard, content: content)
+            .id(key)
+    }
+
+    private struct Shown: View {
+        let safeguard: TapSafeguard
+        let content: (TapGuard) -> Content
+        @State private var controls = TapRules.Controls()
+
+        var body: some View {
+            content(TapGuard(safeguard: safeguard, controls: controls))
+                .onAppear { safeguard.appeared(controls) }
+                .onDisappear { safeguard.went(controls) }
+        }
+    }
+}
+
+extension SafeguardedControls where Key == Bool {
+    /// Controls that stay the same controls for as long as they're shown, such as More.
+    init(_ safeguard: TapSafeguard, @ViewBuilder content: @escaping (TapGuard) -> Content) {
+        self.init(safeguard, key: true, content: content)
+    }
+}
+
+extension View {
+    /// Gives this screen its tap safeguard, which watches every touch on the screen without taking any.
+    func tapSafeguard(_ safeguard: TapSafeguard) -> some View {
+        background(TouchWatcherHost(watcher: safeguard.watcher).accessibilityHidden(true))
+    }
+}
+
+/// Notes where and when each touch on the window goes down and lifts, and never recognises, cancels or delays one.
+final class TouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    /// How long after the app has seen a touch lift a control can still be acting on it.
+    private static let liftLatency: TimeInterval = 0.5
+
+    private var down: [ObjectIdentifier: (began: TimeInterval, location: CGPoint)] = [:]
+    /// The last touch to lift, and when the app saw it lift.
+    private var lifted: (touch: TapRules.Touch, seen: TimeInterval)?
+
+    init() {
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        delegate = self
+    }
+
+    /// The touch a control acting now was tapped with: the one that has just lifted, or else the last to go down;
+    /// nil when no finger is on the screen or has just left it, as when a screen reader or a keyboard acts.
+    func lifting() -> TapRules.Touch? {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lifted, now - lifted.seen <= Self.liftLatency {
+            return lifted.touch
+        }
+        return down.values.max { $0.began < $1.began }.map { TapRules.Touch(began: $0.began, ended: now, location: $0.location) }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        for touch in touches {
+            down[ObjectIdentifier(touch)] = (touch.timestamp, touch.location(in: nil))
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        lift(touches)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        lift(touches)
+    }
+
+    private func lift(_ touches: Set<UITouch>) {
+        for touch in touches {
+            guard let noted = down.removeValue(forKey: ObjectIdentifier(touch)) else { continue }
+            lifted = (TapRules.Touch(began: noted.began, ended: touch.timestamp, location: noted.location),
+                      ProcessInfo.processInfo.systemUptime)
+        }
+        if down.isEmpty { state = .failed }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
+    }
+}
+
+/// Puts the screen's touch watcher on the window the screen is in, for as long as it is there.
+private struct TouchWatcherHost: UIViewRepresentable {
+    let watcher: TouchWatcher
+
+    func makeUIView(context: Context) -> HostView {
+        HostView(watcher: watcher)
+    }
+
+    func updateUIView(_ view: HostView, context: Context) {}
+
+    static func dismantleUIView(_ view: HostView, coordinator: ()) {
+        view.watcher.view?.removeGestureRecognizer(view.watcher)
+    }
+
+    final class HostView: UIView {
+        let watcher: TouchWatcher
+
+        init(watcher: TouchWatcher) {
+            self.watcher = watcher
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            watcher.view?.removeGestureRecognizer(watcher)
+            window?.addGestureRecognizer(watcher)
+        }
+    }
+}

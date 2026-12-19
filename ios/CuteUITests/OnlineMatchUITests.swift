@@ -1,41 +1,44 @@
 import XCTest
 
+/// An online match on the redesigned board (online-game#C41–C50): each Player's total on their strip and the target
+/// in the title, readiness between games, Next game, Resign and Leave match asking first over the board, and Join
+/// another match at match over. Ported from main's match checks onto the game screen.
 final class OnlineMatchUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     @MainActor func testBothPlayersAreNotReadyOnTheFinishedBoardAndAfterReopening() throws {
         let board = BoardRobot()
-        let app = board.app
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": board.gameFile,
-                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
-                                 "CUTE_UITEST_ONLINE_REPLY": try json(fixtureReply("lookup-between-games"))]
-        let ada = app.staticTexts["Ada not ready"]
-        let grace = app.staticTexts["Grace not ready"]
-        let next = app.buttons["Next game"]
+        let game = try BoardRobot.onlineFixtureGame("lookup-between-games")
+        try board.launchOnline(game)
+        board.expectStatus("Game over. You win 1 point. Automatic double: you continued, Black stopped. "
+                           + "Grace not ready, Ada not ready.")
+        XCTAssertTrue(board.app.staticTexts["Grace not ready · Ada not ready"].exists, "Readiness as one caption")
+        XCTAssertEqual(board.app.navigationBars.staticTexts["Match to 15"].exists, true)
+        board.expectLabel(of: board.strip("white"), "You, White, 1 point", "your strip")
+        board.expectLabel(of: board.strip("black"), "Grace is Black, 0 points", "the opponent's strip")
+        let next = board.app.buttons["Next game"]
+        XCTAssertTrue(next.exists && next.isEnabled)
+        XCTAssertTrue(board.app.buttons["Leave match"].exists, "Leave match beside Next game")
+        XCTAssertFalse(board.app.buttons["Resign"].isEnabled)
+        XCTAssertFalse(board.app.buttons["Offer draw"].isEnabled)
+        board.attachScreenshot(named: "online-game-C44-both-not-ready", to: self)
+        try board.auditAccessibility()
 
-        app.launch()
-        try resume(app)
-        XCTAssertTrue(ada.waitForExistence(timeout: 10))
-        XCTAssertTrue(grace.exists)
-        XCTAssertTrue(next.exists)
-        XCTAssertFalse(app.staticTexts["Waiting for your opponent"].exists)
-        attach("online-game-C44-both-not-ready")
-        try app.performAccessibilityAudit()
-
-        app.terminate()
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launch()
-        try resume(app)
-        XCTAssertTrue(ada.waitForExistence(timeout: 10))
-        XCTAssertTrue(grace.exists)
-        XCTAssertTrue(next.exists)
-        board.reveal([ada, grace, next])
-        attach("online-game-C44-largest-reopened-both-not-ready")
+        board.app.launchArguments = StackedLayoutUITests.largestText
+        try board.launchOnline(game)
+        board.expectStatus("Game over. You win 1 point. Automatic double: you continued, Black stopped. "
+                           + "Grace not ready, Ada not ready.")
+        // On a short phone the band is taller than the screen at this size: a person scrolls through it.
+        board.reveal([board.app.staticTexts["You win 1 point"]])
+        board.reveal([board.app.staticTexts["Grace not ready · Ada not ready"]])
+        board.reveal([next])
+        XCTAssertTrue(next.isHittable)
+        board.attachScreenshot(named: "online-game-C44-largest-reopened-both-not-ready", to: self)
         try board.auditAccessibility()
     }
 
     @MainActor func testOwnHalfPointAndConfirmedReadinessStayOnTheFinishedBoard() throws {
-        var game = try fixtureGame("next-game-ready")
+        var game = try BoardRobot.onlineFixtureGame("next-game-ready")
         game["result"] = ["winner": NSNull(), "reason": "bothStopped", "awardHalfPoints": ["white": 1, "black": 1]]
         var outcome = try XCTUnwrap(game["automaticOutcome"] as? [String: Any])
         outcome["choices"] = ["white": "stop", "black": "stop"]
@@ -44,264 +47,264 @@ final class OnlineMatchUITests: XCTestCase {
         var match = try XCTUnwrap(game["match"] as? [String: Any])
         match["scoreHalfPoints"] = ["white": 1, "black": 9]
         game["match"] = match
-        let app = XCUIApplication()
-        app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "online-match-\(UUID()).json",
-                                 "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
-                                 "CUTE_UITEST_ONLINE_REPLY": try json(["game": game])]
-        app.launch()
-        try resume(app)
-        let ready = app.staticTexts["Ada ready"]
-        let notReady = app.staticTexts["Grace not ready"]
-        let waiting = app.staticTexts["Waiting for your opponent"]
-        XCTAssertTrue(ready.waitForExistence(timeout: 10))
-        XCTAssertTrue(notReady.exists)
-        XCTAssertTrue(waiting.exists)
-        XCTAssertEqual(app.staticTexts["onlineMatchScore"].label,
-                       "You: half a point. Opponent: 4 and a half points. First to 15 points.")
-        XCTAssertEqual(app.staticTexts["onlineOwnColour"].label, "Ada is White")
-        XCTAssertEqual(app.staticTexts["opponentIdentity"].label, "Grace is Black")
-        XCTAssertFalse(app.buttons["Next game"].exists)
-        XCTAssertFalse(app.buttons["Resign game"].exists)
-        XCTAssertFalse(app.buttons["Join another match"].exists)
-        try app.performAccessibilityAudit()
-        app.terminate()
-        app.launch()
-        try resume(app)
-        XCTAssertTrue(ready.waitForExistence(timeout: 10))
-        XCTAssertTrue(notReady.exists)
-        XCTAssertTrue(waiting.exists)
-        XCTAssertFalse(app.buttons["Next game"].exists)
-        attach("online-game-C42-C44-reopened-own-ready")
-        try app.performAccessibilityAudit()
+        let board = BoardRobot()
+        for _ in 0..<2 {
+            // Again after reopening: the confirmed readiness is the service's, not this phone's.
+            try board.launchOnline(game)
+            board.expectStatus("Game over. Waiting for your opponent. Automatic double: you both stopped. "
+                               + "Grace not ready, Ada ready.")
+            board.expectLabel(of: board.strip("white"), "You, White, half a point", "your strip")
+            board.expectLabel(of: board.strip("black"), "Grace is Black, 4 and a half points", "the opponent's strip")
+            XCTAssertFalse(board.app.buttons["Next game"].exists, "Next game goes once you're ready")
+            XCTAssertTrue(board.app.buttons["Leave match"].exists)
+            XCTAssertFalse(board.app.buttons["Join another match"].exists)
+            XCTAssertFalse(board.app.buttons["Resign"].isEnabled)
+            try board.auditAccessibility()
+        }
+        board.attachScreenshot(named: "online-game-C42-C44-reopened-own-ready", to: self)
     }
 
     @MainActor func testLargestTextNextGameStartsAndResignConfirmationCanBeCancelled() throws {
-        var finished = try fixtureGame("next-game-ready")
+        var finished = try BoardRobot.onlineFixtureGame("next-game-ready")
         finished["seat"] = "black" // Grace sees Ada already ready, and can start the next game.
         finished["names"] = ["white": "Ada Augusta Lovelace", "black": "Grace Murray Hopper"]
-        var startedReply = try fixtureReply("next-game-started")
-        var started = try XCTUnwrap(startedReply["game"] as? [String: Any])
+        var started = try BoardRobot.onlineFixtureGame("next-game-started")
         started["names"] = ["white": "Grace Murray Hopper", "black": "Ada Augusta Lovelace"]
-        startedReply["game"] = started
-        let board = try launchLargestMatch(game: finished, script: [
-            "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(startedReply),
-        ])
-        let app = board.app
-        let ready = app.staticTexts["Ada Augusta Lovelace ready"]
-        let notReady = app.staticTexts["Grace Murray Hopper not ready"]
-        let next = app.buttons["Next game"]
-        XCTAssertTrue(next.waitForExistence(timeout: 10))
-        XCTAssertTrue(ready.exists)
-        XCTAssertTrue(notReady.exists)
-        XCTAssertFalse(app.staticTexts["Waiting for your opponent"].exists)
-        board.reveal([ready, notReady, next])
-        attach("online-game-C44-largest-opponent-ready")
+        let board = BoardRobot()
+        board.app.launchArguments = StackedLayoutUITests.largestText
+        try board.launchOnline(finished, action: started)
+        board.expectStatus("Game over. White wins 1 point. Automatic double: you stopped, White continued. "
+                           + "Ada Augusta Lovelace ready, Grace Murray Hopper not ready.")
+        let next = board.app.buttons["Next game"]
+        // With these names the band can be taller than the screen at this size: a person scrolls through it.
+        board.reveal([board.app.staticTexts["White wins 1 point"]])
+        board.reveal([board.app.staticTexts["Ada Augusta Lovelace ready · Grace Murray Hopper not ready"]])
+        board.reveal([next])
+        XCTAssertTrue(next.isHittable)
+        board.attachScreenshot(named: "online-game-C44-largest-opponent-ready", to: self)
         try board.auditAccessibility()
-        board.reveal([next]); next.tap()
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
+        board.reveal([next])
+        next.tap()
+        board.expectStatus("Your move.")
         XCTAssertFalse(next.exists)
-        XCTAssertFalse(ready.exists)
-        XCTAssertFalse(notReady.exists)
-        XCTAssertEqual(app.staticTexts["onlineOwnColour"].label, "Grace Murray Hopper is White")
+        board.expectLabel(of: board.strip("white"), "You, White, 0 points", "your strip after the colours swap")
+        board.expectLabel(of: board.strip("black"), "Ada Augusta Lovelace is Black, 1 point", "the opponent's strip")
+        XCTAssertTrue(board.isAtBottom("White"))
+        board.attachScreenshot(named: "largest-8.6-next-game-colours-swapped", to: self)
 
-        let resign = app.buttons["Resign game"]
-        board.reveal([resign]); resign.tap()
-        let alert = app.alerts["Resign this game?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
-        attach("online-game-C46-largest-resign-confirmation")
-        alert.buttons["Cancel"].tap()
-        XCTAssertTrue(app.staticTexts["White to move"].exists)
+        board.reveal([board.resign])
+        board.resign.tap()
+        XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
+        XCTAssertTrue(board.confirmation.staticTexts["Resign as White?"].exists)
+        board.expectLabel(of: board.confirmation.staticTexts["consequence"], "Black wins 1 point and the game.",
+                          "consequence")
+        board.attachScreenshot(named: "online-game-C46-largest-resign-confirmation", to: self)
+        board.keepPlaying()
+        board.expectStatus("Your move.")
     }
 
     @MainActor func testLargestTextLeaveMatchCanBeCancelledAndConfirmed() throws {
-        var game = try fixtureGame("next-game-started")
+        var game = try BoardRobot.onlineFixtureGame("next-game-started")
         game["seat"] = "black" // Ada can leave even though Grace has the turn.
-        let board = try launchLargestMatch(game: game, script: [
-            "CUTE_UITEST_ONLINE_MOVE_REPLY": try json(fixtureReply("leave-match")),
+        let board = BoardRobot()
+        board.app.launchArguments = StackedLayoutUITests.largestText
+        try board.launchOnline(game, environment: [
+            "CUTE_UITEST_ONLINE_ACTION_REPLIES": try Self.json(["leaveMatch": Self.accepted(
+                BoardRobot.onlineFixtureGame("leave-match"))]),
         ])
-        let app = board.app
-        let leave = app.buttons["Leave match"]
-        XCTAssertTrue(leave.waitForExistence(timeout: 10))
-        board.reveal([leave])
-        attach("online-game-C47-largest-leave-match")
+        board.expectStatus("White to move.")
+        board.reveal([board.moreButton])
+        board.moreButton.tap()
+        let leave = board.app.buttons["Leave match"]
+        XCTAssertTrue(leave.waitForExistence(timeout: BoardRobot.settleTimeout))
+        XCTAssertTrue(board.app.staticTexts["This match"].exists)
+        board.attachScreenshot(named: "online-game-C37-C47-largest-more-leave-match", to: self)
         try board.auditAccessibility()
-        board.reveal([leave]); leave.tap()
-        let alert = app.alerts["Leave this match?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
-        attach("online-game-C47-largest-leave-confirmation")
-        let message = alert.staticTexts["You will lose the match. No points are awarded for an unfinished game."]
-        XCTAssertTrue(message.exists)
-        let initialTop = message.frame.minY
-        let start = alert.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.43))
-        let end = alert.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.27))
-        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
-        attach("online-game-C47-largest-leave-confirmation-scrolled")
-        XCTAssertLessThan(message.frame.minY, initialTop, "The warning scrolls without hiding the controls")
-        alert.buttons["Cancel"].tap()
-        XCTAssertTrue(app.staticTexts["White to move"].exists)
-        board.reveal([leave]); leave.tap()
-        alert.buttons["Confirm"].tap()
-        board.expectText("onlineMatchResult", "You conceded the match")
-        XCTAssertFalse(leave.exists)
+        leave.tap()
+        XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout), "asks first, over the board")
+        XCTAssertTrue(board.confirmation.staticTexts["Leave this match?"].exists)
+        board.expectLabel(of: board.confirmation.staticTexts["consequence"],
+                          "You will lose the match. No points are awarded for an unfinished game.", "consequence")
+        board.attachScreenshot(named: "online-game-C47-largest-leave-confirmation", to: self)
+        try board.auditAccessibility()
+        board.keepPlaying()
+        board.expectStatus("White to move.")
+
+        board.reveal([board.moreButton])
+        board.moreButton.tap()
+        XCTAssertTrue(leave.waitForExistence(timeout: BoardRobot.settleTimeout))
+        leave.tap()
+        board.confirm()
+        board.expectStatus("You conceded the match.")
+        board.reveal([board.app.buttons["Join another match"]])
+        XCTAssertTrue(board.app.buttons["Join another match"].exists)
+        XCTAssertTrue(board.app.buttons["Home"].exists)
+        board.reveal([board.moreButton])
+        board.moreButton.tap()
+        XCTAssertTrue(board.more.waitForExistence(timeout: BoardRobot.settleTimeout))
+        XCTAssertFalse(leave.exists, "No Leave match once the match is over")
+        board.closeMore()
     }
 
     @MainActor func testLargestTextJoinAnotherMatchEntersTheQueue() throws {
-        var waiting = try fixtureGame("join-waiting")
+        var waiting = try BoardRobot.onlineFixtureGame("join-waiting")
         waiting["id"] = UUID().uuidString
         var match = try XCTUnwrap(waiting["match"] as? [String: Any])
         match["id"] = UUID().uuidString
         waiting["match"] = match
-        let board = try launchLargestMatch(game: fixtureGame("lookup-match-over"), script: [
+        let board = BoardRobot()
+        board.app.launchArguments = StackedLayoutUITests.largestText
+        try board.launchOnline(BoardRobot.onlineFixtureGame("lookup-match-over"), environment: [
             "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
-            "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(["seat": "white", "game": waiting]),
+            "CUTE_UITEST_ONLINE_JOIN_REPLY": try Self.json(["seat": "white", "game": waiting]),
         ])
-        let app = board.app
-        let result = app.staticTexts["onlineMatchResult"]
-        let another = app.buttons["Join another match"]
-        XCTAssertTrue(another.waitForExistence(timeout: 10))
-        board.reveal([result, another])
-        attach("online-game-C48-largest-join-another-match")
+        board.expectStatus("You won by concession.")
+        let another = board.app.buttons["Join another match"]
+        board.reveal([board.app.staticTexts["status"]])
+        board.reveal([another])
+        XCTAssertTrue(another.isHittable)
+        board.attachScreenshot(named: "online-game-C48-largest-join-another-match", to: self)
         try board.auditAccessibility()
-        board.reveal([another]); another.tap()
-        XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["onlineMatchScore"].exists)
-        XCTAssertFalse(app.staticTexts["onlineOwnColour"].exists)
+        board.reveal([another])
+        another.tap()
+        XCTAssertTrue(board.app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: BoardRobot.settleTimeout))
+        XCTAssertFalse(board.strip("white").exists)
     }
 
-    /// Only authentication setup/fault injection are controlled by the runner; all match changes go through
-    /// the real HTTPS service. Both Players use this simulator with separate saved sign-ins.
+    // MARK: A real service
+
+    /// Opt-in, against a disposable HTTPS service behind a proxy that loses Ada's first readiness reply (see
+    /// ios/ONLINE-CHECKPOINT.md, Online match device checks): resignation, readiness across a restart, colours
+    /// swapping, a concession during a double, rejoining, and a match reaching its target.
     @MainActor func testRealServiceResignationReadinessRestartAndConcessionRequeue() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let endpoint = env["CUTE_MATCH_ENDPOINT"], let peerEndpoint = env["CUTE_MATCH_PEER_ENDPOINT"],
               let adaToken = env["CUTE_MATCH_ADA"], let graceToken = env["CUTE_MATCH_GRACE"] else {
             throw XCTSkip("Supply the disposable HTTPS match service and two confirmed test Players")
         }
-        let ada = Player(name: "Ada", token: adaToken)
-        let grace = Player(name: "Grace", token: graceToken)
-        let peer = Peer(endpoint: try XCTUnwrap(URL(string: peerEndpoint)))
-        let app = XCUIApplication()
-        let scenario = UUID().uuidString
-        func launch(as player: Player) {
-            if app.state != .notRunning { app.terminate() }
-            app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "real-match-\(scenario).json",
-                                     "CUTE_UITEST_ONLINE_ACCOUNT": "real-match-\(scenario)-\(player.name)",
-                                     "CUTE_UITEST_ONLINE_ENDPOINT": endpoint,
-                                     "CUTE_UITEST_SERVICE_PLAYER_TOKEN": player.token,
-                                     "CUTE_UITEST_SERVICE_PLAYER_NAME": player.name]
-            app.launch()
-        }
+        let ada = ServicePlayer(name: "Ada", token: adaToken)
+        let grace = ServicePlayer(name: "Grace", token: graceToken)
+        let peer = ServicePeer(endpoint: try XCTUnwrap(URL(string: peerEndpoint)))
+        let phone = ServiceScenario(endpoint: endpoint, name: "real-match")
+        let board = phone.board, app = phone.app
 
-        launch(as: ada)
-        app.staticTexts["Online play"].tap()
+        phone.launch(as: ada)
         let join = app.buttons["Join match"]
         XCTAssertTrue(join.waitForExistence(timeout: 10))
         join.tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
         let first = try await peer.join(grace)
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["onlineMatchScore"].label, score("0 points", "0 points"))
-        XCTAssertTrue(app.staticTexts["Stake: 1 point"].exists)
-        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         let adaWasWhite = first.seat == "black"
-        XCTAssertEqual(app.staticTexts["onlineOwnColour"].label, adaWasWhite ? "Ada is White" : "Ada is Black")
-        try BoardRobot().auditAccessibility()
-        attach("online-game-C41-C42-real-opening")
+        let adaFirst = adaWasWhite ? "White" : "Black", graceFirst = adaWasWhite ? "Black" : "White"
+        phone.waitTurn("White", own: adaFirst)
+        phone.expectStrips(own: adaFirst, ownTotal: "0 points", opponent: "Grace", opponentTotal: "0 points")
+        XCTAssertTrue(app.navigationBars.staticTexts["Match to 15"].exists)
+        board.expectCube("Doubling cube at 1, free.")
+        board.expectSquare("e2", "e2, White pawn")
+        try board.auditAccessibility()
+        phone.capture("online-game-C41-C42-real-opening", to: self)
 
-        if !adaWasWhite { launch(as: grace); try resume(app) }
-        try reveal(app.buttons["Resign game"], in: app)
-        app.buttons["Resign game"].tap()
-        XCTAssertTrue(app.alerts["Resign this game?"].waitForExistence(timeout: 5))
-        app.alerts.buttons["Cancel"].tap()
-        XCTAssertTrue(app.staticTexts["White to move"].exists)
-        app.buttons["Resign game"].tap()
-        app.alerts.buttons["Confirm"].tap()
-        XCTAssertTrue(app.staticTexts["Black wins · Resignation"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Black earns 1 point."].exists)
-        XCTAssertEqual(app.staticTexts["onlineMatchScore"].label, score("0 points", "1 point"))
-        XCTAssertFalse(app.buttons["Resign game"].exists)
+        // White resigns, after first keeping playing.
+        if !adaWasWhite { phone.launch(as: grace); phone.resume() }
+        phone.waitTurn("White", own: "White")
+        phone.reveal(board.resign)
+        board.resign.tap()
+        XCTAssertTrue(board.confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(board.confirmation.staticTexts["Resign as White?"].exists)
+        board.keepPlaying()
+        phone.waitTurn("White", own: "White")
+        board.resign.tap()
+        board.confirm()
+        phone.waitStatus(containing: "Game over. Black wins 1 point.")
+        phone.expectStrips(own: "White", ownTotal: "0 points", opponent: adaWasWhite ? "Grace" : "Ada",
+                           opponentTotal: "1 point")
+        XCTAssertFalse(board.resign.isEnabled)
         XCTAssertFalse(app.buttons["Join another match"].exists)
-        try BoardRobot().auditAccessibility()
-        attach("online-game-C43-C46-real-game-result")
+        try board.auditAccessibility()
+        phone.capture("online-game-C43-C46-real-game-result", to: self)
 
         // The proxy loses Ada's first readiness reply after the service saves it and restarts the same store.
         // No retry can confirm that readiness until Grace has also chosen and a new game is available.
-        if !adaWasWhite { launch(as: ada); try resume(app) }
+        if !adaWasWhite { phone.launch(as: ada); phone.resume() }
         let next = app.buttons["Next game"]
-        XCTAssertTrue(next.waitForExistence(timeout: 10)); next.tap()
-        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Last confirmed position"].exists)
-        XCTAssertFalse(app.staticTexts["Ada ready"].exists)
+        phone.reveal(next)
+        next.tap()
+        phone.waitStatus(containing: "Couldn’t confirm the latest game state.")
+        phone.waitStatus(containing: "Last confirmed position")
+        XCTAssertFalse(phone.status.label.contains("Ada ready"))
         XCTAssertFalse(next.exists)
-        try BoardRobot().auditAccessibility()
-        attach("online-game-C49-real-readiness-unconfirmed")
+        try board.auditAccessibility()
+        phone.capture("online-game-C49-real-readiness-unconfirmed", to: self)
 
-        launch(as: grace); try resume(app)
-        XCTAssertTrue(app.staticTexts["Ada ready"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
-        XCTAssertFalse(app.buttons["Resign game"].exists)
-        try BoardRobot().auditAccessibility()
-        attach("online-game-C44-C50-real-opponent-ready")
+        phone.launch(as: grace); phone.resume()
+        phone.waitStatus(containing: "Ada ready")
+        board.expectSquare("e2", "e2, White pawn")
+        XCTAssertFalse(board.resign.isEnabled)
+        try board.auditAccessibility()
+        phone.capture("online-game-C44-C50-real-opponent-ready", to: self)
         let original = try await peer.current(grace)
         XCTAssertEqual(original.id, first.id)
-        XCTAssertTrue(next.exists); next.tap()
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
+        phone.reveal(next)
+        next.tap()
+        // The colours swap: Grace now has the other colour.
+        phone.waitTurn("White", own: adaFirst)
         let swapped = try await peer.current(grace)
         XCTAssertNotEqual(swapped.id, first.id)
         XCTAssertEqual(swapped.match.id, first.match.id)
         XCTAssertNotEqual(swapped.seat, first.seat)
-        XCTAssertEqual(app.staticTexts["onlineMatchScore"].label, adaWasWhite ? score("1 point", "0 points") : score("0 points", "1 point"))
+        phone.expectStrips(own: adaFirst, ownTotal: adaWasWhite ? "1 point" : "0 points",
+                           opponent: "Ada", opponentTotal: adaWasWhite ? "0 points" : "1 point")
 
-        launch(as: ada); try resume(app)
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Either player can offer"].exists)
-        XCTAssertTrue(app.staticTexts["Stake: 1 point"].exists)
-        XCTAssertEqual(app.staticTexts["opponentIdentity"].label, adaWasWhite ? "Grace is White" : "Grace is Black")
-        let ownColour = app.staticTexts["onlineOwnColour"]
-        XCTAssertEqual(ownColour.label, adaWasWhite ? "Ada is Black" : "Ada is White")
-        XCTAssertEqual(app.staticTexts["onlineMatchScore"].label, adaWasWhite ? score("0 points", "1 point") : score("1 point", "0 points"))
-        let bottom = app.buttons[adaWasWhite ? "square-a8" : "square-a1"]
-        let top = app.buttons[adaWasWhite ? "square-a1" : "square-a8"]
-        XCTAssertGreaterThan(bottom.frame.midY, top.frame.midY)
-        try BoardRobot().auditAccessibility()
-        attach("online-game-C45-C49-real-swapped-game")
+        phone.launch(as: ada); phone.resume()
+        phone.waitTurn("White", own: graceFirst)
+        board.expectCube("Doubling cube at 1, free.")
+        phone.expectStrips(own: graceFirst, ownTotal: adaWasWhite ? "0 points" : "1 point",
+                           opponent: "Grace", opponentTotal: adaWasWhite ? "1 point" : "0 points")
+        XCTAssertTrue(board.isAtBottom(graceFirst), "Ada's new colour is at the bottom")
+        try board.auditAccessibility()
+        phone.capture("online-game-C45-C49-real-swapped-game", to: self)
 
-        let white = adaWasWhite ? grace : ada
-        _ = try await peer.act("offerDouble", as: white)
-        XCTAssertTrue(app.staticTexts["Take: play for 2 points."].waitForExistence(timeout: 10))
-        try reveal(app.buttons["Leave match"], in: app)
-        app.buttons["Leave match"].tap()
-        XCTAssertTrue(app.alerts["Leave this match?"].waitForExistence(timeout: 5))
-        app.alerts.buttons["Cancel"].tap()
-        XCTAssertTrue(app.staticTexts["Take: play for 2 points."].exists)
-        XCTAssertFalse(app.buttons["Resign game"].exists)
-        app.buttons["Leave match"].tap()
-        app.alerts.buttons["Confirm"].tap()
-        let conceded = app.staticTexts["onlineMatchResult"]
-        XCTAssertTrue(conceded.waitForExistence(timeout: 10)); XCTAssertEqual(conceded.label, "You conceded the match")
+        // Grace doubles on her turn; Ada leaves the match instead of answering, after first keeping playing.
+        let graceNow = adaFirst
+        if graceNow == "Black" { _ = try await peer.act("move", as: ada, fields: ["from": "e2", "to": "e4"]) }
+        _ = try await peer.act("offerDouble", as: grace)
+        let doubles = "\(graceNow) doubles to 2."
+        phone.waitStatus(containing: doubles)
+        XCTAssertTrue(app.buttons["Take"].exists)
+        phone.askToLeaveMatch()
+        board.keepPlaying()
+        phone.waitStatus(containing: doubles)
+        XCTAssertFalse(board.resign.isEnabled)
+        phone.askToLeaveMatch()
+        board.confirm()
+        phone.waitStatus(containing: "You conceded the match")
         XCTAssertFalse(next.exists)
-        XCTAssertFalse(app.staticTexts["Take: play for 2 points."].exists)
-        // Reopen on the stable, persisted result before auditing; the previous board was scrolled to Leave.
-        launch(as: ada); try resume(app)
-        XCTAssertTrue(conceded.waitForExistence(timeout: 10)); XCTAssertEqual(conceded.label, "You conceded the match")
+        XCTAssertFalse(app.buttons["Take"].exists)
+        phone.launch(as: ada); phone.resume()
+        phone.waitStatus(containing: "You conceded the match")
         let another = app.buttons["Join another match"]
-        try BoardRobot().auditAccessibility()
+        try board.auditAccessibility()
+        phone.reveal(another)
         another.tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
 
-        launch(as: grace); try resume(app)
-        XCTAssertTrue(conceded.waitForExistence(timeout: 10)); XCTAssertEqual(conceded.label, "You won by concession")
-        XCTAssertEqual(app.staticTexts["onlineMatchScore"].label, adaWasWhite ? score("1 point", "0 points") : score("0 points", "1 point"))
-        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        phone.launch(as: grace); phone.resume()
+        phone.waitStatus(containing: "You won by concession")
+        phone.expectStrips(own: adaFirst, ownTotal: adaWasWhite ? "1 point" : "0 points",
+                           opponent: "Ada", opponentTotal: adaWasWhite ? "0 points" : "1 point")
+        board.expectSquare("e2", graceNow == "White" ? "e2, White pawn" : "e2, Empty")
         XCTAssertTrue(another.exists)
         XCTAssertFalse(next.exists)
-        XCTAssertFalse(app.staticTexts["White to move"].exists)
-        try BoardRobot().auditAccessibility()
-        attach("online-game-C47-C48-C50-real-concession-after-requeue")
+        try board.auditAccessibility()
+        phone.capture("online-game-C47-C48-C50-real-concession-after-requeue", to: self)
 
+        // Grace rejoins and is paired with the waiting Ada; the stake grows to 16 and White resigns.
+        phone.reveal(another)
         another.tap()
-        XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["onlineMatchScore"].label, score("0 points", "0 points"))
         let fresh = try await peer.current(grace)
+        let graceSide = ServiceScenario.side(fresh.seat)
+        phone.waitTurn("White", own: graceSide)
+        phone.expectStrips(own: graceSide, ownTotal: "0 points", opponent: "Ada", opponentTotal: "0 points")
         let newWhite = fresh.seat == "white" ? grace : ada
         let newBlack = fresh.seat == "black" ? grace : ada
         for (actor, responder, from, to) in [(newWhite, newBlack, "g1", "f3"), (newBlack, newWhite, "g8", "f6"),
@@ -311,110 +314,20 @@ final class OnlineMatchUITests: XCTestCase {
             _ = try await peer.act("move", as: actor, fields: ["from": from, "to": to])
         }
         _ = try await peer.act("resign", as: newWhite)
-        XCTAssertTrue(conceded.waitForExistence(timeout: 10))
-        XCTAssertEqual(conceded.label, fresh.seat == "black" ? "You won the match" : "You lost the match")
-        XCTAssertTrue(app.staticTexts["Black earns 16 points."].exists)
+        phone.waitStatus(containing: fresh.seat == "black" ? "You won the match" : "You lost the match")
         XCTAssertFalse(next.exists)
         XCTAssertTrue(another.exists)
-        try BoardRobot().auditAccessibility()
-        attach("online-game-C43-C48-real-target-reached")
+        try board.auditAccessibility()
+        phone.capture("online-game-C43-C48-real-target-reached", to: self)
     }
 
-    private func fixtureReply(_ name: String) throws -> [String: Any] {
-        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "json"))
-        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        return try XCTUnwrap(fixture["response"] as? [String: Any])
+    // MARK: Helpers
+
+    static func accepted(_ game: [String: Any]) -> [String: Any] {
+        ["seat": game["seat"] as? String ?? "white", "acceptedRevision": game["revision"] ?? 0, "game": game]
     }
 
-    private func fixtureGame(_ name: String) throws -> [String: Any] {
-        try XCTUnwrap(fixtureReply(name)["game"] as? [String: Any])
-    }
-
-    @MainActor private func launchLargestMatch(game: [String: Any], script: [String: String]) throws -> BoardRobot {
-        let board = BoardRobot()
-        let app = board.app
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launchEnvironment = script
-        app.launchEnvironment["CUTE_UITEST_GAME_FILE"] = board.gameFile
-        app.launchEnvironment["CUTE_UITEST_ONLINE_ACCOUNT"] = UUID().uuidString
-        app.launchEnvironment["CUTE_UITEST_ONLINE_REPLY"] = try json(["game": game])
-        app.launch()
-        try resume(app)
-        return board
-    }
-
-    @MainActor private func resume(_ app: XCUIApplication) throws {
-        app.staticTexts["Online play"].tap()
-        let resume = app.buttons["Resume online match"]
-        XCTAssertTrue(resume.waitForExistence(timeout: 10))
-        resume.tap()
-    }
-
-    @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication) throws {
-        for _ in 0..<4 where !element.isHittable { app.swipeUp() }
-        XCTAssertTrue(element.isHittable)
-    }
-
-    private func json(_ object: [String: Any]) throws -> String {
+    static func json(_ object: [String: Any]) throws -> String {
         String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
-    }
-
-    private func score(_ yours: String, _ opponent: String) -> String {
-        "You: \(yours). Opponent: \(opponent). First to 15 points."
-    }
-
-    @MainActor private func attach(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-}
-
-private struct Player {
-    let name: String
-    let token: String
-}
-
-/// The other Player uses the public HTTPS contract; the app uses its ordinary network transport.
-@MainActor private struct Peer {
-    struct Game: Decodable {
-        struct Match: Decodable { let id: String }
-        let id: String
-        let revision: Int
-        let seat: String
-        let match: Match
-    }
-    private struct Reply: Decodable { let game: Game }
-    let endpoint: URL
-
-    func join(_ player: Player) async throws -> Game {
-        try await request("v1/me/joins", as: player, body: ["joinId": UUID().uuidString])
-    }
-
-    func current(_ player: Player) async throws -> Game { try await request("v1/me/game", as: player) }
-
-    func act(_ kind: String, as player: Player, fields: [String: String] = [:]) async throws -> Game {
-        let game = try await current(player)
-        var body = fields as [String: Any]
-        body["kind"] = kind
-        body["actionId"] = UUID().uuidString
-        body["gameId"] = game.id
-        body["expectedRevision"] = game.revision
-        return try await request("v1/me/game/actions", as: player, body: body)
-    }
-
-    private func request(_ path: String, as player: Player, body: [String: Any]? = nil) async throws -> Game {
-        var request = URLRequest(url: endpoint.appending(path: path))
-        request.setValue("Bearer \(player.token)", forHTTPHeaderField: "Authorization")
-        if let body {
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = try XCTUnwrap((response as? HTTPURLResponse)?.statusCode)
-        XCTAssertEqual(status, 200, "Peer request failed: \(path)")
-        return try JSONDecoder().decode(Reply.self, from: data).game
     }
 }

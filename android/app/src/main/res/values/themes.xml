@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Cute" parent="android:Theme.Material.Light.NoActionBar" />
+    <!--
+        The one fixed paper theme (home#C10, C11): no night or other qualified copy exists, so
+        the system splash and the window behind the first frame are the same in every
+        appearance. The splash is the system's own: the mark as its icon, with no icon
+        background, and the wordmark as its branding image (docs/design/system/assets/Android).
+    -->
+    <style name="Theme.Cute" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:windowSplashScreenBackground">@color/paper</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/splash_branding</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
 </resources>

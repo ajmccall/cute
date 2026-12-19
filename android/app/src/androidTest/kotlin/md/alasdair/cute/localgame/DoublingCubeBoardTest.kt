@@ -4,14 +4,15 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -42,8 +43,9 @@ class DoublingCubeBoardTest {
         board.launch()
         board.awaitText("White to move")
 
-        stake().assertTextEquals("Stake: 1 point", "Either player can offer")
-        offerDouble().assertIsEnabled()
+        cube().assertContentDescriptionEquals("Doubling cube at 1, free.")
+        assertCubeOn("White")
+        board.assertCubeAction("Offer double")
     }
 
     @Test
@@ -52,14 +54,17 @@ class DoublingCubeBoardTest {
         board.launch()
         board.awaitText("White to move")
 
-        stake().assertTextEquals("Stake: 4 points", "Only Black can offer")
-        offerDouble().assertIsNotEnabled()
+        cube().assertContentDescriptionEquals("Doubling cube at 4, on Black's side.")
+        assertCubeOn("Black")
+        board.assertCubeAction("Offer double", present = false)
 
         board.gameFile.writeText("cute-game 2\n$OPENING\nplaying\n64\nWhite\nanswered\n")
         board.relaunch()
-        board.awaitText("Stake: 64 points")
-        stake().assertTextEquals("Stake: 64 points", "Maximum stake reached")
-        offerDouble().assertIsNotEnabled()
+        rule.waitUntil(BoardHarness.TIMEOUT) {
+            rule.onAllNodes(hasContentDescription("Doubling cube at 64, on White's side."))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        board.assertCubeAction("Offer double", present = false)
     }
 
     @Test
@@ -68,9 +73,9 @@ class DoublingCubeBoardTest {
         board.launch()
         board.awaitText("White to move")
         board.tap("h1", "h8")
-        board.awaitText("Black to move · Check")
+        board.awaitStatus("Black to move. Check.")
 
-        offerDouble().assertIsEnabled()
+        board.assertCubeAction("Offer double")
     }
 
     @Test
@@ -80,21 +85,23 @@ class DoublingCubeBoardTest {
         board.awaitText("Black to move")
 
         board.assertSquare("e4", "e4, White pawn")
-        stake().assertTextEquals("Stake: 1 point", "Either player can offer")
-        offerDouble().assertIsEnabled()
+        cube().assertContentDescriptionEquals("Doubling cube at 1, free.")
+        board.assertCubeAction("Offer double")
     }
 
     @Test
-    fun c7_tappingOfferDoubleMakesTheOfferAtOnce_withNothingToConfirm() {
+    fun c7_doublingWithTheCubeMakesTheOfferAtOnce_withNothingToConfirm() {
         board.launch()
         board.awaitText("White to move")
         board.tap("g1")
 
-        offer()
+        board.offer()
 
-        board.awaitText("Black, answer the double")
-        rule.onNodeWithText("Confirm").assertDoesNotExist()
-        rule.onNodeWithText("Cancel").assertDoesNotExist()
+        board.awaitText("White doubles to 2.")
+        rule.onNodeWithTag("confirmation").assertDoesNotExist()
+        cube().assertContentDescriptionEquals(
+            "Doubling cube at 2, in the middle of the board, offered."
+        )
         board.assertSquare("g1", "g1, White knight")
         board.assertSquare("f3", "f3, Empty")
     }
@@ -106,7 +113,7 @@ class DoublingCubeBoardTest {
         board.tap("e2", "e4")
         board.awaitText("Black to move")
 
-        offer()
+        board.offer()
 
         assertAwaitingWhite()
         board.relaunch()
@@ -118,21 +125,23 @@ class DoublingCubeBoardTest {
         board.launch()
         board.awaitText("White to move")
 
-        offer()
+        board.offer()
 
-        board.awaitText("Black, answer the double")
+        board.awaitStatus(
+            "Black to answer. White doubles to 2. Take: play for 2 points. " +
+                "Decline: White wins 1 point."
+        )
         assertBottomLeft("h8", topRight = "a1")
         board.assertSquare("e2", "e2, White pawn")
         board.assertSquare("e4", "e4, Empty")
         board.square("e7").assertIsNotEnabled()
-        rule.onNodeWithText("Stake: 1 point").assertIsDisplayed()
-        rule.onNodeWithText("Take: play for 2 points.").assertIsDisplayed()
-        rule.onNodeWithText("Decline: White wins 1 point.").assertIsDisplayed()
-        listOf("New match", "Next game", "Resign", "Agree draw", "Offer double").forEach {
+        rule.onNodeWithText("Play for 2 points").assertIsDisplayed()
+        rule.onNodeWithText("White wins 1 point").assertIsDisplayed()
+        listOf("New match", "Next game", "Resign", "Agree draw", "More").forEach {
             rule.onNodeWithText(it).assertDoesNotExist()
         }
         board.relaunch()
-        board.awaitText("Black, answer the double")
+        board.awaitText("White doubles to 2.")
         assertBottomLeft("h8", topRight = "a1")
     }
 
@@ -140,39 +149,41 @@ class DoublingCubeBoardTest {
     fun c8_takingReturnsTheBoardToTheOffererAtTwiceTheStake_andGivesTheTakerTheRight() {
         board.launch()
         board.awaitText("White to move")
-        offer()
-        board.awaitText("Black, answer the double")
+        board.offer()
+        board.awaitText("White doubles to 2.")
 
         board.tapText("Take")
 
         board.awaitText("White to move")
         assertBottomLeft("a1", topRight = "h8")
-        stake().assertTextEquals("Stake: 2 points", "Only Black can offer")
-        offerDouble().assertIsNotEnabled()
+        cube().assertContentDescriptionEquals("Doubling cube at 2, on Black's side.")
+        board.assertCubeAction("Offer double", present = false)
         board.tap("e2", "e4")
         board.awaitText("Black to move")
-        offerDouble().assertIsEnabled()
+        board.assertCubeAction("Offer double")
         board.relaunch()
         board.awaitText("Black to move")
-        stake().assertTextEquals("Stake: 2 points", "Only Black can offer")
+        cube().assertContentDescriptionEquals("Doubling cube at 2, on Black's side.")
     }
 
     @Test
     fun c9_decliningEndsTheGameForTheOffererAtTheOldStake() {
         board.launch()
         board.awaitText("White to move")
-        offer()
-        board.awaitText("Black, answer the double")
+        board.offer()
+        board.awaitText("White doubles to 2.")
 
         board.tapText("Decline")
 
-        board.awaitText("White wins · Double declined")
-        status().assertTextEquals("White wins · Double declined", "White earns 1 point.")
+        board.awaitStatus(
+            "Game over. White wins 1 point. Black declined the double. White reaches 1 of 15."
+        )
+        cube().assertContentDescriptionEquals("Final stake 1, to White.")
         board.assertSquare("e2", "e2, White pawn")
         board.square("e2").assertIsNotEnabled()
-        rule.onNodeWithText("Offer double").assertDoesNotExist()
+        board.assertCubeAction("Offer double", present = false)
         board.relaunch()
-        board.awaitText("White earns 1 point.")
+        board.awaitText("White wins 1 point")
     }
 
     @Test
@@ -182,10 +193,13 @@ class DoublingCubeBoardTest {
         board.awaitText("White to move")
 
         board.tapText("Resign")
-        board.tapText("Confirm")
+        rule.onNodeWithText("Black wins 2 points and the game.").assertIsDisplayed()
+        board.confirm()
 
-        board.awaitText("Black wins · Resignation")
-        status().assertTextEquals("Black wins · Resignation", "Black earns 2 points.")
+        board.awaitStatus(
+            "Game over. Black wins 2 points. White resigned. Black reaches 2 of 15."
+        )
+        cube().assertContentDescriptionEquals("Final stake 2, to Black.")
     }
 
     @Test
@@ -194,23 +208,24 @@ class DoublingCubeBoardTest {
         board.awaitText("White to move")
 
         board.tapText("Agree draw")
-        board.tapText("Confirm")
+        board.confirm()
 
-        board.awaitText("Draw · Agreement")
-        status().assertTextEquals("Draw · Agreement", "Each player earns ½ point.")
+        board.awaitText("Draw: ½ point each")
+        status().assertTextEquals("Draw: ½ point each")
         status().assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.ContentDescription,
-                listOf("Draw · Agreement. Each player earns half a point.")
+                listOf("Game over. Draw: half a point each. Draw agreed.")
             )
         )
+        cube().assertContentDescriptionEquals("Final stake 1, shared: half a point each.")
 
         board.gameFile.writeText("cute-game 2\n$OPENING\nplaying\n4\nWhite\nanswered\n")
         board.relaunch()
         board.awaitText("White to move")
         board.tapText("Agree draw")
-        board.tapText("Confirm")
-        board.awaitText("Each player earns 2 points.")
+        board.confirm()
+        board.awaitText("Draw: 2 points each")
     }
 
     @Test
@@ -218,9 +233,9 @@ class DoublingCubeBoardTest {
         board.gameFile.writeText("cute-game 1\n$AFTER_E4\nBlack Resignation\n")
         board.launch()
 
-        board.awaitText("Black wins · Resignation")
-        status().assertTextEquals("Black wins · Resignation")
-        rule.onNodeWithTag("stake").assertDoesNotExist()
+        board.awaitStatus("Game over. Black wins. White resigned.")
+        status().assertTextEquals("Black wins")
+        cube().assertDoesNotExist()
     }
 
     @Test
@@ -229,50 +244,53 @@ class DoublingCubeBoardTest {
         board.awaitText("White to move")
         board.folder.setWritable(false)
 
-        offer()
+        board.offer()
         board.awaitText("Change not saved.")
-        status().assertTextEquals("White to move")
-        offerDouble().assertIsEnabled()
+        cube().assertContentDescriptionEquals("Doubling cube at 1, free.")
+        rule.onNodeWithText("Resign").assertDoesNotExist()
 
         board.folder.setWritable(true)
         board.tapText("Retry")
-        board.awaitText("Black, answer the double")
+        board.awaitText("White doubles to 2.")
         board.folder.setWritable(false)
 
         board.tapText("Take")
         board.awaitText("Change not saved.")
-        status().assertTextEquals("Black, answer the double")
-        rule.onNodeWithText("Take: play for 2 points.").assertIsDisplayed()
+        cube().assertContentDescriptionEquals(
+            "Doubling cube at 2, in the middle of the board, offered."
+        )
+        rule.onNodeWithText("Take").assertDoesNotExist()
 
         board.folder.setWritable(true)
         board.tapText("Retry")
         board.awaitText("White to move")
         board.relaunch()
-        board.awaitText("Stake: 2 points")
-    }
-
-    private fun offer() {
-        offerDouble().performScrollTo()
-        board.tapText("Offer double")
+        board.awaitText("White to move")
+        cube().assertContentDescriptionEquals("Doubling cube at 2, on Black's side.")
     }
 
     /** Black, to move after 1.e4, has offered: White answers, with White's pieces at the bottom. */
     private fun assertAwaitingWhite() {
-        board.awaitText("White, answer the double")
+        board.awaitText("Black doubles to 2.")
         assertBottomLeft("a1", topRight = "h8")
         board.assertSquare("e4", "e4, White pawn")
         board.square("e7").assertIsNotEnabled()
-        rule.onNodeWithText("Take: play for 2 points.").assertIsDisplayed()
-        rule.onNodeWithText("Decline: Black wins 1 point.").assertIsDisplayed()
+        rule.onNodeWithText("Play for 2 points").assertIsDisplayed()
+        rule.onNodeWithText("Black wins 1 point").assertIsDisplayed()
         rule.onNodeWithText("Take").assertIsEnabled()
         rule.onNodeWithText("Decline").assertIsEnabled()
     }
 
-    private fun status() = rule.onNodeWithTag("status")
+    private fun status() = board.status()
 
-    private fun stake() = rule.onNodeWithTag("stake")
+    private fun cube() = rule.onNodeWithTag("cube")
 
-    private fun offerDouble() = rule.onNodeWithText("Offer double")
+    /** The cube sits on [side]'s strip. */
+    private fun assertCubeOn(side: String) {
+        val cube = cube().fetchSemanticsNode().boundsInRoot
+        val strip = rule.onNodeWithTag("strip-$side").fetchSemanticsNode().boundsInRoot
+        assertTrue("cube on $side's strip", cube.top >= strip.top && cube.bottom <= strip.bottom)
+    }
 
     private fun assertBottomLeft(bottomLeft: String, topRight: String) {
         val low = board.square(bottomLeft).fetchSemanticsNode().boundsInRoot

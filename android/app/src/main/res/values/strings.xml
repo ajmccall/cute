@@ -1,6 +1,6 @@
 <resources>
     <string name="navigation_up">Navigate up</string>
-    <string name="app_name">Cute</string>
+    <string name="app_name">Up to 11</string>
 
     <string name="online_play">Online play</string>
     <string name="online_sign_in">Sign in with Google</string>
@@ -18,9 +18,19 @@
     <string name="online_service_unreachable">Couldn’t reach the online game service.</string>
     <string name="online_sign_in_unreadable">Couldn’t open your saved sign-in.</string>
     <string name="online_waiting_identity">You are %1$s · %2$s</string>
+    <string name="online_opponent_identity">%1$s is %2$s</string>
+    <!-- This phone's player on the bottom strip of the online board, and as it is announced. -->
+    <string name="online_you">You</string>
+    <string name="online_you_spoken">You, %1$s</string>
+    <string name="home_title">Chess Up to 11</string>
+    <string name="home_modes">Choose how to play</string>
+    <string name="online_match_title">Match to %1$d</string>
+    <!-- A strip's name read with its match total: “You, Black, 9 points”. -->
+    <string name="online_strip_spoken">%1$s, %2$s</string>
     <string name="online_next_game">Next game</string>
     <string name="online_ready">%1$s ready</string>
     <string name="online_not_ready">%1$s not ready</string>
+    <string name="online_readiness_separator">" · "</string>
     <string name="online_waiting_ready">Waiting for your opponent</string>
     <string name="online_join_another_match">Join another match</string>
     <string name="online_match_win">You won the match</string>
@@ -29,13 +39,9 @@
     <string name="online_won_by_concession">You won by concession</string>
     <string name="online_lost_by_concession">You conceded the match</string>
     <string name="online_leave_match">Leave match</string>
-    <string name="online_confirm_leave_match">Leave this match? You will lose the match. No points are awarded for an unfinished game.</string>
-    <string name="online_resign_game">Resign game</string>
-    <string name="online_confirm_resign_game">Resign this game? Your opponent earns %1$s.</string>
-    <string name="online_match_score">You %1$s · Opponent %2$s · First to %3$d</string>
-    <string name="online_player_identity">%1$s is %2$s</string>
-    <string name="home_title">Cute</string>
-    <string name="home_subtitle">Chess Up To Eleven</string>
+    <string name="online_confirm_leave_match">Leave this match?</string>
+    <string name="online_leave_match_description">Asks first. You lose the match.</string>
+    <string name="online_confirm_leave_match_consequence">You will lose the match. No points are awarded for an unfinished game.</string>
     <string name="home_local">Pass-and-play</string>
     <string name="home_local_description">Two players on one phone. Play a match to 15 points.</string>
     <string name="home_online_description">Two players on separate phones using the same Wi-Fi.</string>
@@ -45,21 +51,34 @@
     <string name="online_action_rejected">Action not applied.</string>
     <string name="online_disconnected">Couldn’t confirm the latest game state.</string>
     <string name="online_last_confirmed">Last confirmed position</string>
+    <!-- The online game screen from this phone's point of view (online-game, Interface text):
+         the other player by colour, this phone's player as You. Stakes without units except
+         where a string takes points. -->
+    <string name="your_move">Your move</string>
+    <string name="online_waiting_for">Waiting for %1$s</string>
+    <string name="online_you_doubled">You doubled to %1$d</string>
+    <string name="online_you_took">You took %1$d</string>
+    <string name="online_lose">Lose %1$s</string>
+    <string name="online_lose_match">Lose %1$s and the match</string>
+    <string name="online_you_win">You win %1$s</string>
+    <string name="online_you_resigned">You resigned.</string>
+    <string name="online_declined_yours">%1$s declined your double.</string>
+    <string name="online_you_declined">You declined the double.</string>
+    <string name="online_you_continued">Automatic double: you continued, %1$s stopped.</string>
+    <string name="online_you_stopped">Automatic double: you stopped, %1$s continued.</string>
+    <string name="online_choice_private">Your choice is private</string>
+    <string name="online_you_chose">You chose %1$s</string>
+    <string name="online_both_continued">Both continued</string>
+    <string name="online_not_confirmed">Not confirmed</string>
+    <string name="online_paused">Paused</string>
+    <string name="online_cube_yours">Doubling cube at %1$d, on your side.</string>
+    <string name="online_cube_yours_automatic">Doubling cube at %1$d, on your side, about to double automatically.</string>
+    <string name="online_cube_final_yours">Final stake %1$d, to you.</string>
 
     <string name="side_white">White</string>
     <string name="side_black">Black</string>
 
     <string name="turn">%1$s to move</string>
-    <string name="turn_check">%1$s to move · Check</string>
-    <string name="win">%1$s wins · %2$s</string>
-    <string name="draw">Draw · %1$s</string>
-    <string name="reason_checkmate">Checkmate</string>
-    <string name="reason_resignation">Resignation</string>
-    <string name="reason_double_declined">Double declined</string>
-    <string name="reason_stalemate">Stalemate</string>
-    <string name="reason_insufficient_material">Insufficient material</string>
-    <string name="reason_agreement">Agreement</string>
-    <string name="reason_agreed_draw">Agreed draw</string>
 
     <string name="square">%1$s, %2$s</string>
     <string name="square_empty">Empty</string>
@@ -85,8 +104,6 @@
     <string name="confirm_resign">Resign as %1$s?</string>
     <string name="agree_draw">Agree draw</string>
     <string name="confirm_draw">Do both players agree to a draw?</string>
-    <string name="confirm">Confirm</string>
-    <string name="cancel">Cancel</string>
 
     <plurals name="points">
         <item quantity="one">%1$d point</item>
@@ -94,35 +111,25 @@
     </plurals>
     <string name="half_point">½ point</string>
     <string name="half_point_spoken">half a point</string>
-    <string name="stake">Stake: %1$s</string>
-    <string name="double_right_either">Either player can offer</string>
-    <string name="double_right_only">Only %1$s can offer</string>
-    <string name="double_right_max">Maximum stake reached</string>
     <string name="offer_double">Offer double</string>
     <string name="online_offer_draw">Offer draw</string>
     <string name="online_draw_offered">%1$s offered a draw.</string>
-    <string name="online_draw_waiting">Waiting for your opponent to answer the draw offer.</string>
     <string name="online_accept_draw">Accept draw</string>
     <string name="online_decline_draw">Decline draw</string>
-    <string name="online_draw_declined">Draw declined.</string>
-    <string name="online_confirm_queue_move">Queue this move? It will play if your opponent declines the draw. You can’t change it after queuing.</string>
+    <string name="online_play_on">Play on</string>
     <string name="online_queue_move">Queue move</string>
+    <string name="online_confirm_queue_move">Queue %1$s?</string>
+    <string name="online_confirm_queue_move_consequence">It will play if your opponent declines the draw. You can’t change it after queuing.</string>
     <string name="online_queued_move">Move queued: %1$s.</string>
+    <string name="online_draw_declined">Draw declined.</string>
     <string name="online_queue_move_too_late">Draw declined. Your move wasn’t played.</string>
+    <!-- A move by its from and to squares: "g1 to f3". -->
     <string name="move_to">%1$s to %2$s</string>
+    <!-- A promotion by its squares and the piece chosen: "a7 to a8, Knight". -->
     <string name="move_to_promotion">%1$s to %2$s, %3$s</string>
-    <string name="answer_double">%1$s, answer the double</string>
+    <string name="online_you_offered_draw">You offered a draw</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
-    <string name="take_effect">Take: play for %1$s.</string>
-    <string name="decline_effect">Decline: %1$s wins %2$s.</string>
-    <string name="decline_effect_match">Decline: %1$s wins %2$s and the match.</string>
-    <string name="win_award">%1$s earns %2$s.</string>
-    <string name="draw_award">Each player earns %1$s.</string>
-    <!-- The status with its award, as a screen reader speaks it: the result, then the award. -->
-    <string name="status_with_award">%1$s. %2$s</string>
-    <!-- The status with its award and the match result, as a screen reader speaks it. -->
-    <string name="status_with_match">%1$s. %2$s %3$s</string>
 
     <!-- Match totals: whole points use the points plural; a half is shown as ½. -->
     <string name="points_and_half">%1$d½ points</string>
@@ -137,19 +144,13 @@
     </plurals>
     <string name="total_half">½</string>
     <string name="total_half_spoken">a half</string>
-    <string name="match_score">White %1$s · Black %2$s · first to %3$s</string>
-    <string name="match_win">%1$s wins the match, %2$s to %3$s</string>
     <string name="match_draw">Match drawn, %1$s to %2$s</string>
 
     <!-- Each side's captures, as a screen reader speaks them: counts and kinds, such as
          "2 pawns, 1 knight", in the order pawn, knight, bishop, rook, queen. -->
     <string name="captures">Captured by %1$s: %2$s</string>
     <string name="no_captures">Captured by %1$s: none</string>
-    <!-- Shown before the captured pieces' icons. -->
-    <string name="captures_label">Captured by %1$s:</string>
     <string name="captures_separator">", "</string>
-    <!-- How many of one kind of captured piece, shown after its icon when more than one. -->
-    <string name="captures_count">×%1$d</string>
     <plurals name="captured_pawns">
         <item quantity="one">%1$d pawn</item>
         <item quantity="other">%1$d pawns</item>
@@ -181,29 +182,112 @@
     <string name="online_join_checking">Checking join…</string>
     <string name="online_game_removed">This match is no longer available.</string>
     <string name="online_waiting">Waiting for an opponent</string>
-    <string name="online_wait_double">Waiting for %1$s to answer the double</string>
 
     <string name="promotion">Promote pawn</string>
     <string name="queen">Queen</string>
     <string name="rook">Rook</string>
     <string name="bishop">Bishop</string>
     <string name="knight">Knight</string>
-    <string name="reason_opponent_stopped">Opponent stopped at automatic double</string>
-    <string name="reason_both_stopped">Both stopped at automatic double</string>
     <string name="automatic_doubles">Automatic doubles</string>
-    <string name="automatic_response">%1$s, continue at %2$s?</string>
-    <string name="automatic_effects">If both continue, play for %1$s. If only one continues, they win %2$s. If both stop, it’s a draw and each earns %3$s.</string>
     <string name="automatic_continue">Continue</string>
     <string name="automatic_stop">Stop</string>
     <string name="automatic_title">Automatic double</string>
-    <string name="automatic_question">Continue for %1$s?</string>
-    <string name="automatic_own_choice">You chose %1$s.</string>
-    <string name="automatic_waiting">Waiting for your opponent to answer.</string>
-    <string name="automatic_choices">White chose %1$s. Black chose %2$s.</string>
-    <string name="automatic_continued">Play continues for %1$s.</string>
     <string name="online_cancel_waiting">Cancel waiting</string>
     <string name="online_cancelled">Your waiting game was cancelled.</string>
     <string name="online_cancel_checking">Checking cancellation…</string>
     <string name="online_cancel_unconfirmed">Cancellation is unconfirmed.</string>
     <string name="online_expired">Your waiting game expired.</string>
+
+    <!-- The Pass-and-play game screen (local-game, Interface text). -->
+    <string name="check">Check</string>
+    <string name="to_move">To move</string>
+    <string name="response">%1$s to answer</string>
+    <string name="doubled">%1$s doubles to %2$d.</string>
+    <string name="play_for">Play for %1$s</string>
+    <string name="decline_wins">%1$s wins %2$s</string>
+    <string name="decline_wins_match">%1$s wins %2$s and the match</string>
+    <string name="automatic_choose">%1$s, choose privately</string>
+    <string name="automatic_only_one">If only one of you continues, they win %1$s.</string>
+    <string name="automatic_continue_effect">Both continue: play for %1$s</string>
+    <string name="automatic_stop_effect">Both stop: draw, %1$s each</string>
+    <!-- A prompt, announced once as it arrives: the band above, then each answer with its
+         consequence. -->
+    <string name="prompt">%1$s. %2$s: %3$s. %4$s: %5$s.</string>
+    <string name="game_over">Game over</string>
+    <string name="win_points">%1$s wins %2$s</string>
+    <string name="draw_each">Draw: %1$s each</string>
+    <!-- A game finished in a save from before the cube, which has no point award. -->
+    <string name="win_plain">%1$s wins</string>
+    <string name="draw_plain">Draw</string>
+    <string name="ended_checkmate">Checkmate.</string>
+    <string name="ended_stalemate">Stalemate.</string>
+    <string name="ended_insufficient_material">Insufficient material.</string>
+    <string name="ended_resigned">%1$s resigned.</string>
+    <string name="ended_declined">%1$s declined the double.</string>
+    <string name="ended_agreed">Draw agreed.</string>
+    <string name="ended_one_stopped">Automatic double: %1$s continued, %2$s stopped.</string>
+    <string name="ended_both_stopped">Automatic double: you both stopped.</string>
+    <string name="reaches">%1$s reaches %2$s of 15.</string>
+    <string name="reaches_match">%1$s reaches %2$s.</string>
+    <string name="match_winner">%1$s wins the match</string>
+    <!-- The ledger: shown without units, read as one phrase with them. -->
+    <string name="ledger">Match to %1$d · White %2$s · Black %3$s</string>
+    <string name="ledger_spoken">Match to %1$s. White %2$s, Black %3$s.</string>
+    <string name="ledger_target">Match to</string>
+    <string name="in_check">In check</string>
+    <!-- The board's one summary for screen readers: the side at the bottom, the headline, then
+         the pieces, never the moves. -->
+    <string name="board_summary">Board, %1$s at the bottom. %2$s. %3$s.</string>
+    <string name="piece_on">%1$s on %2$s</string>
+    <string name="pieces_separator">"; "</string>
+    <string name="every_other_piece">every other piece on its starting square</string>
+    <string name="every_piece">Every piece on its starting square</string>
+    <!-- The cube's label by its place; the stake without point units. -->
+    <string name="cube_owned">Doubling cube at %1$d, on %2$s\'s side.</string>
+    <string name="cube_free">Doubling cube at %1$d, free.</string>
+    <string name="cube_offered">Doubling cube at %1$d, in the middle of the board, offered.</string>
+    <string name="cube_owned_automatic">Doubling cube at %1$d, on %2$s\'s side, about to double automatically.</string>
+    <string name="cube_free_automatic">Doubling cube at %1$d, free, about to double automatically.</string>
+    <string name="cube_final">Final stake %1$d, to %2$s.</string>
+    <string name="cube_final_draw">Final stake %1$d, shared: %2$s each.</string>
+    <!-- The cube's hint while live on its player's move, and while answering. -->
+    <string name="cube_hint">Double-tap, or drag it onto the board, to double to %1$d.</string>
+    <string name="cube_answer_hint">Double-tap the cube, or drag it to your strip, to take. Drag it back to %1$s to decline.</string>
+    <!-- The caption under the turn after a take, until the next move; the stake without units. -->
+    <string name="took">%1$s took %2$d</string>
+    <string name="confirm_resign_consequence">%1$s wins %2$s and the game.</string>
+    <string name="confirm_resign_consequence_match">%1$s wins %2$s and the match.</string>
+    <string name="confirm_draw_consequence">You each get %1$s, half the stake of %2$d.</string>
+    <string name="confirm_replace_consequence">This match ends without a winner, and the score of White %1$s, Black %2$s is cleared.</string>
+    <string name="start_new_match">Start new match</string>
+    <string name="keep_playing">Keep playing</string>
+    <string name="cancel">Cancel</string>
+    <string name="more">More</string>
+    <string name="done">Done</string>
+    <!-- More (local-game, Interface text): its sections in this order, and their rows. -->
+    <string name="settings">Settings</string>
+    <string name="this_match">This match</string>
+    <string name="help">Help</string>
+    <string name="automatic_doubles_description">At set points in a game you both choose privately: continue at twice the stake, or stop.</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="new_match_description">Asks first, then clears the score.</string>
+    <!-- Online More's Settings row (online-game, moreAutomatic): a value, not a switch. -->
+    <string name="online_automatic_doubles_description">Always on in online games.</string>
+    <string name="online_automatic_doubles_value">Always on</string>
+    <!-- The connection chip at the end of the online nav bar (online-game, chip). -->
+    <string name="online_chip_connected">Connected</string>
+    <string name="online_chip_checking">Checking…</string>
+    <string name="online_chip_offline">Offline</string>
+    <string name="about_row">About Chess Up to 11</string>
+    <!-- About: the version and build, then a row per bundled font with its licence line. -->
+    <string name="about_title">About</string>
+    <string name="version">Version %1$s (%2$d)</string>
+    <string name="fonts">Fonts</string>
+    <string name="font_space_grotesk" translatable="false">Space Grotesk</string>
+    <string name="font_ibm_plex_mono" translatable="false">IBM Plex Mono</string>
+    <string name="licence_space_grotesk">SIL Open Font License 1.1. Copyright 2020 The Space Grotesk Project Authors</string>
+    <string name="licence_ibm_plex_mono">SIL Open Font License 1.1. Copyright 2017 IBM Corp., with Reserved Font Name “Plex”</string>
+    <string name="home">Home</string>
+    <string name="promotion_cancel">Cancel: keep the pawn on %1$s</string>
 </resources>

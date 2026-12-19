@@ -1,66 +1,100 @@
 package md.alasdair.cute.localgame
 
-import androidx.annotation.PluralsRes
-import androidx.annotation.StringRes
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
-import md.alasdair.cute.chess.Piece
 import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.game.ActionButton
+import md.alasdair.cute.game.Answer
+import md.alasdair.cute.game.BandAboveText
+import md.alasdair.cute.game.ButtonGroup
+import md.alasdair.cute.game.ChessBoard
+import md.alasdair.cute.game.ConfirmPanel
+import md.alasdair.cute.game.CubePlace
+import md.alasdair.cute.game.CubeTargets
+import md.alasdair.cute.game.GameBandAbove
+import md.alasdair.cute.game.GameBandBelow
+import md.alasdair.cute.game.GameCube
+import md.alasdair.cute.game.GameScreenLayout
+import md.alasdair.cute.game.GameStrip
+import md.alasdair.cute.game.MoreButton
+import md.alasdair.cute.game.MoreState
+import md.alasdair.cute.game.NextStepButton
+import md.alasdair.cute.game.PromotionChoice
+import md.alasdair.cute.game.answerButtons
+import md.alasdair.cute.game.automaticAnswers
+import md.alasdair.cute.game.bareTotal
+import md.alasdair.cute.game.boardSummary
+import md.alasdair.cute.game.cancelPromotionButtons
+import md.alasdair.cute.game.cubeControls
+import md.alasdair.cute.game.cubeHint
+import md.alasdair.cute.game.cubeLabel
+import md.alasdair.cute.game.doubleAnswers
+import md.alasdair.cute.game.plain
+import md.alasdair.cute.game.points
+import md.alasdair.cute.game.promptText
+import md.alasdair.cute.game.rememberMore
+import md.alasdair.cute.game.retryButtons
+import md.alasdair.cute.game.sideName
+import md.alasdair.cute.game.strip
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
-import md.alasdair.cute.localgame.data.MaterialAdvantage
+import md.alasdair.cute.ui.components.CapsLabel
+import md.alasdair.cute.ui.components.OutsideGameScreen
+import md.alasdair.cute.ui.components.TallestOf
+import md.alasdair.cute.ui.components.TapSafeguarded
+import md.alasdair.cute.ui.components.TopBarTitle
 import md.alasdair.cute.ui.theme.CuteTheme
-import md.alasdair.cute.ui.theme.LocalBoardColors
 
-/** The pass-and-play board destination. */
+/** The Pass-and-play board destination. [onHome] goes Home, as Back does. */
 @Composable
-fun BoardRoute(viewModel: LocalGameViewModel = hiltViewModel()) {
+fun BoardRoute(onHome: () -> Unit, viewModel: LocalGameViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     BoardScreen(
         state = state,
@@ -79,7 +113,8 @@ fun BoardRoute(viewModel: LocalGameViewModel = hiltViewModel()) {
             onCancel = viewModel::onCancelled,
             onRetry = viewModel::onRetry,
             onAutomaticDoublesChanged = viewModel::onAutomaticDoublesChanged,
-            onAutomaticAnswer = viewModel::onAutomaticAnswer
+            onAutomaticAnswer = viewModel::onAutomaticAnswer,
+            onHome = onHome
         )
     )
 }
@@ -99,605 +134,592 @@ class BoardActions(
     val onCancel: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onAutomaticDoublesChanged: (Boolean) -> Unit = {},
-    val onAutomaticAnswer: (Boolean) -> Unit = {}
+    val onAutomaticAnswer: (Boolean) -> Unit = {},
+    val onHome: () -> Unit
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The Pass-and-play game screen (design: GameScreen; local-game, The game screen), titled
+ * Pass-and-play in the top app bar: the shared game screen with the ledger under the band above
+ * and White and Black named by colour. Confirmations open over the board and promotion on it;
+ * More opens as a sheet. With no game to show, a saved game that couldn't be read is reported
+ * on its own.
+ */
 @Composable
 fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifier = Modifier) {
-    Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .safeDrawingPadding()
-                .padding(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val game = state.game
-            // From the save status's one rule; while saving, taps are ignored (#71, C4).
-            val gameActionsEnabled = state.saveStatus.enablesGameActions
-            state.failure?.let { FailureNotice(it, actions.onRetry) }
-            if (game != null) {
-                MatchScoreLine(game.matchScore)
-                state.status?.let { status ->
-                    GameStatus(
-                        status,
-                        award = game.award.takeIf { game.cube.stake != null },
-                        finalScore = game.matchScore.takeIf { game.matchOver }
-                    )
-                }
-                if (game.canPlay) {
-                    StakeSummary(game)
-                }
-                // Each side's captures at its own edge of the board, so they turn with it.
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CapturesLine(game.captures, game.materialAdvantage, state.bottomSide.opponent)
-                    ChessBoard(
-                        position = game.position,
-                        bottomSide = state.bottomSide,
-                        selection = state.selection,
-                        destinations = state.destinations,
-                        enabled = game.canPlay && gameActionsEnabled,
-                        onSquareTapped = actions.onSquareTapped,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    CapturesLine(game.captures, game.materialAdvantage, state.bottomSide)
-                }
-            }
-            if (game != null &&
-                !game.matchOver &&
-                !game.cube.pending &&
-                game.automaticPending == null
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 16.dp).toggleable(
-                        value = state.automaticDoubles,
-                        enabled = state.saveStatus.enablesSwitch,
-                        role = Role.Switch,
-                        onValueChange = actions.onAutomaticDoublesChanged
-                    ).padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text(stringResource(R.string.automatic_doubles))
-                    Switch(checked = state.automaticDoubles, onCheckedChange = null)
-                }
-            }
-            if (game?.automaticPending != null) {
-                AutomaticResponse(game, gameActionsEnabled, actions)
-            } else if (game?.cube?.pending == true) {
-                // While a double awaits its answer, Take and Decline are the only game actions.
-                DoubleResponse(game, gameActionsEnabled, actions)
-            } else if (!state.loading) {
-                FlowRow(
-                    Modifier.padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        8.dp,
-                        Alignment.CenterHorizontally
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Next game leads once a game has finished with the match under way.
-                    if (game?.canStartNextGame == true) {
-                        Button(onClick = actions.onNextGame, enabled = gameActionsEnabled) {
-                            Text(stringResource(R.string.next_game))
-                        }
-                    }
-                    OutlinedButton(onClick = actions.onNewMatch, enabled = gameActionsEnabled) {
-                        Text(stringResource(R.string.new_match))
-                    }
-                    if (game != null && game.result == null) {
-                        OutlinedButton(onClick = actions.onResign, enabled = gameActionsEnabled) {
-                            Text(stringResource(R.string.resign))
-                        }
-                        OutlinedButton(
-                            onClick = actions.onAgreeDraw,
-                            enabled = gameActionsEnabled
-                        ) {
-                            Text(stringResource(R.string.agree_draw))
-                        }
-                        OutlinedButton(
-                            onClick = actions.onOfferDouble,
-                            enabled = state.canOfferDouble && gameActionsEnabled
-                        ) {
-                            Text(stringResource(R.string.offer_double))
-                        }
-                    }
-                }
-            }
-        }
-        state.confirmation?.let { ConfirmDialog(it, state, actions) }
-        if (state.promotion != null) {
-            PromotionDialog(actions.onPromotionChosen, actions.onPromotionCancelled)
-        }
-    }
+    TopBarTitle(stringResource(R.string.home_local))
+    TapSafeguarded { guard -> BoardScreenContent(state, actions, modifier.then(guard)) }
 }
 
 @Composable
-private fun FailureNotice(failure: Failure, onRetry: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(
-                    if (failure == Failure.Read) R.string.read_failure else R.string.write_failure
-                ),
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
-            )
-            Button(onClick = onRetry, modifier = Modifier.align(Alignment.End)) {
-                Text(stringResource(R.string.retry))
-            }
-        }
-    }
-}
-
-/**
- * Either board's status: the game's result, who must answer a double, or whose turn or check it
- * is, as a heading announced as it changes. A finished game with an [award] also shows each
- * player's award, spoken with "half a point" for ½ point, and with a [finalScore] the match
- * result (pass-and-play only).
- */
-@Composable
-internal fun GameStatus(
-    status: BoardStatus,
-    award: MatchScore?,
-    modifier: Modifier = Modifier,
-    finalScore: MatchScore? = null
-) {
-    val headline = statusText(status)
-    val awarded = award?.let { score ->
-        (status as? BoardStatus.Finished)?.let { awardText(it.result.winner, score) }
-    }
-    val match = finalScore?.let { matchResult(it) }
-    // A match result always comes with the award of the game that ended the match.
-    val spoken = when {
-        awarded == null -> null
-        match == null -> stringResource(R.string.status_with_award, headline, awarded.spoken)
-        else -> stringResource(R.string.status_with_match, headline, awarded.spoken, match.spoken)
-    }
-    Column(
-        modifier
-            .padding(horizontal = 16.dp)
-            .testTag("status")
-            .semantics(mergeDescendants = true) {
-                heading()
-                liveRegion = LiveRegionMode.Polite
-                if (spoken != null) contentDescription = spoken
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(headline, style = MaterialTheme.typography.headlineSmall)
-        if (awarded != null) Text(awarded.shown, style = MaterialTheme.typography.titleMedium)
-        if (match != null) Text(match.shown, style = MaterialTheme.typography.titleMedium)
-    }
-}
-
-/** The match result, once a game has taken either total to 15: the higher total wins. */
-@Composable
-private fun matchResult(matchScore: MatchScore): Spoken {
-    val white = bareTotal(matchScore.whiteHalves)
-    val black = bareTotal(matchScore.blackHalves)
-    val winner = matchScore.leader
-        ?: return Spoken(
-            stringResource(R.string.match_draw, white.shown, black.shown),
-            stringResource(R.string.match_draw, white.spoken, black.spoken)
-        )
-    val (won, lost) = if (winner == Side.White) white to black else black to white
-    return Spoken(
-        stringResource(R.string.match_win, sideName(winner), won.shown, lost.shown),
-        stringResource(R.string.match_win, sideName(winner), won.spoken, lost.spoken)
-    )
-}
-
-/**
- * White's and Black's totals and the target, in every state while there is a game, spoken
- * with "and a half" or "half a point" for a half.
- */
-@Composable
-private fun MatchScoreLine(matchScore: MatchScore) {
-    val white = pointsTotal(matchScore.whiteHalves)
-    val black = pointsTotal(matchScore.blackHalves)
-    val target = points(MatchScore.TARGET)
-    val spoken = stringResource(R.string.match_score, white.spoken, black.spoken, target)
-    Text(
-        stringResource(R.string.match_score, white.shown, black.shown, target),
-        style = MaterialTheme.typography.bodyLarge,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .padding(horizontal = 16.dp)
-            .testTag("matchScore")
-            .semantics { contentDescription = spoken }
-    )
-}
-
-/** Text as shown, and as a screen reader speaks it. */
-internal class Spoken(val shown: String, val spoken: String)
-
-/**
- * A total of [halves] half points with its unit, as in the match score: 3 points, ½ point,
- * 4½ points.
- */
-@Composable
-internal fun pointsTotal(halves: Int): Spoken = total(halves, HalfStrings.WithUnit) { points(it) }
-
-/** A total of [halves] half points without a unit, as in a match result: 16, ½, 14½. */
-@Composable
-private fun bareTotal(halves: Int): Spoken = total(halves, HalfStrings.Bare) { it.toString() }
-
-/** The strings one way of writing a total uses for a lone half, and for a number and a half. */
-private class HalfStrings(
-    @param:StringRes val half: Int,
-    @param:StringRes val halfSpoken: Int,
-    @param:StringRes val andHalf: Int,
-    @param:PluralsRes val andHalfSpoken: Int
-) {
-    companion object {
-        val WithUnit = HalfStrings(
-            half = R.string.half_point,
-            halfSpoken = R.string.half_point_spoken,
-            andHalf = R.string.points_and_half,
-            andHalfSpoken = R.plurals.points_and_half_spoken
-        )
-        val Bare = HalfStrings(
-            half = R.string.total_half,
-            halfSpoken = R.string.total_half_spoken,
-            andHalf = R.string.total_and_half,
-            andHalfSpoken = R.plurals.total_and_half_spoken
-        )
-    }
-}
-
-/**
- * A total of [halves] half points: a whole number as [wholeText] writes it, a lone half, or a
- * number and a half from [strings].
- */
-@Composable
-private fun total(
-    halves: Int,
-    strings: HalfStrings,
-    wholeText: @Composable (Int) -> String
-): Spoken {
-    val whole = halves / 2
-    return when {
-        halves % 2 == 0 -> wholeText(whole).let { Spoken(it, it) }
-        whole == 0 -> Spoken(stringResource(strings.half), stringResource(strings.halfSpoken))
-        else -> Spoken(
-            stringResource(strings.andHalf, whole),
-            pluralStringResource(strings.andHalfSpoken, whole, whole)
-        )
-    }
-}
-
-/**
- * What a finished game awards each player, the [winner] or both on a draw: as shown, and as a
- * screen reader speaks it.
- */
-@Composable
-private fun awardText(winner: Side?, award: MatchScore): Spoken {
-    val each = pointsTotal(if (winner == Side.Black) award.blackHalves else award.whiteHalves)
-    if (winner == null) {
-        return Spoken(
-            stringResource(R.string.draw_award, each.shown),
-            stringResource(R.string.draw_award, each.spoken)
-        )
-    }
-    val text = stringResource(R.string.win_award, sideName(winner), each.shown)
-    return Spoken(text, text)
-}
-
-/**
- * Who may offer the next double on their own turn: no one at the maximum stake, otherwise the
- * next doubler once a double has been taken, or either player before that.
- */
-@Composable
-internal fun rightToOffer(stake: Int, nextDoubler: Side?): String = when {
-    stake >= DoublingCube.MAX_STAKE -> stringResource(R.string.double_right_max)
-    nextDoubler == null -> stringResource(R.string.double_right_either)
-    else -> stringResource(R.string.double_right_only, sideName(nextDoubler))
-}
-
-/** The points in play and who may offer the next double, during play. */
-@Composable
-private fun StakeSummary(game: GameRecord) {
-    val stake = game.cube.stake ?: return
-    val rightToOffer = rightToOffer(stake, game.cube.nextDoubler)
-    Column(
-        Modifier
-            .padding(horizontal = 16.dp)
-            .testTag("stake")
-            .semantics(mergeDescendants = true) {},
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            stringResource(R.string.stake, points(stake)),
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(rightToOffer, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-/**
- * The opponent's pieces [side] has captured in this game, grouped by kind with a count, and
- * the material [advantage] beside them when [side] is ahead. The captures are shown as piece
- * icons and announced as text naming the side, each kind and its count. The advantage is
- * shown as +N and announced as who is ahead in material, never in points.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun CapturesLine(captures: Captures, advantage: MaterialAdvantage?, side: Side) {
-    val pieces = captures.of(side)
-    val groups = capturedKinds.mapNotNull { (type, plural) ->
-        pieces.count { it == type }.takeIf { it > 0 }?.let { Triple(type, plural, it) }
-    }
-    val name = sideName(side)
-    val spoken = if (groups.isEmpty()) {
-        stringResource(R.string.no_captures, name)
-    } else {
-        val kinds = groups.map { (_, plural, count) -> pluralStringResource(plural, count, count) }
-        stringResource(
-            R.string.captures,
-            name,
-            kinds.joinToString(stringResource(R.string.captures_separator))
-        )
-    }
-    val lead = advantage?.takeIf { it.side == side }
-    Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        FlowRow(
-            Modifier
-                .weight(1f, fill = false)
-                .testTag("captures-${side.name}")
-                .clearAndSetSemantics { contentDescription = spoken },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                if (groups.isEmpty()) spoken else stringResource(R.string.captures_label, name),
-                style = MaterialTheme.typography.bodyMedium
-            )
-            for ((type, _, count) in groups) {
-                CapturedKind(Piece(side.opponent, type), count)
-            }
-        }
-        if (lead != null) {
-            val advantageSpoken = stringResource(R.string.advantage_spoken, name, lead.amount)
-            Text(
-                stringResource(R.string.advantage, lead.amount),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier
-                    .testTag("advantage-${side.name}")
-                    .semantics { contentDescription = advantageSpoken }
-            )
-        }
-    }
-}
-
-/**
- * One kind of captured piece and how many, on the light squares' colour so that a black piece
- * stays visible in the dark theme.
- */
-@Composable
-private fun CapturedKind(piece: Piece, count: Int) {
-    val colors = LocalBoardColors.current
-    val glyphSize = MaterialTheme.typography.titleLarge.fontSize
-    Row(
-        Modifier
-            .background(colors.lightSquare, MaterialTheme.shapes.small)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        PieceGlyph(piece, glyphSize)
-        if (count > 1) {
-            Text(
-                stringResource(R.string.captures_count, count),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.pieceInk
-            )
-        }
-    }
-}
-
-/** The kinds a side can capture, in the order they are shown and announced. */
-private val capturedKinds = listOf(
-    PieceType.Pawn to R.plurals.captured_pawns,
-    PieceType.Knight to R.plurals.captured_knights,
-    PieceType.Bishop to R.plurals.captured_bishops,
-    PieceType.Rook to R.plurals.captured_rooks,
-    PieceType.Queen to R.plurals.captured_queens
-)
-
-/**
- * The Double response surface, below the board in place of the game actions while a double
- * awaits its answer, under the status that names the responder: the stake as it is, what
- * taking or declining means, and the only two game actions, with equal weight so that neither
- * answer is suggested.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DoubleResponse(game: GameRecord, enabled: Boolean, actions: BoardActions) {
-    val offerer = game.cube.offerer(game.position)
-    val stake = game.cube.stake ?: return
-    val doubled = game.cube.doubledStake ?: return
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                stringResource(R.string.stake, points(stake)),
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                stringResource(R.string.take_effect, points(doubled)),
-                style = MaterialTheme.typography.bodyLarge
-            )
-            Text(
-                stringResource(
-                    if (game.declineEndsMatch) {
-                        R.string.decline_effect_match
-                    } else {
-                        R.string.decline_effect
-                    },
-                    sideName(offerer),
-                    points(stake)
-                ),
-                style = MaterialTheme.typography.bodyLarge
-            )
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(onClick = actions.onTake, enabled = enabled) {
-                    Text(stringResource(R.string.take))
-                }
-                OutlinedButton(onClick = actions.onDecline, enabled = enabled) {
-                    Text(stringResource(R.string.decline))
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AutomaticResponse(game: GameRecord, enabled: Boolean, actions: BoardActions) {
-    val stake = game.cube.stake ?: return
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.stake, points(stake)))
-            val half = if (stake == 1) stringResource(R.string.half_point) else points(stake / 2)
-            Text(stringResource(R.string.automatic_effects, points(stake * 2), points(stake), half))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { actions.onAutomaticAnswer(true) }, enabled = enabled) {
-                    Text(stringResource(R.string.automatic_continue))
-                }
-                OutlinedButton(onClick = { actions.onAutomaticAnswer(false) }, enabled = enabled) {
-                    Text(stringResource(R.string.automatic_stop))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun points(count: Int) = pluralStringResource(R.plurals.points, count, count)
-
-@Composable
-private fun ConfirmDialog(
-    confirmation: Confirmation,
+private fun BoardScreenContent(
     state: LocalGameUiState,
-    actions: BoardActions
+    actions: BoardActions,
+    modifier: Modifier = Modifier
 ) {
-    val question = when (confirmation) {
-        Confirmation.Resign -> stringResource(R.string.confirm_resign, sideName(state.sideToMove))
-        Confirmation.Draw -> stringResource(R.string.confirm_draw)
-        Confirmation.Replace -> stringResource(R.string.confirm_replace)
+    val more = rememberMore()
+    val game = state.game
+    val screen = GameScreen.of(state)
+    BackHandler(enabled = state.promotion != null) { actions.onPromotionCancelled() }
+    BackHandler(enabled = state.confirmation != null) { actions.onCancel() }
+    Box(modifier.fillMaxSize().background(CuteTheme.colors.paper)) {
+        when {
+            game != null && screen != null -> PassAndPlayGame(state, game, screen, actions, more)
+            state.loading -> Unit
+            else -> ReadFailure(state, actions)
+        }
+        if (more.open && screen?.moreAvailable == true) {
+            PassAndPlayMoreSheet(
+                automaticDoubles = state.automaticDoubles,
+                switchEnabled = state.saveStatus.enablesSwitch,
+                onAutomaticDoublesChanged = actions.onAutomaticDoublesChanged,
+                onNewMatch = {
+                    more.close()
+                    actions.onNewMatch()
+                },
+                onDone = more::done
+            )
+        }
     }
-    AlertDialog(
-        onDismissRequest = actions.onCancel,
-        title = { Text(question) },
-        confirmButton = {
-            TextButton(onClick = actions.onConfirm) { Text(stringResource(R.string.confirm)) }
+}
+
+@Composable
+private fun PassAndPlayGame(
+    state: LocalGameUiState,
+    game: GameRecord,
+    screen: GameScreen,
+    actions: BoardActions,
+    more: MoreState
+) {
+    val bottom = state.bottomSide
+    val above = bandAboveText(screen, game)
+    val prompt = decisionAnswers(screen.below, actions)?.let { promptText(above, it) }
+    val targets = remember { CubeTargets() }
+    val cube = screen.cube
+    val controls = cube?.takeIf { state.cubeEnabled }?.let {
+        cubeControls(
+            it,
+            answering = it.place == CubePlace.Centre,
+            targets,
+            onOffer = actions.onOfferDouble,
+            onTake = actions.onTake,
+            onDecline = actions.onDecline
+        )
+    }
+    val ledger = ledgerText(game.matchScore)
+    GameScreenLayout(
+        bottom = bottom,
+        actionLabels = listOf(R.string.agree_draw, R.string.resign, R.string.more)
+            .map { stringResource(it) },
+        cube = GameCube(
+            cube,
+            label = cube?.let { cubeLabel(it) }.orEmpty(),
+            hint = cube?.let { cubeHint(it, controls, game.cube.offerer(game.position)) },
+            controls = controls,
+            targets = targets
+        ),
+        above = GameBandAbove(
+            above,
+            prompt,
+            promptOf = screen.above,
+            templates = bandAboveTemplates(),
+            footer = { rows ->
+                Ledger(ledger, Modifier.padding(top = CuteTheme.spacing.space2), rows)
+            }
+        ),
+        below = GameBandBelow(
+            template = { TallestOf(bandBelowTemplates()) {} },
+            row = { OneRowBandBelow(screen, state, actions, more) },
+            actions = { columns, modifier ->
+                StackedActions(screen.below, columns, state, actions, more, modifier)
+            },
+            answers = { columns, modifier ->
+                StackedAnswers(screen, columns, state, actions, modifier)
+            }
+        ),
+        strip = { side, twoLines, cubeSlot, modifier ->
+            GameStrip(
+                side = side,
+                name = sideName(side),
+                captures = game.captures,
+                advantage = game.materialAdvantage,
+                tag = stringResource(R.string.to_move).takeIf { screen.toMove == side },
+                cube = cubeSlot,
+                modifier = modifier,
+                twoLines = twoLines
+            )
         },
-        dismissButton = {
-            TextButton(onClick = actions.onCancel) { Text(stringResource(R.string.cancel)) }
+        board = {
+            ChessBoard(
+                position = game.position,
+                bottomSide = bottom,
+                selection = state.selection,
+                destinations = state.destinations,
+                enabled = game.canPlay && state.actionsEnabled,
+                onSquareTapped = actions.onSquareTapped,
+                modifier = Modifier.fillMaxSize(),
+                check = screen.check,
+                locked = screen.locked || state.confirmation != null,
+                summary = boardSummary(bottom, above.summaryHeadline, game.position)
+            )
+        },
+        promotion = {
+            state.promotion?.let { move ->
+                PromotionChoice(
+                    move.to,
+                    game.position.sideToMove,
+                    bottom,
+                    onChosen = actions.onPromotionChosen
+                )
+            }
+        },
+        confirmation = state.confirmation?.let { confirmation ->
+            { modifier ->
+                ConfirmPanel(
+                    confirmText(confirmation, game),
+                    actions.onConfirm,
+                    actions.onCancel,
+                    modifier
+                )
+            }
         }
     )
 }
 
-/** Either board's promotion choice: queen, rook, bishop or knight, or cancel. */
+/**
+ * The tallest things the band above ever holds, at this width and text size: a turn in check
+ * after a take at 64, a double at 64, an automatic double's line, and a result with the longest
+ * reason line.
+ */
 @Composable
-internal fun PromotionDialog(onChosen: (PieceType) -> Unit, onCancelled: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onCancelled,
-        title = { Text(stringResource(R.string.promotion)) },
-        text = {
-            // Scrolls so that every choice stays reachable at large font scales in landscape.
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                for ((type, label) in promotionChoices) {
-                    TextButton(
-                        onClick = { onChosen(type) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(stringResource(label)) }
+private fun bandAboveTemplates(): List<BandAboveText> {
+    val black = sideName(Side.Black)
+    val white = sideName(Side.White)
+    val total = bareTotal(29).shown
+    val oneStopped = stringResource(R.string.ended_one_stopped, black, white)
+    return listOf(
+        BandAboveText(
+            eyebrow = null,
+            signal = false,
+            headline = plain(stringResource(R.string.turn, black)),
+            captions = listOf(
+                stringResource(R.string.check),
+                stringResource(R.string.took, white, DoublingCube.MAX_STAKE)
+            ),
+            reason = null
+        ),
+        BandAboveText(
+            stringResource(R.string.response, black),
+            signal = true,
+            headline = plain(stringResource(R.string.doubled, black, DoublingCube.MAX_STAKE)),
+            captions = emptyList(),
+            reason = null
+        ),
+        BandAboveText(
+            stringResource(R.string.automatic_choose, black),
+            signal = true,
+            headline = plain(stringResource(R.string.automatic_title)),
+            captions = emptyList(),
+            reason = plain(stringResource(R.string.automatic_only_one, points(32)))
+        ),
+        BandAboveText(
+            stringResource(R.string.game_over),
+            signal = false,
+            headline = plain(stringResource(R.string.win_points, black, points(32))),
+            captions = emptyList(),
+            reason = plain("$oneStopped ${stringResource(R.string.reaches, black, total)}")
+        ),
+        BandAboveText(
+            stringResource(R.string.game_over),
+            signal = false,
+            headline = plain(stringResource(R.string.match_winner, black)),
+            captions = emptyList(),
+            reason = plain("$oneStopped ${stringResource(R.string.reaches_match, black, total)}")
+        )
+    )
+}
+
+/**
+ * The ledger (design: Ledger): MATCH TO 15 · WHITE 9 · BLACK 11, read as one phrase; as [rows],
+ * one under another with each value at the end, at the largest text sizes (design: 10.3).
+ */
+@Composable
+private fun Ledger(ledger: LedgerText, modifier: Modifier = Modifier, rows: Boolean = false) {
+    val colors = CuteTheme.colors
+    val strong = CuteTheme.borders.ruleStrong
+    val hairline = CuteTheme.borders.hairline
+    val ruled = modifier
+        .fillMaxWidth()
+        .heightIn(min = 32.dp)
+        .drawBehind {
+            drawRect(colors.ink, size = Size(size.width, strong.toPx()))
+            drawRect(
+                colors.ink,
+                topLeft = Offset(0f, size.height - hairline.toPx()),
+                size = Size(size.width, hairline.toPx())
+            )
+        }
+        .testTag("matchScore")
+        .clearAndSetSemantics {
+            text = AnnotatedString(ledger.shown)
+            contentDescription = ledger.spoken
+        }
+    val cells = listOf(
+        stringResource(R.string.ledger_target) to MatchScore.TARGET.toString(),
+        sideName(Side.White) to ledger.white.shown,
+        sideName(Side.Black) to ledger.black.shown
+    )
+    if (rows) {
+        Column(ruled.padding(vertical = CuteTheme.spacing.space2)) {
+            cells.forEach { (caption, value) ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CapsLabel(
+                        caption,
+                        Modifier.weight(1f),
+                        style = CuteTheme.type.labelSm,
+                        color = colors.inkMuted
+                    )
+                    Text(value, style = CuteTheme.type.number, color = colors.ink, softWrap = false)
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onCancelled) {
-                Text(stringResource(R.string.cancel))
+        }
+        return
+    }
+    Row(ruled.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+        cells.forEachIndexed { index, (caption, value) ->
+            if (index > 0) {
+                Box(
+                    Modifier
+                        .padding(vertical = 6.dp)
+                        .width(hairline)
+                        .fillMaxHeight()
+                        .background(colors.ink)
+                )
+            }
+            // At large text a value goes under its caption rather than breaking.
+            FlowRow(
+                Modifier
+                    .weight(1f)
+                    .padding(start = if (index == 0) 0.dp else 8.dp, end = 4.dp, top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                CapsLabel(caption, style = CuteTheme.type.labelSm, color = colors.inkMuted)
+                Text(value, style = CuteTheme.type.number, color = colors.ink, softWrap = false)
             }
         }
-    )
+    }
 }
 
-private val promotionChoices = listOf(
-    PieceType.Queen to R.string.queen,
-    PieceType.Rook to R.string.rook,
-    PieceType.Bishop to R.string.bishop,
-    PieceType.Knight to R.string.knight
+/**
+ * What you can do (design: GameScreen, below): one row, the game actions 8 under the bottom
+ * strip, or what replaces them bottom-aligned, as tall as the tallest thing it ever holds.
+ * What it holds for each band below and eyebrow are new controls, never the last ones reused,
+ * so a touch on White's Continue can't act on Black's in its place (local-game#C32).
+ */
+@Composable
+private fun OneRowBandBelow(
+    screen: GameScreen,
+    state: LocalGameUiState,
+    actions: BoardActions,
+    more: MoreState
+) {
+    TallestOf(bandBelowTemplates()) {
+        key(screen.below, screen.above.eyebrow) {
+            BandBelowContent(
+                screen.below,
+                actions = actions,
+                more = more,
+                enabled = state.saveStatus.enablesGameActions,
+                actionsEnabled = state.actionsEnabled
+            )
+        }
+    }
+}
+
+/** The tallest things the band below ever holds, at this width and text size. */
+private fun bandBelowTemplates(): List<@Composable () -> Unit> = listOf(
+    BandBelow.Actions,
+    BandBelow.DoubleAnswers(Side.Black, stake = 32, declineEndsMatch = true),
+    BandBelow.AutomaticAnswers(stake = 32),
+    BandBelow.NextSteps,
+    BandBelow.MatchOverSteps,
+    BandBelow.Retry
+).map { template ->
+    { BandBelowContent(template, BoardActions(onHome = {}), more = null) }
+}
+
+@Composable
+private fun BandBelowContent(
+    below: BandBelow,
+    actions: BoardActions,
+    more: MoreState?,
+    enabled: Boolean = true,
+    actionsEnabled: Boolean = enabled
+) {
+    val moreButton: @Composable (Modifier) -> Unit = { modifier -> MoreButton(more, modifier) }
+    Box(
+        Modifier.fillMaxSize().padding(
+            start = CuteTheme.spacing.space3,
+            end = CuteTheme.spacing.space3,
+            top = CuteTheme.spacing.space2,
+            bottom = CuteTheme.spacing.space2
+        ),
+        contentAlignment = if (below is BandBelow.Actions) {
+            Alignment.TopStart
+        } else {
+            Alignment.BottomStart
+        }
+    ) {
+        ButtonGroup(
+            columns = false,
+            buttons = if (below is BandBelow.Actions) {
+                gameActions(actions, actionsEnabled, moreButton)
+            } else {
+                answers(below, actions, enabled, actionsEnabled, moreButton)
+            }
+        )
+    }
+}
+
+/**
+ * The game actions, stacked below the board (C35): Agree draw, Resign and More, as [columns]
+ * of full-width buttons or one row, right under your strip, never moving and never replaced.
+ * While anything else is in hand, Agree draw and Resign pause in place; More keeps its place
+ * but isn't shown while a decision, a promotion or a failed save waits, or once the match is
+ * over (C31).
+ */
+@Composable
+private fun StackedActions(
+    below: BandBelow,
+    columns: Boolean,
+    state: LocalGameUiState,
+    actions: BoardActions,
+    more: MoreState,
+    modifier: Modifier
+) {
+    val playing = below is BandBelow.Actions
+    val moreShown = playing || below == BandBelow.NextSteps
+    val minHeight = if (columns) CuteTheme.sizes.buttonH else CuteTheme.sizes.tapMin
+    key(below) {
+        val moreButton: @Composable (Modifier) -> Unit = { buttonModifier ->
+            if (moreShown) {
+                MoreButton(more, buttonModifier, minHeight)
+            } else if (columns) {
+                TallestOf(listOf { MoreButton(null, minHeight = minHeight) }, buttonModifier) {}
+            } else {
+                Box(buttonModifier)
+            }
+        }
+        ButtonGroup(
+            columns,
+            gameActions(
+                actions,
+                enabled = playing && state.actionsEnabled,
+                more = moreButton,
+                minHeight = minHeight
+            ),
+            modifier
+        )
+    }
+}
+
+/**
+ * What comes to you, stacked after the band above (C35): the answers, Cancel, Retry or the
+ * next steps, as [columns] of full-width buttons or one row; nothing while playing. As in the
+ * one row, each band below and eyebrow gets new controls (C32).
+ */
+@Composable
+private fun StackedAnswers(
+    screen: GameScreen,
+    columns: Boolean,
+    state: LocalGameUiState,
+    actions: BoardActions,
+    modifier: Modifier
+) {
+    val below = screen.below
+    if (below is BandBelow.Actions) return
+    key(below, screen.above.eyebrow) {
+        ButtonGroup(
+            columns,
+            answers(
+                below,
+                actions,
+                enabled = state.saveStatus.enablesGameActions,
+                actionsEnabled = state.actionsEnabled
+            ),
+            modifier
+        )
+    }
+}
+
+/** Agree draw, Resign, then [more], paused unless [enabled]. */
+private fun gameActions(
+    actions: BoardActions,
+    enabled: Boolean,
+    more: @Composable (Modifier) -> Unit,
+    minHeight: Dp? = null
+): List<@Composable (Modifier) -> Unit> = listOf(
+    { modifier ->
+        ActionButton(
+            stringResource(R.string.agree_draw),
+            actions.onAgreeDraw,
+            modifier,
+            enabled,
+            minHeight ?: CuteTheme.sizes.tapMin
+        )
+    },
+    { modifier ->
+        ActionButton(
+            stringResource(R.string.resign),
+            actions.onResign,
+            modifier,
+            enabled,
+            minHeight ?: CuteTheme.sizes.tapMin
+        )
+    },
+    more
 )
 
-/** The sentence [statusSentence] gives for [status], in words. */
+/** Take and Decline, or Continue and Stop, while [below] is a doubling decision. */
 @Composable
-private fun statusText(status: BoardStatus): String {
-    val sentence = statusSentence(status)
-    val words = listOfNotNull(
-        sentence.side?.let { sideName(it) },
-        sentence.reason?.let { stringResource(it) },
-        sentence.points?.let { points(it) }
+private fun decisionAnswers(below: BandBelow, actions: BoardActions): List<Answer>? = when (below) {
+    is BandBelow.DoubleAnswers -> {
+        val decline = declineConsequence(below)
+        doubleAnswers(below.stake, decline, decline, actions.onTake, actions.onDecline)
+    }
+    is BandBelow.AutomaticAnswers -> automaticAnswers(
+        below.stake,
+        proposed = below.stake * 2,
+        onContinue = { actions.onAutomaticAnswer(true) },
+        onStop = { actions.onAutomaticAnswer(false) }
     )
-    return stringResource(sentence.text, *words.toTypedArray())
+    else -> null
+}
+
+/**
+ * What replaces the game actions for [below]: Take and Decline, Continue and Stop, Cancel,
+ * Retry, or the next steps after a game, with [more] beside Next game and New match when given.
+ */
+@Composable
+private fun answers(
+    below: BandBelow,
+    actions: BoardActions,
+    enabled: Boolean,
+    actionsEnabled: Boolean,
+    more: (@Composable (Modifier) -> Unit)? = null
+): List<@Composable (Modifier) -> Unit> = when (below) {
+    BandBelow.Actions -> emptyList()
+    is BandBelow.DoubleAnswers, is BandBelow.AutomaticAnswers ->
+        answerButtons(decisionAnswers(below, actions).orEmpty(), enabled)
+    is BandBelow.CancelPromotion ->
+        cancelPromotionButtons(below.square, actions.onPromotionCancelled)
+    BandBelow.Retry -> retryButtons(actions.onRetry)
+    BandBelow.NextSteps -> listOfNotNull(
+        { modifier: Modifier ->
+            NextStepButton(
+                stringResource(R.string.next_game),
+                actions.onNextGame,
+                modifier,
+                actionsEnabled
+            )
+        },
+        { modifier: Modifier ->
+            ActionButton(
+                stringResource(R.string.new_match),
+                actions.onNewMatch,
+                modifier,
+                actionsEnabled
+            )
+        },
+        more
+    )
+    BandBelow.MatchOverSteps -> listOf(
+        { modifier ->
+            NextStepButton(
+                stringResource(R.string.new_match),
+                actions.onNewMatch,
+                modifier,
+                actionsEnabled
+            )
+        },
+        { modifier -> ActionButton(stringResource(R.string.home), actions.onHome, modifier) }
+    )
 }
 
 @Composable
-private fun sideName(side: Side) =
-    stringResource(if (side == Side.White) R.string.side_white else R.string.side_black)
+internal fun declineConsequence(answers: BandBelow.DoubleAnswers): String = stringResource(
+    if (answers.declineEndsMatch) R.string.decline_wins_match else R.string.decline_wins,
+    sideName(answers.offerer),
+    points(answers.stake)
+)
 
-@Preview(widthDp = 360, heightDp = 640)
+/**
+ * The saved game couldn't be read (local-game#C5): the failure named, announced, with no
+ * board, then Retry and New match, which asks first over it (design: Screens outside a game,
+ * 11.1, laid out as 12.2).
+ */
+@Composable
+private fun ReadFailure(state: LocalGameUiState, actions: BoardActions) {
+    OutsideGameScreen(
+        headline = stringResource(R.string.read_failure),
+        headlineModifier = Modifier.testTag("status").semantics {
+            liveRegion = LiveRegionMode.Polite
+        },
+        buttons = {
+            NextStepButton(
+                stringResource(R.string.retry),
+                actions.onRetry,
+                Modifier.fillMaxWidth(),
+                enabled = state.confirmation == null
+            )
+            ActionButton(
+                stringResource(R.string.new_match),
+                actions.onNewMatch,
+                Modifier.fillMaxWidth(),
+                enabled = state.confirmation == null,
+                minHeight = CuteTheme.sizes.buttonH
+            )
+        }
+    ) {
+        state.confirmation?.let {
+            ConfirmPanel(confirmText(it, null), actions.onConfirm, actions.onCancel)
+        }
+    }
+}
+
+@Preview(widthDp = 390, heightDp = 844)
 @Composable
 private fun BoardScreenPreview() {
     CuteTheme {
         BoardScreen(
             state = LocalGameUiState(saveStatus = SaveStatus.Idle, game = GameRecord.New),
-            actions = BoardActions()
+            actions = BoardActions(onHome = {})
         )
     }
 }
 
-@Preview(widthDp = 360, heightDp = 640)
+@Preview(widthDp = 390, heightDp = 844)
 @Composable
 private fun FinishedBoardScreenPreview() {
     CuteTheme {
         BoardScreen(
             state = LocalGameUiState(
-                saveStatus = SaveStatus.GameNotSaved(GameRecord.New),
-                game = GameRecord(Position.Opening, GameResult(Side.Black, EndReason.Resignation))
+                saveStatus = SaveStatus.Idle,
+                game = GameRecord(Position.Opening, null, DoublingCube(2))
+                    .copy(matchScore = MatchScore(18, 22))
+                    .ended(GameResult(Side.Black, EndReason.Checkmate))
             ),
-            actions = BoardActions()
+            actions = BoardActions(onHome = {})
         )
     }
 }
 
-@Preview(widthDp = 360, heightDp = 800)
+@Preview(widthDp = 390, heightDp = 844)
 @Composable
 private fun DoubleResponseBoardScreenPreview() {
     CuteTheme {
@@ -707,33 +729,50 @@ private fun DoubleResponseBoardScreenPreview() {
                 game = GameRecord(
                     Position.Opening,
                     result = null,
-                    cube = DoublingCube(stake = 2, nextDoubler = Side.White, pending = true),
+                    cube = DoublingCube(stake = 4, nextDoubler = Side.White, pending = true),
                     captures = Captures(
                         white = listOf(PieceType.Pawn, PieceType.Knight, PieceType.Pawn),
                         black = listOf(PieceType.Bishop)
-                    )
+                    ),
+                    matchScore = MatchScore(18, 22)
                 )
             ),
-            actions = BoardActions()
+            actions = BoardActions(onHome = {})
         )
     }
 }
 
-@Preview(widthDp = 360, heightDp = 800)
+@Preview(widthDp = 390, heightDp = 844)
 @Composable
-private fun MatchOverBoardScreenPreview() {
+private fun ConfirmBoardScreenPreview() {
+    CuteTheme {
+        BoardScreen(
+            state = LocalGameUiState(
+                saveStatus = SaveStatus.Idle,
+                game = GameRecord.New,
+                confirmation = Confirmation.Replace
+            ),
+            actions = BoardActions(onHome = {})
+        )
+    }
+}
+
+/** Stacked below the board (C35): a double to answer at 200% on a 360 × 640 phone. */
+@Preview(widthDp = 360, heightDp = 536, fontScale = 2f)
+@Composable
+private fun StackedBoardScreenPreview() {
     CuteTheme {
         BoardScreen(
             state = LocalGameUiState(
                 saveStatus = SaveStatus.Idle,
                 game = GameRecord(
                     Position.Opening,
-                    GameResult(null, EndReason.Agreement),
-                    cube = DoublingCube(stake = 2, nextDoubler = Side.Black),
-                    matchScore = MatchScore(whiteHalves = 30, blackHalves = 29)
+                    result = null,
+                    cube = DoublingCube(stake = 4, nextDoubler = Side.White, pending = true),
+                    matchScore = MatchScore(18, 22)
                 )
             ),
-            actions = BoardActions()
+            actions = BoardActions(onHome = {})
         )
     }
 }
@@ -744,7 +783,7 @@ private fun UnreadableBoardScreenPreview() {
     CuteTheme {
         BoardScreen(
             state = LocalGameUiState(saveStatus = SaveStatus.Idle),
-            actions = BoardActions()
+            actions = BoardActions(onHome = {})
         )
     }
 }

@@ -1,0 +1,33 @@
+{
+  "fill" : {
+    "solid" : "srgb:0.96863,0.96471,0.94902,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "IconComposer-01-numeral.svg",
+          "name" : "IconComposer-01-numeral"
+        },
+        {
+          "image-name" : "IconComposer-02-front.svg",
+          "name" : "IconComposer-02-front"
+        },
+        {
+          "image-name" : "IconComposer-03-back-rule.svg",
+          "name" : "IconComposer-03-back-rule"
+        },
+        {
+          "image-name" : "IconComposer-04-back-fill.svg",
+          "name" : "IconComposer-04-back-fill"
+        }
+      ],
+      "name" : "Mark"
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "iOS"
+    ]
+  }
+}

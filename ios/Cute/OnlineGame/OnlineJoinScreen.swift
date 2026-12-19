@@ -1,5 +1,7 @@
 import SwiftUI
 
+/// Join match (design 1.5 and 1.7): while the join is checked, Join match pauses in place; a join that may not have
+/// arrived shows the white notice with Retry. Once a game is confirmed, this screen becomes its waiting screen or board.
 struct OnlineJoinScreen: View {
     let access: OnlineAccess
     @State private var board: OnlineGame?
@@ -16,7 +18,6 @@ struct OnlineJoinScreen: View {
         Group {
             if let notice = access.signedOutNotice {
                 SignedOutMessage(notice: notice)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if case .signedOut = access.status {
                 EmptyView()
             } else if let board {
@@ -27,11 +28,11 @@ struct OnlineJoinScreen: View {
                 }
                 .id(board.id)
             } else {
-                Form {
+                OutsideGameScreen(String(localized: "Join match")) {
                     statusContent
+                } buttons: {
+                    nextStep
                 }
-                .tint(.primary)
-                .navigationTitle("Join match")
                 .task {
                     if !started {
                         previousMatchID = access.signedInGame?.id ?? previousMatchID
@@ -51,31 +52,71 @@ struct OnlineJoinScreen: View {
         }
     }
 
-    @ViewBuilder private var statusContent: some View {
+    private enum Step {
+        case checking
+        /// A join that may not have arrived, or one that couldn't be saved before sending.
+        case notConfirmed
+        case unreachable(retrySignIn: Bool)
+        case gone(OnlineAccess.GameRemoval)
+        case none
+    }
+
+    private var step: Step {
         switch access.status {
         case .checkingSignIn, .signingIn, .choosingName:
-            Text("Checking join…")
+            return .checking
         case .signInUnreachable:
-            Text("Couldn’t reach the online game service.")
-            Button("Retry") { Task { await access.retrySignIn() } }
+            return .unreachable(retrySignIn: true)
         case .signedOut:
-            EmptyView()
+            return .none
         case .signedIn(let signed):
             switch signed.game {
-            case .pendingJoin(.notSent), .pendingJoin(.checking), .checking, .none:
-                Text("Checking join…")
+            case .pendingJoin(.notSent), .pendingJoin(.checking), .checking, .none, .game:
+                return .checking
             case .pendingJoin(.noAnswer), .pendingJoin(.couldNotSave):
-                Text("Couldn’t confirm the latest game state.")
-                Button("Retry") { Task { await join() } }
+                return .notConfirmed
             case .pendingJoin(.unreachable), .unreachable:
-                Text("Couldn’t reach the online game service.")
-                Button("Retry") { Task { await join() } }
-            case .game:
-                Text("Checking join…")
+                return .unreachable(retrySignIn: false)
             case .gone(let removal):
-                Text(OnlineEntryScreen.removalText(removal))
-                Button("Join match") { Task { await join() } }
+                return .gone(removal)
             }
+        }
+    }
+
+    @ViewBuilder private var statusContent: some View {
+        switch step {
+        case .checking:
+            OutsideGameParagraph(String(localized: "Checking join…"))
+        case .notConfirmed:
+            OutsideGameNotice(String(localized: "Couldn’t confirm the latest game state."))
+        case .unreachable(retrySignIn: false):
+            OutsideGameNotice(String(localized: "Couldn’t reach the online game service."))
+        case .unreachable(retrySignIn: true):
+            OutsideGameParagraph(String(localized: "Couldn’t reach the online game service."))
+        case .gone(let removal):
+            OutsideGameParagraph(OnlineEntryScreen.removalText(removal))
+        case .none:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder private var nextStep: some View {
+        switch step {
+        case .checking:
+            Button("Join match") {}
+                .primaryButton()
+                .disabled(true)
+        case .notConfirmed, .unreachable(retrySignIn: false):
+            Button("Retry") { Task { await join() } }
+                .primaryButton()
+        case .unreachable(retrySignIn: true):
+            Button("Retry") { Task { await access.retrySignIn() } }
+                .primaryButton()
+        case .gone:
+            Button("Join match") { Task { await join() } }
+                .primaryButton()
+        case .none:
+            EmptyView()
         }
     }
 

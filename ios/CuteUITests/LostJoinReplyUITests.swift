@@ -15,7 +15,7 @@ final class LostJoinReplyUITests: XCTestCase {
         app.launch()
         app.staticTexts["Online play"].tap()
         app.buttons["Sign in with Google"].tap()
-        XCTAssertTrue(app.navigationBars["Choose your name"].waitForExistence(timeout: 120))
+        XCTAssertTrue(OutsideGame(app).headline("Choose your name").waitForExistence(timeout: 120))
         XCTAssertTrue(app.buttons["Save name"].waitForExistence(timeout: 10))
         app.buttons["Save name"].tap()
         XCTAssertTrue(app.buttons["Join match"].waitForExistence(timeout: 20))

@@ -72,12 +72,19 @@ import Testing
         #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer player-token-example")
     }
 
-    @Test func aConcededMatchKeepsItsBoardWithoutAGameResultOrTurn() async throws {
+    @MainActor @Test func aConcededMatchKeepsItsBoardWithoutAGameResultOrTurn() async throws {
         let game = try #require(try await lookup("lookup-match-over"))
         #expect(game.position == .opening)
         #expect(game.result == nil)
         #expect(game.award == nil)
-        #expect(OnlineGameReply(seat: game.seat, game: game).status == nil)
+        let transport = RecordingTransport(status: 200, body: try fixtureResponse("lookup-match-over"))
+        let board = OnlineGame(service: OnlineService(baseURL: endpoint, transport: transport),
+                               matchID: game.match.id, playerToken: "player-token-example",
+                               pendingStore: ScreenPendingStore(), initialReply: OnlineGameReply(seat: game.seat, game: game))
+        await board.refresh()
+        #expect(board.tag(on: .white) == nil && board.tag(on: .black) == nil, "No turn on a conceded match")
+        #expect(board.bandAbove.headline == "You won by concession")
+        #expect(board.bandAbove.eyebrow == nil, "No Game over and no game award by concession")
     }
 
     @Test func saveNameSendsTheRawEnteredTextAndReadsTheContractsErrors() async throws {

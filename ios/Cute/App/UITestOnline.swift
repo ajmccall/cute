@@ -23,8 +23,12 @@ extension UITestHarness {
         static let afterRejectReplyKey = "CUTE_UITEST_ONLINE_AFTER_REJECT_REPLY"
         /// With `replyKey`: the game's state from the third lookup onwards.
         static let pollReplyKey = "CUTE_UITEST_ONLINE_POLL_REPLY"
+        /// With `pollReplyKey`, a number: how many lookups answer with `replyKey` first, two by default.
+        static let pollAfterLookupsKey = "CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS"
         /// With `replyKey`, "1"/"removed"/"expired"/"cancelled": the service says the game is gone.
         static let gameRemovedKey = "CUTE_UITEST_ONLINE_GAME_REMOVED"
+        /// "rejected": the service refuses every action as stale; "offline": every action fails as if offline.
+        static let actionResultKey = "CUTE_UITEST_ONLINE_ACTION_RESULT"
         /// With `moveReplyKey`, "1": the reply to an action takes eight seconds.
         static let holdActionKey = "CUTE_UITEST_HOLD_ACTION"
         /// "1": any authenticated route confirms the saved sign-in is invalid.
@@ -40,7 +44,7 @@ extension UITestHarness {
         static let servicePlayerNameKey = "CUTE_UITEST_SERVICE_PLAYER_NAME"
         /// The saved Player's confirmed name, "Ada" when absent.
         static let seedNameKey = "CUTE_UITEST_ONLINE_SEED_NAME"
-        /// "cancel" or "fail" for the scripted Google sign-in; success otherwise.
+        /// "cancel", "fail" or "hold" (succeeds after 30 seconds) for the scripted Google sign-in; success otherwise.
         static let googleResultKey = "CUTE_UITEST_ONLINE_GOOGLE"
         /// The reply to `POST /v1/sessions`, or its non-200 status.
         static let sessionReplyKey = "CUTE_UITEST_ONLINE_SESSION_REPLY"
@@ -75,7 +79,7 @@ extension UITestHarness {
                         Self.seedSignInKey, Self.seedNameKey, Self.googleResultKey, Self.sessionReplyKey,
                         Self.sessionStatusKey, Self.joinStatusKey, Self.joinReplyKey, Self.getFailKey,
                         Self.signOutFailKey, Self.joinSaveFailKey, Self.nameStatusKey,
-                        Self.cancelKey, "CUTE_UITEST_HOLD_JOIN", "CUTE_UITEST_JOIN_RETRY_SUCCEEDS"]
+                        Self.cancelKey, Self.actionResultKey, "CUTE_UITEST_HOLD_JOIN", "CUTE_UITEST_JOIN_RETRY_SUCCEEDS"]
             return keys.contains { environment[$0] != nil }
         }
 
@@ -141,6 +145,9 @@ private struct UITestGoogleSignIn: GoogleSignInProvider {
         switch result {
         case "cancel": throw GoogleSignInError.cancelled
         case "fail": throw GoogleSignInError.failed
+        case "hold":
+            try await Task.sleep(for: .seconds(30))
+            return Self.token(nonce: nonce)
         default: return Self.token(nonce: nonce)
         }
     }
@@ -272,7 +279,8 @@ final class OnlineUITestTransport: OnlineTransport {
             return error(request, status: 410, code: removalCode())
         }
         lookupCount += 1
-        if lookupCount > 2, let poll = environment[UITestHarness.Online.pollReplyKey],
+        let pollAfter = environment[UITestHarness.Online.pollAfterLookupsKey].flatMap { Int($0) } ?? 2
+        if lookupCount > pollAfter, let poll = environment[UITestHarness.Online.pollReplyKey],
            let object = try? JSONSerialization.jsonObject(with: Data(poll.utf8)) as? [String: Any],
            let snapshot = Self.snapshot(from: object) {
             current = snapshot
@@ -363,8 +371,12 @@ final class OnlineUITestTransport: OnlineTransport {
     }
 
     private func action(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        if environment[UITestHarness.Online.getFailKey] == "1" {
+        if environment[UITestHarness.Online.getFailKey] == "1"
+            || environment[UITestHarness.Online.actionResultKey] == "offline" {
             throw URLError(.notConnectedToInternet)
+        }
+        if environment[UITestHarness.Online.actionResultKey] == "rejected" {
+            return error(request, status: 409, code: "staleRevision")
         }
         if removal != nil {
             return error(request, status: 410, code: removalCode())

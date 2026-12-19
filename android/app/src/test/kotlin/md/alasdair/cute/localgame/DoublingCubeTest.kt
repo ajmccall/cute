@@ -5,6 +5,7 @@ import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.positionFromFen
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
@@ -26,7 +27,7 @@ class DoublingCubeTest {
 
         assertEquals(1, game.state.game?.cube?.stake)
         assertNull(game.state.game?.cube?.nextDoubler)
-        assertTrue(game.state.canOfferDouble)
+        assertTrue(game.state.cubeLive)
     }
 
     @Test
@@ -84,7 +85,7 @@ class DoublingCubeTest {
         assertEquals(OPENING, game.state.fen)
         assertNull(game.state.game?.result)
         assertTrue(game.state.game!!.cube.pending)
-        assertFalse(game.state.canOfferDouble)
+        assertFalse(game.state.cubeLive)
     }
 
     @Test
@@ -100,17 +101,32 @@ class DoublingCubeTest {
             assertEquals(Side.Black, game.state.game?.cube?.nextDoubler)
             assertEquals(OPENING, game.state.fen)
             assertEquals(Side.White, game.state.bottomSide)
-            assertFalse(game.state.canOfferDouble)
+            assertFalse(game.state.cubeLive)
 
             game.move("e2", "e4")
             assertEquals(AFTER_E4, game.state.fen)
-            assertTrue(game.state.canOfferDouble)
+            assertTrue(game.state.cubeLive)
 
             val reopened = device.launch()
             assertEquals(2, reopened.state.game?.cube?.stake)
             assertEquals(Side.Black, reopened.state.game?.cube?.nextDoubler)
-            assertTrue(reopened.state.canOfferDouble)
+            assertTrue(reopened.state.cubeLive)
         }
+
+    @Test
+    fun `the take is told under the turn until the next move`() = runTest {
+        val game = device.launch()
+        game.onOfferDoubleRequested()
+
+        game.onDoubleTaken()
+
+        assertEquals(Took(Side.Black, 2), GameScreen.of(game.state)?.above?.took)
+        game.onSquareTapped(sq("e2"))
+        assertEquals(Took(Side.Black, 2), GameScreen.of(game.state)?.above?.took)
+        game.move("e2", "e4")
+        assertEquals(AFTER_E4, game.state.fen)
+        assertNull(GameScreen.of(game.state)?.above?.took)
+    }
 
     @Test
     fun `declining ends the game without a move, won by the offerer at the old stake`() = runTest {
@@ -140,7 +156,7 @@ class DoublingCubeTest {
     fun `no double is offered at 64 points`() = runTest {
         device.gameFile.writeText("cute-game 2\n$OPENING\nplaying\n32\nWhite\nanswered\n")
         val game = device.launch()
-        assertTrue(game.state.canOfferDouble)
+        assertTrue(game.state.cubeLive)
 
         game.onOfferDoubleRequested()
         game.onDoubleTaken()
@@ -148,7 +164,7 @@ class DoublingCubeTest {
         assertEquals(64, game.state.game?.cube?.stake)
         assertEquals(Side.Black, game.state.game?.cube?.nextDoubler)
         game.move("e2", "e4")
-        assertFalse(game.state.canOfferDouble)
+        assertFalse(game.state.cubeLive)
         game.onOfferDoubleRequested()
         assertFalse(game.state.game!!.cube.pending)
         assertFalse(device.launch().state.game!!.cube.pending)
@@ -159,13 +175,13 @@ class DoublingCubeTest {
         device.gameFile.writeText("cute-game 2\n$OPENING\nplaying\n4\nBlack\nanswered\n")
         val game = device.launch()
 
-        assertFalse(game.state.canOfferDouble)
+        assertFalse(game.state.cubeLive)
         game.onOfferDoubleRequested()
         assertFalse(game.state.game!!.cube.pending)
         assertFalse(device.launch().state.game!!.cube.pending)
 
         game.move("e2", "e4")
-        assertTrue(game.state.canOfferDouble)
+        assertTrue(game.state.cubeLive)
     }
 
     @Test
@@ -173,7 +189,7 @@ class DoublingCubeTest {
         device.seed("4k3/8/8/8/8/8/8/4K2R w K - 0 1")
         val game = device.launch()
         game.move("h1", "h8")
-        assertTrue(game.state.inCheck)
+        assertTrue(game.state.kingInCheck)
 
         game.onOfferDoubleRequested()
 
@@ -193,7 +209,7 @@ class DoublingCubeTest {
             assertEquals(1, game.state.game?.cube?.stake)
             assertNull(game.state.game?.cube?.nextDoubler)
             assertFalse(game.state.game!!.cube.pending)
-            assertTrue(game.state.canOfferDouble)
+            assertTrue(game.state.cubeLive)
         }
 
     @Test
@@ -204,7 +220,7 @@ class DoublingCubeTest {
 
         assertEquals(GameResult(Side.Black, EndReason.Resignation), game.state.game?.result)
         assertNull(game.state.game?.cube?.stake)
-        assertFalse(game.state.canOfferDouble)
+        assertFalse(game.state.cubeLive)
 
         game.onNextGameRequested()
         assertEquals(1, game.state.game?.cube?.stake)
@@ -225,7 +241,7 @@ class DoublingCubeTest {
         assertEquals(OPENING, game.state.fen)
         assertEquals(1, game.state.game?.cube?.stake)
         assertNull(game.state.game?.cube?.nextDoubler)
-        assertTrue(game.state.canOfferDouble)
+        assertTrue(game.state.cubeLive)
     }
 
     @Test
