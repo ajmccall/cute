@@ -44,6 +44,7 @@ import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
+import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.bothContinued
@@ -327,6 +328,27 @@ class OnlineGameScreenTest {
         rule.onAllNodes(hasText("THIS MATCH")).assertCountEquals(0)
         rule.onAllNodes(hasText("Leave match") and hasAnyAncestor(hasTestTag("more")))
             .assertCountEquals(0)
+    }
+
+    /** Resign names the match when the opponent's award would end it (online-game#C46). */
+    @Test
+    fun c46_resignSaysTheMatchWhenTheAwardWouldEndIt() {
+        val nearTheEnd = yourMove(stake = 2).let { state ->
+            state.copy(
+                game = state.game?.copy(
+                    match = state.game.match.copy(
+                        score = MatchScore(whiteHalves = 0, blackHalves = 26)
+                    )
+                )
+            )
+        }
+        launch(nearTheEnd)
+
+        rule.onNodeWithText("Resign").performClick()
+        inConfirmation("Resign as White?").assertIsDisplayed()
+        inConfirmation("Black wins 2 points and the match.").assertIsDisplayed()
+        board.keepPlaying()
+        rule.runOnIdle { assertEquals(emptyList<String>(), calls.toList()) }
     }
 
     @Test
