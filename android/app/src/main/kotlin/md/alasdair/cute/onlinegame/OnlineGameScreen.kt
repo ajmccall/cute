@@ -74,6 +74,8 @@ fun OnlineGameScreen(
             onOfferDouble = viewModel::offerDouble,
             onAnswerDouble = viewModel::answerDouble,
             onAnswerAutomatic = viewModel::answerAutomatic,
+            onAcceptDraw = viewModel::acceptDraw,
+            onDeclineDraw = viewModel::declineDraw,
             onResign = viewModel::resign,
             onRetry = viewModel::retry,
             onJoinAnother = onJoinNew,

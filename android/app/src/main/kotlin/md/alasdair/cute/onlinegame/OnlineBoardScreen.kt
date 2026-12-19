@@ -76,6 +76,8 @@ class OnlineActions(
     val onOfferDouble: () -> Unit = {},
     val onAnswerDouble: (take: Boolean) -> Unit = {},
     val onAnswerAutomatic: (continuePlay: Boolean) -> Unit = {},
+    val onAcceptDraw: () -> Unit = {},
+    val onDeclineDraw: () -> Unit = {},
     /** Resigns, once the confirmation over the board has asked first. */
     val onResign: () -> Unit = {},
     val onRetry: () -> Unit = {},
@@ -297,7 +299,10 @@ private fun leaveMatchText() = ConfirmText(
     stringResource(R.string.online_leave_match)
 )
 
-/** Take and Decline, or Continue and Stop, while [answers] is a doubling decision. */
+/**
+ * Take and Decline, Continue and Stop, or Accept draw and Decline draw, while [answers] is a
+ * decision that comes to you.
+ */
 @Composable
 private fun decisionAnswers(answers: OnlineAnswers?, actions: OnlineActions): List<Answer>? =
     when (answers) {
@@ -312,6 +317,24 @@ private fun decisionAnswers(answers: OnlineAnswers?, actions: OnlineActions): Li
                 lowerFirst(decline),
                 onTake = { actions.onAnswerDouble(true) },
                 onDecline = { actions.onAnswerDouble(false) }
+            )
+        }
+        is OnlineAnswers.Draw -> {
+            val each = pointsTotal(answers.stake)
+            val play = stringResource(R.string.online_play_on)
+            listOf(
+                Answer(
+                    stringResource(R.string.online_accept_draw),
+                    stringResource(R.string.draw_each, each.shown),
+                    lowerFirst(stringResource(R.string.draw_each, each.spoken)),
+                    actions.onAcceptDraw
+                ),
+                Answer(
+                    stringResource(R.string.online_decline_draw),
+                    play,
+                    lowerFirst(play),
+                    actions.onDeclineDraw
+                )
             )
         }
         is OnlineAnswers.Automatic -> automaticAnswers(
@@ -381,6 +404,7 @@ private fun OnlineBandBelowLayout(
         val templates: List<@Composable () -> Unit> = listOf(
             OnlineAnswers.Double(32, endsMatch = true),
             OnlineAnswers.Automatic(32, 64),
+            OnlineAnswers.Draw(64),
             OnlineAnswers.Retry,
             OnlineAnswers.CancelPromotion(Square.of("a7")),
             OnlineAnswers.BetweenGames(nextGame = true),
@@ -483,7 +507,8 @@ private fun AnswerRow(
 }
 
 /**
- * The buttons for [answers]: Take and Decline, Continue and Stop, each with its consequence;
+ * The buttons for [answers]: Take and Decline, Continue and Stop, Accept draw and Decline draw,
+ * each with its consequence;
  * Retry; Cancel during promotion; Next game and Leave match between games; or Join another
  * match and Home at match over.
  */
@@ -495,7 +520,7 @@ private fun onlineAnswerButtons(
     onCancelPromotion: () -> Unit,
     onLeaveMatch: () -> Unit
 ): List<@Composable (Modifier) -> Unit> = when (answers) {
-    is OnlineAnswers.Double, is OnlineAnswers.Automatic ->
+    is OnlineAnswers.Double, is OnlineAnswers.Automatic, is OnlineAnswers.Draw ->
         answerButtons(decisionAnswers(answers, actions).orEmpty(), live)
     OnlineAnswers.Retry -> retryButtons(actions.onRetry)
     is OnlineAnswers.CancelPromotion -> cancelPromotionButtons(answers.square, onCancelPromotion)

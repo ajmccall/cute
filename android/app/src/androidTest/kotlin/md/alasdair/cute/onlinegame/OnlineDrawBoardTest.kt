@@ -4,10 +4,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -98,6 +100,79 @@ class OnlineDrawBoardTest {
         awaitHeadline("Automatic double")
         action("Offer draw").assertIsNotEnabled()
     }
+
+    /**
+     * The recipient sees the offer as the headline and Accept draw and Decline draw with what
+     * each earns in the answer row, announced together once; nothing says whether a move is
+     * queued, and no game action is live (online-game#C52, C53, C58).
+     */
+    @Test
+    fun recipientSeesTheAwardAndAnswersFromThePreQueueViewWithoutQueueDetails() {
+        val recipient = response("draw-recipient-read")
+        val accepted = response("draw-accepted")
+        accepted.getJSONObject("game").put("seat", "black")
+        val submitted = AtomicReference<String?>()
+        val transport = ServiceTransport { method, _, _, body ->
+            if (method == "POST") {
+                submitted.set(body)
+                HttpResponse(200, accepted.toString())
+            } else {
+                HttpResponse(200, recipient.toString())
+            }
+        }
+        show(transport)
+        board.awaitStatus(
+            "White offered a draw. Accept draw: draw: half a point each. " +
+                "Decline draw: play on."
+        )
+
+        answer("Accept draw").assert(hasText("Draw: ½ point each")).assertIsEnabled()
+        answer("Decline draw").assert(hasText("Play on")).assertIsEnabled()
+        rule.onAllNodes(hasText("Move queued", substring = true)).assertCountEquals(0)
+        action("Offer draw").assertIsNotEnabled()
+        action("Resign").assertIsNotEnabled()
+        action("More").assertIsEnabled()
+        board.assertCubeAction("Offer double", present = false)
+        rule.onNodeWithTag("square-e7").assertIsNotEnabled()
+
+        answer("Accept draw").performClick()
+        rule.waitUntil(BoardHarness.TIMEOUT) { submitted.get() != null }
+        val body = JSONObject(submitted.get()!!)
+        assertEquals("acceptDraw", body.getString("kind"))
+        assertEquals(2, body.getInt("expectedRevision"))
+        assertEquals(FIXTURE_GAME_ID, body.getString("gameId"))
+        awaitHeadline("Draw: ½ point each")
+        board.status().assert(hasContentDescription("Draw agreed.", substring = true))
+    }
+
+    @Test
+    fun responderDeclineSendsTheAnswerAndPlaysTheQueuedMoveOnce() {
+        val declined = response("draw-declined")
+        val submitted = AtomicReference<String?>()
+        val transport = ServiceTransport { method, _, _, body ->
+            if (method == "POST") {
+                submitted.set(body)
+                HttpResponse(200, declined.toString())
+            } else {
+                HttpResponse(200, response("draw-recipient-read").toString())
+            }
+        }
+        show(transport)
+        awaitHeadline("White offered a draw.")
+        answer("Decline draw").performClick()
+        rule.waitUntil(BoardHarness.TIMEOUT) { submitted.get() != null }
+
+        assertEquals("declineDraw", JSONObject(submitted.get()!!).getString("kind"))
+        awaitHeadline("Your move")
+        board.assertSquare("f3", "f3, White knight")
+        rule.onAllNodes(hasText("Move queued", substring = true)).assertCountEquals(0)
+        board.status().assert(hasContentDescription("Your move."))
+        rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
+        action("Offer draw").assertIsEnabled()
+    }
+
+    private fun answer(label: String) =
+        rule.onNode(hasText(label, substring = true) and hasAnyAncestor(hasTestTag("answers")))
 
     private fun action(label: String) =
         rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("actions")))

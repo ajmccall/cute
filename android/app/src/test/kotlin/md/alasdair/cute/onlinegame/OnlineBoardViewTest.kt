@@ -395,6 +395,21 @@ class OnlineBoardViewTest {
         assertNull(viewOf(offered, Side.White).yourTag)
     }
 
+    /** Only the recipient answers, in the answer row, while current (online-game#C52). */
+    @Test
+    fun `the recipient gets Accept draw and Decline draw in the answer row, the offerer none`() {
+        val offered = drawOffered(stake = 4)
+
+        assertEquals(OnlineAnswers.Draw(4), viewOf(offered, Side.Black).answers)
+        assertTrue(viewOf(offered, Side.Black).answersLive)
+        assertFalse(viewOf(offered, Side.Black, Connection.ActionPending).answersLive)
+        assertNull(viewOf(offered, Side.White).answers)
+        assertTrue(viewOf(offered, Side.Black).locked)
+        assertFalse(viewOf(offered, Side.Black).canMove)
+        assertFalse(viewOf(offered, Side.Black).resignLive)
+        assertEquals(CubeState.Held, viewOf(offered, Side.White).cube.state)
+    }
+
     @Test
     fun `Decline names the match when the offerer's award would end it`() {
         val nearTheEnd = offered(stake = 4).let {
@@ -567,6 +582,13 @@ class OnlineBoardViewTest {
         state = Snapshot.State.AwaitingDouble,
         stake = stake,
         pendingDouble = PendingDouble(offerer = Side.White, responder = Side.Black)
+    )
+
+    /** White offered a draw at [stake]; Black answers. */
+    private fun drawOffered(stake: Int = 1) = snapshot(
+        state = Snapshot.State.AwaitingDraw,
+        stake = stake,
+        pendingDraw = PendingDraw(offerer = Side.White, responder = Side.Black)
     )
 
     /** A finished game between games, neither Player's Next game confirmed yet. */

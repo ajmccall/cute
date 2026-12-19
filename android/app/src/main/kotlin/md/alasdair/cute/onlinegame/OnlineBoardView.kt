@@ -33,7 +33,10 @@ data class OnlineBoardView(
     val answersLive: Boolean,
     /** Whether a piece of yours can be selected and moved now. */
     val canMove: Boolean,
-    /** Whether the board is dimmed: while a decision waits and during promotion. */
+    /**
+     * Whether the board is dimmed: while a decision waits, except for a draw offerer who may
+     * still queue a move, and during promotion.
+     */
     val locked: Boolean,
     /** The king marked in check while the game is played, or the mated king on the result. */
     val check: Square?,
@@ -110,6 +113,7 @@ data class OnlineBoardView(
                 canMove = yourMoveNow,
                 locked = offer != null ||
                     game.state == Snapshot.State.AwaitingAutomatic ||
+                    (game.state == Snapshot.State.AwaitingDraw && !game.canQueueFrom(seat)) ||
                     promotion != null ||
                     confirming,
                 check = game.checkedKing(),
@@ -133,6 +137,8 @@ data class OnlineBoardView(
                 game.state == Snapshot.State.MatchOver -> OnlineAnswers.NextSteps
                 game.state == Snapshot.State.BetweenGames ->
                     OnlineAnswers.BetweenGames(nextGame = game.match.ready?.of(seat) == false)
+                game.state == Snapshot.State.AwaitingDraw &&
+                    game.pendingDraw?.responder == seat -> OnlineAnswers.Draw(game.stake)
                 game.state == Snapshot.State.AwaitingDouble &&
                     game.pendingDouble?.responder == seat ->
                     OnlineAnswers.Double(game.stake, game.awardEndsMatch(seat.opponent))
@@ -477,6 +483,9 @@ sealed interface OnlineAnswers {
      * would take them to 15 or more.
      */
     data class Double(val stake: Int, val endsMatch: Boolean = false) : OnlineAnswers
+
+    /** Accept draw, for half the [stake] each, and Decline draw, to play on. */
+    data class Draw(val stake: Int) : OnlineAnswers
 
     /** Continue and Stop at an automatic double from [stake] to [proposed]. */
     data class Automatic(val stake: Int, val proposed: Int) : OnlineAnswers

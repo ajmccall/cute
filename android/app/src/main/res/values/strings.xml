@@ -113,6 +113,9 @@
     <string name="offer_double">Offer double</string>
     <string name="online_offer_draw">Offer draw</string>
     <string name="online_draw_offered">%1$s offered a draw.</string>
+    <string name="online_accept_draw">Accept draw</string>
+    <string name="online_decline_draw">Decline draw</string>
+    <string name="online_play_on">Play on</string>
     <string name="online_you_offered_draw">You offered a draw</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
