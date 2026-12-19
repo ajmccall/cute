@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.data.IoDispatcher
 import md.alasdair.cute.onlinegame.CancelReply
 import md.alasdair.cute.onlinegame.NameReply
@@ -129,6 +130,9 @@ class OnlinePlayerRepository @Inject constructor(
     @Volatile private var activeEpoch = 0L
     private var pendingExchange: PendingExchange? = null
     private var pendingActionCache: SavedPendingAction? = null
+
+    /** The take this phone last saw, kept while the app runs, never saved. */
+    @Volatile private var rememberedTake: RememberedTake? = null
     private var signedOutReason: SignedOutReason? = null
     private var abandonName = false
 
@@ -857,6 +861,24 @@ class OnlinePlayerRepository @Inject constructor(
         suspend fun send(action: OnlineAction): ServiceReply =
             withContext(dispatcher) { service.act(signIn.baseUrl, signIn.playerToken, action) }
 
+        /**
+         * Who took the last double while [game] is still the game just after that take, so the
+         * board says it until the next move, through Home and back (online-game#C10).
+         */
+        fun tookIn(game: Snapshot): Took? = rememberedTake?.takeIf {
+            it.playerKey == signIn.playerKey &&
+                it.game.match.id == matchId &&
+                it.game.id == game.id &&
+                it.game.position == game.position &&
+                it.game.stake == game.stake &&
+                game.state == Snapshot.State.Playing
+        }?.took
+
+        /** Remembers who [took] in [game], or that nobody did, for [tookIn]. */
+        fun rememberTook(game: Snapshot, took: Took?) {
+            rememberedTake = took?.let { RememberedTake(signIn.playerKey, game, it) }
+        }
+
         /** Lookup can establish a different current match; an action receipt never can. */
         suspend fun publish(reply: ServiceReply.Game, fromLookup: Boolean): Boolean =
             operations.withLock {
@@ -952,3 +974,6 @@ class OnlinePlayerRepository @Inject constructor(
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 }
+
+/** A take seen on this phone: by [playerKey]'s board, in [game], just after it. */
+private class RememberedTake(val playerKey: String, val game: Snapshot, val took: Took)

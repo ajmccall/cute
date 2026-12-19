@@ -37,8 +37,9 @@ class OnlineGameViewModel @AssistedInject constructor(
     private val online = repository.openGame(matchId)
 
     private val state = MutableStateFlow(
-        online.initialGame?.let { OnlineGameState(game = it.game, seat = it.seat) }
-            ?: OnlineGameState()
+        online.initialGame?.let {
+            OnlineGameState(game = it.game, seat = it.seat, took = online.tookIn(it.game))
+        } ?: OnlineGameState()
     )
     val uiState = state.asStateFlow()
     private var generation = 0L
@@ -474,6 +475,7 @@ class OnlineGameViewModel @AssistedInject constructor(
                     took = tookAfter(it, reply.game)
                 )
             }
+            online.rememberTook(reply.game, state.value.took)
         }
     }
 
@@ -513,7 +515,8 @@ data class OnlineGameState(
     val unconfirmedMove: Move? = null,
     /**
      * Who took the last double and at what stake, from the take this phone saw until the next
-     * move (online-game#C10). Not saved: a phone that didn't see the take doesn't show it.
+     * move, through Home and back (online-game#C10). Not saved: a phone that didn't see the
+     * take, or was relaunched since, doesn't show it.
      */
     val took: Took? = null
 ) {
