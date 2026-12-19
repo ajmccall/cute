@@ -201,11 +201,12 @@ data class OnlineBoardView(
                         result.winner == seat -> OnlineHeadline.YouWin(stake)
                         else -> OnlineHeadline.Wins(result.winner, stake)
                     },
-                    listOf(
+                    listOfNotNull(
                         OnlineLine.Reason(
                             result.reason,
                             byYou = result.winner != null && result.winner != seat
-                        )
+                        ),
+                        readiness(seat)
                     )
                 )
                 this.state == Snapshot.State.AwaitingDraw && draw != null ->
@@ -266,6 +267,18 @@ data class OnlineBoardView(
                     )
                 }
             }
+        }
+
+        /**
+         * Both Players' readiness between games, by captured name, the opponent's first, as
+         * their strip is above yours; none once the match is over (online-game#C44).
+         */
+        private fun Snapshot.readiness(seat: Side): OnlineLine.Readiness? {
+            val ready = match.ready?.takeIf { state == Snapshot.State.BetweenGames }
+                ?: return null
+            return OnlineLine.Readiness(
+                listOf(seat.opponent, seat).map { PlayerReady(names.of(it), ready.of(it)) }
+            )
         }
 
         /** The cube's place and state on [seat]'s phone, live there when it [mayDouble]. */
@@ -422,6 +435,12 @@ sealed interface OnlineLine {
     /** `youOfferedDraw`: the offerer's caption while the offer waits. */
     data object YouOfferedDraw : OnlineLine
 
+    /**
+     * `ready` / `notReady`: each Player's readiness between games, the caption under the
+     * result's reason line.
+     */
+    data class Readiness(val players: List<PlayerReady>) : OnlineLine
+
     /** `automaticBothContinued`. */
     data object BothContinued : OnlineLine
 
@@ -437,6 +456,9 @@ sealed interface OnlineLine {
      */
     data class Reason(val reason: EndReason, val byYou: Boolean) : OnlineLine
 }
+
+/** Whether the Player captured as [name] is [ready] for the next game. */
+data class PlayerReady(val name: String?, val ready: Boolean)
 
 /** The tag on a strip (`tags`). */
 enum class StripTag { YourMove, ToMove, NotConfirmed, Paused }

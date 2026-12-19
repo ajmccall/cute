@@ -23,6 +23,7 @@ import md.alasdair.cute.game.sideName
 internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
     val opponent = sideName(seat.opponent)
     val captions = mutableListOf<String>()
+    val underReason = mutableListOf<Spoken>()
     var reason: Spoken? = null
     above.lines.forEach { line ->
         when (line) {
@@ -43,6 +44,7 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
             is OnlineLine.OnlyOneWins ->
                 reason = plain(stringResource(R.string.automatic_only_one, points(line.stake)))
             is OnlineLine.Reason -> reason = plain(onlineReasonText(line, opponent))
+            is OnlineLine.Readiness -> underReason += readinessText(line, seat)
         }
     }
     return BandAboveText(
@@ -55,7 +57,27 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
         signal = false,
         headline = onlineHeadlineText(above.headline),
         captions = captions,
-        reason = reason
+        reason = reason,
+        underReason = underReason
+    )
+}
+
+/**
+ * Each Player's readiness by captured name, `{player} ready` or `{player} not ready`, on one
+ * line, read as a list.
+ */
+@Composable
+private fun readinessText(line: OnlineLine.Readiness, seat: Side): Spoken {
+    val sides = listOf(seat.opponent, seat)
+    val each = line.players.mapIndexed { index, player ->
+        stringResource(
+            if (player.ready) R.string.online_ready else R.string.online_not_ready,
+            player.name ?: sideName(sides[index])
+        )
+    }
+    return Spoken(
+        each.joinToString(stringResource(R.string.online_readiness_separator)),
+        each.joinToString(", ")
     )
 }
 
@@ -142,13 +164,17 @@ internal fun onlineTagText(tag: StripTag) = stringResource(
 )
 
 /**
- * The tallest things the band above ever holds, at this width and text size: a turn in check
- * after a take, the offerer waiting, an automatic double before and after answering, the
- * longest results, each prompt and result with a rejected action said under it, and the
- * connection and action headlines.
+ * The tallest things the band above ever holds on [seat]'s phone, at this width and text size:
+ * a turn in check after a take, the offerer waiting, an automatic double before and after
+ * answering, the longest results, between games with both Players' readiness by the [names]
+ * captured for this match, each prompt and result with a rejected action said under it, and
+ * the connection and action headlines.
  */
 @Composable
-internal fun onlineAboveTemplates(): List<BandAboveText> {
+internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveText> {
+    val readiness = OnlineLine.Readiness(
+        listOf(seat.opponent, seat).map { PlayerReady(names.of(it), ready = false) }
+    )
     val templates = listOf(
         OnlineAbove(
             headline = OnlineHeadline.ToMove(Side.Black),
@@ -182,12 +208,20 @@ internal fun onlineAboveTemplates(): List<BandAboveText> {
         OnlineAbove(
             OnlineEyebrow.GameOver,
             OnlineHeadline.Wins(Side.Black, 32),
-            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
+            listOf(
+                OnlineLine.Rejected,
+                OnlineLine.Reason(EndReason.OpponentStopped, byYou = true),
+                readiness
+            )
         ),
         OnlineAbove(
             OnlineEyebrow.GameOver,
             OnlineHeadline.Draw(32),
-            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.BothStopped, byYou = false))
+            listOf(
+                OnlineLine.Rejected,
+                OnlineLine.Reason(EndReason.BothStopped, byYou = false),
+                readiness
+            )
         ),
         OnlineAbove(
             OnlineEyebrow.GameOver,
@@ -197,7 +231,11 @@ internal fun onlineAboveTemplates(): List<BandAboveText> {
         OnlineAbove(
             OnlineEyebrow.GameOver,
             OnlineHeadline.WaitingReady,
-            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.BothStopped, byYou = false))
+            listOf(
+                OnlineLine.Rejected,
+                OnlineLine.Reason(EndReason.BothStopped, byYou = false),
+                readiness
+            )
         ),
         OnlineAbove(
             headline = OnlineHeadline.WaitingFor(Side.Black),
@@ -209,5 +247,5 @@ internal fun onlineAboveTemplates(): List<BandAboveText> {
         OnlineAbove(headline = OnlineHeadline.CheckingAction),
         OnlineAbove(headline = OnlineHeadline.Rejected)
     )
-    return templates.map { onlineAboveText(it, Side.White) }
+    return templates.map { onlineAboveText(it, seat) }
 }

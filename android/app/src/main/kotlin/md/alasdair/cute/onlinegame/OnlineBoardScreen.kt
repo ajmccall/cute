@@ -167,7 +167,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
             above,
             prompt,
             promptOf = view.above,
-            templates = onlineAboveTemplates()
+            templates = onlineAboveTemplates(seat, game.names)
         ),
         below = GameBandBelow(
             template = { OnlineBandBelowTemplate() },

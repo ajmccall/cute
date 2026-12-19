@@ -56,6 +56,9 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.stopped
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youDoubled
+import md.alasdair.cute.onlinegame.OnlineScreenStates.matchWon
+import md.alasdair.cute.onlinegame.OnlineScreenStates.wonByConcession
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youAreReady
 import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
@@ -80,6 +83,10 @@ class OnlineGameScreenTest {
     private val fingers = Fingers(rule)
     private val calls = Collections.synchronizedList(mutableListOf<String>())
     private var state by mutableStateOf(OnlineGameState())
+    private var viewport by mutableStateOf<DpSize?>(null)
+
+    /** The names on both Seats in every state this test shows, or the states' own. */
+    private var names: SeatNames? = null
 
     /** What the screen does when an answer to a double is sent: nothing, unless a test says. */
     private var onAnswerDouble: (Boolean) -> Unit = {}
@@ -97,6 +104,19 @@ class OnlineGameScreenTest {
     @Test
     fun c30_c35_onAShortPhone_theBoardKeepsItsPlaceInEveryOnlineState() {
         launch(yourMove(), SHORT_PHONE)
+        assertBoardNeverMoves()
+    }
+
+    /**
+     * At the shortest height that still lays the bands round the board, the band above has no
+     * room to spare beyond what it reserves, so a state that needs more would move the board.
+     * The longest names make readiness its longest.
+     */
+    @Test
+    fun c30_atTheTightestHeightThatDoesNotStack_theBoardKeepsItsPlaceInEveryOnlineState() {
+        names = SeatNames(OnlineScreenStates.LONG_WHITE, OnlineScreenStates.LONG_BLACK)
+        launch(yourMove(), REFERENCE_WIDTH_VIEWPORT)
+        viewport = tightestUnstacked()
         assertBoardNeverMoves()
     }
 
@@ -484,15 +504,25 @@ class OnlineGameScreenTest {
         check("a finished game")
         show(stopped())
         check("an automatic double's result")
+        show(youAreReady())
+        check("waiting for the opponent's Next game")
+        show(youAreReady().copy(actionRejected = true))
+        check("a rejected action under readiness")
+        show(matchWon())
+        check("match over")
+        show(wonByConcession())
+        check("won by concession")
     }
 
     private fun back() = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         .pressBack()
 
-    private fun launch(initial: OnlineGameState, viewport: DpSize? = null) {
-        state = initial
+    private fun launch(initial: OnlineGameState, size: DpSize? = null) {
+        state = named(initial)
+        viewport = size
         rule.setContent {
             CuteTheme {
+                val viewport = viewport
                 val size = if (viewport == null) {
                     Modifier.fillMaxSize()
                 } else {
@@ -522,8 +552,33 @@ class OnlineGameScreenTest {
     }
 
     private fun show(next: OnlineGameState) {
-        rule.runOnUiThread { state = next }
+        rule.runOnUiThread { state = named(next) }
         rule.waitForIdle()
+    }
+
+    /** [state] with the names this test gives both Seats, if it gives any. */
+    private fun named(state: OnlineGameState): OnlineGameState {
+        val names = names ?: return state
+        return state.copy(game = state.game?.copy(names = names))
+    }
+
+    /**
+     * The shortest viewport, as wide as the reference phone, that still lays the bands round
+     * the board rather than stacking them below it, to the nearest dp.
+     */
+    private fun tightestUnstacked(): DpSize {
+        var stacks = 300
+        var fits = 2000
+        while (fits - stacks > 1) {
+            val middle = (stacks + fits) / 2
+            rule.runOnUiThread { viewport = DpSize(REFERENCE_WIDTH, middle.dp) }
+            rule.waitForIdle()
+            val stacked = bounds(board.status()).top > bounds(rule.onNodeWithTag("board")).top
+            if (stacked) stacks = middle else fits = middle
+        }
+        rule.runOnUiThread { viewport = DpSize(REFERENCE_WIDTH, fits.dp) }
+        rule.waitForIdle()
+        return DpSize(REFERENCE_WIDTH, fits.dp)
     }
 
     /** Where the board's frame is in the root, whether or not it is scrolled into view. */
@@ -556,4 +611,10 @@ class OnlineGameScreenTest {
     )
 
     private fun px(dp: Float) = with(rule.density) { dp.dp.toPx() }
+
+    private companion object {
+        /** The design's reference phone's width (design: Layout specification). */
+        val REFERENCE_WIDTH = 390.dp
+        val REFERENCE_WIDTH_VIEWPORT = DpSize(REFERENCE_WIDTH, 2000.dp)
+    }
 }

@@ -230,7 +230,7 @@ class OnlineBoardViewTest {
         )
     }
 
-    /** Your total is on your strip at the bottom and the opponent's on theirs, whatever the colours. */
+    /** Your total is on your strip at the bottom and the opponent's on theirs, whatever colour. */
     @Test
     fun `each strip holds its own Player's confirmed total, in half points`() {
         val scored = snapshot().let {
@@ -261,6 +261,42 @@ class OnlineBoardViewTest {
             viewOf(oneReady, Side.Black).answers
         )
         assertEquals(OnlineHeadline.YouWin(1), viewOf(oneReady, Side.Black).above.headline)
+    }
+
+    /**
+     * Both Players' readiness is the caption under the result's reason line, by captured name,
+     * the opponent's first, as their strip is above yours (online-game#C44, D3).
+     */
+    @Test
+    fun `between games both Players' readiness is said under the reason, by name`() {
+        val oneReady = finished(GameResult(Side.Black, EndReason.Checkmate)).let {
+            it.copy(
+                match = it.match.copy(ready = MatchReadiness(white = true, black = false)),
+                names = SeatNames("Ada", "Grace")
+            )
+        }
+
+        assertEquals(
+            OnlineAbove(
+                OnlineEyebrow.GameOver,
+                OnlineHeadline.YouWin(1),
+                listOf(
+                    OnlineLine.Reason(EndReason.Checkmate, byYou = false),
+                    OnlineLine.Readiness(
+                        listOf(PlayerReady("Ada", true), PlayerReady("Grace", false))
+                    )
+                )
+            ),
+            aboveOf(oneReady, Side.Black)
+        )
+        assertEquals(
+            OnlineLine.Readiness(listOf(PlayerReady("Grace", false), PlayerReady("Ada", true))),
+            aboveOf(oneReady, Side.White).lines.last()
+        )
+        assertTrue(
+            aboveOf(matchOver(GameResult(Side.Black, EndReason.Checkmate)), Side.White).lines
+                .none { it is OnlineLine.Readiness }
+        )
     }
 
     @Test
@@ -311,7 +347,7 @@ class OnlineBoardViewTest {
             OnlineAbove(
                 OnlineEyebrow.GameOver,
                 OnlineHeadline.Draw(2),
-                listOf(OnlineLine.Reason(EndReason.AgreedDraw, byYou = false))
+                listOf(OnlineLine.Reason(EndReason.AgreedDraw, byYou = false), NEITHER_READY)
             ),
             aboveOf(agreed, Side.White)
         )
@@ -430,7 +466,11 @@ class OnlineBoardViewTest {
             OnlineAbove(
                 OnlineEyebrow.GameOver,
                 OnlineHeadline.Wins(Side.Black, 1),
-                listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.Checkmate, byYou = true))
+                listOf(
+                    OnlineLine.Rejected,
+                    OnlineLine.Reason(EndReason.Checkmate, byYou = true),
+                    NEITHER_READY
+                )
             ),
             rejected(
                 finished(GameResult(Side.Black, EndReason.Checkmate)),
@@ -553,6 +593,10 @@ class OnlineBoardViewTest {
     )
 
     private companion object {
+        /** Between games with no names captured, before either Player's Next game. */
+        val NEITHER_READY =
+            OnlineLine.Readiness(listOf(PlayerReady(null, false), PlayerReady(null, false)))
+
         val BLACK_TO_MOVE =
             positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
     }

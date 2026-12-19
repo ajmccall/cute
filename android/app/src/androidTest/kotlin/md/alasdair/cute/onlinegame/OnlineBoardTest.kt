@@ -489,6 +489,51 @@ class OnlineBoardTest {
         rule.onNodeWithText("You are White").assertDoesNotExist()
     }
 
+    /**
+     * Between games both Players' readiness is the caption under the result's reason, by
+     * captured name; your Next game makes the headline Waiting for your opponent, and once
+     * both are ready the next game starts with the colours swapped and the totals kept
+     * (online-game#C44, C45).
+     */
+    @Test
+    fun nextGameConfirmsReadinessBeforeSwappingColoursAndKeepingThePlayersScore() {
+        val lookup = java.util.concurrent.atomic.AtomicReference(
+            fixtureResponse("lookup-between-games.json")
+        )
+        val transport = ServiceTransport { method, _, _, _ ->
+            if (method == "POST") lookup.set(fixtureResponse("next-game-ready.json"))
+            HttpResponse(200, lookup.get().toString())
+        }
+        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
+        awaitHeadline("You win 1 point")
+        board.status().assert(
+            hasContentDescription(
+                "Game over. You win 1 point. Automatic double: you continued, Black stopped. " +
+                    "Grace not ready, Ada not ready."
+            )
+        )
+        assertTotal(Side.White, "1", "You, White, 1 point")
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+
+        rule.onNodeWithText("Next game").performScrollTo().performClick()
+        awaitHeadline("Waiting for your opponent")
+        board.status().assert(
+            hasContentDescription("Grace not ready, Ada ready.", substring = true)
+        )
+        rule.onNodeWithText("Next game").assertDoesNotExist()
+        rule.onNodeWithText("Leave match").assertExists()
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+
+        lookup.set(fixtureResponse("next-game-retry.json"))
+        awaitHeadline("White to move")
+        assertTotal(Side.Black, "1", "You, Black, 1 point")
+        assertTotal(Side.White, "0", "Grace is White, 0 points")
+        board.status().assert(hasContentDescription("White to move."))
+        rule.onNodeWithText("Next game").assertDoesNotExist()
+        rule.onNodeWithText("Leave match").assertDoesNotExist()
+        rule.onNodeWithTag("square-e2").assertContentDescriptionEquals("e2, White pawn")
+    }
+
     @Test
     fun reachingTheTargetShowsTheMatchResultNotAnotherGame() {
         val lookup = java.util.concurrent.atomic.AtomicReference(

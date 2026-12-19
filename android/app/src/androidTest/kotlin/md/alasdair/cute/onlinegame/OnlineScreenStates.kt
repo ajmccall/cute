@@ -114,12 +114,44 @@ internal object OnlineScreenStates {
         result = GameResult(Side.Black, EndReason.Checkmate)
     )
 
+    /** Between games, White's Next game confirmed and Black's not: White waits. */
+    fun youAreReady() = game(
+        state = Snapshot.State.BetweenGames,
+        position = AFTER_E4,
+        result = GameResult(Side.Black, EndReason.DoubleDeclined),
+        match = MATCH.copy(ready = MatchReadiness(white = true, black = false))
+    )
+
+    /** White won the match: Black resigned a game that took White to 15. */
+    fun matchWon() = game(
+        state = Snapshot.State.MatchOver,
+        position = AFTER_E4,
+        result = GameResult(Side.White, EndReason.Resignation),
+        match = MATCH.copy(
+            score = MatchScore(whiteHalves = 30, blackHalves = 29),
+            result = MatchResult(Side.White, MatchResult.Reason.TargetReached)
+        )
+    )
+
+    /** Black left the match: White wins it by concession, with no game result. */
+    fun wonByConcession() = game(
+        state = Snapshot.State.MatchOver,
+        position = AFTER_E4,
+        match = MATCH.copy(result = MatchResult(Side.White, MatchResult.Reason.Concession))
+    )
+
+    /** [state] with the longest names the service allows on both Seats. */
+    fun withLongNames(state: OnlineGameState) =
+        state.copy(game = state.game?.copy(names = SeatNames(LONG_WHITE, LONG_BLACK)))
+
     fun promoting() = game(
         position = positionFromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1"),
         legalMoves = listOf(PieceType.Queen, PieceType.Rook, PieceType.Bishop, PieceType.Knight)
             .map { Move(Square.of("a7"), Square.of("a8"), it) }
     )
 
+    const val LONG_WHITE = "Wilhelmina Ashworth"
+    const val LONG_BLACK = "Bartholomew Ashworth"
     val MATCH = OnlineMatch("match", MatchScore.TARGET, MatchScore.Zero, null, null)
     val SHORT_PHONE = ShortPhoneTest.SHORT_PHONE
     val AFTER_E4 =
