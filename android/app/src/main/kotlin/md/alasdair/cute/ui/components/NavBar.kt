@@ -8,6 +8,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -19,7 +20,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import md.alasdair.cute.R
 import md.alasdair.cute.ui.theme.CuteTheme
@@ -63,11 +68,13 @@ fun CuteTopAppBar(
 }
 
 /**
- * What a destination puts at the end of its top app bar, such as the online connection chip:
- * the destination's content fills it with [TopBarActions], and the bar shows it.
+ * What a destination puts in its top app bar: its [title], such as Pass-and-play on the board,
+ * and at the end [actions], such as the online connection chip. The destination's content fills
+ * them with [TopBarTitle] and [TopBarActions], and the bar shows them.
  */
 @Stable
 class TopBarSlot {
+    var title: String? by mutableStateOf(null)
     var actions: (@Composable RowScope.() -> Unit)? by mutableStateOf(null)
 }
 
@@ -86,6 +93,30 @@ fun TopBarActions(content: @Composable RowScope.() -> Unit) {
         slot.actions = { latest() }
         onDispose { slot.actions = null }
     }
+}
+
+/**
+ * Shows [title] as the destination's top app bar title, read as the screen's heading, for as
+ * long as this is composed. Outside a destination with a top app bar it shows nothing.
+ */
+@Composable
+fun TopBarTitle(title: String) {
+    val slot = LocalTopBarSlot.current ?: return
+    DisposableEffect(slot, title) {
+        slot.title = title
+        onDispose { if (slot.title == title) slot.title = null }
+    }
+}
+
+/** A destination's title in its top app bar: one line, read as the screen's heading. */
+@Composable
+internal fun TopBarTitleText(title: String) {
+    Text(
+        title,
+        Modifier.testTag("title").semantics { heading() },
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 @Preview

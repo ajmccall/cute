@@ -1,12 +1,14 @@
 package md.alasdair.cute.onlinegame
 
 import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.kingSquare
 import md.alasdair.cute.game.CubePlace
 import md.alasdair.cute.game.CubeState
 import md.alasdair.cute.game.CubeView
+import md.alasdair.cute.localgame.data.MatchScore
 
 /**
  * What the online game screen says on this phone (online-game, Screens and surfaces): the band
@@ -23,16 +25,36 @@ data class OnlineBoardView(
     val opponentTag: StripTag?,
     /** Resign acts only on your turn while nothing waits; otherwise it pauses in place. */
     val resignLive: Boolean,
+    /**
+     * Offer draw acts only on your turn while nothing waits and this turn's offer is unused
+     * (online-game#C51); otherwise it pauses in place.
+     */
+    val offerDrawLive: Boolean = false,
+    /**
+     * Whether a move chosen on the board is queued, after Queue move confirms it, rather than
+     * played: the draw offerer's one private move while the offer waits (online-game#C53).
+     */
+    val queuing: Boolean = false,
     val answers: OnlineAnswers?,
     val answersLive: Boolean,
     /** Whether a piece of yours can be selected and moved now. */
     val canMove: Boolean,
-    /** Whether the board is dimmed: while a decision waits and during promotion. */
+    /**
+     * Whether the board is dimmed: while a decision waits, except for a draw offerer who may
+     * still queue a move, and during promotion.
+     */
     val locked: Boolean,
     /** The king marked in check while the game is played, or the mated king on the result. */
     val check: Square?,
-    /** The squares of the move this phone sent that isn't confirmed: marked, never played. */
-    val unconfirmed: Set<Square> = emptySet()
+    /**
+     * Where the move this phone sent that isn't confirmed goes: its destination is marked, and
+     * the piece stays where it was, never shown as played (design: 2.4).
+     */
+    val unconfirmed: Set<Square> = emptySet(),
+    /** Your confirmed match total, in half points, on your strip (online-game#C42). */
+    val yourTotal: Int = 0,
+    /** The opponent's confirmed match total, in half points, on their strip. */
+    val opponentTotal: Int = 0
 ) {
     /**
      * This screen while the resign confirmation is open: the game actions, the cube, the answers
@@ -42,6 +64,8 @@ data class OnlineBoardView(
         cube = if (cube.state == CubeState.Live) cube.copy(state = CubeState.Held) else cube,
         cubeAnswers = false,
         resignLive = false,
+        offerDrawLive = false,
+        queuing = false,
         answers = null,
         answersLive = false,
         canMove = false,
@@ -68,6 +92,8 @@ data class OnlineBoardView(
             // Your move now: current, your turn, and no promotion choice open.
             val yourMoveNow = current && yourTurn && promotion == null
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
+            // The draw offerer's one queued move, before it is confirmed.
+            val queuing = current && game.canQueueFrom(seat)
             val mayDouble = yourMoveNow &&
                 !game.atMaximumStake &&
                 (game.nextDoubler == null || game.nextDoubler == seat)
@@ -87,18 +113,23 @@ data class OnlineBoardView(
                     playing && position.sideToMove == seat.opponent
                 },
                 resignLive = yourMoveNow,
+                offerDrawLive = yourMoveNow && game.offerDrawAvailable,
+                queuing = queuing,
                 answers = answers,
                 answersLive = when (answers) {
                     OnlineAnswers.Retry, is OnlineAnswers.CancelPromotion -> true
                     else -> current
                 },
-                canMove = yourMoveNow,
+                canMove = yourMoveNow || (queuing && promotion == null),
                 locked = offer != null ||
                     game.state == Snapshot.State.AwaitingAutomatic ||
+                    (game.state == Snapshot.State.AwaitingDraw && !game.canQueueFrom(seat)) ||
                     promotion != null ||
                     confirming,
                 check = game.checkedKing(),
-                unconfirmed = state.unconfirmedMove?.let { setOf(it.from, it.to) }.orEmpty()
+                unconfirmed = state.unconfirmedMove?.let { setOf(it.to) }.orEmpty(),
+                yourTotal = game.match.score.halvesOf(seat),
+                opponentTotal = game.match.score.halvesOf(seat.opponent)
             )
         }
 
@@ -116,6 +147,8 @@ data class OnlineBoardView(
                 game.state == Snapshot.State.MatchOver -> OnlineAnswers.NextSteps
                 game.state == Snapshot.State.BetweenGames ->
                     OnlineAnswers.BetweenGames(nextGame = game.match.ready?.of(seat) == false)
+                game.state == Snapshot.State.AwaitingDraw &&
+                    game.pendingDraw?.responder == seat -> OnlineAnswers.Draw(game.stake)
                 game.state == Snapshot.State.AwaitingDouble &&
                     game.pendingDouble?.responder == seat ->
                     OnlineAnswers.Double(game.stake, game.awardEndsMatch(seat.opponent))
@@ -191,11 +224,12 @@ data class OnlineBoardView(
                         result.winner == seat -> OnlineHeadline.YouWin(stake)
                         else -> OnlineHeadline.Wins(result.winner, stake)
                     },
-                    listOf(
+                    listOfNotNull(
                         OnlineLine.Reason(
                             result.reason,
                             byYou = result.winner != null && result.winner != seat
-                        )
+                        ),
+                        readiness(seat)
                     )
                 )
                 this.state == Snapshot.State.AwaitingDraw && draw != null ->
@@ -204,7 +238,10 @@ data class OnlineBoardView(
                     } else {
                         OnlineAbove(
                             headline = OnlineHeadline.WaitingFor(draw.responder),
-                            lines = listOf(OnlineLine.YouOfferedDraw)
+                            lines = listOfNotNull(
+                                OnlineLine.YouOfferedDraw,
+                                queuedMove?.let { OnlineLine.QueuedMove(it) }
+                            )
                         )
                     }
                 this.state == Snapshot.State.AwaitingDouble && offer != null ->
@@ -244,6 +281,14 @@ data class OnlineBoardView(
                         lines = listOfNotNull(
                             OnlineLine.Check.takeIf { inCheck == true },
                             when {
+                                position.sideToMove != seat -> null
+                                state.queueMoveTooLate -> OnlineLine.QueueTooLate
+                                // This turn's offer is used and the game is playing again: it
+                                // was declined (online-game#C55).
+                                !offerDrawAvailable -> OnlineLine.DrawDeclined
+                                else -> null
+                            },
+                            when {
                                 took == null -> null
                                 took.taker == seat -> OnlineLine.YouTook(took.stake)
                                 else -> OnlineLine.Took(took.taker, took.stake)
@@ -256,6 +301,18 @@ data class OnlineBoardView(
                     )
                 }
             }
+        }
+
+        /**
+         * Both Players' readiness between games, by captured name, the opponent's first, as
+         * their strip is above yours; none once the match is over (online-game#C44).
+         */
+        private fun Snapshot.readiness(seat: Side): OnlineLine.Readiness? {
+            val ready = match.ready?.takeIf { state == Snapshot.State.BetweenGames }
+                ?: return null
+            return OnlineLine.Readiness(
+                listOf(seat.opponent, seat).map { PlayerReady(names.of(it), ready.of(it)) }
+            )
         }
 
         /** The cube's place and state on [seat]'s phone, live there when it [mayDouble]. */
@@ -303,10 +360,12 @@ data class OnlineBoardView(
  * Whether [winner] winning this game's stake now takes them to the match's target, so a
  * resignation or a decline would end the match too.
  */
-internal fun Snapshot.awardEndsMatch(winner: Side): Boolean {
-    val halves = if (winner == Side.White) match.score.whiteHalves else match.score.blackHalves
-    return halves + stake * 2 >= match.target * 2
-}
+internal fun Snapshot.awardEndsMatch(winner: Side): Boolean =
+    match.score.halvesOf(winner) + stake * 2 >= match.target * 2
+
+/** [side]'s total in half points. */
+private fun MatchScore.halvesOf(side: Side): Int =
+    if (side == Side.White) whiteHalves else blackHalves
 
 /** The band above the board: an [eyebrow] when needed, the [headline], then its [lines]. */
 data class OnlineAbove(
@@ -410,6 +469,21 @@ sealed interface OnlineLine {
     /** `youOfferedDraw`: the offerer's caption while the offer waits. */
     data object YouOfferedDraw : OnlineLine
 
+    /** `queuedMove`: the offerer's own confirmed queued [move], under the waiting headline. */
+    data class QueuedMove(val move: Move) : OnlineLine
+
+    /** `drawDeclined`: under the offerer's turn after a decline, until they move. */
+    data object DrawDeclined : OnlineLine
+
+    /** `queueMoveTooLate`: as [DrawDeclined], when their queue arrived after it. */
+    data object QueueTooLate : OnlineLine
+
+    /**
+     * `ready` / `notReady`: each Player's readiness between games, the caption under the
+     * result's reason line.
+     */
+    data class Readiness(val players: List<PlayerReady>) : OnlineLine
+
     /** `automaticBothContinued`. */
     data object BothContinued : OnlineLine
 
@@ -426,6 +500,9 @@ sealed interface OnlineLine {
     data class Reason(val reason: EndReason, val byYou: Boolean) : OnlineLine
 }
 
+/** Whether the Player captured as [name] is [ready] for the next game. */
+data class PlayerReady(val name: String?, val ready: Boolean)
+
 /** The tag on a strip (`tags`). */
 enum class StripTag { YourMove, ToMove, NotConfirmed, Paused }
 
@@ -436,6 +513,9 @@ sealed interface OnlineAnswers {
      * would take them to 15 or more.
      */
     data class Double(val stake: Int, val endsMatch: Boolean = false) : OnlineAnswers
+
+    /** Accept draw, for half the [stake] each, and Decline draw, to play on. */
+    data class Draw(val stake: Int) : OnlineAnswers
 
     /** Continue and Stop at an automatic double from [stake] to [proposed]. */
     data class Automatic(val stake: Int, val proposed: Int) : OnlineAnswers

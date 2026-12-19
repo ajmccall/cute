@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
@@ -29,7 +28,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
-import md.alasdair.cute.R
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.ui.components.TallestOf
 import md.alasdair.cute.ui.theme.CuteTheme
@@ -82,11 +80,13 @@ internal class GameBandBelow(
  * bottom; [strip] draws each, with the cube when it is there. The cube travels between the
  * strips and the centre, and is drawn over the rest while it is dragged. The [board] goes in the
  * frame with the cube in the centre and the [promotion] choice over it; a [confirmation] opens
- * over the board.
+ * over the board. The game actions, [actionLabels], go full width, one under another, once they
+ * no longer fit one row.
  */
 @Composable
 internal fun GameScreenLayout(
     bottom: Side,
+    actionLabels: List<String>,
     cube: GameCube,
     above: GameBandAbove,
     below: GameBandBelow,
@@ -157,13 +157,9 @@ internal fun GameScreenLayout(
     val spacing = CuteTheme.spacing
     BoxWithConstraints(modifier.fillMaxSize()) {
         val viewport = maxHeight
-        // The largest-text layout (two-line strips, full-width actions) starts where
-        // Pass-and-play's three game actions no longer fit one row, so both modes switch at the
-        // same text size.
-        val columns = actionsNeedColumn(
-            listOf(R.string.agree_draw, R.string.resign, R.string.more).map { stringResource(it) },
-            maxWidth
-        )
+        // The largest-text layout (two-line strips, full-width actions) starts where the three
+        // game actions no longer fit one row.
+        val columns = actionsNeedColumn(actionLabels, maxWidth)
         StackWhenTight(
             viewport,
             columns,

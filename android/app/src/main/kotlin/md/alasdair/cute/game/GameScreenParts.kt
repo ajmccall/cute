@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -90,10 +91,10 @@ internal fun GameColumn(
 }
 
 /**
- * A player strip (design: PlayerStrip): [side]'s colour, its [name], the pieces it has
- * [captures]d and its material [advantage] when it leads, the [tag] when it has one, and the
- * cube's place, whose last 40 belong to the cube, empty or not. Screen readers hear the name as
- * [nameSpoken]. A [longName], such as an online opponent's, wraps onto the strip's next line
+ * A player strip (design: PlayerStrip): [side]'s colour, its [name], online the player's match
+ * [score] after it behind a rule, the pieces it has [captures]d and its material [advantage]
+ * when it leads, the [tag] when it has one, and the cube's place, whose last 40 belong to the
+ * cube, empty or not. Screen readers hear the name as [nameSpoken], which says the score too. A [longName], such as an online opponent's, wraps onto the strip's next line
  * rather than being cut short; otherwise the captures give way first. In [twoLines], at the
  * largest text sizes, the captures and the tag go on a second line, kept whether or not they're
  * shown, so the first capture or a tag can't move the board or the game actions (design:
@@ -110,7 +111,8 @@ internal fun GameStrip(
     modifier: Modifier = Modifier,
     nameSpoken: String = name,
     longName: Boolean = false,
-    twoLines: Boolean = false
+    twoLines: Boolean = false,
+    score: String? = null
 ) {
     val colors = CuteTheme.colors
     val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
@@ -122,6 +124,24 @@ internal fun GameStrip(
             style = CuteTheme.type.label,
             color = colors.ink
         )
+    }
+    val scoreRule = CuteTheme.borders.rule
+    val scoreText: @Composable () -> Unit = {
+        if (score != null) {
+            Text(
+                score,
+                Modifier
+                    .testTag("score-${side.name}")
+                    .semantics { hideFromAccessibility() }
+                    .drawBehind {
+                        drawRect(colors.ink, Offset.Zero, Size(scoreRule.toPx(), size.height))
+                    }
+                    .padding(start = CuteTheme.spacing.space2),
+                style = CuteTheme.type.number,
+                color = colors.ink,
+                maxLines = 1
+            )
+        }
     }
     val captured: @Composable (Modifier, Modifier) -> Unit = { rowModifier, piecesModifier ->
         Row(
@@ -150,7 +170,14 @@ internal fun GameStrip(
                 horizontalArrangement = gap
             ) {
                 swatch()
-                nameText(Modifier.weight(1f))
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = gap
+                ) {
+                    nameText(Modifier.weight(1f, fill = false))
+                    scoreText()
+                }
                 cubePlace()
             }
             TallestOf(
@@ -181,6 +208,7 @@ internal fun GameStrip(
             horizontalArrangement = gap
         ) {
             nameText(if (longName) Modifier.weight(1f, fill = false) else Modifier)
+            scoreText()
             captured(
                 if (longName) Modifier else Modifier.weight(1f),
                 if (longName) Modifier else Modifier.weight(1f, fill = false)
@@ -329,20 +357,25 @@ internal fun BoardFrame(modifier: Modifier = Modifier, content: @Composable BoxS
     )
 }
 
-/** What a confirmation over the board says: its eyebrow, question, consequence and action. */
+/**
+ * What a confirmation over the board says: its eyebrow, question, consequence, action and way
+ * back.
+ */
 internal class ConfirmText(
     val eyebrow: String,
     val question: String,
     val consequence: String?,
-    val action: String
+    val action: String,
+    /** The way back, when it isn't Keep playing. */
+    val wayBack: String? = null
 )
 
 /**
  * A confirmation over the board (design: ConfirmDialog): a `white` panel in a `rule-strong` ink
  * rule, the [text]'s eyebrow naming the action, its question in `decision` and consequence in
- * `body`, then the action, [onConfirm], and Keep playing, [onCancel]. Screen readers get it as a
- * pane named by its question. It is placed by its caller over the board, never where the tapped
- * control was; Back closes it there.
+ * `body`, then the action, [onConfirm], and the way back, Keep playing unless the [text] says
+ * otherwise, [onCancel]. Screen readers get it as a pane named by its question. It is placed by
+ * its caller over the board, never where the tapped control was; Back closes it there.
  */
 @Composable
 internal fun ConfirmPanel(
@@ -381,7 +414,7 @@ internal fun ConfirmPanel(
                 minHeight = CuteTheme.sizes.tapMin
             )
             ActionButton(
-                stringResource(R.string.keep_playing),
+                text.wayBack ?: stringResource(R.string.keep_playing),
                 onCancel,
                 Modifier.weight(1f).fillMaxHeight().testTag("keep-playing")
             )
@@ -459,6 +492,10 @@ private val promotionChoices = listOf(
     PieceType.Bishop to R.string.bishop,
     PieceType.Knight to R.string.knight
 )
+
+/** The name of a promotion piece [type], as the promotion choice labels it. */
+internal fun promotionName(type: PieceType): Int =
+    promotionChoices.first { it.first == type }.second
 
 @Preview(widthDp = 360)
 @Composable

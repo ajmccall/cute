@@ -13,9 +13,11 @@ import md.alasdair.cute.ui.components.BodyText
 import md.alasdair.cute.ui.components.CuteButton
 import md.alasdair.cute.ui.components.OutsideGameScreen
 import md.alasdair.cute.ui.components.TopBarActions
+import md.alasdair.cute.ui.components.TopBarTitle
 
 /**
- * The online game destination: waiting for an opponent, the board, or why there is neither.
+ * The online game destination: waiting for an opponent, the board, titled with the match's
+ * target, Match to 15 (online-game#C42), or why there is neither.
  * The connection chip is at the end of the nav bar on the board and while waiting, the
  * surfaces the schema gives it (online-game, Screens and surfaces), and on no other. The board is
  * refreshed only while this destination is foreground-visible.
@@ -63,13 +65,18 @@ fun OnlineGameScreen(
         return
     }
     ConnectionChipInBar(state.connection)
+    state.game?.let { TopBarTitle(stringResource(R.string.online_match_title, it.match.target)) }
     OnlineBoardScreen(
         state,
         OnlineActions(
             onMove = viewModel::move,
+            onQueueMove = viewModel::queueMove,
+            onOfferDraw = viewModel::offerDraw,
             onOfferDouble = viewModel::offerDouble,
             onAnswerDouble = viewModel::answerDouble,
             onAnswerAutomatic = viewModel::answerAutomatic,
+            onAcceptDraw = viewModel::acceptDraw,
+            onDeclineDraw = viewModel::declineDraw,
             onResign = viewModel::resign,
             onRetry = viewModel::retry,
             onJoinAnother = onJoinNew,

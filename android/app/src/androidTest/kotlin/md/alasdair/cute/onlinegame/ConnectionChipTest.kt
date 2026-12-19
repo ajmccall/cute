@@ -66,7 +66,7 @@ class ConnectionChipTest {
     }
 
     @Test
-    fun c38_anUnconfirmedMoveIsCheckingAndItsSquaresAreMarkedNotConfirmed() {
+    fun c38_anUnconfirmedMoveIsCheckingAndItsDestinationIsMarkedNotConfirmed() {
         launch()
         chip("Connected")
 
@@ -74,7 +74,8 @@ class ConnectionChipTest {
 
         chip("Checking…")
         board.awaitStatus("Checking your action…")
-        board.assertSquare("e2", "e2, White pawn", "Not confirmed")
+        // The mark is on the destination only (design 2.4).
+        board.assertSquare("e2", "e2, White pawn")
         board.assertSquare("e4", "e4, Empty", "Not confirmed")
     }
 

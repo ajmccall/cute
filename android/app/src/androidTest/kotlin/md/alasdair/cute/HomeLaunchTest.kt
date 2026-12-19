@@ -3,9 +3,11 @@ package md.alasdair.cute
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
@@ -91,7 +93,9 @@ class HomeLaunchTest {
         awaitText("White to move")
         rule.activityRule.scenario.recreate()
         awaitText("White to move")
-        rule.onNodeWithText("Pass-and-play").assertDoesNotExist()
+        // Still the board, titled Pass-and-play, not Home's Pass-and-play button.
+        rule.onNodeWithTag("title").assertTextEquals("Pass-and-play")
+        rule.onNode(hasText("Pass-and-play") and hasClickAction()).assertDoesNotExist()
     }
 
     @Test

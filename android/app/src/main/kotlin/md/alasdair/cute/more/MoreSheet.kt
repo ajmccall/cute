@@ -193,21 +193,27 @@ fun MoreSection(
 /**
  * A row of More or About that opens something: [title] in `button`, an optional [description]
  * in `body-sm`, `ink-soft`, and the forward arrow at the end, at least 56 high. One button for
- * screen readers.
+ * screen readers. Paused unless [enabled].
  */
 @Composable
 fun MoreRow(
     title: String,
     modifier: Modifier = Modifier,
     description: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
-    RowFrame(modifier.clickable(role = Role.Button, onClick = onClick), title, description) {
+    RowFrame(
+        modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        title,
+        description,
+        enabled
+    ) {
         Icon(
             CuteIcons.Forward,
             contentDescription = null,
             Modifier.size(CuteTheme.spacing.space6),
-            tint = CuteTheme.colors.ink
+            tint = if (enabled) CuteTheme.colors.ink else CuteTheme.colors.disabledInk
         )
     }
 }
