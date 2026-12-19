@@ -89,6 +89,7 @@ import md.alasdair.cute.ui.components.CapsLabel
 import md.alasdair.cute.ui.components.OutsideGameScreen
 import md.alasdair.cute.ui.components.TallestOf
 import md.alasdair.cute.ui.components.TapSafeguarded
+import md.alasdair.cute.ui.components.TopBarTitle
 import md.alasdair.cute.ui.theme.CuteTheme
 
 /** The Pass-and-play board destination. [onHome] goes Home, as Back does. */
@@ -138,13 +139,15 @@ class BoardActions(
 )
 
 /**
- * The Pass-and-play game screen (design: GameScreen; local-game, The game screen): the shared
- * game screen with the ledger under the band above and White and Black named by colour.
- * Confirmations open over the board and promotion on it; More opens as a sheet. With no game to
- * show, a saved game that couldn't be read is reported on its own.
+ * The Pass-and-play game screen (design: GameScreen; local-game, The game screen), titled
+ * Pass-and-play in the top app bar: the shared game screen with the ledger under the band above
+ * and White and Black named by colour. Confirmations open over the board and promotion on it;
+ * More opens as a sheet. With no game to show, a saved game that couldn't be read is reported
+ * on its own.
  */
 @Composable
 fun BoardScreen(state: LocalGameUiState, actions: BoardActions, modifier: Modifier = Modifier) {
+    TopBarTitle(stringResource(R.string.home_local))
     TapSafeguarded { guard -> BoardScreenContent(state, actions, modifier.then(guard)) }
 }
 
