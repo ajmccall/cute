@@ -14,6 +14,7 @@ import md.alasdair.cute.game.bareTotal
 import md.alasdair.cute.game.plain
 import md.alasdair.cute.game.points
 import md.alasdair.cute.game.pointsTotal
+import md.alasdair.cute.game.resignConfirmText
 import md.alasdair.cute.game.sideName
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
@@ -35,24 +36,11 @@ internal class LedgerText(
 internal fun confirmText(confirmation: Confirmation, game: GameRecord?): ConfirmText {
     val stake = game?.cube?.stake ?: 1
     return when (confirmation) {
-        Confirmation.Resign -> {
-            val side = game?.position?.sideToMove ?: Side.White
-            val endsMatch = game?.resigned()?.matchOver == true
-            ConfirmText(
-                stringResource(R.string.resign),
-                stringResource(R.string.confirm_resign, sideName(side)),
-                stringResource(
-                    if (endsMatch) {
-                        R.string.confirm_resign_consequence_match
-                    } else {
-                        R.string.confirm_resign_consequence
-                    },
-                    sideName(side.opponent),
-                    points(stake)
-                ),
-                stringResource(R.string.resign)
-            )
-        }
+        Confirmation.Resign -> resignConfirmText(
+            game?.position?.sideToMove ?: Side.White,
+            stake,
+            endsMatch = game?.resigned()?.matchOver == true
+        )
         Confirmation.Draw -> ConfirmText(
             stringResource(R.string.agree_draw),
             stringResource(R.string.confirm_draw),

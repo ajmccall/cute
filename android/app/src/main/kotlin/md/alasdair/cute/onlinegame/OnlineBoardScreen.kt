@@ -54,11 +54,13 @@ import md.alasdair.cute.game.cubeControls
 import md.alasdair.cute.game.cubeHint
 import md.alasdair.cute.game.cubeLabel
 import md.alasdair.cute.game.doubleAnswers
+import md.alasdair.cute.game.drawAnswers
 import md.alasdair.cute.game.lowerFirst
 import md.alasdair.cute.game.points
 import md.alasdair.cute.game.pointsTotal
 import md.alasdair.cute.game.promptText
 import md.alasdair.cute.game.rememberMore
+import md.alasdair.cute.game.resignConfirmText
 import md.alasdair.cute.game.retryButtons
 import md.alasdair.cute.game.sideName
 import md.alasdair.cute.game.strip
@@ -273,7 +275,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 ConfirmPanel(
                     when (kind) {
                         OnlineConfirmation.Resign ->
-                            resignText(seat, game.stake, game.awardEndsMatch(seat.opponent))
+                            resignConfirmText(seat, game.stake, game.awardEndsMatch(seat.opponent))
                         OnlineConfirmation.QueueMove -> queueMoveText(checkNotNull(move))
                         else -> leaveMatchText()
                     },
@@ -305,26 +307,6 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         )
     }
 }
-
-/**
- * The resign confirmation (`confirmResign`) for [seat] at [stake], with the match consequence
- * when the opponent's award [endsMatch].
- */
-@Composable
-private fun resignText(seat: Side, stake: Int, endsMatch: Boolean) = ConfirmText(
-    stringResource(R.string.resign),
-    stringResource(R.string.confirm_resign, sideName(seat)),
-    stringResource(
-        if (endsMatch) {
-            R.string.confirm_resign_consequence_match
-        } else {
-            R.string.confirm_resign_consequence
-        },
-        sideName(seat.opponent),
-        points(stake)
-    ),
-    stringResource(R.string.resign)
-)
 
 /** The Queue move confirmation (`confirmQueueMove`) for the offerer's [move]. */
 @Composable
@@ -365,24 +347,8 @@ private fun decisionAnswers(answers: OnlineAnswers?, actions: OnlineActions): Li
                 onDecline = { actions.onAnswerDouble(false) }
             )
         }
-        is OnlineAnswers.Draw -> {
-            val each = pointsTotal(answers.stake)
-            val play = stringResource(R.string.online_play_on)
-            listOf(
-                Answer(
-                    stringResource(R.string.online_accept_draw),
-                    stringResource(R.string.draw_each, each.shown),
-                    lowerFirst(stringResource(R.string.draw_each, each.spoken)),
-                    actions.onAcceptDraw
-                ),
-                Answer(
-                    stringResource(R.string.online_decline_draw),
-                    play,
-                    lowerFirst(play),
-                    actions.onDeclineDraw
-                )
-            )
-        }
+        is OnlineAnswers.Draw ->
+            drawAnswers(answers.stake, actions.onAcceptDraw, actions.onDeclineDraw)
         is OnlineAnswers.Automatic -> automaticAnswers(
             answers.stake,
             answers.proposed,

@@ -32,7 +32,9 @@ import md.alasdair.cute.ui.theme.CuteTheme
  * An answer to what the game asks (design: AnswerButtons): Material's [Button] restyled from the
  * tokens, `ink` and at least `answer-h` high, its [label] in `button` at 18 and its
  * [consequence] under it in `consequence`, `on-ink` at 78%. Neither answer is primary; each is
- * one button for screen readers. On a [TapSafeguarded] screen its taps are guarded.
+ * one button for screen readers. Paused, when not [enabled], it takes every button's paused
+ * look: no fill, a dashed `disabled-rule` border and its words in `disabled-ink`. On a
+ * [TapSafeguarded] screen its taps are guarded.
  */
 @Composable
 fun AnswerButton(
@@ -43,16 +45,26 @@ fun AnswerButton(
     enabled: Boolean = true
 ) {
     val colors = CuteTheme.colors
+    val words = if (enabled) colors.onInk else colors.disabledInk
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = CuteTheme.sizes.answerH).tapGuarded(),
+        modifier = modifier
+            .heightIn(min = CuteTheme.sizes.answerH)
+            .then(
+                if (enabled) {
+                    Modifier
+                } else {
+                    Modifier.outline(colors.disabledRule, CuteTheme.borders.rule, dashed = true)
+                }
+            )
+            .tapGuarded(),
         enabled = enabled,
         shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.ink,
             contentColor = colors.onInk,
-            disabledContainerColor = colors.disabledInk,
-            disabledContentColor = colors.onInk
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = colors.disabledInk
         ),
         elevation = null,
         contentPadding = PaddingValues(
@@ -67,13 +79,13 @@ fun AnswerButton(
             Text(
                 label,
                 style = CuteTheme.type.answer,
-                color = colors.onInk,
+                color = words,
                 textAlign = TextAlign.Center
             )
             Text(
                 consequence,
                 style = CuteTheme.type.consequence,
-                color = colors.onInk.copy(alpha = 0.78f),
+                color = if (enabled) colors.onInk.copy(alpha = 0.78f) else words,
                 textAlign = TextAlign.Center
             )
         }
@@ -113,7 +125,7 @@ private fun AnswerButtonPreview() {
             horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)
         ) {
             AnswerButton("Take", "Play for 8 points", {}, Modifier.weight(1f))
-            AnswerButton("Decline", "Black wins 4 points", {}, Modifier.weight(1f))
+            AnswerButton("Decline", "Black wins 4 points", {}, Modifier.weight(1f), enabled = false)
         }
     }
 }

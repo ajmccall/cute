@@ -195,11 +195,10 @@ class OnlineGameLargeTextTest {
         rule.onNodeWithTag("keep-playing").performScrollTo().performClick()
 
         show(youQueued())
-        board.awaitStatus("Waiting for Black. You offered a draw. Move queued: g1 to f3.")
+        board.awaitStatus("Waiting for Black. Move queued: g1 to f3.")
         assertWhollyShown(
             "Waiting for Black",
             // Captions are shown in capitals.
-            "YOU OFFERED A DRAW",
             "MOVE QUEUED: G1 TO F3.",
             within = hasAnyAncestor(hasTestTag("status"))
         )

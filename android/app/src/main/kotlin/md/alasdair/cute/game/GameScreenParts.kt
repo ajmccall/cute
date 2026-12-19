@@ -94,11 +94,13 @@ internal fun GameColumn(
  * A player strip (design: PlayerStrip): [side]'s colour, its [name], online the player's match
  * [score] after it behind a rule, the pieces it has [captures]d and its material [advantage]
  * when it leads, the [tag] when it has one, and the cube's place, whose last 40 belong to the
- * cube, empty or not. Screen readers hear the name as [nameSpoken], which says the score too. A [longName], such as an online opponent's, wraps onto the strip's next line
- * rather than being cut short; otherwise the captures give way first. In [twoLines], at the
- * largest text sizes, the captures and the tag go on a second line, kept whether or not they're
+ * cube, empty or not. Screen readers hear the name as [nameSpoken], which says the score too.
+ * A [longName], such as an online opponent's, wraps onto the strip's next line rather than
+ * being cut short; otherwise the captures give way first. In [twoLines], at the largest text
+ * sizes, the score, the captures and the tag go on a second line, kept whether or not they're
  * shown, so the first capture or a tag can't move the board or the game actions (design:
- * Largest text sizes).
+ * Largest text sizes), and a long name has the first line's width to wrap in, within two lines
+ * (online-game#C32).
  */
 @Composable
 internal fun GameStrip(
@@ -170,14 +172,7 @@ internal fun GameStrip(
                 horizontalArrangement = gap
             ) {
                 swatch()
-                Row(
-                    Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = gap
-                ) {
-                    nameText(Modifier.weight(1f, fill = false))
-                    scoreText()
-                }
+                nameText(Modifier.weight(1f))
                 cubePlace()
             }
             TallestOf(
@@ -189,6 +184,7 @@ internal fun GameStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = gap
                 ) {
+                    scoreText()
                     captured(Modifier.weight(1f), Modifier.weight(1f, fill = false))
                     tag?.let { StripTag(it) }
                 }
@@ -368,6 +364,26 @@ internal class ConfirmText(
     val action: String,
     /** The way back, when it isn't Keep playing. */
     val wayBack: String? = null
+)
+
+/**
+ * The resign confirmation on either board (`confirmResign`): [side] resigns at [stake], with
+ * the match consequence when the opponent's award [endsMatch].
+ */
+@Composable
+internal fun resignConfirmText(side: Side, stake: Int, endsMatch: Boolean) = ConfirmText(
+    stringResource(R.string.resign),
+    stringResource(R.string.confirm_resign, sideName(side)),
+    stringResource(
+        if (endsMatch) {
+            R.string.confirm_resign_consequence_match
+        } else {
+            R.string.confirm_resign_consequence
+        },
+        sideName(side.opponent),
+        points(stake)
+    ),
+    stringResource(R.string.resign)
 )
 
 /**

@@ -147,6 +147,27 @@ class OnlineBoardViewTest {
         assertNull(offeredView.opponentTag)
     }
 
+    /**
+     * A cached board is not presented as current (online-game, Checking or retry status): no
+     * strip says whose move it is until the game is current again, only your strip's status.
+     */
+    @Test
+    fun `a board that isn't current carries no turn tag`() {
+        for (seat in Side.entries) {
+            val checking = viewOf(snapshot(), seat, Connection.Checking)
+            assertNull(checking.yourTag)
+            assertNull(checking.opponentTag)
+
+            val offline = viewOf(snapshot(), seat, Connection.Disconnected)
+            assertEquals(StripTag.Paused, offline.yourTag)
+            assertNull(offline.opponentTag)
+
+            val unconfirmed = viewOf(snapshot(), seat, Connection.ActionPending)
+            assertEquals(StripTag.NotConfirmed, unconfirmed.yourTag)
+            assertNull(unconfirmed.opponentTag)
+        }
+    }
+
     @Test
     fun `the responder is told of the offer and the offerer waits for the responder`() {
         val offered = offered(stake = 4)
@@ -396,8 +417,8 @@ class OnlineBoardViewTest {
 
     /**
      * Only the offerer selects while the offer waits, to queue a move: the board isn't dimmed
-     * for them until it is queued, and the queued move is a caption under the waiting headline
-     * (online-game#C53).
+     * for them until it is queued, and then the queued move is the caption under the waiting
+     * headline, after You offered a draw (online-game#C53, D5).
      */
     @Test
     fun `the offerer may queue one move, said under the waiting headline once confirmed`() {
@@ -417,7 +438,8 @@ class OnlineBoardViewTest {
         assertEquals(
             OnlineAbove(
                 headline = OnlineHeadline.WaitingFor(Side.Black),
-                lines = listOf(OnlineLine.YouOfferedDraw, OnlineLine.QueuedMove(G1_F3))
+                // The queued move is the one caption, in place of You offered a draw.
+                lines = listOf(OnlineLine.QueuedMove(G1_F3))
             ),
             aboveOf(queued, Side.White)
         )
@@ -548,10 +570,13 @@ class OnlineBoardViewTest {
         assertEquals(OnlineAbove(headline = OnlineHeadline.Rejected), yours.above)
         assertEquals(StripTag.YourMove, yours.yourTag)
         assertTrue(yours.canMove)
-        assertEquals(
-            OnlineAbove(headline = OnlineHeadline.Rejected),
-            rejected(snapshot(), Side.White, Connection.Checking).above
-        )
+        // The refresh after it checks first, as any check does (online-game, checking).
+        for (game in listOf(snapshot(), offered())) {
+            assertEquals(
+                OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
+                rejected(game, Side.White, Connection.Checking).above
+            )
+        }
         // What now comes to you keeps its headline, and the rejection is said under it.
         assertEquals(
             OnlineAbove(
