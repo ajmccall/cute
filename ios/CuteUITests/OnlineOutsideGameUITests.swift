@@ -246,8 +246,10 @@ final class OnlineOutsideGameUITests: XCTestCase {
         let top = app.buttons["square-h1"], bottom = app.buttons["square-a8"]
         XCTAssertLessThan(opponent.frame.maxY, top.frame.minY, "the opponent's strip is above the board")
         XCTAssertGreaterThan(you.frame.minY, bottom.frame.maxY, "your strip is below the board")
-        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Grace")).count, 1,
-                       "turn and status text name the opponent by colour, never by name")
+        // The strip is one element; XCTest also lists the text it is drawn with inside it.
+        let naming = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Grace")).allElementsBoundByIndex
+            .filter { !opponent.frame.contains($0.frame) }
+        XCTAssertEqual(naming.count, 0, "turn and status text name the opponent by colour, never by name")
         try app.performAccessibilityAudit()
         attach("online-game-C32-board-strips")
 
@@ -335,15 +337,24 @@ struct OutsideGame {
     func scroll(to element: XCUIElement) {
         for _ in 0..<8 where element.frame.maxY > window.frame.maxY { app.swipeUp() }
     }
-    /// Audits a column taller than the screen, at the largest text. Text part way under the navigation bar or past
-    /// the screen's lower edge is reported clipped; only that, on text crossing one of those two edges, is ignored.
-    /// The caller audits again with the column scrolled, so that text is audited whole in one of the two passes.
-    /// Every other issue fails the test.
+    /// Audits a column taller than the screen, at the largest text. Text under the navigation bar or past the
+    /// screen's lower edge, wholly or part way, is reported clipped, and its contrast is measured against the bar or
+    /// past the edge; only those two, on text not wholly between the bar and the edge when the audit starts, are
+    /// ignored. The audit reports such text where it brings it into view, not where it was, so it is known by its
+    /// identifier and label. The caller audits again with the column scrolled, so that text is audited whole in one
+    /// of the two passes. Every other issue fails the test.
     func auditColumn() throws {
         let top = bar.frame.maxY, bottom = window.frame.maxY
+        let crossing = Set(app.staticTexts.allElementsBoundByIndex.filter {
+            $0.frame.minY < top || $0.frame.maxY > bottom
+        }.map { "\($0.identifier)|\($0.label)" })
         try app.performAccessibilityAudit { issue in
-            guard issue.auditType == .textClipped, let frame = issue.element?.frame else { return false }
-            return frame.minY < top && frame.maxY > top || frame.minY < bottom && frame.maxY > bottom
+            if issue.auditType == .textClipped || issue.auditType == .contrast,
+               let element = issue.element, crossing.contains("\(element.identifier)|\(element.label)") {
+                return true
+            }
+            print("Accessibility audit issue: \(issue.compactDescription) on \(issue.element?.debugDescription ?? "no element")")
+            return false
         }
     }
     /// Taps a bottom button once the keyboard, if it is coming up, has finished pushing the button above it. The

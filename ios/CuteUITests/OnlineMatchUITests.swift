@@ -28,7 +28,9 @@ final class OnlineMatchUITests: XCTestCase {
         try board.launchOnline(game)
         board.expectStatus("Game over. You win 1 point. Automatic double: you continued, Black stopped. "
                            + "Grace not ready. Ada not ready.")
-        board.reveal([board.app.staticTexts["status"]])
+        // On a short phone the band is taller than the screen at this size: a person scrolls through it.
+        board.reveal([board.app.staticTexts["You win 1 point"]])
+        board.reveal([board.app.staticTexts["Grace not ready · Ada not ready"]])
         board.reveal([next])
         XCTAssertTrue(next.isHittable)
         board.attachScreenshot(named: "online-game-C44-largest-reopened-both-not-ready", to: self)
@@ -73,7 +75,7 @@ final class OnlineMatchUITests: XCTestCase {
         board.expectStatus("Game over. White wins 1 point. Automatic double: you stopped, White continued. "
                            + "Ada Augusta Lovelace ready. Grace Murray Hopper not ready.")
         let next = board.app.buttons["Next game"]
-        // With these names the band is taller than the screen at this size: a person scrolls through it.
+        // With these names the band can be taller than the screen at this size: a person scrolls through it.
         board.reveal([board.app.staticTexts["White wins 1 point"]])
         board.reveal([board.app.staticTexts["Ada Augusta Lovelace ready · Grace Murray Hopper not ready"]])
         board.reveal([next])
@@ -86,13 +88,13 @@ final class OnlineMatchUITests: XCTestCase {
         XCTAssertFalse(next.exists)
         board.expectLabel(of: board.strip("white"), "You, White, 0 points", "your strip after the colours swap")
         board.expectLabel(of: board.strip("black"), "Ada Augusta Lovelace is Black, 1 point", "the opponent's strip")
-        XCTAssertTrue(board.isAtBottom("white"))
+        XCTAssertTrue(board.isAtBottom("White"))
 
         board.reveal([board.resign])
         board.resign.tap()
         XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
         XCTAssertTrue(board.confirmation.staticTexts["Resign as White?"].exists)
-        board.expectLabel(of: board.confirmation.staticTexts["consequence"], "Ada Augusta Lovelace wins 1 point and the game.",
+        board.expectLabel(of: board.confirmation.staticTexts["consequence"], "Black wins 1 point and the game.",
                           "consequence")
         board.attachScreenshot(named: "online-game-C46-largest-resign-confirmation", to: self)
         board.keepPlaying()

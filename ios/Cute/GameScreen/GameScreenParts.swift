@@ -190,6 +190,7 @@ struct PlayerStrip: View {
                         secondLine(lead: HStack(spacing: Theme.space2) {
                             if let score {
                                 Text(verbatim: score).typeStyle(.number).fixedSize().accessibilityHidden(true)
+                                    .accessibilityIdentifier("score-\(side.rawValue)")
                                 Theme.ink.frame(width: Theme.rule, height: 20).accessibilityHidden(true)
                             }
                             CapturesRow(side: side, captures: captures, lead: lead)
@@ -220,22 +221,22 @@ struct PlayerStrip: View {
             .frame(width: 10, height: 10)
             .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.ruleStrong))
             .accessibilityHidden(true)
-        // The name is drawn in capitals; its spoken label is its own element outside the capitals, so it is never
-        // read in them.
-        Text(name.text)
-            .typeStyle(.label)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(name.spoken)
-            .accessibilityAddTraits(.isStaticText)
-            .accessibilityIdentifier("strip-\(side.rawValue)")
-        if let score, !dynamicTypeSize.isAccessibilitySize {
-            HStack(spacing: Theme.space2) {
+        // The name, and online the total after it, are one element, read as the name's spoken label: outside the
+        // capitals the name is drawn in, with the total and its units.
+        HStack(spacing: Theme.space2) {
+            Text(name.text)
+                .typeStyle(.label)
+                .fixedSize(horizontal: false, vertical: true)
+            if let score, !dynamicTypeSize.isAccessibilitySize {
                 Theme.ink.frame(width: Theme.rule, height: 20)
-                Text(verbatim: score).typeStyle(.number).fixedSize()
+                // Named, so an audit can find it again to check it scrolled clear of the bar.
+                Text(verbatim: score).typeStyle(.number).fixedSize().accessibilityIdentifier("score-\(side.rawValue)")
             }
-            .accessibilityHidden(true)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name.spoken)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityIdentifier("strip-\(side.rawValue)")
     }
 
     /// The captures and lead, and the tag at the end of the line, which has the width it needs first: the captured
