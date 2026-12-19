@@ -40,6 +40,7 @@
     <string name="online_lost_by_concession">You conceded the match</string>
     <string name="online_leave_match">Leave match</string>
     <string name="online_confirm_leave_match">Leave this match?</string>
+    <string name="online_leave_match_description">Asks first. You lose the match.</string>
     <string name="online_confirm_leave_match_consequence">You will lose the match. No points are awarded for an unfinished game.</string>
     <string name="home_local">Pass-and-play</string>
     <string name="home_local_description">Two players on one phone. Play a match to 15 points.</string>

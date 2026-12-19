@@ -259,10 +259,16 @@ class OnlineGameScreenTest {
         rule.onNodeWithText("More").performClick()
 
         rule.onNodeWithTag("more-title").assertTextEquals("More").assertIsFocused()
-        val order = listOf("SETTINGS", "Automatic doubles", "HELP", "About Chess Up to 11")
-            .map { screenBounds(inSheet(it)) }
+        val order = listOf(
+            "SETTINGS",
+            "Automatic doubles",
+            "THIS MATCH",
+            "Leave match",
+            "HELP",
+            "About Chess Up to 11"
+        ).map { screenBounds(inSheet(it)) }
         assertTrue(
-            "Settings, then Help, with About nearest the bottom edge",
+            "Settings, then This match, then Help, with About nearest the bottom edge",
             order.zipWithNext().all { (above, below) -> above.top < below.top }
         )
         inSheet("Automatic doubles")
@@ -270,7 +276,7 @@ class OnlineGameScreenTest {
             .assert(hasText("ALWAYS ON"))
         rule.onAllNodes(isToggleable() and hasAnyAncestor(hasTestTag("more")))
             .assertCountEquals(0)
-        rule.onAllNodes(hasText("THIS MATCH")).assertCountEquals(0)
+        inSheet("Leave match").assert(hasText("Asks first. You lose the match."))
         rule.onAllNodes(hasText("New match")).assertCountEquals(0)
 
         inSheet("About Chess Up to 11").performClick()
@@ -284,6 +290,36 @@ class OnlineGameScreenTest {
         rule.onNodeWithTag("more").assertDoesNotExist()
         actionButton("More").assertIsFocused()
         rule.onNodeWithText("Take", substring = true).assertIsEnabled()
+    }
+
+    /**
+     * Leave match in More closes More and asks first over the board; Keep playing changes
+     * nothing. Once the match is over More has no This match (online-game#C37, C47).
+     */
+    @Test
+    fun c37_c47_leaveMatchInMoreAsksFirstOverTheBoard_andIsGoneAtMatchOver() {
+        launch(theirMove())
+        val boardBefore = screenBounds(rule.onNodeWithTag("board"))
+
+        rule.onNodeWithText("More").performClick()
+        inSheet("Leave match").performClick()
+        rule.onNodeWithTag("more").assertDoesNotExist()
+        inConfirmation("Leave this match?").assertExists()
+        assertEquals(boardBefore, screenBounds(rule.onNodeWithTag("board")))
+        board.keepPlaying()
+        rule.onNodeWithTag("confirmation").assertDoesNotExist()
+        assertEquals(emptyList<String>(), calls.toList())
+
+        rule.onNodeWithText("More").performClick()
+        inSheet("Leave match").performClick()
+        rule.onNodeWithTag("confirm-action").performClick()
+        rule.runOnIdle { assertEquals(listOf("leave"), calls.toList()) }
+
+        show(matchWon())
+        rule.onNodeWithText("More").performClick()
+        rule.onAllNodes(hasText("THIS MATCH")).assertCountEquals(0)
+        rule.onAllNodes(hasText("Leave match") and hasAnyAncestor(hasTestTag("more")))
+            .assertCountEquals(0)
     }
 
     @Test
@@ -566,6 +602,7 @@ class OnlineGameScreenTest {
                             },
                             onAnswerAutomatic = { calls += "automatic" },
                             onResign = { calls += "resign" },
+                            onLeaveMatch = { calls += "leave" },
                             onRetry = { calls += "retry" },
                             onJoinAnother = { calls += "join" },
                             onHome = { calls += "home" }

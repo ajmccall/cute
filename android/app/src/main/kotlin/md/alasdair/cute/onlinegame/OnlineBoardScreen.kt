@@ -97,9 +97,11 @@ private enum class OnlineConfirmation { Resign, LeaveMatch, QueueMove }
  * The online board (design: GameScreen, online; online-game, Screens and surfaces) from this
  * phone's point of view: the shared game screen with your strip at the bottom, and the band
  * below with the actions row, Offer draw, Resign and More, over the answer row, where
- * everything that comes to you appears. The cube is the doubling control. A move is only an intent: the board shows
- * the confirmed position until the service confirms it. Resign asks first over the board; More
- * opens as a sheet. The screen has its own tap safeguard (local-game#C32).
+ * everything that comes to you appears. The cube is the doubling control. A move is only an
+ * intent: the board shows the confirmed position until the service confirms it, and the draw
+ * offerer's queued move is asked about first and never shown on the board. Resign and Leave
+ * match ask first over the board; More opens as a sheet, with Leave match while the match
+ * isn't over. The screen has its own tap safeguard (local-game#C32).
  */
 @Composable
 fun OnlineBoardScreen(
@@ -291,7 +293,15 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
             null
         }
     )
-    if (more.open) OnlineMoreSheet(onDone = more::done)
+    if (more.open) {
+        OnlineMoreSheet(
+            onLeaveMatch = {
+                more.close()
+                onLeaveMatch()
+            }.takeIf { game.canLeaveMatch },
+            onDone = more::done
+        )
+    }
 }
 
 /**

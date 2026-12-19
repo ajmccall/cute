@@ -179,6 +179,11 @@ class OnlineDrawBoardTest {
         action("Offer draw").assertIsEnabled()
     }
 
+    private fun leaveMatchFromMore() {
+        action("More").performClick()
+        rule.onNode(hasText("Leave match") and hasAnyAncestor(hasTestTag("more"))).performClick()
+    }
+
     private fun answer(label: String) =
         rule.onNode(hasText(label, substring = true) and hasAnyAncestor(hasTestTag("answers")))
 
@@ -436,6 +441,72 @@ class OnlineDrawBoardTest {
         rule.onAllNodes(hasText("wasn’t played", substring = true)).assertCountEquals(0)
         rule.onAllNodes(hasText("Move queued", substring = true)).assertCountEquals(0)
         rule.assertTotal(Side.White, "½", "You, White, half a point")
+    }
+
+    /**
+     * Leave match from More while the offer waits asks first; Keep playing changes nothing, and
+     * confirming concedes without playing or revealing the queued move (online-game#C56).
+     */
+    @Test
+    fun confirmingLeaveMatchWhileDrawWaitsConcedesWithoutRevealingOrPlayingTheQueue() {
+        val conceded = response("draw-concession")
+        conceded.getJSONObject("game").put("seat", "white")
+        conceded.getJSONObject("game").getJSONObject("match")
+            .getJSONObject("result").put("winner", "black")
+        val submitted = AtomicReference<String?>()
+        val transport = ServiceTransport { method, _, _, body ->
+            if (method == "POST") {
+                submitted.set(body)
+                HttpResponse(200, conceded.toString())
+            } else {
+                HttpResponse(200, response("draw-queued").toString())
+            }
+        }
+        show(transport)
+        val waiting = "Waiting for Black. You offered a draw. Move queued: g1 to f3."
+        board.awaitStatus(waiting)
+
+        leaveMatchFromMore()
+        rule.onNodeWithText("Leave this match?").assertExists()
+        board.keepPlaying()
+        assertNull(submitted.get())
+        board.awaitStatus(waiting)
+
+        leaveMatchFromMore()
+        rule.onNodeWithTag("confirm-action").performClick()
+        rule.waitUntil(BoardHarness.TIMEOUT) { submitted.get() != null }
+        assertEquals("leaveMatch", JSONObject(submitted.get()!!).getString("kind"))
+        awaitHeadline("You conceded the match")
+        rule.onAllNodes(hasText("Move queued", substring = true)).assertCountEquals(0)
+        rule.onAllNodes(hasText("Draw agreed", substring = true)).assertCountEquals(0)
+        rule.assertTotal(Side.White, "0", "You, White, 0 points")
+        board.assertSquare("e2", "e2, White pawn")
+        board.assertSquare("g1", "g1, White knight")
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+        answer("Join another match").assertExists()
+    }
+
+    @Test
+    fun responderCanLeaveTheMatchDuringADrawOffer() {
+        val submitted = AtomicReference<String?>()
+        val transport = ServiceTransport { method, _, _, body ->
+            if (method == "POST") {
+                submitted.set(body)
+                HttpResponse(200, response("draw-concession").toString())
+            } else {
+                HttpResponse(200, response("draw-recipient-read").toString())
+            }
+        }
+        show(transport)
+        awaitHeadline("White offered a draw.")
+        leaveMatchFromMore()
+        rule.onNodeWithTag("confirm-action").performClick()
+        rule.waitUntil(BoardHarness.TIMEOUT) { submitted.get() != null }
+        assertEquals("leaveMatch", JSONObject(submitted.get()!!).getString("kind"))
+        awaitHeadline("You conceded the match")
+        rule.onAllNodes(hasText("offered a draw", substring = true)).assertCountEquals(0)
+        rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
+        answer("Join another match").assertExists()
     }
 
     /** Leaving the backgrounded app and coming back keeps the offer and the queue. */
