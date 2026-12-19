@@ -224,6 +224,29 @@ final class OnlineBoardUITests: XCTestCase {
         try board.auditAccessibility()
     }
 
+    /// The take stays under the turn through Back to Online play, Back to Home and Resume (it lasts until the next
+    /// move): going back reads the game again from the service, which doesn't say who last took.
+    @MainActor func testYouTookStaysThroughBackHomeAndResume() throws {
+        let board = BoardRobot()
+        let offered = try BoardRobot.onlineGame(seat: "black", Self.offeredBy("white"))
+        let taken = try BoardRobot.onlineGame(seat: "black", [
+            "revision": 3, "stake": 2, "nextDoubler": "black", "legalMoves": [[String: String]](),
+        ])
+        try board.launchOnline(offered, action: taken)
+        board.expectStatus("White doubles to 2.")
+        board.doubleTapCube()
+        board.expectStatus("White to move. You took 2.")
+        let app = board.app
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: BoardRobot.settleTimeout))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["Online play"].waitForExistence(timeout: BoardRobot.settleTimeout))
+        app.staticTexts["Online play"].tap()
+        app.buttons["Resume online match"].tap()
+        board.expectStatus("White to move. You took 2.")
+        try board.auditAccessibility()
+    }
+
     @MainActor func testTheOfferersPhoneSeesTheTakeOnItsNextRefresh() throws {
         let board = BoardRobot()
         let taken = try BoardRobot.onlineGame(["revision": 3, "stake": 2, "nextDoubler": "black"])
