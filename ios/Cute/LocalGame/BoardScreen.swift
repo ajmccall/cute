@@ -103,11 +103,7 @@ struct BoardScreen: View {
     }
 
     /// The cube, paused like the game actions while a confirmation is open.
-    private var shownCube: CubeDisplay? {
-        guard var cube = game.cube else { return nil }
-        if confirmation != nil { cube.control = .none }
-        return cube
-    }
+    private var shownCube: CubeDisplay? { game.cube?.paused(confirmation != nil) }
 
     /// Does what a cube gesture or its screen-reader action asks; true when it was saved.
     private func performCube(_ action: CubeAction) -> Bool {
@@ -139,33 +135,13 @@ struct BoardScreen: View {
     /// The one row, sized for the tallest it ever holds at this text size, so the board above never moves.
     private var bandBelow: some View {
         ZStack(alignment: game.bandBelow.isActions ? .top : .bottom) {
-            tallestAnswers
+            TallestAnswers(decline: BoardText.declineConsequence(offerer: .black, stake: 32, endsMatch: true))
             bandBelowRow
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, Theme.space3)
         .padding(.top, Theme.space2)
         .padding(.bottom, Theme.space1)
-    }
-
-    /// The tallest answers the band holds, laid out but never shown, so it keeps their height in every state.
-    private var tallestAnswers: some View {
-        Group {
-            ButtonRow {
-                AnswerButton(answer: AnswerContent(label: "Take", consequence: BoardText.takeConsequence(stake: 32))) {}
-                AnswerButton(answer: AnswerContent(label: "Decline", consequence: BoardText.declineConsequence(
-                    offerer: .black, stake: 32, endsMatch: true))) {}
-            }
-            ButtonRow {
-                AnswerButton(answer: AnswerContent(
-                    label: "Continue", consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
-                AnswerButton(answer: AnswerContent(
-                    label: "Stop", consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
-            }
-        }
-        .hidden()
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
     }
 
     /// The row's controls are new whenever what it offers changes or the board turns to the other player, so a touch
@@ -279,7 +255,7 @@ struct BoardScreen: View {
         }
     }
 
-    private func moreButton(_ style: GameButtonStyle, _ guarded: TapGuard) -> some View {
+    private func moreButton(_ style: CuteButtonStyle, _ guarded: TapGuard) -> some View {
         Button(MoreText.title, action: guarded { showMore($showingMore, true) })
             .buttonStyle(style)
             .accessibilityFocused($moreFocused)
@@ -301,28 +277,24 @@ struct BoardScreen: View {
         let close = guarded { self.confirmation = nil }
         switch confirmation {
         case .resign:
-            let winner = game.position.sideToMove.opponent
-            let stake = game.stake ?? 1
-            let consequence = BoardText.resignConsequence(
-                winner: winner, stake: stake,
-                endsMatch: game.matchScore[winner] + Points(stake) >= MatchScore.target)
-            ConfirmDialog(eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(game.position.sideToMove),
-                          consequence: consequence, spokenConsequence: consequence,
-                          actionLabel: BoardText.resignEyebrow,
+            ConfirmDialog(content: game.resignQuestion,
                           action: guarded { self.confirmation = nil; game.resign() }, keepPlaying: close)
         case .agreeDraw:
             let stake = game.stake ?? 1
-            ConfirmDialog(eyebrow: BoardText.drawEyebrow, question: BoardText.drawQuestion,
-                          consequence: BoardText.drawConsequence(stake: stake, spoken: false),
-                          spokenConsequence: BoardText.drawConsequence(stake: stake, spoken: true),
-                          actionLabel: BoardText.drawEyebrow,
-                          action: guarded { self.confirmation = nil; game.agreeDraw() }, keepPlaying: close)
+            ConfirmDialog(
+                content: ConfirmationContent(eyebrow: BoardText.drawEyebrow, question: BoardText.drawQuestion,
+                                             consequence: BoardText.drawConsequence(stake: stake, spoken: false),
+                                             spokenConsequence: BoardText.drawConsequence(stake: stake, spoken: true),
+                                             action: BoardText.drawEyebrow),
+                action: guarded { self.confirmation = nil; game.agreeDraw() }, keepPlaying: close)
         case .replace:
-            ConfirmDialog(eyebrow: BoardText.replaceEyebrow, question: BoardText.replaceQuestion,
-                          consequence: BoardText.replaceConsequence(game.matchScore, spoken: false),
-                          spokenConsequence: BoardText.replaceConsequence(game.matchScore, spoken: true),
-                          actionLabel: BoardText.replaceAction,
-                          action: guarded { self.confirmation = nil; game.newMatch() }, keepPlaying: close)
+            ConfirmDialog(
+                content: ConfirmationContent(
+                    eyebrow: BoardText.replaceEyebrow, question: BoardText.replaceQuestion,
+                    consequence: BoardText.replaceConsequence(game.matchScore, spoken: false),
+                    spokenConsequence: BoardText.replaceConsequence(game.matchScore, spoken: true),
+                    action: BoardText.replaceAction),
+                action: guarded { self.confirmation = nil; game.newMatch() }, keepPlaying: close)
         }
     }
 }

@@ -9,9 +9,6 @@ enum OnlineBoardText {
     /// The headline on your turn.
     static var yourMove: String { String(localized: "Your move") }
 
-    /// The headline on the opponent's turn: "{side} to move".
-    static func toMove(_ side: PieceColor) -> String { BoardText.toMove(side) }
-
     // MARK: Strips
 
     /// The tag on your strip on your turn.
@@ -74,10 +71,11 @@ enum OnlineBoardText {
         String(localized: "You doubled to \(nextStake)")
     }
 
-    /// Decline's consequence for the responder: "Lose {stake}", with point units.
-    static func declineConsequence(stake: Int) -> String {
+    /// Decline's consequence for the responder: "Lose {stake}", with point units, or "Lose {stake} and the match"
+    /// when the award would take the offerer to the match's target.
+    static func declineConsequence(stake: Int, endsMatch: Bool) -> String {
         let points = BoardText.points(stake)
-        return String(localized: "Lose \(points)")
+        return endsMatch ? String(localized: "Lose \(points) and the match") : String(localized: "Lose \(points)")
     }
 
     /// The caption after a take, until the next move: "You took {stake}" or "{side} took {stake}".
@@ -89,7 +87,6 @@ enum OnlineBoardText {
     // MARK: Automatic double
 
     static var automaticPrivate: String { String(localized: "Your choice is private") }
-    static var automaticTitle: String { String(localized: "Automatic double") }
 
     static func choiceName(_ answer: OnlineAutomaticAnswer) -> String {
         switch answer {
@@ -140,11 +137,18 @@ enum OnlineBoardText {
     static var home: String { String(localized: "Home") }
     static var nextGame: String { String(localized: "Next game") }
     static var leaveMatch: String { String(localized: "Leave match") }
+    /// Under Leave match in More's This match section.
+    static var leaveMatchDescription: String { String(localized: "Asks first. You lose the match.") }
     /// More's Settings row, not a switch: its value and description.
     static var automaticAlwaysOn: String { String(localized: "Always on") }
     static var automaticAlwaysOnDescription: String { String(localized: "Always on in online games.") }
 
     // MARK: Match
+
+    /// The board's title: "Match to {target}".
+    static func matchTitle(target: Int) -> String {
+        String(localized: "Match to \(target)")
+    }
 
     /// The match result's headline at match over: by reaching the target, or by concession (online-game#C48).
     static func matchResult(_ result: OnlineMatch.Result, seat: PieceColor) -> String {
@@ -156,6 +160,9 @@ enum OnlineBoardText {
             return winner == seat ? String(localized: "You won by concession") : String(localized: "You conceded the match")
         }
     }
+
+    /// The waiting screen's headline, and Resume's status while a seat waits.
+    static var waitingForAnOpponent: String { String(localized: "Waiting for an opponent") }
 
     /// The headline between games once your Next game is confirmed.
     static var waitingForOpponent: String { String(localized: "Waiting for your opponent") }
@@ -184,6 +191,18 @@ enum OnlineBoardText {
         return String(localized: "\(side) offered a draw.")
     }
 
+    /// The offerer's caption while their offer waits, until they queue a move.
+    static var youOfferedDraw: String { String(localized: "You offered a draw") }
+    /// Decline draw's consequence.
+    static var playOn: String { String(localized: "Play on") }
+    static var queueMoveCancel: String { String(localized: "Cancel") }
+
+    /// The Queue move confirmation's question, naming the move.
+    static func queueQuestion(_ move: Move) -> String {
+        let description = moveDescription(move)
+        return String(localized: "Queue \(description)?")
+    }
+
     /// The offerer's own turn after the recipient declined with no queued move.
     static var drawDeclined: String { String(localized: "Draw declined.") }
 
@@ -200,8 +219,8 @@ enum OnlineBoardText {
         let from = move.from.coordinate
         let to = move.to.coordinate
         if let promotion = move.promotion {
-            let piece = promotionName(promotion)
-            return String(localized: "\(from) to \(to), promote to \(piece)")
+            let piece = BoardText.promotionChoice(promotion)
+            return String(localized: "\(from) to \(to), \(piece)")
         }
         return String(localized: "\(from) to \(to)")
     }
@@ -212,19 +231,10 @@ enum OnlineBoardText {
         return String(localized: "Move queued: \(description).")
     }
 
-    private static func promotionName(_ kind: PieceKind) -> String {
-        switch kind {
-        case .queen: String(localized: "queen")
-        case .rook: String(localized: "rook")
-        case .bishop: String(localized: "bishop")
-        case .knight: String(localized: "knight")
-        default: String(localized: "queen")
-        }
-    }
-
     // MARK: Connection
 
     static var lastConfirmed: String { String(localized: "Last confirmed position") }
+    static var checking: String { String(localized: "Checking game…") }
     static var disconnected: String { String(localized: "Couldn’t confirm the latest game state.") }
     static var checkingAction: String { String(localized: "Checking your action…") }
     static var rejectedAction: String { String(localized: "Action not applied.") }

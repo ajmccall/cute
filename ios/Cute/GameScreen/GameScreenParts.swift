@@ -62,6 +62,9 @@ private struct BandAboveText: View {
                 if let reason = content.reason {
                     Text(reason).typeStyle(.bodySmall).foregroundStyle(Theme.inkSoft)
                 }
+                if let note = content.note {
+                    Text(note).typeStyle(.label).foregroundStyle(Theme.inkMuted).accessibilityLabel(note)
+                }
             }
         }
         .foregroundStyle(Theme.ink)
@@ -150,6 +153,9 @@ struct PlayerStrip: View {
     /// The name shown, and as screen readers read it: the colour in Pass-and-play; online, You or the opponent's
     /// captured name and colour.
     let name: StripName
+    /// Online, this Player's match total after the name, behind a rule, without units (online-game#C42); at
+    /// accessibility text sizes it starts the second line instead. Screen readers hear it, with its units, in the name.
+    var score: String?
     let captures: Captures
     let lead: MaterialLead?
     /// The tag, such as To move, when this strip has one.
@@ -179,7 +185,16 @@ struct PlayerStrip: View {
                         }
                         .hidden()
                         .accessibilityHidden(true)
-                        secondLine(lead: CapturesRow(side: side, captures: captures, lead: lead), tag: tag.map(tagView))
+                        // The total starts the second line, so a long name keeps the first line's width to wrap onto
+                        // its second line only (online-game#C32).
+                        secondLine(lead: HStack(spacing: Theme.space2) {
+                            if let score {
+                                Text(verbatim: score).typeStyle(.number).fixedSize().accessibilityHidden(true)
+                                    .accessibilityIdentifier("score-\(side.rawValue)")
+                                Theme.ink.frame(width: Theme.rule, height: 20).accessibilityHidden(true)
+                            }
+                            CapturesRow(side: side, captures: captures, lead: lead)
+                        }, tag: tag.map(tagView))
                     }
                 }
                 .padding(.vertical, Theme.space1)
@@ -206,11 +221,22 @@ struct PlayerStrip: View {
             .frame(width: 10, height: 10)
             .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.ruleStrong))
             .accessibilityHidden(true)
-        Text(name.text)
-            .typeStyle(.label)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(name.spoken)
-            .accessibilityIdentifier("strip-\(side.rawValue)")
+        // The name, and online the total after it, are one element, read as the name's spoken label: outside the
+        // capitals the name is drawn in, with the total and its units.
+        HStack(spacing: Theme.space2) {
+            Text(name.text)
+                .typeStyle(.label)
+                .fixedSize(horizontal: false, vertical: true)
+            if let score, !dynamicTypeSize.isAccessibilitySize {
+                Theme.ink.frame(width: Theme.rule, height: 20)
+                // Named, so an audit can find it again to check it scrolled clear of the bar.
+                Text(verbatim: score).typeStyle(.number).fixedSize().accessibilityIdentifier("score-\(side.rawValue)")
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name.spoken)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityIdentifier("strip-\(side.rawValue)")
     }
 
     /// The captures and lead, and the tag at the end of the line, which has the width it needs first: the captured
@@ -341,26 +367,23 @@ nonisolated private struct StartsGroup: LayoutValueKey {
 /// question, its consequence, the action and Keep playing. Laid over the dimmed board, never where the tapped control
 /// was. Screen readers stay inside it, and their escape gesture keeps playing.
 struct ConfirmDialog: View {
-    let eyebrow: String
-    let question: String
-    let consequence: String
-    let spokenConsequence: String
-    let actionLabel: String
+    let content: ConfirmationContent
     let action: () -> Void
+    /// The way back, which changes nothing.
     let keepPlaying: () -> Void
 
     @AccessibilityFocusState private var questionFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(eyebrow).typeStyle(.label).accessibilityLabel(eyebrow)
-            Text(question)
+            Text(content.eyebrow).typeStyle(.label).accessibilityLabel(content.eyebrow)
+            Text(content.question)
                 .typeStyle(.decision)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($questionFocused)
-            Text(consequence)
+            Text(content.consequence)
                 .typeStyle(.body)
-                .accessibilityLabel(spokenConsequence)
+                .accessibilityLabel(content.spokenConsequence)
                 .accessibilityIdentifier("consequence")
             ViewThatFits(in: .horizontal) {
                 ButtonRow { buttons }
@@ -388,12 +411,12 @@ struct ConfirmDialog: View {
     }
 
     private var actionButton: some View {
-        Button(actionLabel, action: action)
-            .buttonStyle(GameButtonStyle(kind: .primary, minHeight: 48))
+        Button(content.action, action: action)
+            .buttonStyle(CuteButtonStyle(kind: .primary, minHeight: 48))
     }
 
     private var keepPlayingButton: some View {
-        Button(BoardText.keepPlaying, action: keepPlaying)
-            .buttonStyle(GameButtonStyle(kind: .secondary, minHeight: 48))
+        Button(content.wayBack, action: keepPlaying)
+            .buttonStyle(CuteButtonStyle(kind: .secondary, minHeight: 48))
     }
 }

@@ -178,7 +178,7 @@ extension BoardText {
     /// Text read as sentences one after another: each part ends with a full stop.
     static func sentences(_ parts: [String]) -> String {
         parts.map { part in
-            guard let last = part.last, !".?!".contains(last) else { return part }
+            guard let last = part.last, !".?!…".contains(last) else { return part }
             return part + "."
         }
         .joined(separator: " ")

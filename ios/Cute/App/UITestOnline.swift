@@ -23,6 +23,8 @@ extension UITestHarness {
         static let afterRejectReplyKey = "CUTE_UITEST_ONLINE_AFTER_REJECT_REPLY"
         /// With `replyKey`: the game's state from the third lookup onwards.
         static let pollReplyKey = "CUTE_UITEST_ONLINE_POLL_REPLY"
+        /// With `pollReplyKey`, a number: how many lookups answer with `replyKey` first, two by default.
+        static let pollAfterLookupsKey = "CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS"
         /// With `replyKey`, "1"/"removed"/"expired"/"cancelled": the service says the game is gone.
         static let gameRemovedKey = "CUTE_UITEST_ONLINE_GAME_REMOVED"
         /// "rejected": the service refuses every action as stale; "offline": every action fails as if offline.
@@ -277,7 +279,8 @@ final class OnlineUITestTransport: OnlineTransport {
             return error(request, status: 410, code: removalCode())
         }
         lookupCount += 1
-        if lookupCount > 2, let poll = environment[UITestHarness.Online.pollReplyKey],
+        let pollAfter = environment[UITestHarness.Online.pollAfterLookupsKey].flatMap { Int($0) } ?? 2
+        if lookupCount > pollAfter, let poll = environment[UITestHarness.Online.pollReplyKey],
            let object = try? JSONSerialization.jsonObject(with: Data(poll.utf8)) as? [String: Any],
            let snapshot = Self.snapshot(from: object) {
             current = snapshot

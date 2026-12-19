@@ -317,7 +317,7 @@ final class OnlineSignInUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Join match"].exists)
         app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["strip-black"].label, "Grace is Black")
+        XCTAssertEqual(app.staticTexts["strip-black"].label, "Grace is Black, 0 points")
         try app.performAccessibilityAudit()
         attach("online-game-C17-C32-resumed-on-fresh-install")
     }

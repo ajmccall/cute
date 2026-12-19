@@ -19,17 +19,24 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         // Where Take lies once the double has arrived: the band below keeps its place in every state.
         try board.launchOnline(BoardRobot.onlineGame(seat: "black", Self.offeredByWhite))
         board.expectStatus("White doubles to 2.")
-        try XCTSkipIf(StackedScreen(board).isShortPhone, "stacked, Take lies below the first screen")
+        // Stacked, on a short phone, Take lies below the first screen: both states are scrolled to their end.
+        let screen = StackedScreen(board)
+        if screen.isShortPhone { screen.scrollToEnd() }
         let take = Fingers.centre(of: board.app.buttons["Take"])
+        XCTAssertTrue(screen.window.contains(take), "Take on screen")
 
         let taken = try BoardRobot.onlineGame(seat: "black", [
             "revision": 3, "stake": 2, "nextDoubler": "black", "legalMoves": [[String: String]](),
         ])
+        // The double arrives a few checks of the game later, once a short phone has scrolled to its end.
         try board.launchOnline(BoardRobot.onlineGame(seat: "black"), action: taken,
-                               poll: BoardRobot.onlineGame(seat: "black", Self.offeredByWhite))
+                               poll: BoardRobot.onlineGame(seat: "black", Self.offeredByWhite),
+                               environment: ["CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS": screen.isShortPhone ? "6" : "2"])
         board.expectStatus("White to move.")
+        if screen.isShortPhone { screen.scrollToEnd() }
+        XCTAssertFalse(board.app.buttons["Take"].exists, "the finger goes down before the double arrives")
         // The finger rests where Take will be while White's double arrives with the next check of the game.
-        try Fingers.play([Fingers.Touch(point: take, up: 5)])
+        try Fingers.play([Fingers.Touch(point: take, up: screen.isShortPhone ? 9 : 5)])
 
         board.expectStatus("White doubles to 2.")
         Thread.sleep(forTimeInterval: 1)
@@ -38,6 +45,7 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         // A tap of Black's own takes at once.
         board.app.buttons["Take"].tap()
         board.expectStatus("White to move. You took 2.")
+        try board.auditAccessibility()
     }
 
     @MainActor func testAFingerDownOnResignWhenYourTurnArrivesDoesNotResignWhenItLifts() throws {
@@ -62,6 +70,7 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         // A tap of its own acts at once.
         board.resign.tap()
         XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
+        try board.auditAccessibility()
     }
 
     @MainActor func testTheSecondTapOfADoubleTapOnKeepPlayingDoesNotSelectThePieceUnderIt() throws {
@@ -69,7 +78,9 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         try board.launchOnline(BoardRobot.onlineGame(["fen": "4k3/8/8/8/8/8/8/4K3 w - - 0 1",
                                                       "legalMoves": [["from": "e1", "to": "d1"]]]))
         board.expectStatus("Your move.")
-        try XCTSkipIf(StackedScreen(board).isShortPhone, "stacked, Resign lies below the first screen")
+        // Stacked, on a short phone, Resign lies below the first screen: both boards are scrolled to their end.
+        let screen = StackedScreen(board)
+        if screen.isShortPhone { screen.scrollToEnd() }
         // Squares aren't read while the confirmation is open over them, so the board's squares are measured first.
         let a8 = board.square("a8").frame, h1 = board.square("h1").frame
         board.resign.tap()
@@ -86,6 +97,8 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         try board.launchOnline(BoardRobot.onlineGame(["fen": ranks.joined(separator: "/") + " w - - 0 1",
                                                       "legalMoves": [["from": under, "to": "a1"]]]))
         board.expectSquare(under, "\(under), White queen")
+        if screen.isShortPhone { screen.scrollToEnd() }
+        XCTAssertEqual(board.square("a8").frame, a8, "the same place on the screen")
         board.resign.tap()
         XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
 
@@ -99,5 +112,6 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         // A tap of its own selects at once.
         board.square(under).tap()
         board.expectValue(of: under, "Selected")
+        try board.auditAccessibility()
     }
 }

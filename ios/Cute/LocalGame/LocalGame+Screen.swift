@@ -21,6 +21,19 @@ extension BandAboveContent {
 }
 
 extension LocalGame {
+    /// Resign's confirmation over the board: the consequence says "and the match" when the stake would take the
+    /// winner to 15.
+    var resignQuestion: ConfirmationContent {
+        let loser = position.sideToMove
+        let winner = loser.opponent
+        let stake = self.stake ?? 1
+        return ConfirmationContent(
+            eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(loser),
+            consequence: BoardText.resignConsequence(winner: winner, stake: stake,
+                                                     endsMatch: matchScore[winner] + Points(stake) >= MatchScore.target),
+            action: BoardText.resignEyebrow)
+    }
+
     /// The band below's one row: the game actions, or what replaces them (local-game#C31).
     enum BandBelow: Hashable {
         /// Whether the row is the actions while playing, which sit just under the strip; every other row sits at the

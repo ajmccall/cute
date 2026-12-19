@@ -338,6 +338,20 @@ struct StackedScreen {
         }
     }
 
+    /// Scrolls on to the screen's end, where the band below is, as a person does, with drags clear of the board's
+    /// middle. The board never moves between states, so each state scrolled to its end puts every control in the
+    /// same place on the screen.
+    func scrollToEnd() {
+        for _ in 0..<6 {
+            let before = boardFrame
+            let start = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: BoardRobot.scrollX(in: window), dy: window.height * 0.9))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -window.height * 0.6)),
+                        withVelocity: .fast, thenHoldForDuration: 0.3)
+            if boardFrame == before { return }
+        }
+    }
+
     /// The whole board, at the screen's full width, lies on the first screen.
     func expectBoardOnTheFirstScreen(file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(boardFrame.width, window.width, accuracy: 0.5, "full width", file: file, line: line)

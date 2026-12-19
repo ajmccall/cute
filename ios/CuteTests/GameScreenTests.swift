@@ -37,6 +37,16 @@ import Testing
         #expect(!game.isBoardLocked)
     }
 
+    @Test func resignAsksFirstWithTheGameOrTheMatchAsItsConsequence() throws {
+        let storage = try TemporaryStorage()
+        let early = try open(saved(stake: 2), in: storage)
+        #expect(early.resignQuestion == ConfirmationContent(
+            eyebrow: "Resign", question: "Resign as White?", consequence: "Black wins 2 points and the game.",
+            action: "Resign"))
+        let late = try open(saved(stake: 2, black: 13), in: try TemporaryStorage())
+        #expect(late.resignQuestion.consequence == "Black wins 2 points and the match.")
+    }
+
     @Test func aMatedKingKeepsItsMarkOnTheResult() throws {
         let storage = try TemporaryStorage()
         // Fool's mate, Black to play Qh4#.

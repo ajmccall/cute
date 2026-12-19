@@ -11,6 +11,8 @@ struct OnlineBoardScreen: View {
     @State private var confirmingResignation: OnlineSnapshot?
     /// The game shown when Leave match was tapped.
     @State private var leavingMatch: OnlineSnapshot?
+    /// The game shown when Leave match was tapped in More, whose confirmation opens once More has closed.
+    @State private var leaveAfterMore: OnlineSnapshot?
     @State private var showingMore = false
     @AccessibilityFocusState private var moreFocused: Bool
     @AccessibilityFocusState private var headlineFocused: Bool
@@ -23,7 +25,9 @@ struct OnlineBoardScreen: View {
     }
 
     /// Whether a confirmation is open over the board, which pauses everything under it.
-    private var confirming: Bool { confirmingResignation != nil || leavingMatch != nil }
+    private var confirming: Bool {
+        confirmingResignation != nil || leavingMatch != nil || game.queueCandidate != nil
+    }
 
     var body: some View {
         Group {
@@ -37,10 +41,11 @@ struct OnlineBoardScreen: View {
         }
         .tapSafeguard(safeguard)
         .background(Theme.paper)
-        .navigationTitle(showsBoard ? String(localized: "Online play") : "")
+        .navigationTitle(showsBoard ? game.title : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if showsBoard {
+            // On the board and on Waiting for an opponent (online-game Screens and surfaces: Connection chip).
+            if game.reply != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     ConnectionChip(connection: game.connection)
                 }
@@ -94,11 +99,11 @@ struct OnlineBoardScreen: View {
     @ViewBuilder private var boardContent: some View {
         if let reply = game.reply, let position = reply.game.position {
             GameScreenLayout(sideAtBottom: reply.seat, arena: cubeArena) {
-                BandAbove(content: game.bandAbove, reserving: BandAboveContent.onlineTallest, focus: $headlineFocused) {
+                BandAbove(content: game.bandAbove, reserving: game.reservedBands, focus: $headlineFocused) {
                     EmptyView()
                 }
             } strip: { side in
-                PlayerStrip(side: side, name: game.stripName(side), captures: reply.game.captures,
+                PlayerStrip(side: side, name: game.stripName(side), score: game.stripScore(side), captures: reply.game.captures,
                             lead: MaterialLead(in: position), tag: game.tag(on: side),
                             tagIdentifier: "tag-\(side.rawValue)",
                             reservingTags: OnlineGame.tags(on: side, seat: reply.seat),
@@ -107,12 +112,9 @@ struct OnlineBoardScreen: View {
                 board(position: position, seat: reply.seat)
                     .frame(width: width, height: width)
                     .confirmationOver(confirming) {
-                        SafeguardedControls(safeguard, key: [confirmingResignation != nil, leavingMatch != nil]) { guarded in
-                            if let snapshot = confirmingResignation {
-                                resignDialog(seat: reply.seat, snapshot: snapshot, guarded)
-                            } else if let snapshot = leavingMatch {
-                                leaveMatchDialog(snapshot: snapshot, guarded)
-                            }
+                        SafeguardedControls(safeguard, key: [confirmingResignation != nil, leavingMatch != nil,
+                                                             game.queueCandidate != nil]) { guarded in
+                            confirmationDialog(guarded)
                         }
                     }
             } below: {
@@ -126,24 +128,54 @@ struct OnlineBoardScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .announcingBand(game.bandAbove.spoken, prompt: { game.prompt }, focus: $headlineFocused)
-            .fullScreenCover(isPresented: $showingMore, onDismiss: { moreFocused = true }) {
-                MoreSheet(close: { showMore($showingMore, false) }) {
-                    MoreRowLabel(title: MoreText.automaticDoubles, description: OnlineBoardText.automaticAlwaysOnDescription,
-                                 stacksTrailing: true) {
-                        Text(OnlineBoardText.automaticAlwaysOn).typeStyle(.label).foregroundStyle(Theme.ink)
-                    }
-                    .accessibilityElement(children: .combine)
+            .fullScreenCover(isPresented: $showingMore, onDismiss: {
+                if let snapshot = leaveAfterMore {
+                    leavingMatch = snapshot
+                    leaveAfterMore = nil
+                } else {
+                    moreFocused = true
                 }
+            }) {
+                more(matchIsOver: reply.game.state == .matchOver)
             }
         }
     }
 
-    /// The cube, paused like the game actions while a confirmation is open.
-    private var shownCube: CubeDisplay? {
-        guard var cube = game.cube else { return nil }
-        if confirming { cube.control = .none }
-        return cube
+    /// More (online-game#C37): Automatic doubles always on, This match with Leave match while the match isn't over,
+    /// and Help. Leave match asks first, over the board, once More has closed.
+    @ViewBuilder private func more(matchIsOver: Bool) -> some View {
+        let close = { showMore($showingMore, false) }
+        if matchIsOver {
+            MoreSheet(close: close) { automaticDoublesRow }
+        } else {
+            MoreSheet(close: close) {
+                automaticDoublesRow
+            } match: { closeMore in
+                Button {
+                    leaveAfterMore = game.reply?.game
+                    closeMore()
+                } label: {
+                    MoreRowLabel(title: OnlineBoardText.leaveMatch, description: OnlineBoardText.leaveMatchDescription) {
+                        ArrowGlyph()
+                    }
+                }
+                .buttonStyle(MoreRowStyle())
+                .accessibilityIdentifier(OnlineBoardText.leaveMatch)
+                .disabled(!game.canLeaveMatch)
+            }
+        }
     }
+
+    private var automaticDoublesRow: some View {
+        MoreRowLabel(title: MoreText.automaticDoubles, description: OnlineBoardText.automaticAlwaysOnDescription,
+                     stacksTrailing: true) {
+            Text(OnlineBoardText.automaticAlwaysOn).typeStyle(.label).foregroundStyle(Theme.ink)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The cube, paused like the game actions while a confirmation is open.
+    private var shownCube: CubeDisplay? { game.cube?.paused(confirming) }
 
     /// Sends what a cube gesture or its screen-reader action asks, when this seat may do it now.
     private func performCube(_ action: CubeAction) -> Bool {
@@ -161,9 +193,7 @@ struct OnlineBoardScreen: View {
     private func board(position: Position, seat: PieceColor) -> some View {
         let promotion = game.promotionTarget.map { target in
             GameBoard.Promotion(target: target, color: seat, choose: safeguard.screened { kind in
-                if let action = game.preparePromotion(kind) {
-                    Task { await game.submitPreparedPromotion(action) }
-                }
+                Task { await game.choosePromotion(kind) }
             })
         }
         return GameBoard(
@@ -174,36 +204,24 @@ struct OnlineBoardScreen: View {
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
             promotion: promotion, interactive: !confirming,
-            tap: safeguard.screened { square in
-                if game.destinations.contains(square) {
-                    Task { await game.move(to: square) }
-                } else {
-                    game.tap(square)
-                }
-            })
+            tap: safeguard.screened { square in Task { await game.tapSquare(square) } })
     }
 
-    /// The consequence says "and the match" when the award would take the opponent to the match's target.
-    private func resignDialog(seat: PieceColor, snapshot: OnlineSnapshot, _ guarded: TapGuard) -> some View {
-        let close = guarded { confirmingResignation = nil }
-        let winner = seat.opponent
-        let endsMatch = snapshot.match[winner].halves + snapshot.stake * 2 >= snapshot.match.target * 2
-        let consequence = BoardText.resignConsequence(winner: winner, stake: snapshot.stake, endsMatch: endsMatch)
-        return ConfirmDialog(eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(seat),
-                             consequence: consequence, spokenConsequence: consequence,
-                             actionLabel: BoardText.resignEyebrow,
-                             action: guarded { confirmingResignation = nil; Task { await game.resign(snapshot) } },
-                             keepPlaying: close)
-    }
-
-    private func leaveMatchDialog(snapshot: OnlineSnapshot, _ guarded: TapGuard) -> some View {
-        let close = guarded { leavingMatch = nil }
-        let consequence = OnlineBoardText.confirmLeaveMatchConsequence
-        return ConfirmDialog(eyebrow: OnlineBoardText.leaveMatch, question: OnlineBoardText.confirmLeaveMatchQuestion,
-                             consequence: consequence, spokenConsequence: consequence,
-                             actionLabel: OnlineBoardText.leaveMatch,
-                             action: guarded { leavingMatch = nil; Task { await game.leaveMatch(snapshot) } },
-                             keepPlaying: close)
+    /// The confirmation open over the board: Resign, Leave match, or the offerer's Queue move.
+    @ViewBuilder private func confirmationDialog(_ guarded: TapGuard) -> some View {
+        if let snapshot = confirmingResignation {
+            ConfirmDialog(content: game.resignQuestion(snapshot),
+                          action: guarded { confirmingResignation = nil; Task { await game.resign(snapshot) } },
+                          keepPlaying: guarded { confirmingResignation = nil })
+        } else if let snapshot = leavingMatch {
+            ConfirmDialog(content: game.leaveMatchQuestion,
+                          action: guarded { leavingMatch = nil; Task { await game.leaveMatch(snapshot) } },
+                          keepPlaying: guarded { leavingMatch = nil })
+        } else if let candidate = game.queueCandidate, let question = game.queueQuestion {
+            ConfirmDialog(content: question,
+                          action: guarded { Task { await game.confirmQueueMove(candidate) } },
+                          keepPlaying: guarded(game.cancelQueueMove))
+        }
     }
 
     // MARK: Band below
@@ -221,18 +239,23 @@ struct OnlineBoardScreen: View {
         .padding(.top, Theme.space2)
     }
 
-    /// Resign and More, side by side, or stacked below the board at the largest text sizes, full width one under the
-    /// other (local-game#C35).
-    /// Resign is a new control whenever it goes live or pauses, so a finger already on it then doesn't act when it
-    /// lifts (local-game#C32); More stays live and stays the same control.
+    /// Offer draw, Resign and More, side by side, or stacked below the board at the largest text sizes, full width
+    /// one under the other (local-game#C35).
+    /// Offer draw and Resign are each a new control whenever it goes live or pauses, so a finger already on it then
+    /// doesn't act when it lifts (local-game#C32); More stays live and stays the same control.
     private var actionsRow: some View {
-        let resignLive = game.canResign && !confirming
+        let offerDrawLive = game.actions.offerDraw && !confirming
+        let resignLive = game.actions.resign && !confirming
         return BandButtons {
+            SafeguardedControls(safeguard, key: offerDrawLive) { guarded in
+                Button(OnlineBoardText.offerDrawAction, action: guarded { Task { await game.offerDraw() } })
+                    .disabled(!offerDrawLive)
+            }
             SafeguardedControls(safeguard, key: resignLive) { guarded in
                 Button(BoardText.resignEyebrow, action: guarded { confirmingResignation = game.reply?.game })
                     .disabled(!resignLive)
             }
-            SafeguardedControls(safeguard, key: 0) { guarded in
+            SafeguardedControls(safeguard) { guarded in
                 Button(MoreText.title, action: guarded { showMore($showingMore, true) })
                     .accessibilityFocused($moreFocused)
             }
@@ -243,22 +266,7 @@ struct OnlineBoardScreen: View {
     /// The answer row, at the bottom of space kept for the tallest answers it holds, laid out but never shown.
     private var answerRowKeepingItsHeight: some View {
         ZStack(alignment: .bottom) {
-            Group {
-                ButtonRow {
-                    AnswerButton(answer: AnswerContent(label: "Take", consequence: BoardText.takeConsequence(stake: 32))) {}
-                    AnswerButton(answer: AnswerContent(label: "Decline",
-                                                       consequence: OnlineBoardText.declineConsequence(stake: 32))) {}
-                }
-                ButtonRow {
-                    AnswerButton(answer: AnswerContent(
-                        label: "Continue", consequence: BoardText.automaticContinueConsequence(stake: 32))) {}
-                    AnswerButton(answer: AnswerContent(
-                        label: "Stop", consequence: BoardText.automaticStopConsequence(stake: 32, spoken: false))) {}
-                }
-            }
-            .hidden()
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
+            TallestAnswers(decline: OnlineBoardText.declineConsequence(stake: 32, endsMatch: true))
             answerRow
         }
     }
@@ -287,6 +295,12 @@ struct OnlineBoardScreen: View {
                 AnswerButton(answer: stop, action: guarded { Task { await game.answerAutomatic(.stop) } })
             }
             .disabled(!game.canAnswerAutomatic)
+        case let .drawAnswers(accept, decline):
+            BandButtons {
+                AnswerButton(answer: accept, action: guarded { Task { await game.answerDraw(accept: true) } })
+                AnswerButton(answer: decline, action: guarded { Task { await game.answerDraw(accept: false) } })
+            }
+            .disabled(!game.canAnswerDraw || confirming)
         case let .cancelPromotion(square):
             BandButtons {
                 Button(BoardText.promotionCancel(keeping: square), action: guarded(game.cancelPromotion))

@@ -59,8 +59,10 @@ final class OnlineGameScreenUITests: XCTestCase {
         board.closeMore()
         expectSamePlace("after More")
         board.tap("e2", "e4")
-        board.expectStatus("Checking your action….")
+        board.expectStatus("Checking your action…")
         expectSamePlace("unconfirmed move")
+        let size = board.app.launchArguments.isEmpty ? "default" : "largest"
+        board.attachScreenshot(named: "\(size)-2.4-sending-your-move-destination-marked", to: self)
         board.expectStatus("Black to move.")
         expectSamePlace("opponent's move")
 
@@ -73,28 +75,32 @@ final class OnlineGameScreenUITests: XCTestCase {
             ("automatic double", try Self.automaticDecision(yourAnswer: nil),
              "Your choice is private. Automatic double. If only one of you continues, they win 1 point."),
             ("automatic double answered", try Self.automaticDecision(yourAnswer: "stop"),
-             "Your choice is private. Waiting for Black. You chose Stop."),
+             "Your choice is private. Waiting for Black. You chose Stop. If only one of you continues, they win 1 point."),
+            ("draw offered", try BoardRobot.onlineFixtureGame("draw-offered"), "Waiting for Black. You offered a draw."),
+            ("draw queued", try BoardRobot.onlineFixtureGame("draw-queued"), "Waiting for Black. Move queued: g1 to f3."),
+            ("a draw to answer", try BoardRobot.onlineFixtureGame("draw-recipient-read"), "White offered a draw."),
             ("between games", try betweenGames(Self.blackResigned(), award: ["white": 2, "black": 0]),
-             "Game over. You win 1 point. Black resigned."),
+             "Game over. You win 1 point. Black resigned. Grace not ready. Ada not ready."),
             ("waiting for your opponent", try Self.readyForNextGame(),
-             "Game over. Waiting for your opponent. Black resigned."),
+             "Waiting for your opponent. Grace not ready. Ada ready."),
             ("match over", try matchOver(Self.blackResigned(), winner: "white"),
              "Game over. You won the match. Black resigned."),
+            ("match conceded", try matchOver(BoardRobot.onlineGame(), winner: "black", concession: true),
+             "You conceded the match."),
+            ("opponent conceded", try matchOver(BoardRobot.onlineGame(), winner: "white", concession: true),
+             "You won by concession."),
         ]
+        // The design's reference screen each state is captured as, for comparing by eye.
+        let reference = ["draw offered": "3.5-you-offered-a-draw", "draw queued": "3.6-move-queued",
+                         "a draw to answer": "3.7-answer-a-draw-offer",
+                         "between games": "8.3-game-over-match-goes-on",
+                         "waiting for your opponent": "8.4-waiting-for-the-next-game", "match over": "8.7-match-over",
+                         "opponent conceded": "8.9-they-left-you-win"]
         for (state, game, status) in states {
             try board.launchOnline(game)
             board.expectStatus(status)
-            if state == "waiting for your opponent", board.app.staticTexts["status"].frame.maxY < board.boardFrame.minY {
-                // Main's "Waiting for your opponent" (online-game#C44) wraps at the headline size round the board.
-                // Reserving a second headline line in every state lowers the board until the column no longer fits
-                // on the 17e; the iOS port of matches and draws settles the band's reserve (as for #180's offline
-                // headline below).
-                XCTExpectFailure("online-game#C44's waiting headline wraps and moves the board (local-game#C30)") {
-                    expectSamePlace(state)
-                }
-            } else {
-                expectSamePlace(state)
-            }
+            expectSamePlace(state)
+            if let name = reference[state] { board.attachScreenshot(named: "\(size)-\(name)", to: self) }
         }
 
         try board.launchOnline(BoardRobot.onlineGame(["fen": "4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "legalMoves":
@@ -106,16 +112,7 @@ final class OnlineGameScreenUITests: XCTestCase {
         try board.launchOnline(BoardRobot.onlineGame(), environment: ["CUTE_UITEST_ONLINE_ACTION_RESULT": "offline"])
         board.tap("e2", "e4")
         board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state.")
-        if board.app.staticTexts["status"].frame.maxY < board.boardFrame.minY {
-            // Round the board, the schema's offline headline wraps onto a second line and pushes the board down: a
-            // question for the product owner on #180 (adopt the design's shorter headline, reserve its height in every
-            // state, or accept the move). Stacked, the band above lies below the board and it doesn't move.
-            XCTExpectFailure("online-game#C38's offline headline moves the board (local-game#C30), open on #180") {
-                expectSamePlace("offline")
-            }
-        } else {
-            expectSamePlace("offline")
-        }
+        expectSamePlace("offline")
 
         try board.launchOnline(BoardRobot.onlineGame(), environment: ["CUTE_UITEST_ONLINE_ACTION_RESULT": "rejected"])
         board.tap("e2", "e4")
@@ -150,8 +147,8 @@ final class OnlineGameScreenUITests: XCTestCase {
             return [name] + snapshot.children.flatMap(names)
         }
         let order = names(try board.app.snapshot())
-        let expected = ["status", "strip-white", "boardSummary", "square-a1", "strip-black", "Resign", "More", "Take",
-                        "Decline"]
+        let expected = ["status", "strip-white", "boardSummary", "square-a1", "strip-black", "Offer draw", "Resign",
+                        "More", "Take", "Decline"]
         let positions = expected.map { order.firstIndex(of: $0) }
         for (name, position) in zip(expected, positions) {
             XCTAssertNotNil(position, name)
@@ -168,7 +165,7 @@ final class OnlineGameScreenUITests: XCTestCase {
             "fen": "R3k3/8/4K3/8/8/8/8/8 b - - 0 1", "legalMoves": Self.noMoves,
             "result": ["winner": "white", "reason": "checkmate", "awardHalfPoints": ["white": 2, "black": 0]],
         ]), award: ["white": 2, "black": 0]))
-        board.expectStatus("Game over. You win 1 point. Checkmate.")
+        board.expectStatus("Game over. You win 1 point. Checkmate. Grace not ready. Ada not ready.")
         board.expectValue(of: "e8", "In check")
         board.expectCube("Final stake 1, to you.")
         board.reveal([board.app.staticTexts["status"]])
@@ -202,7 +199,7 @@ final class OnlineGameScreenUITests: XCTestCase {
         let board = BoardRobot()
         try board.launchOnline(betweenGames(Self.blackResigned(), award: ["white": 2, "black": 0]),
                                action: Self.readyForNextGame().merging(["revision": 2]) { $1 })
-        board.expectStatus("Game over. You win 1 point. Black resigned.")
+        board.expectStatus("Game over. You win 1 point. Black resigned. Grace not ready. Ada not ready.")
         let next = board.app.buttons["Next game"], leave = board.app.buttons["Leave match"]
         board.reveal([next, leave])
         XCTAssertGreaterThan(next.frame.minY, board.resign.frame.maxY, "in the answer row, under the actions")
@@ -217,10 +214,10 @@ final class OnlineGameScreenUITests: XCTestCase {
         XCTAssertLessThan(board.confirmation.frame.maxY, leaveFrame.minY, "Over the board, not where Leave match was")
         try board.auditAccessibility()
         board.keepPlaying()
-        board.expectStatus("Game over. You win 1 point. Black resigned.")
+        board.expectStatus("Game over. You win 1 point. Black resigned. Grace not ready. Ada not ready.")
         board.handOver()
         next.tap()
-        board.expectStatus("Game over. Waiting for your opponent. Black resigned.")
+        board.expectStatus("Waiting for your opponent. Grace not ready. Ada ready.")
         XCTAssertFalse(board.app.buttons["Next game"].exists)
         XCTAssertTrue(board.app.buttons["Leave match"].wait(for: \.isEnabled, toEqual: true,
                                                             timeout: BoardRobot.settleTimeout), "Leave match stays live")
@@ -264,16 +261,15 @@ final class OnlineGameScreenUITests: XCTestCase {
         let more = board.more
         XCTAssertTrue(more.staticTexts["More"].exists)
         XCTAssertTrue(more.buttons["Done"].exists)
-        // Settings, with Automatic doubles shown as always on and no switch; no This match; Help, with About as the
-        // row nearest the bottom edge.
-        let rows = [more.staticTexts["Settings"], Self.alwaysOn(board), more.staticTexts["Help"],
-                    more.buttons["About Chess Up to 11"]]
+        // Settings, with Automatic doubles shown as always on and no switch; This match, with Leave match; Help, with
+        // About as the row nearest the bottom edge.
+        let rows = [more.staticTexts["Settings"], Self.alwaysOn(board), more.staticTexts["This match"],
+                    more.buttons["Leave match"], more.staticTexts["Help"], more.buttons["About Chess Up to 11"]]
         for row in rows { XCTAssertTrue(row.exists, row.description) }
         for (upper, lower) in zip(rows, rows.dropFirst()) {
             XCTAssertLessThan(upper.frame.minY, lower.frame.minY, "\(upper.label) above \(lower.label)")
         }
         XCTAssertEqual(more.switches.count, 0, "no switch")
-        XCTAssertFalse(more.staticTexts["This match"].exists)
         XCTAssertFalse(more.buttons["New match"].exists)
         let window = board.app.windows.firstMatch.frame
         XCTAssertEqual(more.frame.maxY, window.maxY, accuracy: 1)
@@ -351,6 +347,7 @@ final class OnlineGameScreenUITests: XCTestCase {
         game["state"] = "playing"
         game["stake"] = 2
         game["pendingAutomatic"] = NSNull()
+        game["offerDrawAvailable"] = true
         game["automaticOutcome"] = ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90",
                                     "currentStake": 1, "proposedStake": 2,
                                     "choices": ["white": "continue", "black": "continue"], "outcome": "bothContinued"]

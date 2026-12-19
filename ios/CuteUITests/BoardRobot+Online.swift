@@ -14,6 +14,16 @@ extension BoardRobot {
         return game
     }
 
+    /// A contract fixture's game, as its lookup or action reply carries it.
+    static func onlineFixtureGame(_ name: String, _ overrides: [String: Any] = [:]) throws -> [String: Any] {
+        let url = try XCTUnwrap(Bundle(for: OnlineFixtureBundle.self).url(forResource: name, withExtension: "json"))
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let response = try XCTUnwrap(fixture["response"] as? [String: Any])
+        var game = try XCTUnwrap(response["game"] as? [String: Any])
+        for (key, value) in overrides { game[key] = value }
+        return game
+    }
+
     /// Launches on a held seat and resumes its board: `game` is what the service says on lookup, `action` the game an
     /// action commits, and `poll` what later lookups say.
     func launchOnline(_ game: [String: Any], action: [String: Any]? = nil, poll: [String: Any]? = nil,
