@@ -168,20 +168,20 @@ data class OnlineBoardView(
             promotion: Square?
         ): OnlineAbove {
             val lastConfirmed = OnlineEyebrow.LastConfirmed
-            // A rejected action is said over the position as it was. While play goes on it is
-            // the headline; when the refresh lands on something that comes to you, a double,
-            // an automatic double or the result, it is said under that one's headline, so
-            // neither is lost (online-game#C38).
+            // A rejected action is said over the position as it was, once the refresh after it
+            // is current. While play goes on it is the headline; when the refresh lands on
+            // something that comes to you, a double, an automatic double or the result, it is
+            // said under that one's headline, so neither is lost (online-game#C38).
             val rejected = state.actionRejected
             return when {
                 state.connection == Connection.Disconnected ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Disconnected)
                 state.connection == Connection.ActionPending ->
                     OnlineAbove(headline = OnlineHeadline.CheckingAction)
-                rejected && game.state == Snapshot.State.Playing ->
-                    OnlineAbove(headline = OnlineHeadline.Rejected)
                 state.connection == Connection.Checking ->
                     OnlineAbove(lastConfirmed, OnlineHeadline.Checking)
+                rejected && game.state == Snapshot.State.Playing ->
+                    OnlineAbove(headline = OnlineHeadline.Rejected)
                 promotion != null -> OnlineAbove(headline = OnlineHeadline.PromotePawn)
                 rejected -> game.aboveFor(seat, state).let { above ->
                     above.copy(lines = listOf(OnlineLine.Rejected) + above.lines)

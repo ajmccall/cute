@@ -569,10 +569,13 @@ class OnlineBoardViewTest {
         assertEquals(OnlineAbove(headline = OnlineHeadline.Rejected), yours.above)
         assertEquals(StripTag.YourMove, yours.yourTag)
         assertTrue(yours.canMove)
-        assertEquals(
-            OnlineAbove(headline = OnlineHeadline.Rejected),
-            rejected(snapshot(), Side.White, Connection.Checking).above
-        )
+        // The refresh after it checks first, as any check does (online-game, checking).
+        for (game in listOf(snapshot(), offered())) {
+            assertEquals(
+                OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
+                rejected(game, Side.White, Connection.Checking).above
+            )
+        }
         // What now comes to you keeps its headline, and the rejection is said under it.
         assertEquals(
             OnlineAbove(
