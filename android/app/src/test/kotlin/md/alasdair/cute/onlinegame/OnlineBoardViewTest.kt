@@ -189,6 +189,23 @@ class OnlineBoardViewTest {
         assertFalse(viewOf(offered, Side.Black, Connection.ActionPending).answersLive)
     }
 
+    /** Offer draw acts only on your turn while the service says you may offer (C51). */
+    @Test
+    fun `Offer draw is live only on your current turn while this turn's offer is unused`() {
+        val mayOffer = snapshot().copy(offerDrawAvailable = true)
+
+        assertTrue(viewOf(mayOffer, Side.White).offerDrawLive)
+        assertFalse(viewOf(mayOffer, Side.Black).offerDrawLive)
+        assertFalse(viewOf(snapshot().copy(offerDrawAvailable = false), Side.White).offerDrawLive)
+        assertFalse(viewOf(mayOffer, Side.White, Connection.Checking).offerDrawLive)
+        assertFalse(viewOf(mayOffer, Side.White, promotion = Square.of("e8")).offerDrawLive)
+        assertFalse(
+            checkNotNull(OnlineBoardView.of(state(mayOffer, Side.White), confirming = true))
+                .offerDrawLive
+        )
+        assertFalse(viewOf(offered().copy(offerDrawAvailable = true), Side.White).offerDrawLive)
+    }
+
     @Test
     fun `Resign is live only on your turn while nothing waits`() {
         assertTrue(viewOf(snapshot(), Side.White).resignLive)

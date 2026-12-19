@@ -111,6 +111,7 @@
     <string name="half_point">½ point</string>
     <string name="half_point_spoken">half a point</string>
     <string name="offer_double">Offer double</string>
+    <string name="online_offer_draw">Offer draw</string>
     <string name="online_draw_offered">%1$s offered a draw.</string>
     <string name="online_you_offered_draw">You offered a draw</string>
     <string name="take">Take</string>

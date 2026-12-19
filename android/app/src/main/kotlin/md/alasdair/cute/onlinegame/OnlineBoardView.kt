@@ -24,6 +24,11 @@ data class OnlineBoardView(
     val opponentTag: StripTag?,
     /** Resign acts only on your turn while nothing waits; otherwise it pauses in place. */
     val resignLive: Boolean,
+    /**
+     * Offer draw acts only on your turn while nothing waits and this turn's offer is unused
+     * (online-game#C51); otherwise it pauses in place.
+     */
+    val offerDrawLive: Boolean = false,
     val answers: OnlineAnswers?,
     val answersLive: Boolean,
     /** Whether a piece of yours can be selected and moved now. */
@@ -50,6 +55,7 @@ data class OnlineBoardView(
         cube = if (cube.state == CubeState.Live) cube.copy(state = CubeState.Held) else cube,
         cubeAnswers = false,
         resignLive = false,
+        offerDrawLive = false,
         answers = null,
         answersLive = false,
         canMove = false,
@@ -95,6 +101,7 @@ data class OnlineBoardView(
                     playing && position.sideToMove == seat.opponent
                 },
                 resignLive = yourMoveNow,
+                offerDrawLive = yourMoveNow && game.offerDrawAvailable,
                 answers = answers,
                 answersLive = when (answers) {
                     OnlineAnswers.Retry, is OnlineAnswers.CancelPromotion -> true

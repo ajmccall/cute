@@ -209,6 +209,8 @@ private fun PassAndPlayGame(
     val ledger = ledgerText(game.matchScore)
     GameScreenLayout(
         bottom = bottom,
+        actionLabels = listOf(R.string.agree_draw, R.string.resign, R.string.more)
+            .map { stringResource(it) },
         cube = GameCube(
             cube,
             label = cube?.let { cubeLabel(it) }.orEmpty(),

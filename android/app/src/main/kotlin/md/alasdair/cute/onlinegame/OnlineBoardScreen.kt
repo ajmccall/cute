@@ -72,6 +72,7 @@ import md.alasdair.cute.ui.theme.CuteTheme
 /** What the online board's controls do; the screen decides when each is live. */
 class OnlineActions(
     val onMove: (Move) -> Unit = {},
+    val onOfferDraw: () -> Unit = {},
     val onOfferDouble: () -> Unit = {},
     val onAnswerDouble: (take: Boolean) -> Unit = {},
     val onAnswerAutomatic: (continuePlay: Boolean) -> Unit = {},
@@ -91,8 +92,8 @@ private enum class OnlineConfirmation { Resign, LeaveMatch }
 /**
  * The online board (design: GameScreen, online; online-game, Screens and surfaces) from this
  * phone's point of view: the shared game screen with your strip at the bottom, and the band
- * below with the actions row, Resign and More, over the answer row, where everything that comes
- * to you appears. The cube is the doubling control. A move is only an intent: the board shows
+ * below with the actions row, Offer draw, Resign and More, over the answer row, where
+ * everything that comes to you appears. The cube is the doubling control. A move is only an intent: the board shows
  * the confirmed position until the service confirms it. Resign asks first over the board; More
  * opens as a sheet. The screen has its own tap safeguard (local-game#C32).
  */
@@ -156,6 +157,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val onLeaveMatch = { confirming = OnlineConfirmation.LeaveMatch }
     GameScreenLayout(
         bottom = seat,
+        actionLabels = onlineActionLabels(),
         cube = GameCube(
             view.cube,
             label = cubeLabel(view.cube, you = seat),
@@ -175,7 +177,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 OnlineBandBelow(view, actions, onCancelPromotion, onResign, onLeaveMatch, more)
             },
             actions = { columns, rowModifier ->
-                ActionsRow(view, columns, onResign, more, rowModifier)
+                ActionsRow(view, columns, actions.onOfferDraw, onResign, more, rowModifier)
             },
             answers = { columns, rowModifier ->
                 AnswerRow(view, columns, actions, onCancelPromotion, onLeaveMatch, rowModifier)
@@ -337,7 +339,7 @@ private fun OnlineBandBelow(
     more: MoreState
 ) {
     OnlineBandBelowLayout(
-        actionsRow = { ActionsRow(view, false, onResign, more) },
+        actionsRow = { ActionsRow(view, false, actions.onOfferDraw, onResign, more) },
         answers = { AnswerRow(view, false, actions, onCancelPromotion, onLeaveMatch) }
     )
 }
@@ -349,6 +351,9 @@ private fun OnlineBandBelowTemplate() = OnlineBandBelowLayout(
         ButtonGroup(
             false,
             listOf(
+                { modifier ->
+                    ActionButton(stringResource(R.string.online_offer_draw), {}, modifier)
+                },
                 { modifier -> ActionButton(stringResource(R.string.resign), {}, modifier) },
                 { modifier -> MoreButton(null, modifier) }
             )
@@ -394,16 +399,23 @@ private fun OnlineBandBelowLayout(
     }
 }
 
+/** The online game actions, in their order (online-game, Interface text: offerDraw). */
+@Composable
+private fun onlineActionLabels() =
+    listOf(R.string.online_offer_draw, R.string.resign, R.string.more).map { stringResource(it) }
+
 /**
- * The actions row (online-game#C36): Resign, live only on your turn while nothing waits and
- * otherwise paused in place, and More, always live; as [columns] of full-width buttons at the
- * largest text sizes. Resign becomes a new control whenever it changes, so a touch already on
- * it can't act on it (local-game#C32).
+ * The actions row (online-game#C36): Offer draw, live only as online-game#C51 allows, Resign,
+ * live only on your turn while nothing waits, each otherwise paused in place, and More, always
+ * live; as [columns] of full-width buttons at the largest text sizes. Offer draw sends at once.
+ * Each becomes a new control whenever it changes, so a touch already on it can't act on it
+ * (local-game#C32).
  */
 @Composable
 private fun ActionsRow(
     view: OnlineBoardView,
     columns: Boolean,
+    onOfferDraw: () -> Unit,
     onResign: () -> Unit,
     more: MoreState,
     modifier: Modifier = Modifier
@@ -412,6 +424,17 @@ private fun ActionsRow(
     ButtonGroup(
         columns,
         listOf(
+            { buttonModifier ->
+                key(view.offerDrawLive) {
+                    ActionButton(
+                        stringResource(R.string.online_offer_draw),
+                        onOfferDraw,
+                        buttonModifier,
+                        enabled = view.offerDrawLive,
+                        minHeight = minHeight
+                    )
+                }
+            },
             { buttonModifier ->
                 key(view.resignLive) {
                     ActionButton(

@@ -73,12 +73,12 @@ class OnlineGameLargeTextTest {
     @After fun cleanUp() = board.cleanUp()
 
     @Test
-    fun c35_theBandsStackBelowTheBoard_withResignAndMoreAsFullWidthButtonsUnderYourStrip() {
+    fun c35_theBandsStackBelowTheBoard_withTheGameActionsAsFullWidthButtonsUnderYourStrip() {
         launch(yourMove())
         board.awaitStatus("Your move.")
 
         assertStacked(width = rule.onRoot().fetchSemanticsNode().size.width.toFloat())
-        assertWhollyShown("Resign", "More")
+        assertWhollyShown("Offer draw", "Resign", "More")
     }
 
     @Test
@@ -146,23 +146,24 @@ class OnlineGameLargeTextTest {
 
     /**
      * The opponent's strip opens the screen, the board's whole width under it, your strip under
-     * the board, then Resign and More as full-width buttons right under it, then the band above.
+     * the board, then Offer draw, Resign and More as full-width buttons right under it, then the
+     * band above.
      */
     private fun assertStacked(width: Float) {
         val top = bounds(strip(Side.Black))
         val frame = bounds(rule.onNodeWithTag("board"))
         val bottom = bounds(strip(Side.White))
-        val resign = bounds(action("Resign"))
-        val more = bounds(action("More"))
+        val (offer, resign, more) = listOf("Offer draw", "Resign", "More").map { bounds(action(it)) }
         assertEquals("the top strip opens the screen", 0f, top.top, 1f)
         assertEquals("the board is never shrunk", width, frame.width + 2 * px(6f), 1f)
         assertTrue("your strip under the board", bottom.top >= frame.bottom)
-        assertTrue("the actions under your strip", resign.top - bottom.bottom in 0f..px(12f))
+        assertTrue("the actions under your strip", offer.top - bottom.bottom in 0f..px(12f))
         assertTrue(
             "full width, one under another",
-            more.top >= resign.bottom &&
-                abs(more.width - resign.width) < 1f &&
-                resign.width >= width - px(2 * 12f + 1f)
+            resign.top >= offer.bottom &&
+                more.top >= resign.bottom &&
+                listOf(resign, more).all { abs(it.width - offer.width) < 1f } &&
+                offer.width >= width - px(2 * 12f + 1f)
         )
         assertTrue("the band above under the actions", bounds(board.status()).top >= more.bottom)
     }
