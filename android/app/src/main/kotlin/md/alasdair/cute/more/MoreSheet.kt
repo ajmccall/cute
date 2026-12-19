@@ -1,6 +1,7 @@
 package md.alasdair.cute.more
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,10 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -219,10 +220,9 @@ fun MoreRow(
 }
 
 /**
- * A row with a switch (design: MoreSheet): Material's [Switch] restyled from the tokens, on an
- * `ink` track with a `paper` thumb, off a `paper` track with an `ink` thumb, each in an `ink`
- * border, with ON or OFF written beside it. Screen readers get one switch, the whole row, named
- * by [title], with On or Off as its state. Paused unless [enabled].
+ * A row with the design's square switch (design: MoreSheet), with ON or OFF written beside it.
+ * Screen readers get one switch, the whole row, named by [title], with On or Off as its state.
+ * Paused unless [enabled].
  */
 @Composable
 fun MoreSwitchRow(
@@ -255,29 +255,37 @@ fun MoreSwitchRow(
         ) {
             // The row's state says it: the written word is for the eye only.
             CapsLabel(state, Modifier.clearAndSetSemantics {}, color = ink)
-            // The row is the control, so the switch itself takes no taps of its own.
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                enabled = enabled,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.paper,
-                    checkedTrackColor = colors.ink,
-                    checkedBorderColor = colors.ink,
-                    uncheckedThumbColor = colors.ink,
-                    uncheckedTrackColor = colors.paper,
-                    uncheckedBorderColor = colors.ink,
-                    disabledCheckedThumbColor = colors.paper,
-                    disabledCheckedTrackColor = colors.disabledInk,
-                    disabledCheckedBorderColor = colors.disabledInk,
-                    disabledUncheckedThumbColor = colors.disabledInk,
-                    disabledUncheckedTrackColor = colors.paper,
-                    disabledUncheckedBorderColor = colors.disabledInk
-                )
-            )
+            SquareSwitch(checked, ink)
         }
     }
 }
+
+/**
+ * The design's switch, drawn only (the row is the control): 56 × 32 in a `rule-strong` [ink]
+ * border with `radius-sm` corners; on is an [ink] track with a 20 × 20 `paper` knob at the
+ * right, off a `paper` track with an [ink] knob at the left, the knob 4 inside the border.
+ * Material's Switch can't take this shape (a pill track, a round thumb), so it isn't used.
+ */
+@Composable
+private fun SquareSwitch(checked: Boolean, ink: Color) {
+    val paper = CuteTheme.colors.paper
+    val shape = RoundedCornerShape(CuteTheme.radii.sm)
+    val border = CuteTheme.borders.ruleStrong
+    Box(
+        Modifier
+            .size(SWITCH_WIDTH, SWITCH_HEIGHT)
+            .background(if (checked) ink else paper, shape)
+            .border(border, ink, shape)
+            .padding(border + CuteTheme.spacing.space1),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
+        Box(Modifier.size(SWITCH_KNOB).background(if (checked) paper else ink))
+    }
+}
+
+private val SWITCH_WIDTH = 56.dp
+private val SWITCH_HEIGHT = 32.dp
+private val SWITCH_KNOB = 20.dp
 
 /**
  * A row that only says a setting's [value], with no control (design: MoreSheet, online): its
