@@ -294,7 +294,8 @@ class OnlineGameScreenTest {
 
     /**
      * Leave match in More closes More and asks first over the board; Keep playing changes
-     * nothing. Once the match is over More has no This match (online-game#C37, C47).
+     * nothing. It pauses while disconnected, and once the match is over More has no This match
+     * (online-game#C37, C38, C47).
      */
     @Test
     fun c37_c47_leaveMatchInMoreAsksFirstOverTheBoard_andIsGoneAtMatchOver() {
@@ -314,6 +315,12 @@ class OnlineGameScreenTest {
         inSheet("Leave match").performClick()
         rule.onNodeWithTag("confirm-action").performClick()
         rule.runOnIdle { assertEquals(listOf("leave"), calls.toList()) }
+
+        // Paused while the connection can't confirm it, as the game actions are (C38).
+        show(theirMove().copy(connection = Connection.Disconnected))
+        rule.onNodeWithText("More").performClick()
+        inSheet("Leave match").assertIsNotEnabled()
+        rule.onNodeWithText("Done").performClick()
 
         show(matchWon())
         rule.onNodeWithText("More").performClick()

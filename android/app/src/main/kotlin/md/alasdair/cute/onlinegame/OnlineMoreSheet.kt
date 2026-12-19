@@ -13,10 +13,15 @@ import md.alasdair.cute.ui.theme.CuteTheme
 /**
  * More on the online board (design: MoreSheet, 5.6; online-game#C37): Settings, with Automatic
  * doubles shown as always on, with no switch; This match, with Leave match, which asks first,
- * while there is an [onLeaveMatch] (while the match isn't over); then Help, with About.
+ * while there is an [onLeaveMatch] (while the match isn't over), paused unless
+ * [leaveMatchEnabled]; then Help, with About.
  */
 @Composable
-internal fun OnlineMoreSheet(onLeaveMatch: (() -> Unit)?, onDone: () -> Unit) {
+internal fun OnlineMoreSheet(
+    onLeaveMatch: (() -> Unit)?,
+    leaveMatchEnabled: Boolean,
+    onDone: () -> Unit
+) {
     MoreSheet(onDone) {
         MoreSection(stringResource(R.string.settings)) {
             MoreValueRow(
@@ -30,6 +35,7 @@ internal fun OnlineMoreSheet(onLeaveMatch: (() -> Unit)?, onDone: () -> Unit) {
                 MoreRow(
                     stringResource(R.string.online_leave_match),
                     description = stringResource(R.string.online_leave_match_description),
+                    enabled = leaveMatchEnabled,
                     onClick = onLeaveMatch
                 )
             }
@@ -40,5 +46,5 @@ internal fun OnlineMoreSheet(onLeaveMatch: (() -> Unit)?, onDone: () -> Unit) {
 @Preview
 @Composable
 private fun OnlineMoreSheetPreview() {
-    CuteTheme { OnlineMoreSheet(onLeaveMatch = {}, onDone = {}) }
+    CuteTheme { OnlineMoreSheet(onLeaveMatch = {}, leaveMatchEnabled = true, onDone = {}) }
 }

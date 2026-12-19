@@ -299,6 +299,8 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 more.close()
                 onLeaveMatch()
             }.takeIf { game.canLeaveMatch },
+            // It asks first only while the connection can confirm it.
+            leaveMatchEnabled = current,
             onDone = more::done
         )
     }
