@@ -297,4 +297,14 @@ interface GameRepository {
 
     /** Replaces the saved game with [record], whole or not at all. Throws when it can't. */
     suspend fun save(record: GameRecord)
+
+    /**
+     * Remembers, for as long as the app runs, that [record] is the game just after a take, so
+     * the board can say who took until the next move, through Home and back; null forgets it.
+     * Not saved: a relaunch doesn't say it.
+     */
+    fun rememberTake(record: GameRecord?) = Unit
+
+    /** The game [rememberTake] last remembered, if any. */
+    fun rememberedTake(): GameRecord? = null
 }

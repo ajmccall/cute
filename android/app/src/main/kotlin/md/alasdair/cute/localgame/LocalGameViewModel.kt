@@ -231,10 +231,15 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
      * caller first checks that the save status allows it.
      */
     private fun save(record: GameRecord) {
+        // A pending offer answered with the game going on is a take.
+        val took = _uiState.value.game?.cube?.pending == true &&
+            !record.cube.pending &&
+            record.result == null
         _uiState.update { it.saving() }
         viewModelScope.launch {
             val saved = try {
                 repository.save(record)
+                repository.rememberTake(record.takeIf { took })
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -247,14 +252,7 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
                     selection = null,
                     destinations = emptySet(),
                     saveStatus = if (saved) SaveStatus.Idle else SaveStatus.GameNotSaved(record),
-                    // A pending offer answered with the game going on is a take.
-                    took = if (saved) {
-                        it.game?.cube?.pending == true &&
-                            !record.cube.pending &&
-                            record.result == null
-                    } else {
-                        it.took
-                    }
+                    took = if (saved) took else it.took
                 )
             }
         }
@@ -282,7 +280,9 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
                     it.copy(
                         saveStatus = SaveStatus.Idle,
                         game = game,
-                        automaticDoubles = automaticDoubles
+                        automaticDoubles = automaticDoubles,
+                        // Who took is said until the next move, through Home and back.
+                        took = repository.rememberedTake() == game
                     )
                 }
             } catch (e: CancellationException) {

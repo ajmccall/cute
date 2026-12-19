@@ -28,6 +28,14 @@ class FileGameRepository @Inject constructor(
 
     private val settingsFile get() = File(file.parentFile, "automatic-doubles.txt")
 
+    @Volatile private var take: GameRecord? = null
+
+    override fun rememberTake(record: GameRecord?) {
+        take = record
+    }
+
+    override fun rememberedTake(): GameRecord? = take
+
     override suspend fun loadAutomaticDoubles(): Boolean = withContext(ioDispatcher) {
         if (Files.notExists(settingsFile.toPath())) {
             false

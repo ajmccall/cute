@@ -436,7 +436,10 @@ class OnlineBoardViewTest {
         val declined = snapshot().copy(offerDrawAvailable = false)
 
         assertEquals(
-            OnlineAbove(headline = OnlineHeadline.YourMove, lines = listOf(OnlineLine.DrawDeclined)),
+            OnlineAbove(
+                headline = OnlineHeadline.YourMove,
+                lines = listOf(OnlineLine.DrawDeclined)
+            ),
             aboveOf(declined, Side.White)
         )
         assertEquals(
@@ -501,7 +504,7 @@ class OnlineBoardViewTest {
     }
 
     @Test
-    fun `an unconfirmed action says Checking your action and Not confirmed, and marks its square`() {
+    fun `an unconfirmed action says Checking your action, Not confirmed, and marks its square`() {
         val move = Move(Square.of("e2"), Square.of("e4"))
         val view = checkNotNull(
             OnlineBoardView.of(

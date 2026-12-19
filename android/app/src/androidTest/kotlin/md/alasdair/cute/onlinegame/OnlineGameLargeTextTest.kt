@@ -214,7 +214,9 @@ class OnlineGameLargeTextTest {
         val top = bounds(strip(Side.Black))
         val frame = bounds(rule.onNodeWithTag("board"))
         val bottom = bounds(strip(Side.White))
-        val (offer, resign, more) = listOf("Offer draw", "Resign", "More").map { bounds(action(it)) }
+        val (offer, resign, more) = listOf("Offer draw", "Resign", "More").map {
+            bounds(action(it))
+        }
         assertEquals("the top strip opens the screen", 0f, top.top, 1f)
         assertEquals("the board is never shrunk", width, frame.width + 2 * px(6f), 1f)
         assertTrue("your strip under the board", bottom.top >= frame.bottom)

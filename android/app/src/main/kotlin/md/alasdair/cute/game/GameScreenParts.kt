@@ -494,7 +494,8 @@ private val promotionChoices = listOf(
 )
 
 /** The name of a promotion piece [type], as the promotion choice labels it. */
-internal fun promotionName(type: PieceType): Int = promotionChoices.first { it.first == type }.second
+internal fun promotionName(type: PieceType): Int =
+    promotionChoices.first { it.first == type }.second
 
 @Preview(widthDp = 360)
 @Composable

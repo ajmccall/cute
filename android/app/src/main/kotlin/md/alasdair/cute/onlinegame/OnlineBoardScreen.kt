@@ -46,8 +46,8 @@ import md.alasdair.cute.game.MoreState
 import md.alasdair.cute.game.NextStepButton
 import md.alasdair.cute.game.PromotionChoice
 import md.alasdair.cute.game.answerButtons
-import md.alasdair.cute.game.bareTotal
 import md.alasdair.cute.game.automaticAnswers
+import md.alasdair.cute.game.bareTotal
 import md.alasdair.cute.game.boardSummary
 import md.alasdair.cute.game.cancelPromotionButtons
 import md.alasdair.cute.game.cubeControls
