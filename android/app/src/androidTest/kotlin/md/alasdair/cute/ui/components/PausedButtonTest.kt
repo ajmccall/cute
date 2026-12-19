@@ -96,10 +96,9 @@ class PausedButtonTest {
 
     private fun Color.sum() = red + green + blue
 
-    private fun Color.isClose(other: Color) =
-        abs(red - other.red) < CLOSE &&
-            abs(green - other.green) < CLOSE &&
-            abs(blue - other.blue) < CLOSE
+    private fun Color.isClose(other: Color) = abs(red - other.red) < CLOSE &&
+        abs(green - other.green) < CLOSE &&
+        abs(blue - other.blue) < CLOSE
 
     private fun assertClose(message: String, expected: Color, actual: Color) =
         assertTrue("$message: expected $expected, was $actual", actual.isClose(expected))
