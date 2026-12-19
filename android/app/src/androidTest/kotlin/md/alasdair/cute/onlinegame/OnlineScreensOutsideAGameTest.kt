@@ -145,9 +145,13 @@ class OnlineScreensOutsideAGameTest {
         val strip = rule.onNode(hasContentDescription(name), useUnmergedTree = true)
         val layout = strip.textLayout()
         layout.assertWhollyShown(layout.layoutInput.text.text)
-        // At 200% on a small phone the strip, which keeps room for the cube, may need a third.
-        assertTrue("$name wraps", layout.lineCount >= 2)
-        assertTrue(strip.bottom() <= rule.onNodeWithTag("board").getBoundsInRoot().top)
+        assertEquals("$name wraps onto the strip's second line", 2, layout.lineCount)
+        // The match total starts the strip's second line, so the name has the first to itself.
+        val score = rule.onNodeWithTag("score-Black", useUnmergedTree = true)
+        val captures = rule.onNodeWithTag("captures-Black", useUnmergedTree = true)
+        assertTrue(score.top() >= strip.bottom())
+        assertTrue(score.getBoundsInRoot().left <= captures.getBoundsInRoot().left)
+        assertTrue(score.bottom() <= rule.onNodeWithTag("board").getBoundsInRoot().top)
     }
 
     @Test fun signedInEntryHasOneHeadlineTheAccountActionsAndJoinGameAtTheBottom() {
