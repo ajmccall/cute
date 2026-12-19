@@ -39,8 +39,10 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// A queue request rejected because the recipient declined first, while this seat can still move normally.
     private(set) var queueMoveTooLate = false
 
+    /// `previous` is this phone's earlier copy of the same match, read again on return to Online play: the new copy
+    /// keeps the take it saw, until the next move (online-game#C10).
     init(service: OnlineService, matchID: String, playerToken: String, pendingStore: any OnlinePendingStore,
-         initialReply: OnlineGameReply? = nil, hasUnresolvedAction: Bool = false,
+         initialReply: OnlineGameReply? = nil, previous: OnlineGame? = nil, hasUnresolvedAction: Bool = false,
          onInvalidCredential: (@MainActor () -> Void)? = nil,
          onRemoved: (@MainActor (String?) -> Void)? = nil) {
         self.service = service
@@ -51,6 +53,11 @@ enum OnlineAutomaticAnswer: String, Sendable {
         self.onInvalidCredential = onInvalidCredential
         self.onRemoved = onRemoved
         if let initialReply { try? accept(initialReply) }
+        if let previous, previous.id == matchID, let earlier = previous.reply?.game, let now = reply?.game {
+            // As if the earlier copy had read this reply: its take stays until the position changes.
+            took = previous.took
+            noteTake(from: earlier, to: now)
+        }
     }
 
     var position: Position? { reply?.game.position }

@@ -25,13 +25,8 @@ extension LocalGame {
     /// winner to 15.
     var resignQuestion: ConfirmationContent {
         let loser = position.sideToMove
-        let winner = loser.opponent
-        let stake = self.stake ?? 1
-        return ConfirmationContent(
-            eyebrow: BoardText.resignEyebrow, question: BoardText.confirmResign(loser),
-            consequence: BoardText.resignConsequence(winner: winner, stake: stake,
-                                                     endsMatch: matchScore[winner] + Points(stake) >= MatchScore.target),
-            action: BoardText.resignEyebrow)
+        return .resignation(by: loser, stake: stake ?? 1, winnerTotal: matchScore[loser.opponent],
+                            target: MatchScore.target)
     }
 
     /// The band below's one row: the game actions, or what replaces them (local-game#C31).

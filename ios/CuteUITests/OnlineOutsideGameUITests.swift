@@ -222,11 +222,13 @@ final class OnlineOutsideGameUITests: XCTestCase {
         let resume = app.buttons["Resume online match"]
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         attach("1.4-resume-AX5-top")
-        try OutsideGame(app).auditColumn()
+        let audit = OutsideGame(app).columnAudit()
+        try audit.pass()
         OutsideGame(app).scroll(to: resume)
         XCTAssertLessThanOrEqual(resume.frame.maxY, OutsideGame(app).window.frame.maxY, "the column scrolls to its button")
         XCTAssertTrue(resume.isHittable)
-        try OutsideGame(app).auditColumn()
+        try audit.pass()
+        try audit.requireComplete()
         attach("1.4-resume-AX5-scrolled")
         resume.tap()
         XCTAssertTrue(app.buttons["square-a8"].waitForExistence(timeout: 10), "Resume online match opens the board")
@@ -260,19 +262,31 @@ final class OnlineOutsideGameUITests: XCTestCase {
         XCTAssertEqual(finished.staticTexts["strip-white"].label, "You, White, 1 point")
     }
 
-    /// online-game#C32: a name too long for the strip's first line wraps onto its second, never cut short.
+    /// online-game#C32: a name too long for the strip's first line wraps onto its second, never cut short. At
+    /// Accessibility M that is two lines; at the largest size, where a line of the strip holds fewer than a dozen of
+    /// the name's capitals beside the cube's place, "Bartholomew Fitzroy- is Black" runs on to further lines, still
+    /// whole and above the board.
     @MainActor func testLongOpponentNameWrapsOntoTheStripsSecondLine() throws {
         let name = "Bartholomew Fitzroy-"
-        let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing", names: ["white": "Ada", "black": name])])],
-                         textSize: "UICTContentSizeCategoryAccessibilityM")
-        app.buttons["Resume online match"].tap()
-        let opponent = app.staticTexts["strip-black"], you = app.staticTexts["strip-white"]
-        XCTAssertTrue(opponent.waitForExistence(timeout: 10))
-        XCTAssertEqual(opponent.label, "\(name) is Black, 0 points")
-        XCTAssertGreaterThan(opponent.frame.height, you.frame.height * 1.8, "the name wraps onto a second line")
-        XCTAssertLessThan(opponent.frame.height, you.frame.height * 2.5, "two lines, not more")
-        XCTAssertLessThan(opponent.frame.maxY, app.buttons["square-a8"].frame.minY)
-        attach("online-game-C32-board-long-name")
+        for (size, capture) in [("UICTContentSizeCategoryAccessibilityM", "online-game-C32-board-long-name"),
+                                ("UICTContentSizeCategoryAccessibilityXXXL", "online-game-C32-board-long-name-largest")] {
+            let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing", names: ["white": "Ada", "black": name])])],
+                             textSize: size)
+            app.buttons["Resume online match"].tap()
+            let opponent = app.staticTexts["strip-black"], you = app.staticTexts["strip-white"]
+            XCTAssertTrue(opponent.waitForExistence(timeout: 10), size)
+            XCTAssertEqual(opponent.label, "\(name) is Black, 0 points", size)
+            XCTAssertGreaterThan(opponent.frame.height, you.frame.height * 1.8, "the name wraps onto a second line at \(size)")
+            if size.hasSuffix("AccessibilityM") {
+                XCTAssertLessThan(opponent.frame.height, you.frame.height * 2.5, "two lines, not more, at \(size)")
+            }
+            XCTAssertLessThanOrEqual(opponent.frame.maxX, app.windows.firstMatch.frame.maxX, size)
+            XCTAssertLessThan(opponent.frame.maxY, app.buttons["square-a8"].frame.minY, size)
+            // Never cut short: no text on the screen is clipped.
+            try app.performAccessibilityAudit(for: .textClipped)
+            attach(capture)
+            app.terminate()
+        }
     }
 
     // MARK: Helpers
@@ -337,26 +351,8 @@ struct OutsideGame {
     func scroll(to element: XCUIElement) {
         for _ in 0..<8 where element.frame.maxY > window.frame.maxY { app.swipeUp() }
     }
-    /// Audits a column taller than the screen, at the largest text. Text under the navigation bar or past the
-    /// screen's lower edge, wholly or part way, is reported clipped, and its contrast is measured against the bar or
-    /// past the edge; only those two, on text not wholly between the bar and the edge when the audit starts, are
-    /// ignored. The audit reports such text where it brings it into view, not where it was, so it is known by its
-    /// identifier and label. The caller audits again with the column scrolled, so that text is audited whole in one
-    /// of the two passes. Every other issue fails the test.
-    func auditColumn() throws {
-        let top = bar.frame.maxY, bottom = window.frame.maxY
-        let crossing = Set(app.staticTexts.allElementsBoundByIndex.filter {
-            $0.frame.minY < top || $0.frame.maxY > bottom
-        }.map { "\($0.identifier)|\($0.label)" })
-        try app.performAccessibilityAudit { issue in
-            if issue.auditType == .textClipped || issue.auditType == .contrast,
-               let element = issue.element, crossing.contains("\(element.identifier)|\(element.label)") {
-                return true
-            }
-            print("Accessibility audit issue: \(issue.compactDescription) on \(issue.element?.debugDescription ?? "no element")")
-            return false
-        }
-    }
+    /// Audits a column taller than the screen, at the largest text, in passes with the column scrolled between them.
+    func columnAudit() -> ColumnAudit { ColumnAudit(self) }
     /// Taps a bottom button once the keyboard, if it is coming up, has finished pushing the button above it. The
     /// buttons rise with the keyboard; a tap during that rise would land on the keyboard.
     func tapClearOfKeyboard(_ button: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
@@ -374,5 +370,54 @@ struct OutsideGame {
     /// The white notice for a request that may not have arrived.
     func notice(_ text: String) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label == %@ AND identifier == %@", text, "notice")).firstMatch
+    }
+}
+
+/// Audits a column taller than the screen, at the largest text, in passes with the column scrolled between them. Text
+/// under the navigation bar or past the screen's lower edge, wholly or part way, is reported clipped, and its contrast
+/// is measured against the bar or past the edge; only those two, on text not wholly between the bar and the edge when
+/// a pass starts, are let through. The audit reports such text where it brings it into view, not where it was, so it
+/// is known by its identifier and label. Text let through is owed a pass that audits it wholly on screen, before or
+/// after, and `requireComplete()` fails while any is unpaid. Every other issue fails the test.
+@MainActor
+final class ColumnAudit {
+    private let screen: OutsideGame
+    private var ledger = ColumnAuditLedger<String>()
+
+    init(_ screen: OutsideGame) {
+        self.screen = screen
+    }
+
+    func pass() throws {
+        let app = screen.app
+        let top = screen.bar.frame.maxY, bottom = screen.window.frame.maxY
+        var whole = Set<String>(), crossing = Set<String>()
+        for text in app.staticTexts.allElementsBoundByIndex {
+            let identity = "\(text.identifier)|\(text.label)"
+            if text.frame.minY >= top && text.frame.maxY <= bottom {
+                whole.insert(identity)
+            } else {
+                crossing.insert(identity)
+            }
+        }
+        var letThrough = Set<String>()
+        try app.performAccessibilityAudit { issue in
+            if issue.auditType == .textClipped || issue.auditType == .contrast, let element = issue.element {
+                let identity = "\(element.identifier)|\(element.label)"
+                if crossing.contains(identity) {
+                    letThrough.insert(identity)
+                    return true
+                }
+            }
+            print("Accessibility audit issue: \(issue.compactDescription) on \(issue.element?.debugDescription ?? "no element")")
+            return false
+        }
+        ledger.recordPass(whollyOnScreen: whole, letThrough: letThrough)
+    }
+
+    /// Every text let through has been audited wholly on screen in one of the passes.
+    func requireComplete(file: StaticString = #filePath, line: UInt = #line) throws {
+        XCTAssertEqual(ledger.unpaid, [], "let through off screen, never audited wholly on screen", file: file, line: line)
+        try ledger.requireComplete()
     }
 }

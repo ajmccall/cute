@@ -119,7 +119,7 @@ final class OnlineDrawUITests: XCTestCase {
         board.attachScreenshot(named: "online-game-C52-C58-recipient-answer", to: self)
 
         accept.tap()
-        board.expectStatus("Game over. Draw: half a point each. Draw agreed. Ada not ready. Grace not ready.")
+        board.expectStatus("Game over. Draw: half a point each. Draw agreed. Ada not ready, Grace not ready.")
         board.expectLabel(of: board.strip("black"), "You, Black, half a point", "your strip")
         board.expectLabel(of: board.strip("white"), "Ada is White, half a point", "the opponent's strip")
         XCTAssertTrue(board.app.buttons["Next game"].exists)

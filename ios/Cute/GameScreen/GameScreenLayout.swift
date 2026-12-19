@@ -24,7 +24,7 @@ struct GameScreenLayout<Above: View, Strip: View, Board: View, Below: View, Acti
     @ViewBuilder let answers: () -> Answers
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// The heights the bands and the board need at a screen and text size, measured while laid out round the board.
+    /// The heights the bands and the board need at a width and text size, measured while laid out round the board.
     @State private var measured = Measured()
     /// Stacked, the tallest the band above and the answers under it have been on this screen and at this text size.
     @State private var tail = Tail()
@@ -34,17 +34,26 @@ struct GameScreenLayout<Above: View, Strip: View, Board: View, Below: View, Acti
         var height: CGFloat = 0
     }
 
+    /// The parts' heights depend on the width and the text size, never on the screen's height, so a screen that
+    /// changes height, as when its navigation bar arrives after the first layout, is judged by the same heights.
     private struct Measured: Equatable {
-        var screen: Screen?
+        var content: Content?
         var above: CGFloat = 0
         var group: CGFloat = 0
         var below: CGFloat = 0
+    }
+
+    private struct Content: Equatable {
+        let width: CGFloat
+        let textSize: DynamicTypeSize
     }
 
     private struct Screen: Equatable {
         let size: CGSize
         let bottomSafeArea: CGFloat
         let textSize: DynamicTypeSize
+
+        var content: Content { Content(width: size.width, textSize: textSize) }
     }
 
     var body: some View {
@@ -66,7 +75,7 @@ struct GameScreenLayout<Above: View, Strip: View, Board: View, Below: View, Acti
     /// count the safe area under it, as the design's band below does (Layout specification: its 158 or 112 include
     /// the 34 safe bottom). Until they have been measured there, they are laid out round the board to measure them.
     private func stacks(on screen: Screen) -> Bool {
-        guard measured.screen == screen else { return false }
+        guard measured.content == screen.content else { return false }
         return measured.above + measured.group + measured.below > screen.size.height + screen.bottomSafeArea + 0.5
     }
 
@@ -112,8 +121,9 @@ struct GameScreenLayout<Above: View, Strip: View, Board: View, Below: View, Acti
     }
 
     private func measure(_ part: WritableKeyPath<Measured, CGFloat>, _ height: CGFloat, on screen: Screen) {
-        // A part whose height doesn't change on a new screen keeps the height it had, and isn't measured again.
-        measured.screen = screen
+        // A part whose height doesn't change at a new width or text size keeps the height it had, and isn't
+        // measured again.
+        measured.content = screen.content
         measured[keyPath: part] = height
     }
 

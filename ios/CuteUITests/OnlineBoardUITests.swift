@@ -224,6 +224,29 @@ final class OnlineBoardUITests: XCTestCase {
         try board.auditAccessibility()
     }
 
+    /// The take stays under the turn through Back to Online play, Back to Home and Resume (it lasts until the next
+    /// move): going back reads the game again from the service, which doesn't say who last took.
+    @MainActor func testYouTookStaysThroughBackHomeAndResume() throws {
+        let board = BoardRobot()
+        let offered = try BoardRobot.onlineGame(seat: "black", Self.offeredBy("white"))
+        let taken = try BoardRobot.onlineGame(seat: "black", [
+            "revision": 3, "stake": 2, "nextDoubler": "black", "legalMoves": [[String: String]](),
+        ])
+        try board.launchOnline(offered, action: taken)
+        board.expectStatus("White doubles to 2.")
+        board.doubleTapCube()
+        board.expectStatus("White to move. You took 2.")
+        let app = board.app
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: BoardRobot.settleTimeout))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.staticTexts["Online play"].waitForExistence(timeout: BoardRobot.settleTimeout))
+        app.staticTexts["Online play"].tap()
+        app.buttons["Resume online match"].tap()
+        board.expectStatus("White to move. You took 2.")
+        try board.auditAccessibility()
+    }
+
     @MainActor func testTheOfferersPhoneSeesTheTakeOnItsNextRefresh() throws {
         let board = BoardRobot()
         let taken = try BoardRobot.onlineGame(["revision": 3, "stake": 2, "nextDoubler": "black"])
@@ -247,7 +270,7 @@ final class OnlineBoardUITests: XCTestCase {
         try board.launchOnline(offered, action: declined)
         board.expectStatus("White doubles to 8.")
         board.dragCube(to: board.strip("White"))
-        board.expectStatus("Game over. White wins 4 points. You declined the double. Ada not ready. Grace not ready.")
+        board.expectStatus("Game over. White wins 4 points. You declined the double. Ada not ready, Grace not ready.")
         board.expectCube("Final stake 4, to White.")
         XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
         board.expectHaptics(1)
@@ -264,7 +287,7 @@ final class OnlineBoardUITests: XCTestCase {
             "stake": 4, "legalMoves": [[String: String]](),
             "result": ["winner": "white", "reason": "doubleDeclined", "awardHalfPoints": ["white": 8, "black": 0]],
         ]), award: ["white": 8, "black": 0]))
-        board.expectStatus("Game over. You win 4 points. Black declined your double. Grace not ready. Ada not ready.")
+        board.expectStatus("Game over. You win 4 points. Black declined your double. Grace not ready, Ada not ready.")
         board.expectCube("Final stake 4, to you.")
         XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
         board.attachScreenshot(named: "5.2-result-double-declined-white", to: self)
@@ -354,7 +377,7 @@ final class OnlineBoardUITests: XCTestCase {
             "fen": "4k3/8/8/8/8/8/8/4K3 w - - 0 1", "legalMoves": [[String: String]](),
             "result": ["winner": NSNull(), "reason": "insufficientMaterial", "awardHalfPoints": ["white": 1, "black": 1]],
         ]), award: ["white": 1, "black": 1]))
-        board.expectStatus("Game over. Draw: half a point each. Insufficient material. Grace not ready. Ada not ready.")
+        board.expectStatus("Game over. Draw: half a point each. Insufficient material. Grace not ready, Ada not ready.")
         board.expectText("strip-black", "Grace is Black, half a point")
         board.expectText("strip-white", "You, White, half a point")
         board.expectText("captures-white", "Captured by White: none")
