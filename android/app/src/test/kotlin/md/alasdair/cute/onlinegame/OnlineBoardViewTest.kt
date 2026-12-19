@@ -355,7 +355,7 @@ class OnlineBoardViewTest {
     }
 
     @Test
-    fun `an unconfirmed action says Checking your action and Not confirmed, and marks where it goes`() {
+    fun `an unconfirmed action says Checking your action and Not confirmed, and marks its square`() {
         val move = Move(Square.of("e2"), Square.of("e4"))
         val view = checkNotNull(
             OnlineBoardView.of(
