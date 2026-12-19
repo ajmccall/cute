@@ -36,6 +36,9 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youQueued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
@@ -139,8 +142,66 @@ class OnlineGameLargeTextTest {
             "Automatic doubles",
             "Always on in online games.",
             "ALWAYS ON",
+            "THIS MATCH",
+            "Leave match",
+            "Asks first. You lose the match.",
             "About Chess Up to 11",
             within = hasAnyAncestor(hasTestTag("more"))
+        )
+    }
+
+    /**
+     * A draw offer to answer, on a short phone: nothing moves, the offer is read first and
+     * Accept draw and Decline draw, with what each earns, are wholly shown (online-game#C58).
+     */
+    @Test
+    fun c58_onAShortPhone_aDrawOfferAndItsAnswersAreWhollyShown() {
+        launch(theirMove(), SHORT_PHONE)
+        val before = place()
+
+        show(theyOfferedDraw())
+        board.awaitStatus(
+            "Black offered a draw. Accept draw: draw: half a point each. Decline draw: play on."
+        )
+
+        assertEquals("nothing moves or scrolls", before, place())
+        board.status().assert(readFirst())
+        assertWhollyShown("Black offered a draw.", within = hasAnyAncestor(hasTestTag("status")))
+        assertWhollyShown(
+            "Accept draw",
+            "Draw: ½ point each",
+            "Decline draw",
+            "Play on",
+            "Offer draw"
+        )
+    }
+
+    /**
+     * The offerer's waiting status and own queued move, and the Queue move confirmation, are
+     * wholly shown at the largest text (online-game#C58).
+     */
+    @Test
+    fun c58_theQueueMoveConfirmationAndTheQueuedMoveAreWhollyShown() {
+        launch(youOfferedDraw(), SHORT_PHONE)
+        board.square("e2").performScrollTo().performClick()
+        board.square("e4").performClick()
+        assertWhollyShown(
+            "Queue e2 to e4?",
+            "It will play if your opponent declines the draw. You can’t change it after queuing.",
+            "Queue move",
+            "Cancel",
+            within = hasAnyAncestor(hasTestTag("confirmation"))
+        )
+        rule.onNodeWithTag("keep-playing").performScrollTo().performClick()
+
+        show(youQueued())
+        board.awaitStatus("Waiting for Black. You offered a draw. Move queued: g1 to f3.")
+        assertWhollyShown(
+            "Waiting for Black",
+            // Captions are shown in capitals.
+            "YOU OFFERED A DRAW",
+            "MOVE QUEUED: G1 TO F3.",
+            within = hasAnyAncestor(hasTestTag("status"))
         )
     }
 
