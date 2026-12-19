@@ -32,6 +32,9 @@ class HomePreservationTest {
 
     @After fun cleanUp() = board.cleanUp()
 
+    /** The app's one repository, as Hilt keeps it, for the whole of each test. */
+    private val repository by lazy { FileGameRepository(board.gameFile, Dispatchers.IO) }
+
     private fun launch() {
         board.enableAccessibilityChecks()
         rule.setContent {
@@ -39,11 +42,7 @@ class HomePreservationTest {
                 CuteNavigation(
                     local = {
                         BoardRoute(
-                            viewModel = remember {
-                                LocalGameViewModel(
-                                    FileGameRepository(board.gameFile, Dispatchers.IO)
-                                )
-                            },
+                            viewModel = remember { LocalGameViewModel(repository) },
                             onHome = {}
                         )
                     },
@@ -157,6 +156,27 @@ class HomePreservationTest {
         rule.onNodeWithText("Take").assertExists()
         rule.onNodeWithText("Decline").assertExists()
         rule.onNodeWithTag("matchScore").assertTextEquals("Match to 15 · White 0 · Black 0")
+    }
+
+    /** "{taker} took {stake}" stays under the turn through Home and back, until the next move. */
+    @Test fun tookCaptionSurvivesHomeUntilTheNextMove() {
+        launch()
+        choose("Pass-and-play")
+        board.awaitText("White to move")
+        board.offer()
+        board.awaitText("White doubles to 2.")
+        choose("Take")
+        board.awaitStatus("White to move. Black took 2.")
+
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        visitOtherMode()
+        board.awaitStatus("White to move. Black took 2.")
+
+        board.tap("e2", "e4")
+        board.awaitStatus("Black to move.")
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        choose("Pass-and-play")
+        board.awaitStatus("Black to move.")
     }
 
     @Test fun unreadableSaveStillFailsSafelyAfterHomeRoundTrip() {

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -66,10 +67,15 @@ class OnlineAutomaticBoardTest {
         )
         board.assertCubeAction("Offer double", present = false)
         rule.onNodeWithText("Resign").assertIsNotEnabled()
+        rule.onNodeWithText("Offer draw").assertIsNotEnabled()
         // No move is legal while the decision waits, so TalkBack is told no turn.
         rule.onNodeWithText("Black to move").assertDoesNotExist()
         rule.onNodeWithText("Join another match").assertDoesNotExist()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
+        // Leave match stays in More while the decision waits (online-game#C47).
+        rule.onNodeWithText("More").assertIsEnabled().performClick()
+        rule.onNode(hasText("Leave match") and hasAnyAncestor(hasTestTag("more")))
+            .assertIsEnabled()
     }
 
     @Test
@@ -141,8 +147,10 @@ class OnlineAutomaticBoardTest {
     @Test
     fun bothContinuingShowsTheRaisedStakeOnTheResumedBoard() {
         val continued = automatic().also { it.getJSONObject("game").put("seat", "black") }
+        // Black's turn's draw offer is unused, as the service says once play resumes.
         continued.getJSONObject("game").put("state", "playing").put("stake", 2)
             .put("revision", 13).put("pendingAutomatic", JSONObject.NULL)
+            .put("offerDrawAvailable", true)
             .put(
                 "legalMoves",
                 org.json.JSONArray().put(JSONObject().put("from", "e7").put("to", "e5"))
@@ -187,7 +195,8 @@ class OnlineAutomaticBoardTest {
         show(stopped.withFirstGameAward().toString())
 
         board.awaitStatus(
-            "Game over. White wins 1 point. Automatic double: you stopped, White continued."
+            "Game over. White wins 1 point. Automatic double: you stopped, White continued. " +
+                "Ada not ready, Grace not ready."
         )
         board.cube().assertContentDescriptionEquals("Final stake 1, to White.")
         board.assertCubeAction("Offer double", present = false)
@@ -218,7 +227,8 @@ class OnlineAutomaticBoardTest {
 
         // One heading says the result and speaks the award, with the half in words (rule 8.4).
         board.awaitStatus(
-            "Game over. Draw: half a point each. Automatic double: you both stopped."
+            "Game over. Draw: half a point each. Automatic double: you both stopped. " +
+                "Ada not ready, Grace not ready."
         )
         board.status().assertTextEquals("Draw: ½ point each")
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()

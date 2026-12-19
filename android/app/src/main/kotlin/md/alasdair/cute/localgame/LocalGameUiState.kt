@@ -20,7 +20,7 @@ data class LocalGameUiState(
     val confirmation: Confirmation? = null,
     /**
      * Whether the last committed change was a take, so the band above tells it until the next
-     * move. Not saved: it follows the take on this board only.
+     * move, through Home and back. Not saved: a relaunch doesn't tell it.
      */
     val took: Boolean = false
 ) {

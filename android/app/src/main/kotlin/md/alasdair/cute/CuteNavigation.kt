@@ -21,6 +21,7 @@ import kotlinx.serialization.Serializable
 import md.alasdair.cute.ui.components.CuteTopAppBar
 import md.alasdair.cute.ui.components.LocalTopBarSlot
 import md.alasdair.cute.ui.components.TopBarSlot
+import md.alasdair.cute.ui.components.TopBarTitleText
 import md.alasdair.cute.ui.theme.CuteTheme
 
 @Serializable private data object Home : NavKey
@@ -89,7 +90,7 @@ fun CuteNavigation(
 
 /**
  * A destination below Home, under the app's top bar with its up arrow (home#C12). Its content
- * can put [TopBarActions] at the bar's end.
+ * can give the bar a [TopBarTitle] and put [TopBarActions] at its end.
  */
 @Composable
 internal fun DestinationWithUp(
@@ -100,7 +101,13 @@ internal fun DestinationWithUp(
     val slot = remember { TopBarSlot() }
     Scaffold(
         modifier = modifier,
-        topBar = { CuteTopAppBar(onUp = onUp, actions = { slot.actions?.invoke(this) }) }
+        topBar = {
+            CuteTopAppBar(
+                onUp = onUp,
+                title = { slot.title?.let { TopBarTitleText(it) } },
+                actions = { slot.actions?.invoke(this) }
+            )
+        }
     ) { innerPadding ->
         Box(Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)) {
             CompositionLocalProvider(LocalTopBarSlot provides slot) { content() }

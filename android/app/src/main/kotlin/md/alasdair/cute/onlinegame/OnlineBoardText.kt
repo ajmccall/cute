@@ -4,12 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
 import md.alasdair.cute.game.BandAboveText
 import md.alasdair.cute.game.Spoken
 import md.alasdair.cute.game.plain
 import md.alasdair.cute.game.points
 import md.alasdair.cute.game.pointsTotal
+import md.alasdair.cute.game.promotionName
 import md.alasdair.cute.game.sideName
 
 /*
@@ -23,6 +27,7 @@ import md.alasdair.cute.game.sideName
 internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
     val opponent = sideName(seat.opponent)
     val captions = mutableListOf<String>()
+    val underReason = mutableListOf<Spoken>()
     var reason: Spoken? = null
     above.lines.forEach { line ->
         when (line) {
@@ -38,11 +43,17 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
             OnlineLine.BothContinued -> captions += stringResource(R.string.online_both_continued)
             OnlineLine.YouOfferedDraw ->
                 captions += stringResource(R.string.online_you_offered_draw)
+            is OnlineLine.QueuedMove ->
+                captions += stringResource(R.string.online_queued_move, moveText(line.move))
+            OnlineLine.DrawDeclined -> captions += stringResource(R.string.online_draw_declined)
+            OnlineLine.QueueTooLate ->
+                captions += stringResource(R.string.online_queue_move_too_late)
             is OnlineLine.YouChose ->
                 captions += stringResource(R.string.online_you_chose, onlineChoiceName(line.answer))
             is OnlineLine.OnlyOneWins ->
                 reason = plain(stringResource(R.string.automatic_only_one, points(line.stake)))
             is OnlineLine.Reason -> reason = plain(onlineReasonText(line, opponent))
+            is OnlineLine.Readiness -> underReason += readinessText(line, seat)
         }
     }
     return BandAboveText(
@@ -55,7 +66,46 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
         signal = false,
         headline = onlineHeadlineText(above.headline),
         captions = captions,
-        reason = reason
+        reason = reason,
+        underReason = underReason
+    )
+}
+
+/**
+ * A [move] by its from and to squares and any promotion (`{move}`): "g1 to f3",
+ * "a7 to a8, Knight".
+ */
+@Composable
+internal fun moveText(move: Move): String {
+    val promotion = move.promotion
+    return if (promotion == null) {
+        stringResource(R.string.move_to, move.from.name, move.to.name)
+    } else {
+        stringResource(
+            R.string.move_to_promotion,
+            move.from.name,
+            move.to.name,
+            stringResource(promotionName(promotion))
+        )
+    }
+}
+
+/**
+ * Each Player's readiness by captured name, `{player} ready` or `{player} not ready`, on one
+ * line, read as a list.
+ */
+@Composable
+private fun readinessText(line: OnlineLine.Readiness, seat: Side): Spoken {
+    val sides = listOf(seat.opponent, seat)
+    val each = line.players.mapIndexed { index, player ->
+        stringResource(
+            if (player.ready) R.string.online_ready else R.string.online_not_ready,
+            player.name ?: sideName(sides[index])
+        )
+    }
+    return Spoken(
+        each.joinToString(stringResource(R.string.online_readiness_separator)),
+        each.joinToString(", ")
     )
 }
 
@@ -142,13 +192,17 @@ internal fun onlineTagText(tag: StripTag) = stringResource(
 )
 
 /**
- * The tallest things the band above ever holds, at this width and text size: a turn in check
- * after a take, the offerer waiting, an automatic double before and after answering, the
- * longest results, each prompt and result with a rejected action said under it, and the
- * connection and action headlines.
+ * The tallest things the band above ever holds on [seat]'s phone, at this width and text size:
+ * a turn in check after a take and a declined draw, the draw offerer waiting with a queued
+ * promotion, an automatic double before and after answering, the longest results, between games with both Players' readiness by the [names]
+ * captured for this match, each prompt and result with a rejected action said under it, and
+ * the connection and action headlines.
  */
 @Composable
-internal fun onlineAboveTemplates(): List<BandAboveText> {
+internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveText> {
+    val readiness = OnlineLine.Readiness(
+        listOf(seat.opponent, seat).map { PlayerReady(names.of(it), ready = false) }
+    )
     val templates = listOf(
         OnlineAbove(
             headline = OnlineHeadline.ToMove(Side.Black),
@@ -182,12 +236,20 @@ internal fun onlineAboveTemplates(): List<BandAboveText> {
         OnlineAbove(
             OnlineEyebrow.GameOver,
             OnlineHeadline.Wins(Side.Black, 32),
-            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
+            listOf(
+                OnlineLine.Rejected,
+                OnlineLine.Reason(EndReason.OpponentStopped, byYou = true),
+                readiness
+            )
         ),
         OnlineAbove(
             OnlineEyebrow.GameOver,
             OnlineHeadline.Draw(32),
-            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.BothStopped, byYou = false))
+            listOf(
+                OnlineLine.Rejected,
+                OnlineLine.Reason(EndReason.BothStopped, byYou = false),
+                readiness
+            )
         ),
         OnlineAbove(
             OnlineEyebrow.GameOver,
@@ -197,17 +259,39 @@ internal fun onlineAboveTemplates(): List<BandAboveText> {
         OnlineAbove(
             OnlineEyebrow.GameOver,
             OnlineHeadline.WaitingReady,
-            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.BothStopped, byYou = false))
+            listOf(
+                OnlineLine.Rejected,
+                OnlineLine.Reason(EndReason.BothStopped, byYou = false),
+                readiness
+            )
+        ),
+        OnlineAbove(
+            headline = OnlineHeadline.YourMove,
+            lines = listOf(
+                OnlineLine.Rejected,
+                OnlineLine.Check,
+                OnlineLine.QueueTooLate,
+                OnlineLine.Took(Side.Black, 64)
+            )
         ),
         OnlineAbove(
             headline = OnlineHeadline.WaitingFor(Side.Black),
-            lines = listOf(OnlineLine.YouOfferedDraw)
+            lines = listOf(
+                OnlineLine.Rejected,
+                OnlineLine.YouOfferedDraw,
+                OnlineLine.QueuedMove(
+                    Move(Square.of("a7"), Square.of("a8"), PieceType.Knight)
+                )
+            )
         ),
-        OnlineAbove(headline = OnlineHeadline.DrawOffered(Side.Black)),
+        OnlineAbove(
+            headline = OnlineHeadline.DrawOffered(Side.Black),
+            lines = listOf(OnlineLine.Rejected)
+        ),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
         OnlineAbove(headline = OnlineHeadline.CheckingAction),
         OnlineAbove(headline = OnlineHeadline.Rejected)
     )
-    return templates.map { onlineAboveText(it, Side.White) }
+    return templates.map { onlineAboveText(it, seat) }
 }

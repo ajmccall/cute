@@ -179,7 +179,10 @@ class OnlineCubeBoardTest {
 
         board.dragCube(board.centreOf("strip-White"))
 
-        board.awaitStatus("Game over. White wins 1 point. You declined the double.")
+        board.awaitStatus(
+            "Game over. White wins 1 point. You declined the double. " +
+                "Ada not ready, Grace not ready."
+        )
         assertEquals("decline", posted.single().getString("kind"))
         board.cube().assertContentDescriptionEquals("Final stake 1, to White.")
         assertInside("cube", "strip-White")
@@ -195,7 +198,10 @@ class OnlineCubeBoardTest {
 
         board.performCubeAction("Decline")
 
-        board.awaitStatus("Game over. White wins 1 point. You declined the double.")
+        board.awaitStatus(
+            "Game over. White wins 1 point. You declined the double. " +
+                "Ada not ready, Grace not ready."
+        )
         assertEquals("decline", posted.single().getString("kind"))
     }
 

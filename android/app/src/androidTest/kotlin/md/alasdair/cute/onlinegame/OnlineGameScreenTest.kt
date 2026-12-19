@@ -44,18 +44,27 @@ import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
+import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.bothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declinedEndingTheMatch
+import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.inCheck
+import md.alasdair.cute.onlinegame.OnlineScreenStates.matchWon
 import md.alasdair.cute.onlinegame.OnlineScreenStates.mated
 import md.alasdair.cute.onlinegame.OnlineScreenStates.promoting
+import md.alasdair.cute.onlinegame.OnlineScreenStates.queueTooLate
 import md.alasdair.cute.onlinegame.OnlineScreenStates.stopped
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.wonByConcession
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youAreReady
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youDoubled
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youQueued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
@@ -80,6 +89,10 @@ class OnlineGameScreenTest {
     private val fingers = Fingers(rule)
     private val calls = Collections.synchronizedList(mutableListOf<String>())
     private var state by mutableStateOf(OnlineGameState())
+    private var viewport by mutableStateOf<DpSize?>(null)
+
+    /** The names on both Seats in every state this test shows, or the states' own. */
+    private var names: SeatNames? = null
 
     /** What the screen does when an answer to a double is sent: nothing, unless a test says. */
     private var onAnswerDouble: (Boolean) -> Unit = {}
@@ -97,6 +110,19 @@ class OnlineGameScreenTest {
     @Test
     fun c30_c35_onAShortPhone_theBoardKeepsItsPlaceInEveryOnlineState() {
         launch(yourMove(), SHORT_PHONE)
+        assertBoardNeverMoves()
+    }
+
+    /**
+     * At the shortest height that still lays the bands round the board, the band above has no
+     * room to spare beyond what it reserves, so a state that needs more would move the board.
+     * The longest names make readiness its longest.
+     */
+    @Test
+    fun c30_atTheTightestHeightThatDoesNotStack_theBoardKeepsItsPlaceInEveryOnlineState() {
+        names = SeatNames(OnlineScreenStates.LONG_WHITE, OnlineScreenStates.LONG_BLACK)
+        launch(yourMove(), REFERENCE_WIDTH_VIEWPORT)
+        viewport = tightestUnstacked()
         assertBoardNeverMoves()
     }
 
@@ -234,10 +260,16 @@ class OnlineGameScreenTest {
         rule.onNodeWithText("More").performClick()
 
         rule.onNodeWithTag("more-title").assertTextEquals("More").assertIsFocused()
-        val order = listOf("SETTINGS", "Automatic doubles", "HELP", "About Chess Up to 11")
-            .map { screenBounds(inSheet(it)) }
+        val order = listOf(
+            "SETTINGS",
+            "Automatic doubles",
+            "THIS MATCH",
+            "Leave match",
+            "HELP",
+            "About Chess Up to 11"
+        ).map { screenBounds(inSheet(it)) }
         assertTrue(
-            "Settings, then Help, with About nearest the bottom edge",
+            "Settings, then This match, then Help, with About nearest the bottom edge",
             order.zipWithNext().all { (above, below) -> above.top < below.top }
         )
         inSheet("Automatic doubles")
@@ -245,7 +277,7 @@ class OnlineGameScreenTest {
             .assert(hasText("ALWAYS ON"))
         rule.onAllNodes(isToggleable() and hasAnyAncestor(hasTestTag("more")))
             .assertCountEquals(0)
-        rule.onAllNodes(hasText("THIS MATCH")).assertCountEquals(0)
+        inSheet("Leave match").assert(hasText("Asks first. You lose the match."))
         rule.onAllNodes(hasText("New match")).assertCountEquals(0)
 
         inSheet("About Chess Up to 11").performClick()
@@ -261,6 +293,64 @@ class OnlineGameScreenTest {
         rule.onNodeWithText("Take", substring = true).assertIsEnabled()
     }
 
+    /**
+     * Leave match in More closes More and asks first over the board; Keep playing changes
+     * nothing. It pauses while disconnected, and once the match is over More has no This match
+     * (online-game#C37, C38, C47).
+     */
+    @Test
+    fun c37_c47_leaveMatchInMoreAsksFirstOverTheBoard_andIsGoneAtMatchOver() {
+        launch(theirMove())
+        val boardBefore = screenBounds(rule.onNodeWithTag("board"))
+
+        rule.onNodeWithText("More").performClick()
+        inSheet("Leave match").performClick()
+        rule.onNodeWithTag("more").assertDoesNotExist()
+        inConfirmation("Leave this match?").assertExists()
+        assertEquals(boardBefore, screenBounds(rule.onNodeWithTag("board")))
+        board.keepPlaying()
+        rule.onNodeWithTag("confirmation").assertDoesNotExist()
+        assertEquals(emptyList<String>(), calls.toList())
+
+        rule.onNodeWithText("More").performClick()
+        inSheet("Leave match").performClick()
+        rule.onNodeWithTag("confirm-action").performClick()
+        rule.runOnIdle { assertEquals(listOf("leave"), calls.toList()) }
+
+        // Paused while the connection can't confirm it, as the game actions are (C38).
+        show(theirMove().copy(connection = Connection.Disconnected))
+        rule.onNodeWithText("More").performClick()
+        inSheet("Leave match").assertIsNotEnabled()
+        rule.onNodeWithText("Done").performClick()
+
+        show(matchWon())
+        rule.onNodeWithText("More").performClick()
+        rule.onAllNodes(hasText("THIS MATCH")).assertCountEquals(0)
+        rule.onAllNodes(hasText("Leave match") and hasAnyAncestor(hasTestTag("more")))
+            .assertCountEquals(0)
+    }
+
+    /** Resign names the match when the opponent's award would end it (online-game#C46). */
+    @Test
+    fun c46_resignSaysTheMatchWhenTheAwardWouldEndIt() {
+        val nearTheEnd = yourMove(stake = 2).let { state ->
+            state.copy(
+                game = state.game?.copy(
+                    match = state.game.match.copy(
+                        score = MatchScore(whiteHalves = 0, blackHalves = 26)
+                    )
+                )
+            )
+        }
+        launch(nearTheEnd)
+
+        rule.onNodeWithText("Resign").performClick()
+        inConfirmation("Resign as White?").assertIsDisplayed()
+        inConfirmation("Black wins 2 points and the match.").assertIsDisplayed()
+        board.keepPlaying()
+        rule.runOnIdle { assertEquals(emptyList<String>(), calls.toList()) }
+    }
+
     @Test
     fun c38_anUnconfirmedMoveIsMarkedOnTheBoard_neverPlayed_andYourStripSaysNotConfirmed() {
         launch(yourMove())
@@ -273,7 +363,7 @@ class OnlineGameScreenTest {
         )
 
         board.awaitStatus("Checking your action…")
-        board.assertSquare("e2", "e2, White pawn", "Not confirmed")
+        board.assertSquare("e2", "e2, White pawn")
         board.assertSquare("e4", "e4, Empty", "Not confirmed")
         board.square("e2").assertIsNotEnabled()
         rule.onNode(
@@ -484,15 +574,46 @@ class OnlineGameScreenTest {
         check("a finished game")
         show(stopped())
         check("an automatic double's result")
+        show(youOfferedDraw())
+        check("you offered a draw")
+        board.square("e2").performClick()
+        board.square("e4").performClick()
+        rule.onNodeWithTag("confirmation").assertExists()
+        check("the Queue move confirmation")
+        rule.onNodeWithTag("keep-playing").performClick()
+        show(youQueued())
+        check("a queued move")
+        show(youQueued().copy(actionRejected = true))
+        check("a rejected action under a queued move")
+        show(theyOfferedDraw())
+        check("a draw offer to answer")
+        show(theyOfferedDraw().copy(actionRejected = true))
+        check("a rejected action under a draw offer to answer")
+        show(drawDeclined())
+        check("your draw offer declined")
+        show(queueTooLate())
+        check("your queue too late")
+        show(inCheck().copy(game = inCheck().game?.copy(offerDrawAvailable = false)))
+        check("in check after your draw offer was declined")
+        show(youAreReady())
+        check("waiting for the opponent's Next game")
+        show(youAreReady().copy(actionRejected = true))
+        check("a rejected action under readiness")
+        show(matchWon())
+        check("match over")
+        show(wonByConcession())
+        check("won by concession")
     }
 
     private fun back() = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         .pressBack()
 
-    private fun launch(initial: OnlineGameState, viewport: DpSize? = null) {
-        state = initial
+    private fun launch(initial: OnlineGameState, size: DpSize? = null) {
+        state = named(initial)
+        viewport = size
         rule.setContent {
             CuteTheme {
+                val viewport = viewport
                 val size = if (viewport == null) {
                     Modifier.fillMaxSize()
                 } else {
@@ -510,6 +631,7 @@ class OnlineGameScreenTest {
                             },
                             onAnswerAutomatic = { calls += "automatic" },
                             onResign = { calls += "resign" },
+                            onLeaveMatch = { calls += "leave" },
                             onRetry = { calls += "retry" },
                             onJoinAnother = { calls += "join" },
                             onHome = { calls += "home" }
@@ -522,8 +644,33 @@ class OnlineGameScreenTest {
     }
 
     private fun show(next: OnlineGameState) {
-        rule.runOnUiThread { state = next }
+        rule.runOnUiThread { state = named(next) }
         rule.waitForIdle()
+    }
+
+    /** [state] with the names this test gives both Seats, if it gives any. */
+    private fun named(state: OnlineGameState): OnlineGameState {
+        val names = names ?: return state
+        return state.copy(game = state.game?.copy(names = names))
+    }
+
+    /**
+     * The shortest viewport, as wide as the reference phone, that still lays the bands round
+     * the board rather than stacking them below it, to the nearest dp.
+     */
+    private fun tightestUnstacked(): DpSize {
+        var stacks = 300
+        var fits = 2000
+        while (fits - stacks > 1) {
+            val middle = (stacks + fits) / 2
+            rule.runOnUiThread { viewport = DpSize(REFERENCE_WIDTH, middle.dp) }
+            rule.waitForIdle()
+            val stacked = bounds(board.status()).top > bounds(rule.onNodeWithTag("board")).top
+            if (stacked) stacks = middle else fits = middle
+        }
+        rule.runOnUiThread { viewport = DpSize(REFERENCE_WIDTH, fits.dp) }
+        rule.waitForIdle()
+        return DpSize(REFERENCE_WIDTH, fits.dp)
     }
 
     /** Where the board's frame is in the root, whether or not it is scrolled into view. */
@@ -556,4 +703,10 @@ class OnlineGameScreenTest {
     )
 
     private fun px(dp: Float) = with(rule.density) { dp.dp.toPx() }
+
+    private companion object {
+        /** The design's reference phone's width (design: Layout specification). */
+        val REFERENCE_WIDTH = 390.dp
+        val REFERENCE_WIDTH_VIEWPORT = DpSize(REFERENCE_WIDTH, 2000.dp)
+    }
 }

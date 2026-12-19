@@ -35,21 +35,25 @@ import md.alasdair.cute.ui.theme.CuteTheme
 /**
  * The band above the board as shown, and as a screen reader reads it: an [eyebrow], with the
  * [signal] square beside it while a decision waits for an answer, the [headline], its
- * [captions], and a [reason] line.
+ * [captions], a [reason] line, and captions [underReason], such as online readiness.
  */
 internal class BandAboveText(
     val eyebrow: String?,
     val signal: Boolean,
     val headline: Spoken,
     val captions: List<String>,
-    val reason: Spoken?
+    val reason: Spoken?,
+    val underReason: List<Spoken> = emptyList()
 ) {
     /**
-     * Eyebrow, headline, captions and reason line as one phrase, each ending in one full stop
-     * unless it ends in an ellipsis.
+     * Eyebrow, headline, captions, reason line and the captions under it as one phrase, each
+     * ending in one full stop unless it ends in an ellipsis.
      */
     val spoken: String get() =
-        (listOfNotNull(eyebrow, headline.spoken) + captions + listOfNotNull(reason?.spoken))
+        (
+            listOfNotNull(eyebrow, headline.spoken) + captions + listOfNotNull(reason?.spoken) +
+                underReason.map { it.spoken }
+            )
             .map { it.removeSuffix(".") }
             .joinToString(" ") { if (it.endsWith("…")) it else "$it." }
 
@@ -82,7 +86,7 @@ internal fun Modifier.bandHeading(text: BandAboveText, prompt: String?, promptOf
 
 /**
  * The band above's content (design: GameScreen, above): an eyebrow, the headline in `status`
- * with its captions and reason line, bottom-aligned 8 above the top strip, then [footer], such
+ * with its captions, reason line and the captions under it, bottom-aligned 8 above the top strip, then [footer], such
  * as Pass-and-play's ledger. The [heading] modifier goes on all but the footer, which screen
  * readers read as one heading, and the footer after it. [stacked] below the game actions
  * (local-game#C35), it starts at the top at its own height.
@@ -141,6 +145,13 @@ internal fun BandAboveContent(
                         Modifier.padding(top = spacing.space1),
                         style = CuteTheme.type.bodySm,
                         color = colors.inkSoft
+                    )
+                }
+                text.underReason.forEach {
+                    CapsLabel(
+                        it.shown,
+                        Modifier.padding(top = spacing.space1),
+                        color = colors.inkMuted
                     )
                 }
             }

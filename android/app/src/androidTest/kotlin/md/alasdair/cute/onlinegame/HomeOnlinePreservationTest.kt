@@ -254,9 +254,43 @@ class HomeOnlinePreservationTest {
         roundTrip("You win 1 point")
         rule.onNodeWithTag("status")
             .assertContentDescriptionEquals(
-                "Game over. You win 1 point. Black declined your double."
+                "Game over. You win 1 point. Black declined your double. " +
+                    "Grace not ready, Ada not ready."
             )
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+    }
+
+    /** "{side} took {stake}" stays under the turn through Home and back, until the next move. */
+    @Test fun tookCaptionSurvivesHomeUntilTheNextMove() {
+        val offered = fixtureResponse("lookup-playing.json")
+        offered.getJSONObject("game").put("state", "awaitingDouble").put("revision", 2).put(
+            "pendingDouble",
+            JSONObject().put("offerer", "white").put("responder", "black")
+        )
+        val taken = JSONObject(offered.toString())
+        taken.getJSONObject("game").put("state", "playing").put("revision", 3).put("stake", 2)
+            .put("nextDoubler", "black").put("pendingDouble", JSONObject.NULL)
+        response.set(offered)
+        launch()
+        openGame()
+        board.awaitStatus("Waiting for Black. You doubled to 2.")
+        response.set(taken)
+        rule.waitUntil(10_000) {
+            runCatching { board.status().assertContentDescriptionEquals(TOOK) }.isSuccess
+        }
+
+        homeViaEntry()
+        visitLocal()
+        openGame()
+        board.awaitStatus(TOOK)
+
+        val moved = fixtureResponse("move-accepted.json")
+        moved.getJSONObject("game").put("revision", 4).put("stake", 2).put("nextDoubler", "black")
+        response.set(moved)
+        rule.waitUntil(10_000) {
+            runCatching { board.status().assertContentDescriptionEquals("Black to move.") }
+                .isSuccess
+        }
     }
 
     @Test fun pendingDoubleSurvivesUpAndBackWithoutAnswering() {
@@ -402,7 +436,8 @@ class HomeOnlinePreservationTest {
 
         roundTrip("You win 1 point")
         rule.onNodeWithTag("status").assertContentDescriptionEquals(
-            "Game over. You win 1 point. Automatic double: you continued, Black stopped."
+            "Game over. You win 1 point. Automatic double: you continued, Black stopped. " +
+                "Grace not ready, Ada not ready."
         )
     }
 
@@ -453,5 +488,9 @@ class HomeOnlinePreservationTest {
         rule.onNodeWithText("Resume online match").performClick()
         await("Waiting for an opponent")
         rule.onNodeWithText("Cancel waiting").assertExists()
+    }
+
+    private companion object {
+        const val TOOK = "Your move. Black took 2."
     }
 }
