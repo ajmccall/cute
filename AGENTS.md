@@ -16,11 +16,17 @@ Alasdair McCall (`@ajmccall`) is the product owner: he decides product and UX qu
 
 ## Agent skills
 
-What Matt Pocock's skills ask a project to tell them:
+### Issue tracker
 
-- **Issue tracker:** GitHub Issues on `ajmccall/cute`, through `gh`. A ticket is a sub-issue of its feature, with GitHub's blocked-by links.
-- **Triage label:** `ready-for-agent` on a published feature or ticket.
-- **Domain docs:** `GLOSSARY.md` at the root; decision records in `docs/adr/`, created when the first one is written.
+GitHub Issues on `ajmccall/cute`, through `gh`. A ticket is a sub-issue of its feature, with GitHub's blocked-by links. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels; `ready-for-agent` goes on a published feature or ticket. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the root; decision records in `docs/adr/`, created when the first one is written. See `docs/agents/domain.md`.
 
 ### Loading the skills
 
