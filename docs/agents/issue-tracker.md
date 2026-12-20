@@ -2,6 +2,8 @@
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
+This file binds Matt Pocock's engineering skills to GitHub. `docs/process.md` (A feature, start to finish) says how a feature and its tickets use the tracker. Where the two disagree, `docs/process.md` wins.
+
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
