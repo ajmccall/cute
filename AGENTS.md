@@ -19,7 +19,7 @@ Alasdair McCall (`@ajmccall`) is the product owner: he decides product and UX qu
 What Matt Pocock's skills ask a project to tell them:
 
 - **Issue tracker:** GitHub Issues on `ajmccall/cute`, through `gh`. A ticket is a sub-issue of its feature, with GitHub's blocked-by links. See `docs/agents/issue-tracker.md`.
-- **Claiming:** a session claims a ticket before building it, with `gh issue edit <n> --add-assignee @me` as its first write. Every session runs as the same GitHub account, so any assignee means another session is building it: leave it.
+- **Claiming:** a session that picks a ticket for itself claims it before building it, and releases the claim if it stops before the ticket is done. A ticket that `implement-spec` or the product owner hands a session is that session's to build, whoever holds it. Every session is the same GitHub account, so a claim is a comment with an id, not just the assignee: `docs/agents/issue-tracker.md` (Claiming a ticket) has the commands.
 - **Triage label:** `ready-for-agent` on a published feature or ticket. The five triage labels are in `docs/agents/triage-labels.md`.
 - **Domain docs:** `GLOSSARY.md` at the root; decision records in `docs/adr/`, created when the first one is written. See `docs/agents/domain.md`.
 
