@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Open matches</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Open matches <span id="count"></span></h1>
+      <span id="updated">Loading…</span>
+      <button id="refresh">Refresh</button>
+    </header>
+    <p id="warning" role="alert" hidden></p>
+    <p id="empty" hidden>No open matches.</p>
+    <table hidden>
+      <thead>
+        <tr><th>Created</th><th>White · points</th><th>Black · points</th><th>Stake</th><th>Status</th><th>IDs · click to copy</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <p id="copied" role="status"></p>
+  </main>
+</body>
+</html>

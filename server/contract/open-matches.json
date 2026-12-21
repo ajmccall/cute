@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["matches"],
+  "properties": {
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["matchId", "gameId", "createdAt", "white", "black", "stake", "status"],
+        "properties": {
+          "matchId": { "type": "string", "format": "uuid" },
+          "gameId": { "type": "string", "format": "uuid" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "white": { "$ref": "#/definitions/seat" },
+          "black": { "$ref": "#/definitions/seat" },
+          "stake": { "type": "integer" },
+          "status": { "type": "string", "enum": ["waiting", "whiteToMove", "blackToMove", "awaitingDouble", "awaitingAutomatic", "awaitingDraw", "betweenGames"] }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "seat": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["name", "points"],
+      "properties": {
+        "name": { "type": "string" },
+        "points": { "type": "number", "multipleOf": 0.5 }
+      }
+    }
+  }
+}
