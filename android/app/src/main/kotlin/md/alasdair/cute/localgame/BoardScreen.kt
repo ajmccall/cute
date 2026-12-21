@@ -303,8 +303,8 @@ private fun bandAboveTemplates(): List<BandAboveText> {
             signal = false,
             headline = plain(stringResource(R.string.turn, black)),
             captions = listOf(
-                stringResource(R.string.check),
-                stringResource(R.string.took, white, DoublingCube.MAX_STAKE)
+                plain(stringResource(R.string.check)),
+                plain(stringResource(R.string.took, white, DoublingCube.MAX_STAKE))
             ),
             reason = null
         ),

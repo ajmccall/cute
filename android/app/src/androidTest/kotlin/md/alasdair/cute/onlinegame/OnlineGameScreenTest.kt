@@ -51,20 +51,21 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.bothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declinedEndingTheMatch
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
+import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclinedInCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.inCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.matchWon
 import md.alasdair.cute.onlinegame.OnlineScreenStates.mated
 import md.alasdair.cute.onlinegame.OnlineScreenStates.promoting
-import md.alasdair.cute.onlinegame.OnlineScreenStates.queueTooLate
 import md.alasdair.cute.onlinegame.OnlineScreenStates.stopped
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawThenChecked
 import md.alasdair.cute.onlinegame.OnlineScreenStates.wonByConcession
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youAreReady
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDraw
-import md.alasdair.cute.onlinegame.OnlineScreenStates.youQueued
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDrawThenChecked
 import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
@@ -576,25 +577,20 @@ class OnlineGameScreenTest {
         check("an automatic double's result")
         show(youOfferedDraw())
         check("you offered a draw")
-        board.square("e2").performClick()
-        board.square("e4").performClick()
-        rule.onNodeWithTag("confirmation").assertExists()
-        check("the Queue move confirmation")
-        rule.onNodeWithTag("keep-playing").performClick()
-        show(youQueued())
-        check("a queued move")
-        show(youQueued().copy(actionRejected = true))
-        check("a rejected action under a queued move")
+        show(youOfferedDrawThenChecked())
+        check("you offered a draw, then moved")
         show(theyOfferedDraw())
         check("a draw offer to answer")
         show(theyOfferedDraw().copy(actionRejected = true))
         check("a rejected action under a draw offer to answer")
+        show(theyOfferedDrawThenChecked())
+        check("a draw offer to answer on your turn in check")
         show(drawDeclined())
         check("your draw offer declined")
-        show(queueTooLate())
-        check("your queue too late")
-        show(inCheck().copy(game = inCheck().game?.copy(offerDrawAvailable = false)))
+        show(drawDeclinedInCheck())
         check("in check after your draw offer was declined")
+        show(drawDeclined().copy(actionRejected = true))
+        check("a rejected action after your draw offer was declined")
         show(youAreReady())
         check("waiting for the opponent's Next game")
         show(youAreReady().copy(actionRejected = true))

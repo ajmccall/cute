@@ -74,8 +74,6 @@ import md.alasdair.cute.ui.theme.CuteTheme
 /** What the online board's controls do; the screen decides when each is live. */
 class OnlineActions(
     val onMove: (Move) -> Unit = {},
-    /** Queues the draw offerer's move, once the confirmation over the board has asked first. */
-    val onQueueMove: (Move) -> Unit = {},
     val onOfferDraw: () -> Unit = {},
     val onOfferDouble: () -> Unit = {},
     val onAnswerDouble: (take: Boolean) -> Unit = {},
@@ -94,15 +92,14 @@ class OnlineActions(
 )
 
 /** Which confirmation is open over the board. */
-private enum class OnlineConfirmation { Resign, LeaveMatch, QueueMove }
+private enum class OnlineConfirmation { Resign, LeaveMatch }
 
 /**
  * The online board (design: GameScreen, online; online-game, Screens and surfaces) from this
  * phone's point of view: the shared game screen with your strip at the bottom, and the band
  * below with the actions row, Offer draw, Resign and More, over the answer row, where
  * everything that comes to you appears. The cube is the doubling control. A move is only an
- * intent: the board shows the confirmed position until the service confirms it, and the draw
- * offerer's queued move is asked about first and never shown on the board. Resign and Leave
+ * intent: the board shows the confirmed position until the service confirms it. Resign and Leave
  * match ask first over the board; More opens as a sheet, with Leave match while the match
  * isn't over. The screen has its own tap safeguard (local-game#C32).
  */
@@ -121,45 +118,39 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val seat = state.seat ?: return
     val position = game.position ?: return
     val current = state.connection == Connection.Current
-    var selection by remember(game.id, game.revision, current) { mutableStateOf<Square?>(null) }
-    var promotion by remember(game.id, game.revision, current) {
-        mutableStateOf<List<Move>>(emptyList())
-    }
+    // What is being chosen lasts while the position and what waits on it do, so a declined draw
+    // offer, which changes neither, leaves it (online-game#C55).
+    val choosing = listOf(game.id, position, game.state, current)
+    var selection by remember(choosing) { mutableStateOf<Square?>(null) }
+    var promotion by remember(choosing) { mutableStateOf<List<Move>>(emptyList()) }
     val promoting = promotion.firstOrNull()
     var confirming by rememberSaveable { mutableStateOf<OnlineConfirmation?>(null) }
-    // The move the Queue move confirmation asks about.
-    var queueing by remember(game.id, game.revision, current) { mutableStateOf<Move?>(null) }
     val more = rememberMore()
     val unconfirmed = OnlineBoardView.of(state, promoting?.from) ?: return
     // A confirmation stays open only while its action could act on it.
     val canConfirm = when (confirming) {
         OnlineConfirmation.Resign -> unconfirmed.resignLive
         OnlineConfirmation.LeaveMatch -> current && game.canLeaveMatch
-        OnlineConfirmation.QueueMove -> queueing != null && unconfirmed.queuing
         null -> false
     }
-    val closeConfirmation = {
-        confirming = null
-        queueing = null
-    }
+    val closeConfirmation = { confirming = null }
     LaunchedEffect(canConfirm) { if (!canConfirm) closeConfirmation() }
     // Back cancels the promotion choice, as Cancel does, and closes the confirmation, as its
     // way back does, before it leaves the board.
     BackHandler(enabled = promoting != null) { promotion = emptyList() }
     BackHandler(enabled = confirming != null) { closeConfirmation() }
     val confirmOpen = confirming != null && canConfirm
-    // A chosen move is played, or on the draw offerer's board asked about before it is queued.
-    val choose = { move: Move ->
-        if (unconfirmed.queuing) {
-            queueing = move
-            confirming = OnlineConfirmation.QueueMove
-        } else {
-            actions.onMove(move)
-        }
-    }
     val view = if (confirmOpen) unconfirmed.whileConfirming() else unconfirmed
     val above = onlineAboveText(view.above, seat)
-    val prompt = decisionAnswers(view.answers, actions)?.let { promptText(above, it) }
+    // A draw offer is read with its answers for as long as it is the headline, even while they
+    // pause, so it is announced once; and focus stays on the board, as play goes on (C58).
+    val drawOffered = view.above.headline is OnlineHeadline.DrawOffered
+    val asked = if (drawOffered) {
+        unconfirmed.answers
+    } else {
+        view.answers.takeUnless { it is OnlineAnswers.Draw }
+    }
+    val prompt = decisionAnswers(asked, actions)?.let { promptText(above, it) }
     val targets = remember { CubeTargets() }
     val controls = cubeControls(
         view.cube,
@@ -193,7 +184,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         above = GameBandAbove(
             above,
             prompt,
-            promptOf = view.above,
+            promptOf = view.above.takeUnless { drawOffered },
             templates = onlineAboveTemplates(seat, game.names)
         ),
         below = GameBandBelow(
@@ -244,7 +235,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                         if (chosen.any { it.promotion != null }) {
                             promotion = chosen.filter { it.promotion != null }
                         } else {
-                            choose(chosen.first())
+                            actions.onMove(chosen.first())
                         }
                     } else {
                         selection = square.takeIf { from ->
@@ -265,28 +256,22 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 PromotionChoice(promoting.to, seat, seat) { type ->
                     val move = promotion.firstOrNull { it.promotion == type }
                     promotion = emptyList()
-                    move?.let(choose)
+                    move?.let(actions.onMove)
                 }
             }
         },
         confirmation = if (confirmOpen) {
             { panelModifier ->
-                val kind = confirming
-                val move = queueing
+                val resigning = confirming == OnlineConfirmation.Resign
                 ConfirmPanel(
-                    when (kind) {
-                        OnlineConfirmation.Resign ->
-                            resignConfirmText(seat, game.stake, game.awardEndsMatch(seat.opponent))
-                        OnlineConfirmation.QueueMove -> queueMoveText(checkNotNull(move))
-                        else -> leaveMatchText()
+                    if (resigning) {
+                        resignConfirmText(seat, game.stake, game.awardEndsMatch(seat.opponent))
+                    } else {
+                        leaveMatchText()
                     },
                     onConfirm = {
                         closeConfirmation()
-                        when (kind) {
-                            OnlineConfirmation.Resign -> actions.onResign()
-                            OnlineConfirmation.QueueMove -> move?.let(actions.onQueueMove)
-                            else -> actions.onLeaveMatch()
-                        }
+                        if (resigning) actions.onResign() else actions.onLeaveMatch()
                     },
                     onCancel = closeConfirmation,
                     panelModifier
@@ -308,16 +293,6 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         )
     }
 }
-
-/** The Queue move confirmation (`confirmQueueMove`) for the offerer's [move]. */
-@Composable
-private fun queueMoveText(move: Move) = ConfirmText(
-    stringResource(R.string.online_queue_move),
-    stringResource(R.string.online_confirm_queue_move, moveText(move)),
-    stringResource(R.string.online_confirm_queue_move_consequence),
-    stringResource(R.string.online_queue_move),
-    wayBack = stringResource(R.string.cancel)
-)
 
 /** The Leave match confirmation (`confirmLeaveMatch`). */
 @Composable

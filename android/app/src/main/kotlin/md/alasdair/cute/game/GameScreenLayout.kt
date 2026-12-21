@@ -46,14 +46,14 @@ internal class GameCube(
 
 /**
  * The band above on a game screen: its [text], the [prompt] it announces when a decision comes
- * to the player at the bottom, [promptOf] what that prompt is about, its [templates], the
- * tallest things it ever holds, and a [footer] under it, such as Pass-and-play's ledger, in
- * rows at the largest text sizes.
+ * to the player at the bottom, [promptOf] what that prompt is about, or null when it leaves focus
+ * where it is, its [templates], the tallest things it ever holds, and a [footer] under it, such
+ * as Pass-and-play's ledger, in rows at the largest text sizes.
  */
 internal class GameBandAbove(
     val text: BandAboveText,
     val prompt: String?,
-    val promptOf: Any,
+    val promptOf: Any?,
     val templates: List<BandAboveText>,
     val footer: @Composable (rows: Boolean) -> Unit = {}
 )

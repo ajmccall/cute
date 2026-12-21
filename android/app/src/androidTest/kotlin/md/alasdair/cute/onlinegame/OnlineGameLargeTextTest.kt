@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -34,11 +35,13 @@ import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.DisplaySettings
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
+import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclinedInCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawThenChecked
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDraw
-import md.alasdair.cute.onlinegame.OnlineScreenStates.youQueued
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDrawThenChecked
 import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
@@ -151,8 +154,9 @@ class OnlineGameLargeTextTest {
     }
 
     /**
-     * A draw offer to answer, on a short phone: nothing moves, the offer is read first and
-     * Accept draw and Decline draw, with what each earns, are wholly shown (online-game#C58).
+     * A draw offer to answer, on a short phone, on the opponent's turn and then on yours in
+     * check: nothing moves, the offer is read first, and Accept draw and Decline draw, with what
+     * each earns, are wholly shown (online-game#C58).
      */
     @Test
     fun c58_onAShortPhone_aDrawOfferAndItsAnswersAreWhollyShown() {
@@ -163,46 +167,47 @@ class OnlineGameLargeTextTest {
         board.awaitStatus(
             "Black offered a draw. Accept draw: draw: half a point each. Decline draw: play on."
         )
-
         assertEquals("nothing moves or scrolls", before, place())
         board.status().assert(readFirst())
+        assertDrawOfferShown("BLACK TO MOVE")
+
+        show(theyOfferedDrawThenChecked())
+        rule.onNodeWithTag("status-captions").assertContentDescriptionEquals("Your move. Check.")
+        assertDrawOfferShown("YOUR MOVE · CHECK")
+    }
+
+    private fun assertDrawOfferShown(caption: String) {
         assertWhollyShown("Black offered a draw.", within = hasAnyAncestor(hasTestTag("status")))
+        // Captions are shown in capitals.
+        assertWhollyShown(caption, within = hasAnyAncestor(hasTestTag("status-captions")))
         assertWhollyShown(
             "Accept draw",
             "Draw: ½ point each",
             "Decline draw",
             "Play on",
-            "Offer draw"
+            "Offer draw",
+            "Resign"
         )
     }
 
-    /**
-     * The offerer's waiting status and own queued move, and the Queue move confirmation, are
-     * wholly shown at the largest text (online-game#C58).
-     */
+    /** What the offerer is told, before and after a decline, is wholly shown (C52, C55, C58). */
     @Test
-    fun c58_theQueueMoveConfirmationAndTheQueuedMoveAreWhollyShown() {
+    fun c58_onAShortPhone_yourOfferAndItsDeclineAreWhollyShown() {
         launch(youOfferedDraw(), SHORT_PHONE)
-        board.square("e2").performScrollTo().performClick()
-        board.square("e4").performClick()
-        assertWhollyShown(
-            "Queue e2 to e4?",
-            "It will play if your opponent declines the draw. You can’t change it after queuing.",
-            "Queue move",
-            "Cancel",
-            within = hasAnyAncestor(hasTestTag("confirmation"))
-        )
-        rule.onNodeWithTag("keep-playing").performScrollTo().performClick()
+        board.awaitStatus("Your move. You offered a draw.")
+        assertStatusShown("Your move", "YOU OFFERED A DRAW")
 
-        show(youQueued())
-        board.awaitStatus("Waiting for Black. Move queued: g1 to f3.")
-        assertWhollyShown(
-            "Waiting for Black",
-            // Captions are shown in capitals.
-            "MOVE QUEUED: G1 TO F3.",
-            within = hasAnyAncestor(hasTestTag("status"))
-        )
+        show(youOfferedDrawThenChecked())
+        board.awaitStatus("Black to move. Check. You offered a draw.")
+        assertStatusShown("Black to move", "CHECK · YOU OFFERED A DRAW")
+
+        show(drawDeclinedInCheck())
+        board.awaitStatus("Your move. Check. Draw declined.")
+        assertStatusShown("Your move", "CHECK · DRAW DECLINED.")
     }
+
+    private fun assertStatusShown(vararg texts: String) =
+        assertWhollyShown(*texts, within = hasAnyAncestor(hasTestTag("status")))
 
     /**
      * The opponent's strip opens the screen, the board's whole width under it, your strip under

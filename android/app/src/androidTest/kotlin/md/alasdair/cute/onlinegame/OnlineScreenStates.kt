@@ -30,17 +30,17 @@ internal object OnlineScreenStates {
                 .takeIf { state == Snapshot.State.BetweenGames }
         ),
         pendingDraw: PendingDraw? = null,
-        queuedMove: Move? = null,
         // As the service says: on White's turn while playing, until this turn's offer is used.
         offerDrawAvailable: Boolean =
-            state == Snapshot.State.Playing && position.sideToMove == Side.White
+            state == Snapshot.State.Playing && position.sideToMove == Side.White,
+        drawDeclined: Boolean = false
     ) = OnlineGameState(
         game = Snapshot(
             "game", match, 1, state, position, inCheck, stake, nextDoubler, CAPTURES,
             legalMoves, pendingDouble, result = result, pendingAutomatic = pendingAutomatic,
             automaticOutcome = automaticOutcome, names = SeatNames("Ada", "Grace"),
-            pendingDraw = pendingDraw, queuedMove = queuedMove,
-            offerDrawAvailable = offerDrawAvailable
+            pendingDraw = pendingDraw, offerDrawAvailable = offerDrawAvailable,
+            drawDeclined = drawDeclined
         ),
         seat = Side.White,
         connection = Connection.Current
@@ -121,32 +121,36 @@ internal object OnlineScreenStates {
         result = GameResult(Side.Black, EndReason.Checkmate)
     )
 
-    /** White offered a draw and may queue a move. */
+    /** White offered a draw on its own turn and hasn't moved yet. */
     fun youOfferedDraw() = game(
-        state = Snapshot.State.AwaitingDraw,
         legalMoves = OPENING_MOVES,
-        pendingDraw = PendingDraw(offerer = Side.White, responder = Side.Black)
+        pendingDraw = WHITES_OFFER,
+        offerDrawAvailable = false
     )
 
-    /** White offered a draw and queued g1 to f3. */
-    fun youQueued() = game(
-        state = Snapshot.State.AwaitingDraw,
-        pendingDraw = PendingDraw(offerer = Side.White, responder = Side.Black),
-        queuedMove = Move(Square.of("g1"), Square.of("f3"))
+    /** White offered a draw, then moved, giving check: Black is on move. */
+    fun youOfferedDrawThenChecked() = game(
+        position = BLACK_IN_CHECK,
+        inCheck = true,
+        pendingDraw = WHITES_OFFER
     )
 
-    /** Black offered a draw; White answers. */
-    fun theyOfferedDraw() = game(
-        state = Snapshot.State.AwaitingDraw,
-        position = AFTER_E4,
-        pendingDraw = PendingDraw(offerer = Side.Black, responder = Side.White)
-    )
+    /** Black offered a draw on its own turn; White can answer. */
+    fun theyOfferedDraw() = game(position = AFTER_E4, pendingDraw = BLACKS_OFFER)
 
-    /** Black declined White's draw offer: White is on move with the offer used. */
-    fun drawDeclined() = game(legalMoves = OPENING_MOVES, offerDrawAvailable = false)
+    /** Black offered a draw, then moved, giving check: White is on move and can answer. */
+    fun theyOfferedDrawThenChecked() = inCheck().let {
+        it.copy(game = it.game?.copy(pendingDraw = BLACKS_OFFER, offerDrawAvailable = false))
+    }
 
-    /** As [drawDeclined], after White's queue came too late. */
-    fun queueTooLate() = drawDeclined().copy(queueMoveTooLate = true)
+    /** Black declined White's draw offer before White moved: White is still on move. */
+    fun drawDeclined() =
+        game(legalMoves = OPENING_MOVES, offerDrawAvailable = false, drawDeclined = true)
+
+    /** Black declined White's draw offer with a move that gives check. */
+    fun drawDeclinedInCheck() = inCheck().let {
+        it.copy(game = it.game?.copy(drawDeclined = true))
+    }
 
     /** Between games, White's Next game confirmed and Black's not: White waits. */
     fun youAreReady() = game(
@@ -188,6 +192,9 @@ internal object OnlineScreenStates {
     const val LONG_BLACK = "Bartholomew Ashworth"
     val MATCH = OnlineMatch("match", MatchScore.TARGET, MatchScore.Zero, null, null)
     val SHORT_PHONE = ShortPhoneTest.SHORT_PHONE
+    private val WHITES_OFFER = PendingDraw("offer-1", Side.White, Side.Black)
+    private val BLACKS_OFFER = PendingDraw("offer-1", Side.Black, Side.White)
+    val BLACK_IN_CHECK = positionFromFen("4k3/8/8/8/8/8/8/4R1K1 b - - 1 1")
     val AFTER_E4 =
         positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
     val OPENING_MOVES = listOf(
