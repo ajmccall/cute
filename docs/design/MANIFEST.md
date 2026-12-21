@@ -1,6 +1,6 @@
 # Design pull manifest
 
-Pulled: 2026-12-17
+Pulled: 2026-12-21 (Online clocks, #214, on top of the 2026-12-17 pull)
 
 These files are copies of three Claude artifacts. Each is private to Alasdair, so its link opens only for him. **Never edit the copies here:** change the artifacts, then pull again.
 
@@ -10,9 +10,9 @@ These files are copies of three Claude artifacts. Each is private to Alasdair, s
 
 | Artifact | Link | Id | Version |
 | --- | --- | --- | --- |
-| Handoff doc (Claude Doc) | https://claude.ai/artifact/NWAZ8myCkKnQaJLWtJVxhb | doc `ae225e7b-96f2-4d3a-8420-cf56abd650fe`, tab `cfc41d5b-63f8`, body node `6a552a02-7f04` | rev 40 |
-| Design canvas | https://claude.ai/artifact/Jv1nMscPd2yH1Ve6HjLQxM | slug `9112424d-88af-4f1c-9097-e5bc29ce1a1e` | `1797544860-0fd5` |
-| Design system | https://claude.ai/artifact/Q9j6yTtmTrj9YdGS5rAiTA | slug `bb7a1613-2f06-4f73-a71b-e3823f968669` | `1797545256-205a` |
+| Handoff doc (Claude Doc) | https://claude.ai/artifact/NWAZ8myCkKnQaJLWtJVxhb | doc `ae225e7b-96f2-4d3a-8420-cf56abd650fe`, tab `cfc41d5b-63f8`, body node `6a552a02-7f04` | rev 41 |
+| Design canvas | https://claude.ai/artifact/Jv1nMscPd2yH1Ve6HjLQxM | slug `9112424d-88af-4f1c-9097-e5bc29ce1a1e` | `1797879499-7c6c` |
+| Design system | https://claude.ai/artifact/Q9j6yTtmTrj9YdGS5rAiTA | slug `bb7a1613-2f06-4f73-a71b-e3823f968669` | `1797879504-818d` |
 
 ## Errata
 
@@ -32,7 +32,7 @@ Rev 36 fixed the three corrections raised against rev 23:
 
 ## How this pull was made
 
-- **Handoff:** read from the doc body at rev 40 and converted to Markdown, the same way as the earlier copies. Docs export returns the file only as inline base64, which can't be written to disk faithfully. One embedded diagram, "cube places · 5 places, 7 moves", is left as a placeholder line. The doc's open-items checklist is kept as `- [ ]` items. On the next pull, read with `sinceRev: 40`.
+- **Handoff:** read from the doc body at rev 41 and converted to Markdown, the same way as the earlier copies. Docs export returns the file only as inline base64, which can't be written to disk faithfully. One embedded diagram, "cube places · 5 places, 7 moves", is left as a placeholder line. The doc's open-items checklist is kept as `- [ ]` items. On the next pull, read with `sinceRev: 41`.
 - **Canvas:** `canvas.json`, `Prototype.dc.html`, and every frame on the two pages the handoff says to build from: Scoresheet screens (86 frames: `S-*`, `X-*`, `AN-*`, `H-*`, `O-*` and `SPEC-*`) and Prototype. The `AN-*` frames are row 10, Android at 200% text, which sits on Scoresheet screens, so they are included. The set of frames on those pages is unchanged since round three.
 - **Components:** `Board.dc.html`, `Cube.dc.html` and `Captures.dc.html`, the only `<dc-import>` targets in the pulled files. They import nothing further. Also `ds/chess-up-to-11/tokens.json`, the canvas's copy of the design-system tokens that `canvas.json` names. That copy is older than `system/tokens.json`.
 - **Canvas images:** every `/_blob/` id the pulled files reference is saved as `assets/<id>.svg`, 36 in all. `Board.dc.html` and `Captures.dc.html` hold the ids for all three piece sets (a, b and c). The build frames draw only set c, whose 12 files are byte-identical to the design-system pieces. The canvas's other 12 assets aren't referenced by any pulled file, so they are skipped.
@@ -43,13 +43,15 @@ Rev 36 fixed the three corrections raised against rev 23:
 - **Checking:** every file's sha256 is the one listed by `list_files` or `list_assets`, except `handoff.md`, which is generated. SVG assets come back from `read_asset` as text, so each was written and then checked against its listed sha256. The PNGs and the PDF were saved as binary and checked the same way. Every canvas and design-system `project/` file was fetched again and compared byte for byte with the round-three copy; the unchanged ones were kept.
 - **Couldn't fetch:** nothing. No sha256 mismatches.
 
+**Changes in the Online clocks pull (#214, 2026-12-21):** canvas: row 13 added on Scoresheet screens, five frames (`T-YourMove`, `T-TheirMove`, `T-Offered`, `T-LostOnTime`, `T-X-YourMove`), with its title and a note in `canvas.json`; every other pulled canvas file was fetched again and is byte for byte unchanged. Design system: the Clock component added (README and preview), the PlayerStrip README changed; every other text file unchanged; assets weren't fetched again. The handoff moved from rev 40 to rev 41: an Online clocks section and one line under Layout specification's strip rule. Row 13 has no benchmark PNGs in the Screens group yet: compare builds against the frames in the canvas.
+
 **Changes since round three:** canvas 14 files changed (`canvas.json`, `Prototype.dc.html` and frames 1.9, 6.2–6.6, 6.8, 7.3–7.5, 8.8 and 8.9), 78 unchanged, none added or removed; its 36 images are unchanged. Design system: 87 files added (the Screens README and its 86 PNGs), 5 changed (`README.md`, `design-system.json`, the ConfirmDialog README and the MoreSheet README and preview), 82 unchanged, none removed. The handoff moved from rev 36 to rev 40.
 
 ## Files
 
 | Saved as | Source | sha256 |
 | --- | --- | --- |
-| `docs/design/handoff.md` | doc rev 40 (converted) | `604636ccf4001d189838178cdcdcc561becea1a19e3dcf44c6f76aa9c551a9a3` (generated; compare the rev, not this) |
+| `docs/design/handoff.md` | doc rev 41 (converted) | `ee4eff3ef81779057c63a8ef8f92408213ce4f5daf4b19b0976ffa624a5d035b` (generated; compare the rev, not this) |
 | `docs/design/canvas/AN-Answer.dc.html` | canvas `project/AN-Answer.dc.html` | `61ae0749132eb5c28128dda9c86e4cfb0e705945d10a5147f1ae58e69895a55f` |
 | `docs/design/canvas/AN-Auto.dc.html` | canvas `project/AN-Auto.dc.html` | `66a0901ec30dd9a173d23d911af8fb1947c26e69d7a4928d652c810b2703bc0b` |
 | `docs/design/canvas/AN-Home.dc.html` | canvas `project/AN-Home.dc.html` | `14cec7ee1f1c0b3136afb9f656c98ae84e8eb9b4cc95774df2b05e16101d5691` |
@@ -92,7 +94,7 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/canvas/assets/f67b40e3d1def43007e20ee7c1422cfc.svg` | canvas asset `f67b40e3d1def43007e20ee7c1422cfc` (set a black king) | `ecd95e60a7b9ce8d4d58b469e31430659cc11db4dfa4f9dd870f9cfc83a05a48` |
 | `docs/design/canvas/assets/ff14285ab9adafd99e53ef01060285b1.svg` | canvas asset `ff14285ab9adafd99e53ef01060285b1` (set b black rook) | `f8fc5f572372747a195266d7bcfc2d04101ae482eda03cf324c11f6cbc13b28f` |
 | `docs/design/canvas/Board.dc.html` | canvas `project/Board.dc.html` | `f7e442d460386313fcddbc4913709cb0e8d5823579da221526f5e8b71711f750` |
-| `docs/design/canvas/canvas.json` | canvas `project/canvas.json` | `90c6b856f600dba8fc6b64b67d6f0b379f69d7d80f9a3ab297d773323939f18c` |
+| `docs/design/canvas/canvas.json` | canvas `project/canvas.json` | `ed071d4d09368a7b1a8fb59fee3b6a54089e064474a47beeee2a388d4f05c685` |
 | `docs/design/canvas/Captures.dc.html` | canvas `project/Captures.dc.html` | `061ebb07c7a28fee5c78995a7ff780b95cf97cde9153700208d8c92449d92d7e` |
 | `docs/design/canvas/Cube.dc.html` | canvas `project/Cube.dc.html` | `6f9e8bd7163b97db64df9d4a41ad51406414f946c4610192cb8ef3639a17f794` |
 | `docs/design/canvas/ds/chess-up-to-11/tokens.json` | canvas `project/ds/chess-up-to-11/tokens.json` | `b4aeda71ae328e6606cf4ccebb4a05cc817984782cdb139cda2d0b565c2b1bc1` |
@@ -110,6 +112,11 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/canvas/O-NextWaiting.dc.html` | canvas `project/O-NextWaiting.dc.html` | `59e9e95293a97ae4bbeaba8f8a3bdbe4f27a136e87428a5990574b0db17e4b0b` |
 | `docs/design/canvas/O-TheyLeft.dc.html` | canvas `project/O-TheyLeft.dc.html` | `72e86c2e8a885ae81c07eb207f62163f57175093e2e7df0cb3a9cd28fe7cca19` |
 | `docs/design/canvas/O-YourMove.dc.html` | canvas `project/O-YourMove.dc.html` | `ac5cbcb0c06f53a229ed031467b88409aa203a7d537eef1741ef03bb5753f541` |
+| `docs/design/canvas/T-YourMove.dc.html` | canvas `project/T-YourMove.dc.html` | `bdf9bddec0a1f9c6127ef1757c4f8ada69438322b073ce25204762811a7f63a7` |
+| `docs/design/canvas/T-TheirMove.dc.html` | canvas `project/T-TheirMove.dc.html` | `7b496a9f8ee0e9cfef375d56b7b3106b3df58da13955fd53e412d841af537e77` |
+| `docs/design/canvas/T-Offered.dc.html` | canvas `project/T-Offered.dc.html` | `4cfc4093a4de280ac57c7377a59509470798e46be163d9d16c16cb79c561442b` |
+| `docs/design/canvas/T-LostOnTime.dc.html` | canvas `project/T-LostOnTime.dc.html` | `f4e08bdd4fecf9532252059391e6bf057a6d146d61d1fed3f3735e7da128868c` |
+| `docs/design/canvas/T-X-YourMove.dc.html` | canvas `project/T-X-YourMove.dc.html` | `8babb2edc90c181a0a8d19b7f320a3db77cc6b064cc64495d08289eae767cc70` |
 | `docs/design/canvas/Prototype.dc.html` | canvas `project/Prototype.dc.html` | `bc6166c4018c2db7edad0e182dbd3f7997dccf65ba4f01cea50ab943c1944632` |
 | `docs/design/canvas/S-About.dc.html` | canvas `project/S-About.dc.html` | `83825e1eb1b67bc4ba12f52ba9a50236f2da931d0e2192698de1487b71fc5997` |
 | `docs/design/canvas/S-Answer.dc.html` | canvas `project/S-Answer.dc.html` | `a896208a1a5921a1df42a51e27ae139eb117bbd84bde7bf4f3801c1e787244c9` |
@@ -345,7 +352,9 @@ Rev 36 fixed the three corrections raised against rev 23:
 | `docs/design/system/components/NavBar/preview.html` | design system `project/components/NavBar/preview.html` | `4648c3c593bcd57ae5c80dd21ec891f6e8ebfe069e9569c235acd9b6ddc2cefb` |
 | `docs/design/system/components/NavBar/README.md` | design system `project/components/NavBar/README.md` | `43a8ecf31b616782db8de64d281bd3b5b8b5c82b8af045088652bdd4695d894b` |
 | `docs/design/system/components/PlayerStrip/preview.html` | design system `project/components/PlayerStrip/preview.html` | `d6e2b73e8a717c2db90a30f7cdc4d17233a35cdaa535d9e3aefdbdd790379e6e` |
-| `docs/design/system/components/PlayerStrip/README.md` | design system `project/components/PlayerStrip/README.md` | `944e4084a887bb2de9b73c1e7c112a09b33247ea05887003fd4dbd6d23d3218b` |
+| `docs/design/system/components/PlayerStrip/README.md` | design system `project/components/PlayerStrip/README.md` | `35303f182272b2d1b4f167c59ea61f8bf8d5928b328c0dc634a26c788e3079c2` |
+| `docs/design/system/components/Clock/README.md` | design system `project/components/Clock/README.md` | `043ecb170a138346d829d77dbd045df02d053526f9d1d083ef1daeb41717b5c9` |
+| `docs/design/system/components/Clock/preview.html` | design system `project/components/Clock/preview.html` | `5b9519271a5db29bdc5cf8c3573b0e641d02e5c326287c61055f6e46fad8df30` |
 | `docs/design/system/components/Wordmark/preview.html` | design system `project/components/Wordmark/preview.html` | `3865fff0da9d54ab887f1187ed998a14876b0e9125867db8798fb6dc6a789bcf` |
 | `docs/design/system/components/Wordmark/README.md` | design system `project/components/Wordmark/README.md` | `8a11be610a6886c8c03c74fb4e7b320a3296cb04709dd111fc33b4a07ad846f7` |
 | `docs/design/system/design-system.json` | design system `project/design-system.json` | `94c5c0a55e23d285975b1106d732bce3f4a6f23905817a8e61ce9c87f38aeba8` |

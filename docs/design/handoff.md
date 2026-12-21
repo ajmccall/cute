@@ -106,7 +106,7 @@ Values on the 390 × 844 reference phone, in points from the top:
 - Pass-and-play has one row: the actions sit 8 under your strip and answers replace them, bottom-aligned. A prompt there only ever follows your own tap on the cube or the board.
 - The band above is bottom-aligned, 8 above the opponent’s strip. Side margin 12 in both bands and on the strips.
 - The board frame runs the full screen width: 6 of ink on every side, a 2 ink rule inside, squares 46.75. Hinge marks 6 × 2 in 50% paper sit on both sides at the board’s middle.
-- Strips are 48 high, 4 from the frame. Their last 40 always belong to the cube, empty or not.
+- Strips are 48 high, 4 from the frame. Their last 40 always belong to the cube, empty or not. Online, each strip's clock sits right before that slot (Online clocks).
 - Cube on a strip: 40 square at x 338, 4 below the strip’s top. Cube offered: 36 square centred on the board’s centre (top-left x 177; y 421 online, 467 in Pass-and-play).
 - Confirmation dialog: inset 24 from the screen edges, laid over the dimmed board, its top 104 below the frame’s top.
 - More sheet: from the bottom edge, white, 2 ink top rule, over the screen washed in paper at 72%. Its lowest row opens About (5.7).
@@ -328,6 +328,28 @@ Online play today is a single game. Row 8 designs matches to 15 for when the ser
 | 8.7 | Match over | A player reaches 15 | New match · Home |
 | 8.8 | Confirm leaving | Leave match tapped | Leave match → you forfeit and the other player wins the match; Home · Stay → back |
 | 8.9 | They left: you win | The other player left the match between games, or their seat expired | “You win the match” · Join another match · Home |
+
+## Online clocks
+
+Every online game gives each player 10 minutes (feature #214). The clock takes the turn tag's place and its job: the side to move has the filled clock. Scoresheet screens row 13 shows it.
+
+- **Place:** on each strip, right before the cube's 40 slot, 8 from it. Online the YOUR MOVE and TO MOVE tags are gone; NOT CONFIRMED and PAUSED stay, to the clock's left. The strip is no wider than with the tag: the clock is about 64, the tag about 85.
+- **Type:** number (IBM Plex Mono 17/600), tabular figures, m:ss: minutes without a leading zero, seconds as two digits (10:00, 4:07, 0:00). No tenths.
+- **Box:** 28 high, at least 64 wide, padding 0 6, a 1.5 ink border, square corners. Its width never changes as it ticks.
+- **Side to move:** ink fill, paper numerals. **The other side:** outlined, ink numerals on paper. The fill marks the side to move even while no clock runs: before both first moves, and while a double, an automatic double or a draw offer waits.
+- **Game over:** both outlined and frozen at their final values; the one that ran out shows 0:00 and the reason line says “{side} ran out of time.” or “You ran out of time.”
+- **No low-time look:** no colour, sound, haptic or motion as time runs down.
+- **Largest text sizes:** the clock moves to the strip's second line, where the tag was, and scales with number: 53 on iOS at AX5, 29 on Android at 200%.
+- **Screen readers:** “Your clock, 4 minutes 7 seconds left” or “White's clock, …” when focused; never announced as it ticks.
+- Pass-and-play has no clock and keeps its tags.
+
+| # | Screen | Shown when | Clocks |
+| --- | --- | --- | --- |
+| 13.1 | Your move | Your turn in a timed game | Yours filled and running, theirs outlined |
+| 13.2 | Their move | Their turn | Theirs filled and running, yours outlined |
+| 13.3 | A double waits | You doubled; they are answering | Both stopped; yours stays filled, as you are still to move |
+| 13.4 | Lost on time | Their clock reached zero | Both outlined; theirs at 0:00 |
+| 13.5 | Your move, largest text | iOS at AX5 | On each strip's second line |
 
 ## Motion and feedback
 
