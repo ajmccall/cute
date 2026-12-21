@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+certs/
+src/validators.generated.mjs
+package-lock.json

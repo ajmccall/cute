@@ -1,0 +1,19 @@
+{
+  "name": "workers-check",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "validators": "node build-validators.mjs",
+    "dev": "npm run validators && wrangler dev",
+    "test": "npm run validators && vitest run",
+    "cpu": "node cpu-chess.mjs"
+  },
+  "devDependencies": {
+    "@cfworker/json-schema": "^4.1.9",
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "ajv": "^8.20.0",
+    "chess.js": "^1.4.0",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.176.2"
+  }
+}
