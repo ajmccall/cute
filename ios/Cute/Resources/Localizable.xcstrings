@@ -775,6 +775,33 @@
     "Draw declined.": {
       "extractionState": "manual"
     },
+    "Draw offered": {
+      "extractionState": "manual"
+    },
+    "Answer now, or wait for your move.": {
+      "extractionState": "manual"
+    },
+    "Or play on: a move or a double declines it.": {
+      "extractionState": "manual"
+    },
+    "A move or a double also declines it.": {
+      "extractionState": "manual"
+    },
+    "Choosing a piece declines the draw.": {
+      "extractionState": "manual"
+    },
+    "It stands until %@ answers or moves.": {
+      "extractionState": "manual"
+    },
+    "If %@ moves instead, that declines it.": {
+      "extractionState": "manual"
+    },
+    "%@ each": {
+      "extractionState": "manual"
+    },
+    "You can offer again on your next turn.": {
+      "extractionState": "manual"
+    },
     "Match to %lld": {
       "extractionState": "manual"
     },

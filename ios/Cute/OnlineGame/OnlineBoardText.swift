@@ -194,6 +194,8 @@ enum OnlineBoardText {
     // MARK: Draw offer
 
     static var offerDrawAction: String { String(localized: "Offer draw") }
+    /// Offer draw's label, paused, on the offerer's phone while their offer is open.
+    static var drawOfferOpen: String { String(localized: "Draw offered") }
     static var acceptDrawAction: String { String(localized: "Accept draw") }
     static var declineDrawAction: String { String(localized: "Decline draw") }
 
@@ -203,12 +205,38 @@ enum OnlineBoardText {
         return String(localized: "\(side) offered a draw.")
     }
 
+    /// The recipient's line under the offer, on the opponent's turn and on their own.
+    static var drawOfferedHintTheirTurn: String { String(localized: "Answer now, or wait for your move.") }
+    static var drawOfferedHintYourTurn: String { String(localized: "Or play on: a move or a double declines it.") }
+    /// The end of a new offer's announcement.
+    static var playingOnDeclines: String { String(localized: "A move or a double also declines it.") }
+    /// Under the promotion headline while the opponent's offer is open.
+    static var promotionDeclinesDraw: String { String(localized: "Choosing a piece declines the draw.") }
+
     /// The offerer's caption while their offer is open, before and after they move.
     static var youOfferedDraw: String { String(localized: "You offered a draw") }
+    /// The offerer's line under it before they move, and after.
+    static func youOfferedDrawHint(responder: PieceColor) -> String {
+        let side = BoardText.side(responder)
+        return String(localized: "It stands until \(side) answers or moves.")
+    }
+    static func youOfferedDrawHintMoved(responder: PieceColor) -> String {
+        let side = BoardText.side(responder)
+        return String(localized: "If \(side) moves instead, that declines it.")
+    }
+
+    /// Accept draw's consequence as a new offer's announcement reads it: "2 points each", "half a point each".
+    static func halfEach(stake: Int) -> String {
+        let half = BoardText.halfOf(stake, spoken: true)
+        return String(localized: "\(half) each")
+    }
     /// Decline draw's consequence.
     static var playOn: String { String(localized: "Play on") }
-    /// The offerer's caption once their offer is declined, until they next move.
+
+    /// The offerer's caption once their offer is declined, until they next move, and the line under it until they can
+    /// offer again.
     static var drawDeclined: String { String(localized: "Draw declined.") }
+    static var drawDeclinedHint: String { String(localized: "You can offer again on your next turn.") }
 
     // MARK: Connection
 

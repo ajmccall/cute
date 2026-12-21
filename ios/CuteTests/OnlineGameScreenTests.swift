@@ -284,13 +284,12 @@ import Testing
 
     // MARK: The band below (online-game#C36)
 
-    @Test func whilePlayingTheAnswerRowIsEmptyAndResignIsLiveOnlyOnYourTurn() async throws {
-        let yours = try await board(seat: "white")
-        #expect(yours.answerRow == .none)
-        #expect(yours.canResign)
-        let theirs = try await board(seat: "black")
-        #expect(theirs.answerRow == .none)
-        #expect(!theirs.canResign)
+    @Test(arguments: ["white", "black"])
+    func whilePlayingTheAnswerRowIsEmptyAndResignIsLiveOnEitherPlayersTurn(seat: String) async throws {
+        let game = try await board(seat: seat, seat == "white" ? [:] : ["legalMoves": [[String: String]]()])
+        #expect(game.answerRow == .none)
+        #expect(game.canResign)
+        #expect(game.actions.offerDraw == (seat == "white"), "Offer draw is only on your own turn")
     }
 
     @Test func promotionsCancelIsInTheAnswerRowAndResignPausesWhileItWaits() async throws {
@@ -302,6 +301,7 @@ import Testing
         #expect(game.answerRow == .cancelPromotion(Square("a7")!))
         #expect(game.bandAbove.headline == "Promote pawn")
         #expect(!game.canResign)
+        #expect(game.cube?.state == .held, "A double comes before a piece is moved")
         game.cancelPromotion()
         #expect(game.answerRow == .none)
         #expect(game.canResign)
@@ -788,8 +788,9 @@ import Testing
                                  "outcome": "bothContinued"],
         ])
         await turn.refresh(polling: true)
-        #expect(turn.bandAbove.caption == "Check · You offered a draw\nBlack took 8\nBoth continued")
-        #expect(isReserved(turn), "A turn with all of its captions")
+        #expect(turn.bandAbove.caption == "Check · You offered a draw")
+        #expect(turn.bandAbove.note == "Black took 8 · Both continued")
+        #expect(isReserved(turn), "A draw offer with all of a turn's other captions")
         let toAnswer = try await board(seat: "black", [
             "inCheck": true, "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"]])
         #expect(toAnswer.bandAbove.caption == "White to move · Check")

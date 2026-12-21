@@ -79,15 +79,17 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// confirmed on the board, which still shows the last confirmed position, offline too (online-game#C38).
     var unconfirmedMove: Square? { unresolvedMove }
 
-    /// Resign is live only on your turn while nothing waits, a promotion choice included.
-    var canResign: Bool { canMove && promotionChoices.isEmpty }
+    /// Resign is live on either Player's turn while nothing waits, a promotion choice included (online-game#C46).
+    var canResign: Bool {
+        connection == .current && reply?.game.state == .playing && promotionChoices.isEmpty
+    }
 
     /// The square a pawn is promoting on, while its piece is being chosen.
     var promotionTarget: Square? { promotionChoices.isEmpty ? nil : promotionDestination }
 
-    /// Never while this seat's own draw offer is open (online-game#C35, C72).
+    /// Never while this seat's own draw offer is open (online-game#C35, C72), nor once a pawn is being promoted.
     var canOfferDouble: Bool {
-        guard canMove, let game = reply?.game, !game.isAtMaximumStake, game.pendingDraw?.offerer != game.seat
+        guard canMove, promotionChoices.isEmpty, let game = reply?.game, !game.isAtMaximumStake, game.pendingDraw?.offerer != game.seat
         else { return false }
         return game.nextDoubler == nil || game.nextDoubler == game.seat
     }
@@ -107,12 +109,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// What a draw offer has to say on this phone; `OnlineDrawContent` says how it reads.
     enum DrawMessage: Equatable {
-        /// The opponent's offer is open: this seat may answer.
-        case toAnswer(offerer: PieceColor)
+        /// The opponent's offer is open: this seat may answer, or on its own turn play on.
+        case toAnswer(offerer: PieceColor, yourTurn: Bool)
         /// This seat's own offer is open, before and after it moves.
-        case offered
+        case offered(responder: PieceColor, moved: Bool)
         /// This seat's own offer was declined, and it hasn't moved since.
-        case declined
+        case declined(mayOfferAgain: Bool)
     }
 
     /// The draw message to show, from the service's confirmed state (online-game#C52, C55, C73). A double to answer and
@@ -120,9 +122,11 @@ enum OnlineAutomaticAnswer: String, Sendable {
     var drawMessage: DrawMessage? {
         guard let game = reply?.game, game.state == .playing else { return nil }
         if let offer = game.pendingDraw {
-            return offer.responder == game.seat ? .toAnswer(offerer: offer.offerer) : .offered
+            let yourTurn = game.position?.sideToMove == game.seat
+            return offer.responder == game.seat ? .toAnswer(offerer: offer.offerer, yourTurn: yourTurn)
+                : .offered(responder: offer.responder, moved: !yourTurn)
         }
-        return game.drawDeclined && took == nil ? .declined : nil
+        return game.drawDeclined && took == nil ? .declined(mayOfferAgain: game.offerDrawAvailable) : nil
     }
 
     var canStartNextGame: Bool {
@@ -153,9 +157,10 @@ enum OnlineAutomaticAnswer: String, Sendable {
         await submitDisplayedAction(take ? "take" : "decline", game: game)
     }
 
-    func resign(_ game: OnlineSnapshot) async {
-        guard canResign else { return }
-        await submitDisplayedAction("resign", game: game)
+    /// A resignation belongs to the game it was confirmed for: the opponent's move, draw offer or answer meanwhile
+    /// doesn't stop it, but a double, an automatic double or the end of the game does (online-game#C46).
+    func resign(_ displayedGame: OnlineSnapshot) async {
+        await submit("resign", for: displayedGame, while: { canResign })
     }
 
     func offerDouble() async {
@@ -192,15 +197,19 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     func leaveMatch(_ displayedGame: OnlineSnapshot) async {
+        await submit("leaveMatch", for: displayedGame, while: { canLeaveMatch })
+    }
+
+    /// Sends an action confirmed for a game rather than for the board it was confirmed over: a poll may have advanced
+    /// the revision since. Bind only the first send; recovery must keep the exact action saved by submitAction.
+    private func submit(_ kind: String, for displayedGame: OnlineSnapshot, while allowed: () -> Bool) async {
         await waitForRefresh()
-        guard !Task.isCancelled, canLeaveMatch, let currentGame = reply?.game else { return }
+        guard !Task.isCancelled, allowed(), let currentGame = reply?.game else { return }
         guard currentGame.id == displayedGame.id else {
             actionRejected = true
             return
         }
-        // A poll may advance the revision without changing the displayed decision. Bind only the first send;
-        // recovery must keep the exact action saved by submitAction.
-        await submitAction(makeAction("leaveMatch", game: currentGame))
+        await submitAction(makeAction(kind, game: currentGame))
     }
 
     private func makeAction(_ kind: String, game: OnlineSnapshot) -> OnlineAction {
@@ -210,23 +219,14 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     private func submitDisplayedAction(_ kind: String, game: OnlineSnapshot) async {
         await waitForRefresh()
-        // If a poll overtook the tap or confirmation, report a rejected action instead of applying it to
+        // If a poll overtook the tap, report a rejected action instead of applying it to
         // a different board. These game actions are tied to the displayed revision.
         guard connection == .current else { return }
-        guard let current = reply?.game, current.id == game.id,
-              current.revision == game.revision || Self.isSameTurn(game, current) else {
+        guard reply?.game.revision == game.revision, reply?.game.id == game.id else {
             actionRejected = true
             return
         }
-        await submitAction(makeAction(kind, game: current))
-    }
-
-    /// Whether play stands exactly where it did, so what this Player was choosing still holds: only their draw offer
-    /// was declined (online-game#C55, C57).
-    private static func isSameTurn(_ previous: OnlineSnapshot, _ next: OnlineSnapshot) -> Bool {
-        previous.id == next.id && previous.state == .playing && next.state == .playing
-            && previous.position == next.position && previous.legalMoves == next.legalMoves
-            && previous.stake == next.stake
+        await submitAction(makeAction(kind, game: game))
     }
 
     var destinations: Set<Square> {
@@ -516,6 +516,13 @@ enum OnlineAutomaticAnswer: String, Sendable {
             actionRejected = false
             if !Self.isSameTurn(current.game, next.game) { clearPendingSelection() }
         }
+    }
+
+    /// Whether play stands exactly where it did, so the piece or promotion being chosen still holds: only this seat's
+    /// draw offer was declined (online-game#C55).
+    private static func isSameTurn(_ previous: OnlineSnapshot, _ next: OnlineSnapshot) -> Bool {
+        previous.id == next.id && previous.state == .playing && next.state == .playing
+            && previous.position == next.position && previous.legalMoves == next.legalMoves
     }
 
     /// A pending offer answered with the stake doubled is a take; a changed position is a move, which ends it.

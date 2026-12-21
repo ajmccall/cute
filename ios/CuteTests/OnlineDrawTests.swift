@@ -62,7 +62,7 @@ import Testing
         let (game, _, _) = try await open("draw-recipient-read")
         #expect(game.canAnswerDraw)
         #expect(!game.canMove)
-        #expect(!game.canOfferDraw)
+        #expect(game.actions == OnlineGame.GameActions(offerDraw: false, resign: true))
         #expect(!game.canOfferDouble)
         #expect(game.tag(on: .white) == "To move")
     }
@@ -85,42 +85,56 @@ import Testing
         #expect(game.canOfferDraw, "On a later turn, they may also offer again")
     }
 
-    // MARK: What each phone shows (online-game#C39, C52, C55)
+    // MARK: What each phone shows (online-game#C36, C39, C52, C55)
 
     @Test(arguments: [
-        ("draw-offered", false, "Your move", "You offered a draw", "Your move. You offered a draw."),
-        ("draw-offer-moved", false, "Black to move", "You offered a draw", "Black to move. You offered a draw."),
-        ("draw-offered", true, "Your move", "Check · You offered a draw", "Your move. Check. You offered a draw."),
+        ("draw-offered", false, "Your move", "You offered a draw", "It stands until Black answers or moves."),
+        ("draw-offer-moved", false, "Black to move", "You offered a draw", "If Black moves instead, that declines it."),
+        ("draw-offered", true, "Your move", "Check · You offered a draw", "It stands until Black answers or moves."),
         ("draw-offer-moved", true, "Black to move", "Check · You offered a draw",
-         "Black to move. Check. You offered a draw."),
-        ("draw-declined-offerer-read", false, "Black to move", "Draw declined.", "Black to move. Draw declined."),
-        ("draw-declined-by-move-offerer-read", false, "Your move", "Draw declined.", "Your move. Draw declined."),
-        ("draw-declined-by-move-offerer-read", true, "Your move", "Check · Draw declined.",
-         "Your move. Check. Draw declined."),
+         "If Black moves instead, that declines it."),
+        ("draw-declined-offerer-read", false, "Black to move", "Draw declined.", "You can offer again on your next turn."),
+        ("draw-declined-by-move-offerer-read", false, "Your move", "Draw declined.", nil),
+        ("draw-declined-by-move-offerer-read", true, "Your move", "Check · Draw declined.", nil),
     ])
     func theOfferersHeadlineIsTheTurnWithTheirOfferOrItsDeclineUnderIt(
-        name: String, inCheck: Bool, headline: String, caption: String, spoken: String
+        name: String, inCheck: Bool, headline: String, caption: String, line: String?
     ) async throws {
         let (game, _, _) = try await open(name, ["inCheck": inCheck])
         #expect(game.bandAbove.headline == headline)
         #expect(game.bandAbove.caption == caption)
-        #expect(game.bandAbove.spoken == spoken)
+        #expect(game.bandAbove.reason == line)
         #expect(game.answerRow == .none, "Only the opponent answers, and the offer can't be withdrawn")
+        #expect(game.offerDrawLabel == (name.hasPrefix("draw-offer") ? "Draw offered" : "Offer draw"))
+    }
+
+    @Test func aDeclineBeforeTheOffererMovesSaysWhenTheyCanOfferAgain() async throws {
+        let game = try await board(Self.declinedBeforeMoving())
+        #expect(game.bandAbove.headline == "Your move")
+        #expect(game.bandAbove.caption == "Draw declined.")
+        #expect(game.bandAbove.reason == "You can offer again on your next turn.")
+        #expect(game.bandAbove.spoken == "Your move. Draw declined. You can offer again on your next turn.")
     }
 
     @Test(arguments: [
-        ("draw-recipient-read", false, "White to move", "White offered a draw. White to move."),
-        ("draw-recipient-read-after-move", false, "Your move", "White offered a draw. Your move."),
-        ("draw-recipient-read", true, "White to move · Check", "White offered a draw. White to move. Check."),
-        ("draw-recipient-read-after-move", true, "Your move · Check", "White offered a draw. Your move. Check."),
+        ("draw-recipient-read", false, "White to move", "Answer now, or wait for your move.",
+         "White offered a draw. White to move. Answer now, or wait for your move."),
+        ("draw-recipient-read-after-move", false, "Your move", "Or play on: a move or a double declines it.",
+         "White offered a draw. Your move. Or play on: a move or a double declines it."),
+        ("draw-recipient-read", true, "White to move · Check", "Answer now, or wait for your move.",
+         "White offered a draw. White to move. Check. Answer now, or wait for your move."),
+        ("draw-recipient-read-after-move", true, "Your move · Check", "Or play on: a move or a double declines it.",
+         "White offered a draw. Your move. Check. Or play on: a move or a double declines it."),
     ])
     func theRecipientsHeadlineIsTheOfferWithTheTurnUnderItAndBothAnswersInTheAnswerRow(
-        name: String, inCheck: Bool, caption: String, spoken: String
+        name: String, inCheck: Bool, caption: String, line: String, spoken: String
     ) async throws {
         let (game, _, _) = try await open(name, ["inCheck": inCheck])
         #expect(game.bandAbove.headline == "White offered a draw.")
         #expect(game.bandAbove.caption == caption)
+        #expect(game.bandAbove.reason == line)
         #expect(game.bandAbove.spoken == spoken)
+        #expect(game.offerDrawLabel == "Offer draw")
         #expect(game.answerRow == .drawAnswers(
             accept: AnswerContent(label: "Accept draw", consequence: "Draw: ½ point each",
                                   spokenConsequence: "Draw: half a point each"),
@@ -142,7 +156,13 @@ import Testing
         await game.tapSquare(Square("a1")!)
         #expect(game.promotionTarget == Square("a1"))
         #expect(game.answerRow == .cancelPromotion(Square("b2")!))
+        #expect(game.bandAbove.headline == "Promote pawn")
+        #expect(game.bandAbove.caption == nil)
+        #expect(game.bandAbove.reason == "Choosing a piece declines the draw.")
+        #expect(game.cube?.state == .held, "Not once a piece is moved")
+        #expect(!game.canResign)
         game.cancelPromotion()
+        #expect(game.cube?.state == .live)
         #expect(game.bandAbove.headline == "White offered a draw.")
         #expect(game.canAnswerDraw)
         guard case .drawAnswers = game.answerRow else {
@@ -197,8 +217,11 @@ import Testing
             "pendingDouble": ["offerer": "white", "responder": "black"]]) { $1 })
         service.game = try fixtureGame("draw-offered", bothContinued.merging(["stake": 4, "nextDoubler": "black"]) { $1 })
         await game.refresh(polling: true)
-        #expect(game.bandAbove.caption == "You offered a draw\nBlack took 4\nBoth continued")
-        #expect(game.bandAbove.spoken == "Your move. You offered a draw. Black took 4. Both continued.")
+        #expect(game.bandAbove.caption == "You offered a draw")
+        #expect(game.bandAbove.reason == "It stands until Black answers or moves.")
+        #expect(game.bandAbove.note == "Black took 4 · Both continued")
+        #expect(game.bandAbove.spoken == "Your move. You offered a draw. It stands until Black answers or moves. "
+            + "Black took 4. Both continued.")
     }
 
     // MARK: Other ways an offer closes (online-game#C54, C73)
@@ -320,6 +343,7 @@ import Testing
         await game.refresh(polling: true)
         #expect(game.promotionTarget == Square("a8"))
         #expect(game.answerRow == .cancelPromotion(Square("a7")!))
+        #expect(game.bandAbove.reason == nil, "Their own offer isn't theirs to decline")
         await game.choosePromotion(.knight)
         #expect(store.sent.last?.promotion == "knight")
     }
@@ -339,16 +363,6 @@ import Testing
         await choice.value
         #expect(store.sent.last?.promotion == "queen")
         #expect(!game.actionRejected)
-    }
-
-    @Test func resigningConfirmedAfterADeclineStillResigns() async throws {
-        let (game, service, store) = try await open("draw-offered")
-        let asked = try #require(game.reply?.game)
-        service.game = try Self.declinedBeforeMoving()
-        await game.refresh(polling: true)
-        await game.resign(asked)
-        #expect(store.sent.last?.kind == "resign")
-        #expect(store.sent.last?.expectedRevision == 3, "On the board as it now stands")
     }
 
     @Test func anAcceptedOfferEndsWhatTheOffererWasChoosing() async throws {
@@ -424,19 +438,21 @@ import Testing
         let (game, service, _) = try await open("draw-recipient-read")
         #expect(game.prompt == nil, "A prompt would move focus from the board")
         let offer = try #require(game.offerAnnouncement(alreadyAnnounced: nil))
-        #expect(offer.text == "White offered a draw. White to move. Accept draw: draw: half a point each. "
-            + "Decline draw: play on.")
+        #expect(offer.text == "White offered a draw. White to move. Accept draw: half a point each. "
+            + "Decline draw: play on. A move or a double also declines it.")
 
         service.game = try fixtureGame("draw-recipient-read-after-move", ["inCheck": true])
         await game.refresh(polling: true)
         #expect(game.offerAnnouncement(alreadyAnnounced: offer.offerId)?.text == "Your move. Check.")
-        #expect(game.offerAnnouncement(alreadyAnnounced: "an-earlier-offer")?.text.hasPrefix("White offered a draw.") == true)
+        #expect(game.offerAnnouncement(alreadyAnnounced: "an-earlier-offer")?.text
+            == "White offered a draw. Your move. Check. Accept draw: half a point each. Decline draw: play on. "
+            + "A move or a double also declines it.")
     }
 
     @Test func theOfferersOwnOfferIsNotAnnouncedAgainWhenTheTurnChanges() async throws {
         let (game, service, _) = try await open("draw-offered")
         let offer = try #require(game.offerAnnouncement(alreadyAnnounced: nil))
-        #expect(offer.text == "Your move. You offered a draw.")
+        #expect(offer.text == "Your move. You offered a draw. It stands until Black answers or moves.")
         service.actionGame = try fixtureGame("draw-offer-moved")
         await game.tapSquare(Square("g1")!)
         await game.tapSquare(Square("f3")!)
@@ -482,6 +498,11 @@ import Testing
         return (try await reopen(service, store), service, store)
     }
 
+    /// A board showing this game, current with the service.
+    private func board(_ game: [String: Any]) async throws -> OnlineGame {
+        try await reopen(ScreenTransport(game: game), DrawPendingStore())
+    }
+
     /// The match's board as a fresh launch opens it, from what the service and this phone's store hold.
     private func reopen(_ service: ScreenTransport, _ store: DrawPendingStore) async throws -> OnlineGame {
         let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: service),
@@ -495,14 +516,14 @@ import Testing
 private final class DrawFixtureBundle: NSObject {}
 
 /// The game in a contract fixture's reply, with fields replaced.
-private func fixtureGame(_ name: String, _ overrides: [String: Any] = [:]) throws -> [String: Any] {
+func fixtureGame(_ name: String, _ overrides: [String: Any] = [:]) throws -> [String: Any] {
     let url = try #require(Bundle(for: DrawFixtureBundle.self).url(forResource: name, withExtension: "json"))
     let fixture = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     let response = try #require(fixture["response"] as? [String: Any])
     return try #require(response["game"] as? [String: Any]).merging(overrides) { $1 }
 }
 
-private final class DrawPendingStore: OnlinePendingStore {
+final class DrawPendingStore: OnlinePendingStore {
     private(set) var pending: OnlineAction?
     private(set) var sent: [OnlineAction] = []
     private var cancellationID: String?

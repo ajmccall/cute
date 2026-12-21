@@ -58,6 +58,11 @@ struct OnlineBoardScreen: View {
             }
         }
         .namedOnBack("Online play")
+        // A double, an automatic double or the end of the game closes Resign's confirmation without resigning; a move,
+        // a draw offer or its answer leaves it open (online-game#C46).
+        .onChange(of: game.reply?.game.state) { _, state in
+            if state != .playing { confirmingResignation = nil }
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await game.refreshWhileVisible()
@@ -249,8 +254,14 @@ struct OnlineBoardScreen: View {
         let resignLive = game.actions.resign && !confirming
         return BandButtons {
             SafeguardedControls(safeguard, key: offerDrawLive) { guarded in
-                Button(OnlineBoardText.offerDrawAction, action: guarded { Task { await game.offerDraw() } })
-                    .disabled(!offerDrawLive)
+                Button(action: guarded { Task { await game.offerDraw() } }) {
+                    // As tall as its longer label needs, so the board above never moves (local-game#C30).
+                    ZStack {
+                        Text(OnlineBoardText.drawOfferOpen).hidden()
+                        Text(game.offerDrawLabel)
+                    }
+                }
+                .disabled(!offerDrawLive)
             }
             SafeguardedControls(safeguard, key: resignLive) { guarded in
                 Button(BoardText.resignEyebrow, action: guarded { confirmingResignation = game.reply?.game })
