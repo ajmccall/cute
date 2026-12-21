@@ -280,8 +280,13 @@
         "3.6-your-offer-stands.png",
         "3.7-answer-a-draw-offer.png",
         "3.8-draw-declined.png",
-        "3.9-offer-lapsed.png",
+        "3.9-declined-by-their-move.png",
         "3.10-draw-agreed.png",
+        "3.11-declined-before-you-moved.png",
+        "3.12-declined-with-check.png",
+        "3.13-answer-before-their-move.png",
+        "3.14-answer-a-draw-offer-in-check.png",
+        "3.15-promotion-with-an-offer-open.png",
         "4.1-automatic-double.png",
         "4.2-after-you-answer.png",
         "4.3-both-continued.png",
@@ -309,6 +314,7 @@
         "7.4-automatic-double.png",
         "7.5-more.png",
         "7.6-home.png",
+        "7.7-answer-a-draw-offer-in-check.png",
         "8.1-join-a-match.png",
         "8.2-your-move.png",
         "8.3-game-over-match-goes-on.png",
@@ -323,11 +329,13 @@
         "9.3-small-phone-automatic-double.png",
         "9.4-tall-phone-your-move.png",
         "9.5-tall-phone-answer-a-double.png",
+        "9.6-small-phone-answer-a-draw-offer-in-check.png",
         "10.1-your-move.png",
         "10.2-answer-a-double.png",
         "10.3-pass-and-play-answer.png",
         "10.4-automatic-double.png",
         "10.5-home.png",
+        "10.6-answer-a-draw-offer-in-check.png",
         "11.1-couldnt-open-your-match.png",
         "11.2-match-not-saved.png",
         "11.3-your-seat-expired.png",
@@ -413,8 +421,8 @@
         },
         "2.3-opponents-move.png": {
           "name": "2.3-opponents-move.png",
-          "blob": "f5c70a14d8b4e63c2eb27a0bf32f647d",
-          "size": 132625,
+          "blob": "72ad34a8783022b6df85cf7c4e524a40",
+          "size": 134744,
           "type": "image/png"
         },
         "2.4-sending-your-move.png": {
@@ -449,8 +457,8 @@
         },
         "3.3-you-took.png": {
           "name": "3.3-you-took.png",
-          "blob": "158ccb429e955a9d99ae53217c802fb5",
-          "size": 136120,
+          "blob": "942f761112856598e7e91d4900df3ad5",
+          "size": 138360,
           "type": "image/png"
         },
         "3.4-they-took.png": {
@@ -461,32 +469,26 @@
         },
         "3.5-you-offered-a-draw.png": {
           "name": "3.5-you-offered-a-draw.png",
-          "blob": "4b01ccf2eaefc2929e0a6c9d4e07352b",
+          "blob": "1a7e62d0962f7660d8618e6ea30c4e99",
           "size": 149639,
           "type": "image/png"
         },
         "3.6-your-offer-stands.png": {
           "name": "3.6-your-offer-stands.png",
-          "blob": "4740503df066ad98dc6094a649dc6e62",
-          "size": 154300,
+          "blob": "3a815f1c90360f09d7c41e6e301dceaf",
+          "size": 154262,
           "type": "image/png"
         },
         "3.7-answer-a-draw-offer.png": {
           "name": "3.7-answer-a-draw-offer.png",
-          "blob": "3d1a5419084d9264019adae34632d2a5",
-          "size": 174649,
+          "blob": "6bcfcf4f7fb9286f3e3e49aec5b9da4b",
+          "size": 184237,
           "type": "image/png"
         },
         "3.8-draw-declined.png": {
           "name": "3.8-draw-declined.png",
-          "blob": "a2bf7d2a04b7efeb6f3202479a024717",
-          "size": 154648,
-          "type": "image/png"
-        },
-        "3.9-offer-lapsed.png": {
-          "name": "3.9-offer-lapsed.png",
-          "blob": "16fa073aaa7d88eeeaf74e2dd222e651",
-          "size": 153932,
+          "blob": "08d927bc24856901c436f72f6b4d671c",
+          "size": 151031,
           "type": "image/png"
         },
         "3.10-draw-agreed.png": {
@@ -509,8 +511,8 @@
         },
         "4.3-both-continued.png": {
           "name": "4.3-both-continued.png",
-          "blob": "398f6d497b7a266d9a07bfdc467ff565",
-          "size": 143636,
+          "blob": "364a5c12bea87f455a13fd3b70b8a7c3",
+          "size": 146200,
           "type": "image/png"
         },
         "4.4-one-stopped.png": {
@@ -860,6 +862,60 @@
           "blob": "7cd68681068ed43547fa3bc0e4660c1a",
           "size": 508389,
           "type": "image/png"
+        },
+        "3.9-declined-by-their-move.png": {
+          "name": "3.9-declined-by-their-move.png",
+          "blob": "06fae42396a640f779838ad1735a1538",
+          "size": 136209,
+          "type": "image/png"
+        },
+        "3.11-declined-before-you-moved.png": {
+          "name": "3.11-declined-before-you-moved.png",
+          "blob": "5297d058e5692ec0d0ab47d122d71656",
+          "size": 146016,
+          "type": "image/png"
+        },
+        "3.12-declined-with-check.png": {
+          "name": "3.12-declined-with-check.png",
+          "blob": "0261477f0fa731a9cb4b892a8965278b",
+          "size": 139542,
+          "type": "image/png"
+        },
+        "3.13-answer-before-their-move.png": {
+          "name": "3.13-answer-before-their-move.png",
+          "blob": "e5aea0ca3a8398937be5a47dfbea5c9e",
+          "size": 178651,
+          "type": "image/png"
+        },
+        "3.14-answer-a-draw-offer-in-check.png": {
+          "name": "3.14-answer-a-draw-offer-in-check.png",
+          "blob": "472bc26cd54ecdd5241e265ce6ee9c77",
+          "size": 187388,
+          "type": "image/png"
+        },
+        "3.15-promotion-with-an-offer-open.png": {
+          "name": "3.15-promotion-with-an-offer-open.png",
+          "blob": "437c60ad86d9171ac5ed2041a8a5190d",
+          "size": 145606,
+          "type": "image/png"
+        },
+        "7.7-answer-a-draw-offer-in-check.png": {
+          "name": "7.7-answer-a-draw-offer-in-check.png",
+          "blob": "0a8d8e618d4ee093c86e6e68506ad7d4",
+          "size": 394865,
+          "type": "image/png"
+        },
+        "9.6-small-phone-answer-a-draw-offer-in-check.png": {
+          "name": "9.6-small-phone-answer-a-draw-offer-in-check.png",
+          "blob": "ed89a0a8d339f2d2839e5cbfb616559d",
+          "size": 198674,
+          "type": "image/png"
+        },
+        "10.6-answer-a-draw-offer-in-check.png": {
+          "name": "10.6-answer-a-draw-offer-in-check.png",
+          "blob": "733ee8e5b7cf1b9f89ea11913d8fe8b6",
+          "size": 262204,
+          "type": "image/png"
         }
       }
     },
@@ -963,8 +1019,8 @@
   },
   "lastChange": {
     "by": "Claude",
-    "at": "2026-12-17T22:15:00Z",
+    "at": "2026-12-21T22:42:00Z",
     "via": "claude.ai",
-    "note": "Round 3 approved: reference images of every Scoresheet screens frame in a Screens group; leaving an online match between games forfeits it; lockup 250.99 × 162.84; platform artwork with the Android resources and geometry.json as files"
+    "note": "Online draw offers (#227): reference images for the changed and new screens; Accept draw and Decline draw; Offer draw paused while the other player is to move"
   }
 }

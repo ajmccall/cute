@@ -295,22 +295,45 @@ test('the offerer can double again as soon as the offer is declined', async () =
   } finally { await close(m); }
 });
 
-test('either Seat can resign on its own turn while an offer is open, and that result stands', async () => {
-  for (const resigner of ['ada', 'grace'] as const) {
+test('either Seat can resign on either turn while an offer is open, and that result stands', async () => {
+  for (const resigner of ['ada', 'grace'] as const) for (const offererMoved of [false, true]) {
     const m = await provision();
     try {
-      await act(m, 'ada', { kind: 'offerDraw' });
-      const outOfTurn = await submit(m, 'grace', { kind: 'resign' });
-      assert.equal(outOfTurn.reply.statusCode, 422);
-      if (resigner === 'grace') await act(m, 'ada', moveBody('e2e4'));
+      const offered = await act(m, 'ada', { kind: 'offerDraw' });
+      if (offererMoved) await act(m, 'ada', moveBody('e2e4'));
       const resigned = await act(m, resigner, { kind: 'resign' });
       const winner = resigner === 'ada' ? 'black' : 'white';
       assert.equal(resigned.game.state, 'betweenGames');
       assert.deepEqual(resigned.game.result, { winner, reason: 'resignation', awardHalfPoints: { white: 0, black: 0, [winner]: 2 } });
+      const late = await submit(m, 'grace', answerBody('acceptDraw', offered.game));
+      assert.equal(late.reply.statusCode, 409);
       for (const who of ['ada', 'grace'] as const) {
         const view = await read(m, who);
         assert.equal(view.pendingDraw, null);
         assert.equal(view.drawDeclined, false, 'the result is the only message');
+      }
+    } finally { await close(m); }
+  }
+});
+
+test('a draw offer or a decline that commits first does not make a resignation out of date, and an agreed draw stands', async () => {
+  const cases: Array<[string, Who, (m: DrawMatch) => Promise<any>, number]> = [
+    ['an offer', 'grace', async m => { const view = await read(m, 'grace'); await act(m, 'ada', { kind: 'offerDraw' }); return view; }, 200],
+    ['a decline', 'ada', async m => { const { game } = await act(m, 'ada', { kind: 'offerDraw' }); await act(m, 'grace', answerBody('declineDraw', game)); return game; }, 200],
+    ['an accept', 'ada', async m => { const { game } = await act(m, 'ada', { kind: 'offerDraw' }); await act(m, 'grace', answerBody('acceptDraw', game)); return game; }, 422],
+  ];
+  for (const [label, resigner, arrange, status] of cases) {
+    const m = await provision();
+    try {
+      const olderView = await arrange(m);
+      const { reply } = await submit(m, resigner, { kind: 'resign' }, { view: olderView });
+      assert.equal(reply.statusCode, status, label);
+      const { result, match } = await read(m, 'ada');
+      if (status === 200) assert.equal(result.reason, 'resignation', label);
+      else {
+        assert.deepEqual(reply.json(), { error: 'actionNotAllowed' });
+        assert.equal(result.reason, 'agreedDraw');
+        assert.deepEqual(match.scoreHalfPoints, { white: 1, black: 1 }, 'one award');
       }
     } finally { await close(m); }
   }
@@ -614,7 +637,7 @@ function httpClient(base: string) {
   });
 }
 
-test('lost offer, move, decline and accept replies recover exactly once across restart', async () => {
+async function lossyMatch() {
   const dir = mkdtempSync(join(tmpdir(), 'draw-reply-loss-')), db = join(dir, 'db'), google = createTestGoogle();
   let app = createServer(db, Date.now, undefined, google.verifier);
   const { white, black, game } = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
@@ -636,6 +659,11 @@ test('lost offer, move, decline and accept replies recover exactly once across r
     assert.deepEqual((await send(who, request)).body, recovered.body, 'a further retry applies nothing');
     return { ...recovered.body, request };
   };
+  return { game, send, recover, async close() { await app.close(); await proxy.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test('lost offer, move, decline and accept replies recover exactly once across restart', async () => {
+  const { send, recover, close } = await lossyMatch();
   try {
     const offer = await recover('ada', 1, { kind: 'offerDraw' });
     assert.equal(offer.acceptedRevision, 2);
@@ -660,5 +688,17 @@ test('lost offer, move, decline and accept replies recover exactly once across r
     assert.equal(accept.acceptedRevision, 7);
     assert.equal(accept.game.fen, fenAfter({ from: 'g1', to: 'f3' }, { from: 'e7', to: 'e5' }));
     assert.deepEqual(accept.game.match.scoreHalfPoints, { white: 1, black: 1 }, 'one award');
-  } finally { await app.close(); await proxy.close(); rmSync(dir, { recursive: true, force: true }); }
+  } finally { await close(); }
+});
+
+test('a lost resignation reply, sent on the opponent\u2019s turn from before their move, recovers exactly once across restart', async () => {
+  const { game, send, recover, close } = await lossyMatch();
+  try {
+    const moved = await send('ada', { actionId: randomUUID(), gameId: game.id, expectedRevision: 1, kind: 'move', from: 'e2', to: 'e4' });
+    assert.equal(moved.status, 200);
+    const resigned = await recover('grace', 1, { kind: 'resign' });
+    assert.equal(resigned.acceptedRevision, 3);
+    assert.equal(resigned.game.fen, moved.body.game.fen);
+    assert.deepEqual(resigned.game.match.scoreHalfPoints, { white: 2, black: 0 }, 'one award');
+  } finally { await close(); }
 });
