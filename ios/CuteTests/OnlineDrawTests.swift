@@ -62,7 +62,7 @@ import Testing
         let (game, _, _) = try await open("draw-recipient-read")
         #expect(game.canAnswerDraw)
         #expect(!game.canMove)
-        #expect(game.actions == OnlineGame.GameActions(offerDraw: false, resign: false))
+        #expect(!game.canOfferDraw)
         #expect(!game.canOfferDouble)
         #expect(game.tag(on: .white) == "To move")
     }

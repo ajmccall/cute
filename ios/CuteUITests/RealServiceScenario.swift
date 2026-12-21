@@ -19,7 +19,7 @@ struct ServicePlayer {
             let scoreHalfPoints: [String: Int]
             let result: Result?
         }
-        struct Draw: Decodable, Equatable { let offerer: String; let responder: String }
+        struct Draw: Decodable, Equatable { let offerId: String; let offerer: String; let responder: String }
         struct PendingAutomatic: Decodable, Equatable {
             let decisionId: String
             let currentStake: Int
@@ -39,7 +39,7 @@ struct ServicePlayer {
         let stake: Int
         let offerDrawAvailable: Bool
         let pendingDraw: Draw?
-        let queuedMove: [String: String]?
+        let drawDeclined: Bool
         let pendingAutomatic: PendingAutomatic?
         let result: Result?
         let match: Match
@@ -62,6 +62,8 @@ struct ServicePlayer {
         body["actionId"] = UUID().uuidString
         body["gameId"] = game.id
         body["expectedRevision"] = game.revision
+        // An answer names the offer it answers.
+        if ["acceptDraw", "declineDraw"].contains(kind), body["offerId"] == nil { body["offerId"] = game.pendingDraw?.offerId }
         return try await request("v1/me/game/actions", as: player, body: body)
     }
 
