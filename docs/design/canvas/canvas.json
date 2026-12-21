@@ -1304,46 +1304,6 @@
    "h": 1380,
    "title": "12.4 · Artwork",
    "page": "screens"
-  },
-  "T-YourMove.dc.html": {
-   "x": 0,
-   "y": 18820,
-   "w": 390,
-   "h": 844,
-   "title": "13.1 Your move: your clock runs",
-   "page": "screens"
-  },
-  "T-TheirMove.dc.html": {
-   "x": 470,
-   "y": 18820,
-   "w": 390,
-   "h": 844,
-   "title": "13.2 Their move: their clock runs",
-   "page": "screens"
-  },
-  "T-Offered.dc.html": {
-   "x": 940,
-   "y": 18820,
-   "w": 390,
-   "h": 844,
-   "title": "13.3 A double waits: both clocks stopped",
-   "page": "screens"
-  },
-  "T-LostOnTime.dc.html": {
-   "x": 1410,
-   "y": 18820,
-   "w": 390,
-   "h": 844,
-   "title": "13.4 Lost on time",
-   "page": "screens"
-  },
-  "T-X-YourMove.dc.html": {
-   "x": 1880,
-   "y": 18820,
-   "w": 360,
-   "h": 1098,
-   "title": "13.5 Your move, iOS largest text (AX5)",
-   "page": "screens"
   }
  },
  "order": [
@@ -1509,12 +1469,7 @@
   "SPEC-Home.dc.html",
   "SPEC-Outside.dc.html",
   "SPEC-BoardMarks.dc.html",
-  "SPEC-Artwork.dc.html",
-  "T-YourMove.dc.html",
-  "T-TheirMove.dc.html",
-  "T-Offered.dc.html",
-  "T-LostOnTime.dc.html",
-  "T-X-YourMove.dc.html"
+  "SPEC-Artwork.dc.html"
  ],
  "notes": {
   "intro": {
@@ -1890,21 +1845,6 @@
    "fill": "blue",
    "page": "screens",
    "text": "Android at 200% text\n\nAndroid scales text nonlinearly and stops at 200%: small text doubles, large text grows less. Sizes come from Android's own table: 12 → 24, 15 → 27, 17 → 29, 18 → 30, 13 → 25, 32 → 40, 27 → 37.\n\n• Same stacked layout as iOS at AX5 (row 7), with less growth.\n• Back is the top app bar's arrow; the bar is 56 dp.\n• Touch targets are 48 dp. The cube looks the same; its touch area grows to 48 (dashed in 10.1)."
-  },
-  "s-r13": {
-   "x": 0,
-   "y": 18560,
-   "text": "13 · Online clocks (feature #214)",
-   "kind": "title1",
-   "maxW": 2240,
-   "page": "screens"
-  },
-  "s-clocks": {
-   "x": -600,
-   "y": 18820,
-   "w": 520,
-   "page": "screens",
-   "text": "Online clocks (#214)\n\nEvery online game gives each player 10 minutes. The clock takes the turn tag's place and its job on the strip: the side to move has the filled clock (ink, paper numerals), the other side's is outlined. The fill marks the side to move even while no clock runs, before both first moves and while a double, automatic double or draw offer waits.\n\n• Place: on the strip, right before the cube's 40 slot, 8 from it. YOUR MOVE and TO MOVE tags are gone online; NOT CONFIRMED and PAUSED stay, to the clock's left.\n• Type: number (IBM Plex Mono 17/600), tabular figures, m:ss, no tenths. Box 28 high, at least 64 wide, so it never shifts as it ticks; 1.5 ink border on both looks.\n• Game over: both outlined, frozen at their final values; the one that ran out shows 0:00 and the reason line says so.\n• No low-time colour, sound, haptic or motion.\n• Largest text: the clock moves to the strip's second line, where the tag was; it scales with number (53 at AX5, 29 on Android at 200%).\n• Screen readers: “Your clock, 4 minutes 7 seconds left” when focused; never announced as it ticks."
   }
  },
  "designSystems": [
