@@ -2,6 +2,10 @@ Chess Up to 11 is chess with a backgammon-style doubling cube, for club players 
 
 Wording in the screens is proposed copy. The rules on this page (who is named, what a button says it does, how numbers are written) are what to keep when the words change.
 
+## Who changes this design system
+
+Only design (Claude in Alasdair's design chat) changes this design system, after Alasdair approves a feature in the design handoff: https://claude.ai/artifact/NWAZ8myCkKnQaJLWtJVxhb. Engineering agents read it and pull it; they don't edit it. To ask for a change, add a row to the handoff's Behaviour changes and decisions, as its section "How these design documents change" says. The copy in the repo's design/ folder is overwritten at each pull, so never edit it.
+
 ## Name, lockup and artwork
 
 - The name is **Chess Up to 11**; in conversation, **Up to 11**, which is also the label under the app icon. Write it so in copy.
@@ -103,7 +107,7 @@ All ink, never colour: heat only ever means the stake. Values at the reference b
 - **Paused (waiting):** dashed `disabled-rule` border, `disabled-ink` label. More stays live.
 - **Locked board:** `board-dim` wash while an offer, a prompt or a confirmation is open, or while loading.
 - **Offered:** the cube waits in the centre of the board at the next stake, dashed. The offerer sees "Waiting for White" and paused actions; the responder sees "White doubles to 8.", the paused actions and the answer buttons below them, and the centre cube is live for them.
-- **Draw offered:** online, the offerer's Offer draw becomes a paused "Draw offered" and their cube lies flat while the offer stands; play goes on. The other player sees "White offers a draw." with Accept · Decline in the answer row while the board stays live: a move or a double declines it. The offer lapses when they move or double; it can't be withdrawn.
+- **Draw offered:** online, you can offer only on your own turn, once a turn, so Offer draw is paused while the other player is to move. The offerer's Offer draw becomes a paused "Draw offered", their cube lies flat while the offer stands and the caption says YOU OFFERED A DRAW; play goes on and Resign stays live. The other player sees "White offered a draw." with whose turn it is as the caption (YOUR MOVE, or YOUR MOVE · CHECK) and Accept draw · Decline draw in the answer row, while the board stays live: a move or a double declines it. However it was declined, the offerer sees DRAW DECLINED. as the caption until their next move (CHECK · DRAW DECLINED. when in check). The offer can't be withdrawn. A double or automatic double to answer replaces the whole message.
 - **Automatic double:** the cube takes a second ink ring (3px offset) where it sits while both choose, then turns in place.
 - **Offline:** LAST CONFIRMED POSITION over "You're offline", the cube and actions paused, Retry now below the board. Nothing is queued: a move or offer needs the connection.
 - **Refused:** THE GAME SAID over the service's reason ("Double not made" · "It isn't your turn to double."); the position stays as it was.

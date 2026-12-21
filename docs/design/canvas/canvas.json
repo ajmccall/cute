@@ -373,7 +373,7 @@
    "y": 1520,
    "w": 390,
    "h": 844,
-   "title": "2.3 · Opponent's move",
+   "title": "2.3 · Opponent's move: Offer draw is paused until your turn",
    "page": "screens"
   },
   "S-Sending.dc.html": {
@@ -893,7 +893,7 @@
    "y": 2740,
    "w": 390,
    "h": 844,
-   "title": "3.7 · White offers a draw: accept, decline, or just play on",
+   "title": "3.7 · White offered a draw, your move: accept, decline, or just play on",
    "page": "screens"
   },
   "X-YourMove.dc.html": {
@@ -950,7 +950,7 @@
    "y": 2740,
    "w": 390,
    "h": 844,
-   "title": "3.6 · Your offer stands while White is to move",
+   "title": "3.6 · You’ve moved: your offer stands while White is to move",
    "page": "screens"
   },
   "S-DrawDeclined.dc.html": {
@@ -958,7 +958,7 @@
    "y": 2740,
    "w": 390,
    "h": 844,
-   "title": "3.8 · White declined: you can offer again after your next move",
+   "title": "3.8 · Declined after you moved: you can offer again on your next turn",
    "page": "screens"
   },
   "S-DrawLapsed.dc.html": {
@@ -966,7 +966,7 @@
    "y": 2740,
    "w": 390,
    "h": 844,
-   "title": "3.9 · White moved instead: your offer lapsed",
+   "title": "3.9 · White moved instead, which declines your offer",
    "page": "screens"
   },
   "S-DrawResult.dc.html": {
@@ -1304,6 +1304,70 @@
    "h": 1380,
    "title": "12.4 · Artwork",
    "page": "screens"
+  },
+  "S-DrawDeclinedFirst.dc.html": {
+   "x": 4700,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.11 · Declined before you moved",
+   "page": "screens"
+  },
+  "S-DrawDeclinedCheck.dc.html": {
+   "x": 5170,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.12 · White’s move declines your offer and gives check",
+   "page": "screens"
+  },
+  "S-DrawAnswerEarly.dc.html": {
+   "x": 5640,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.13 · White offered a draw and hasn’t moved yet",
+   "page": "screens"
+  },
+  "S-DrawAnswerCheck.dc.html": {
+   "x": 6110,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.14 · White offered a draw and you’re in check",
+   "page": "screens"
+  },
+  "S-DrawPromote.dc.html": {
+   "x": 6580,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.15 · Promoting while White’s offer waits: Cancel takes the answer row",
+   "page": "screens"
+  },
+  "X-DrawAnswer.dc.html": {
+   "x": 2640,
+   "y": 7920,
+   "w": 360,
+   "h": 2061,
+   "title": "7.7 · White offered a draw and you’re in check: the longest message",
+   "page": "screens"
+  },
+  "H-Small-DrawAnswer.dc.html": {
+   "x": 2300,
+   "y": 11820,
+   "w": 375,
+   "h": 801,
+   "title": "9.6 · 375 × 667: White offered a draw and you’re in check",
+   "page": "screens"
+  },
+  "AN-DrawAnswer.dc.html": {
+   "x": 2200,
+   "y": 13360,
+   "w": 360,
+   "h": 1454,
+   "title": "10.6 · White offered a draw and you’re in check",
+   "page": "screens"
   }
  },
  "order": [
@@ -1469,9 +1533,26 @@
   "SPEC-Home.dc.html",
   "SPEC-Outside.dc.html",
   "SPEC-BoardMarks.dc.html",
-  "SPEC-Artwork.dc.html"
+  "SPEC-Artwork.dc.html",
+  "S-DrawDeclinedFirst.dc.html",
+  "S-DrawDeclinedCheck.dc.html",
+  "S-DrawAnswerEarly.dc.html",
+  "S-DrawAnswerCheck.dc.html",
+  "S-DrawPromote.dc.html",
+  "X-DrawAnswer.dc.html",
+  "H-Small-DrawAnswer.dc.html",
+  "AN-DrawAnswer.dc.html"
  ],
  "notes": {
+  "s-rules": {
+   "x": -600,
+   "y": -420,
+   "w": 520,
+   "size": "s",
+   "fill": "orange",
+   "page": "screens",
+   "text": "Read first: who changes this canvas\n\nThis page holds approved screens only. Every frame on it is exported as a reference image in the design system's Screens group.\n\n• Only design (Claude in Alasdair's design chat) adds, edits, moves or deletes frames and notes here, and only after Alasdair approves the feature in the design handoff: https://claude.ai/artifact/NWAZ8myCkKnQaJLWtJVxhb\n• Engineering agents read this canvas and pull it. They don't edit it. To ask for a change, add a row to the handoff's Behaviour changes and decisions, marked Proposed.\n• A proposal is drawn on its own page, named after the feature, and moves here once Alasdair has reviewed it.\n• The repo's design/ folder is a copy, overwritten at each pull. Never edit it.\n\nThe full rules: the handoff's section \"How these design documents change\"."
+  },
   "intro": {
    "x": 0,
    "y": -760,
@@ -1625,7 +1706,7 @@
    "size": "s",
    "fill": "green",
    "page": "screens",
-   "text": "Decided\n\n• Approved: everything in rounds 1 and 2 (see the handoff doc's Behaviour changes and decisions).\n• Round 3: approved, including the five proposals: one haptic list, other phone heights, the match score on the strips online, colours swapping each game, and leaving an online match between games as a forfeit (an expired seat counts the same).\n• Not going ahead: the 500 ms delay, the Pass-and-play handover.\n• Parked: cube on the left, coins.\n\nTo confirm\n\n1. When a change to the Automatic doubles switch takes effect."
+   "text": "Decided\n\n• Approved: everything in rounds 1 and 2 (see the handoff doc's Behaviour changes and decisions).\n• Round 3: approved, including the five proposals: one haptic list, other phone heights, the match score on the strips online, colours swapping each game, and leaving an online match between games as a forfeit (an expired seat counts the same).\n• Online draw offers (#227): screens approved 21 December. New or changed: 2.3, 3.3, 3.5–3.9, 3.11–3.15, 4.3, 7.7, 9.6, 10.6. You can offer only on your own turn, so Offer draw is paused whenever White is to move.\n• Not going ahead: the 500 ms delay, the Pass-and-play handover.\n• Parked: cube on the left, coins.\n\nTo confirm\n\n1. When a change to the Automatic doubles switch takes effect."
   },
   "k-k1": {
    "x": 0,
