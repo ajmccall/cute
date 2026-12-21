@@ -778,17 +778,22 @@ import Testing
         #expect(isReserved(waiting), "Waiting for your opponent")
         let conceded = try await board(try matchOver([:], winner: "black", concession: true))
         #expect(isReserved(conceded), "A conceded match")
-        // Your turn after Black took your double, in check, after a declined draw offer and with both continuing.
+        // Your turn after Black took your double, in check, with your draw offer open and after both continued.
         let (turn, service) = try await boardAndService(seat: "white", Self.offered)
         service.game = try screenSnapshot(seat: "white", [
             "revision": 2, "stake": 8, "nextDoubler": "black", "inCheck": true, "offerDrawAvailable": false,
+            "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"],
             "automaticOutcome": ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 4,
                                  "proposedStake": 8, "choices": ["white": "continue", "black": "continue"],
                                  "outcome": "bothContinued"],
         ])
         await turn.refresh(polling: true)
-        #expect(turn.bandAbove.caption == "Check\nDraw declined.\nBlack took 8\nBoth continued")
-        #expect(isReserved(turn), "A turn with all four of its captions")
+        #expect(turn.bandAbove.caption == "Check · You offered a draw\nBlack took 8\nBoth continued")
+        #expect(isReserved(turn), "A turn with all of its captions")
+        let toAnswer = try await board(seat: "black", [
+            "inCheck": true, "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"]])
+        #expect(toAnswer.bandAbove.caption == "White to move · Check")
+        #expect(isReserved(toAnswer), "A draw offer to answer")
         // A rejected action between games: while you're ready, only Leave match can be sent, and whatever made it
         // stale ends the wait, so the notice never shows over Waiting for your opponent.
         let (rejected, rejecting) = try await boardAndService()
@@ -881,6 +886,8 @@ private final class ScreenFixtureBundle: NSObject {}
     var holdingLookups = false
     /// Actions that reached the service.
     private(set) var actionsReceived = 0
+    /// Every action's body as this phone sent it, including those lost offline.
+    private(set) var actionBodies: [Data] = []
     private var held: CheckedContinuation<Void, Never>?
     private var arrival: CheckedContinuation<Void, Never>?
     private var heldLookup: CheckedContinuation<Void, Never>?
@@ -912,6 +919,7 @@ private final class ScreenFixtureBundle: NSObject {}
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if request.httpMethod == "POST", let body = request.httpBody { actionBodies.append(body) }
         if failing { throw URLError(.notConnectedToInternet) }
         if request.httpMethod == "POST" { actionsReceived += 1 }
         if holdingLookups, request.httpMethod == "GET" {

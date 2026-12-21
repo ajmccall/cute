@@ -775,29 +775,6 @@
     "Draw declined.": {
       "extractionState": "manual"
     },
-    "Draw declined. Your move wasn’t played.": {
-      "extractionState": "manual"
-    },
-    "Queue move": {
-      "extractionState": "manual"
-    },
-    "It will play if your opponent declines the draw. You can’t change it after queuing.": {
-      "extractionState": "manual"
-    },
-    "%@ to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ to %2$@"
-          }
-        }
-      }
-    },
-    "Move queued: %@.": {
-      "extractionState": "manual"
-    },
     "Match to %lld": {
       "extractionState": "manual"
     },
@@ -807,28 +784,11 @@
     "Play on": {
       "extractionState": "manual"
     },
-    "Cancel": {
-      "extractionState": "manual"
-    },
-    "Queue %@?": {
-      "extractionState": "manual"
-    },
     "Lose %@ and the match": {
       "extractionState": "manual"
     },
     "Asks first. You lose the match.": {
       "extractionState": "manual"
-    },
-    "%@ to %@, %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ to %2$@, %3$@"
-          }
-        }
-      }
     },
     "First to": {
       "extractionState": "manual"

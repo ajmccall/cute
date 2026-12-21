@@ -170,22 +170,31 @@ extension View {
     }
 
     /// Announces the band above once whenever what it says changes; a new question moves focus to its headline and is
-    /// announced with its choices instead (local-game#C36).
+    /// announced with its choices instead (local-game#C36). `withoutFocus` is what to announce, when it says
+    /// anything, in place of the band and leaving focus where it is (online-game#C58).
     func announcingBand(_ spoken: String, prompt: @escaping () -> String?,
+                        withoutFocus: @escaping () -> String? = { nil },
                         focus: AccessibilityFocusState<Bool>.Binding) -> some View {
         onChange(of: spoken) { _, spoken in
             if let prompt = prompt() {
                 focus.wrappedValue = true
-                var announcement = AttributedString(prompt)
-                announcement.accessibilitySpeechAnnouncementPriority = .high
-                AccessibilityNotification.Announcement(announcement).post()
-                noteAnnouncement(prompt)
+                announceFirst(prompt)
+            } else if let quiet = withoutFocus() {
+                announceFirst(quiet)
             } else {
                 AccessibilityNotification.Announcement(spoken).post()
                 noteAnnouncement(spoken)
             }
         }
     }
+}
+
+/// Announces this so that other speech doesn't cut it off.
+private func announceFirst(_ text: String) {
+    var announcement = AttributedString(text)
+    announcement.accessibilitySpeechAnnouncementPriority = .high
+    AccessibilityNotification.Announcement(announcement).post()
+    noteAnnouncement(text)
 }
 
 /// Debug builds note each announcement for UI tests (`UITestHarness`), which can't hear VoiceOver.

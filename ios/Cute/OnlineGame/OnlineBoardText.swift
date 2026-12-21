@@ -191,7 +191,7 @@ enum OnlineBoardText {
         String(localized: "You will lose the match. No points are awarded for an unfinished game.")
     }
 
-    // MARK: Draw offer and private queue
+    // MARK: Draw offer
 
     static var offerDrawAction: String { String(localized: "Offer draw") }
     static var acceptDrawAction: String { String(localized: "Accept draw") }
@@ -203,45 +203,12 @@ enum OnlineBoardText {
         return String(localized: "\(side) offered a draw.")
     }
 
-    /// The offerer's caption while their offer waits, until they queue a move.
+    /// The offerer's caption while their offer is open, before and after they move.
     static var youOfferedDraw: String { String(localized: "You offered a draw") }
     /// Decline draw's consequence.
     static var playOn: String { String(localized: "Play on") }
-    static var queueMoveCancel: String { String(localized: "Cancel") }
-
-    /// The Queue move confirmation's question, naming the move.
-    static func queueQuestion(_ move: Move) -> String {
-        let description = moveDescription(move)
-        return String(localized: "Queue \(description)?")
-    }
-
-    /// The offerer's own turn after the recipient declined with no queued move.
+    /// The offerer's caption once their offer is declined, until they next move.
     static var drawDeclined: String { String(localized: "Draw declined.") }
-
-    /// A late queue request rejected after the recipient declined while the offerer can still move.
-    static var queueMoveTooLate: String { String(localized: "Draw declined. Your move wasn’t played.") }
-
-    static var queueMoveAction: String { String(localized: "Queue move") }
-    static var queueConfirmationEffect: String {
-        String(localized: "It will play if your opponent declines the draw. You can’t change it after queuing.")
-    }
-
-    /// A move by its from/to squares and, when a pawn promotes, the chosen piece.
-    static func moveDescription(_ move: Move) -> String {
-        let from = move.from.coordinate
-        let to = move.to.coordinate
-        if let promotion = move.promotion {
-            let piece = BoardText.promotionChoice(promotion)
-            return String(localized: "\(from) to \(to), \(piece)")
-        }
-        return String(localized: "\(from) to \(to)")
-    }
-
-    /// The offerer's confirmed private queued move, never shown to the recipient.
-    static func queuedMove(_ move: Move) -> String {
-        let description = moveDescription(move)
-        return String(localized: "Move queued: \(description).")
-    }
 
     // MARK: Connection
 

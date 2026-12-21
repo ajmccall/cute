@@ -2,57 +2,54 @@ import Foundation
 import Testing
 @testable import Cute
 
-/// The online draw wire seam: the contract's draw fields on a snapshot, the update that commits a private
-/// queued move without advancing the shared revision, and the draw actions' fields.
+/// The online draw wire seam: the contract's draw fields on a snapshot of a game still in play, and the draw
+/// actions' fields.
 @Suite struct OnlineDrawWireTests {
-    @Test func anOpenOfferCarriesTheSharedOfferAndTheOfferersLegalMoves() throws {
-        let reply = try decoded("draw-offered")
-        #expect(reply.game.state == .awaitingDraw)
-        #expect(reply.game.revision == 2)
-        #expect(reply.game.pendingDraw == OnlineSnapshot.DrawOffer(offerer: .white, responder: .black))
-        #expect(reply.game.queuedMove == nil)
-        #expect(reply.game.offerDrawAvailable == false)
-        #expect(reply.game.legalMoves.contains(Move(from: Square("g1")!, to: Square("f3")!)))
-        #expect(reply.game.position == .opening, "The offer leaves the committed board unchanged")
+    @Test(arguments: ["draw-offered", "draw-recipient-read", "draw-offer-moved", "draw-recipient-read-after-move"])
+    func anOpenOfferIsTheSameForBothSeatsBeforeAndAfterTheOffererMovesWithTheGameStillPlaying(name: String) throws {
+        let game = try decoded(name).game
+        #expect(game.state == .playing)
+        #expect(game.pendingDraw == OnlineSnapshot.DrawOffer(offerId: "00000000-0000-4000-8000-000000000501",
+                                                             offerer: .white, responder: .black))
+        #expect(!game.offerDrawAvailable)
+        #expect(!game.drawDeclined)
+        #expect(game.legalMoves.isEmpty == (game.position?.sideToMove != game.seat),
+                "The seat on move has its moves, whoever's offer is open")
     }
 
-    @Test func aConfirmedQueueIsPrivateToTheOffererAndKeepsTheSharedRevision() throws {
-        let queued = try decoded("draw-queued")
-        #expect(queued.game.revision == 2)
-        #expect(queued.game.queuedMove == Move(from: Square("g1")!, to: Square("f3")!))
-        #expect(queued.game.legalMoves.isEmpty, "The offerer queues at most one move")
-
-        let recipient = try decoded("draw-recipient-read")
-        #expect(recipient.seat == .black)
-        #expect(recipient.game.revision == queued.game.revision)
-        #expect(recipient.game.pendingDraw == queued.game.pendingDraw)
-        #expect(recipient.game.queuedMove == nil)
-        #expect(recipient.game.legalMoves.isEmpty)
-        #expect(recipient.game.position == queued.game.position)
-        let raw = String(decoding: try read("draw-recipient-read"), as: UTF8.self)
-        #expect(!raw.contains("f3"), "A recipient's reply cannot disclose the queued destination")
+    @Test(arguments: [
+        ("draw-declined-offerer-read", OnlineSnapshot.State.playing, false),
+        ("draw-declined-by-move-offerer-read", .playing, true),
+        ("draw-declined-by-double-offerer-read", .awaitingDouble, false),
+    ])
+    func theOffererIsToldOfEveryKindOfDecline(name: String, state: OnlineSnapshot.State, mayOffer: Bool) throws {
+        let game = try decoded(name).game
+        #expect(game.seat == .white)
+        #expect(game.state == state)
+        #expect(game.pendingDraw == nil)
+        #expect(game.drawDeclined)
+        #expect(game.offerDrawAvailable == mayOffer, "Whether a draw was declined doesn't say whether to offer again")
     }
 
-    @Test func aQueuedPromotionKeepsItsChosenPiece() throws {
-        let data = try mutated(gameIn("draw-queued")) { game in
-            game["queuedMove"] = ["from": "a7", "to": "a8", "promotion": "knight"]
-        }
-        let reply = try JSONDecoder().decode(OnlineGameReply.self, from: data)
-        #expect(reply.game.queuedMove == Move(from: Square("a7")!, to: Square("a8")!, promotion: .knight))
+    @Test(arguments: ["draw-declined", "draw-declined-by-move", "draw-declined-by-double", "draw-closed-by-automatic",
+                      "draw-closed-by-checkmate", "draw-closed-by-resignation", "draw-concession"])
+    func theOneWhoDeclinedAndAnyOtherCloseCarryNoOfferAndNoDecline(name: String) throws {
+        let game = try decoded(name).game
+        #expect(game.pendingDraw == nil)
+        #expect(!game.drawDeclined)
     }
 
-    @Test func anAgreedDrawAwardsHalfTheStakeAndUpdatesTheMatchScore() throws {
+    @Test func anAgreedDrawIsOnTheOfferersMoveWithHalfTheStakeEach() throws {
         let reply = try decoded("draw-accepted")
         #expect(reply.game.state == .betweenGames)
         #expect(reply.game.pendingDraw == nil)
-        #expect(reply.game.queuedMove == nil)
         #expect(reply.game.result == .draw(.agreement))
         #expect(reply.game.award == .split(1))
         #expect(reply.game.match[.white] == Points(halves: 1))
         #expect(reply.game.match[.black] == Points(halves: 1))
         #expect(reply.game.match.readiness == OnlineMatch.Readiness(white: false, black: false))
         #expect(reply.game.position == Position(fen: "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1"),
-                "The accepted draw is on the unchanged board")
+                "The draw is agreed on the board with White's move since offering")
     }
 
     @Test func anAgreedDrawAtAHigherStakeAwardsItsHalfToEachPlayer() throws {
@@ -70,97 +67,31 @@ import Testing
         #expect(reply.game.match[.black] == Points(halves: 5))
     }
 
-    @Test func aDeclineWithoutAQueuedMoveLeavesTheOffererOnMoveWithoutAnotherOffer() throws {
-        let reply = try decoded("draw-declined")
-        #expect(reply.seat == .black)
-        #expect(reply.game.state == .playing)
-        #expect(reply.game.pendingDraw == nil)
-        #expect(reply.game.queuedMove == nil)
-        #expect(reply.game.result == nil)
-        #expect(reply.game.nextDoubler == nil)
-
-        // The offerer's view of a decline with no queued move: same turn, and this turn's offer is spent.
-        let offerer = try JSONDecoder().decode(OnlineGameReply.self, from: try mutated(gameIn("draw-offered")) { game in
-            game["state"] = "playing"
-            game["revision"] = 3
-            game["pendingDraw"] = NSNull()
-            game["queuedMove"] = NSNull()
-            game["offerDrawAvailable"] = false
-            game["legalMoves"] = []
-        })
-        #expect(offerer.game.position?.sideToMove == .white)
-        #expect(offerer.game.offerDrawAvailable == false)
+    @Test(arguments: [
+        (["state": "\"awaitingDraw\""], "The game has no state of its own for a draw offer"),
+        (["pendingDraw": #"{"offerId": "", "offerer": "white", "responder": "black"}"#], "An answer names its offer"),
+        (["pendingDraw": #"{"offerer": "white", "responder": "black"}"#], "An answer names its offer"),
+        (["pendingDraw": #"{"offerId": "offer-1", "offerer": "red", "responder": "black"}"#], "An unknown colour"),
+        (["state": "\"awaitingDouble\"", "pendingDraw": #"{"offerId": "offer-1", "offerer": "white", "responder": "black"}"#],
+         "An offer is open only while the game is in play"),
+    ] as [([String: String], Comment)])
+    func rejectsADrawOfferItCantTranslate(changes: [String: String], reason: Comment) {
+        #expect(throws: (any Error).self, reason) { try reply(changes) }
     }
 
-    @Test func concessionDuringAnOpenOfferAwardsNothingAndDisclosesNoQueue() throws {
-        let reply = try decoded("draw-concession")
-        #expect(reply.game.state == .matchOver)
-        #expect(reply.game.result == nil)
-        #expect(reply.game.pendingDraw == nil)
-        #expect(reply.game.queuedMove == nil)
-        #expect(reply.game.match.result == .concession(winner: .white))
-        let raw = String(decoding: try read("draw-concession"), as: UTF8.self)
-        #expect(!raw.contains("f3"))
-    }
-
-    @Test func translatesTheDrawOfferAndQueueFieldsAndRejectsADisclosedQueue() throws {
-        let offered = try reply([
-            "state": json("awaitingDraw"),
-            "pendingDraw": #"{"offerer": "white", "responder": "black"}"#,
-            "offerDrawAvailable": "false",
-        ])
-        #expect(offered.game.pendingDraw == OnlineSnapshot.DrawOffer(offerer: .white, responder: .black))
-        #expect(try reply(["offerDrawAvailable": "true"]).game.offerDrawAvailable)
-
-        #expect(throws: OnlineServiceError.self) {
-            try reply(seat: "black", ["state": json("awaitingDraw"),
-                                      "pendingDraw": #"{"offerer": "white", "responder": "black"}"#,
-                                      "queuedMove": #"{"from": "g1", "to": "f3"}"#])
-        }
-        #expect(throws: OnlineServiceError.self) {
-            try reply(seat: "black", ["state": json("awaitingDraw"),
-                                      "pendingDraw": #"{"offerer": "white", "responder": "black"}"#,
-                                      "queuedMove": #"{"from": "g1", "to": "f3"}"#,
-                                      "offerDrawAvailable": "false"])
-        }
-        #expect(throws: OnlineServiceError.self) {
-            try reply(["pendingDraw": #"{"offerer": "white", "responder": "black"}"#])
-        }
-        #expect(throws: OnlineServiceError.self) {
-            try reply(["state": json("awaitingDraw"), "pendingDraw": "null", "offerDrawAvailable": "false"])
-        }
-        #expect(throws: OnlineServiceError.self) {
-            try reply(["queuedMove": #"{"from": "g1", "to": "f3"}"#])
-        }
-        #expect(throws: OnlineServiceError.self) {
-            try reply(["state": json("awaitingDraw"), "pendingDraw": #"{"offerer": "red", "responder": "black"}"#])
-        }
-    }
-
-    @Test func drawActionsCarryOnlyTheContractsFields() throws {
+    @Test func anOfferNamesOnlyItsGameAndAnAnswerNamesItsOffer() throws {
         let offer = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b12",
                                  gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 1,
                                  kind: "offerDraw", from: nil, to: nil, promotion: nil)
         #expect(Set(try fields(offer).keys) == ["actionId", "gameId", "expectedRevision", "kind"])
 
-        let queued = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b13",
-                                  gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 2,
-                                  kind: "queueMove", from: "a7", to: "a8", promotion: "knight")
-        let sent = try fields(queued)
-        #expect(Set(sent.keys) == ["actionId", "gameId", "expectedRevision", "kind", "from", "to", "promotion"])
-        #expect(sent["kind"] as? String == "queueMove")
-        #expect(sent["promotion"] as? String == "knight")
-
-        let plainQueue = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b14",
-                                      gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 2,
-                                      kind: "queueMove", from: "g1", to: "f3", promotion: nil)
-        #expect(Set(try fields(plainQueue).keys) == ["actionId", "gameId", "expectedRevision", "kind", "from", "to"])
-
         for kind in ["acceptDraw", "declineDraw"] {
             let answer = OnlineAction(actionId: "0f0f7a3c-0d7a-4f0e-9a3c-1c0a5c4a1b15",
                                       gameId: "00000000-0000-4000-8000-000000000101", expectedRevision: 2,
-                                      kind: kind, from: nil, to: nil, promotion: nil)
-            #expect(Set(try fields(answer).keys) == ["actionId", "gameId", "expectedRevision", "kind"])
+                                      kind: kind, from: nil, to: nil, promotion: nil, offerId: "offer-1")
+            let sent = try fields(answer)
+            #expect(Set(sent.keys) == ["actionId", "gameId", "expectedRevision", "kind", "offerId"])
+            #expect(sent["offerId"] as? String == "offer-1")
         }
     }
 }
@@ -205,7 +136,7 @@ private func reply(seat: String = "white", _ changes: [String: String] = [:]) th
         "id": json("game-1"), "revision": "3", "seat": json(seat), "state": json("playing"),
         "fen": json("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"), "inCheck": "false",
         "captures": #"{"white": [], "black": []}"#, "stake": "1", "nextDoubler": "null", "pendingDouble": "null",
-        "pendingDraw": "null", "queuedMove": "null", "offerDrawAvailable": "true", "result": "null",
+        "pendingDraw": "null", "offerDrawAvailable": "true", "drawDeclined": "false", "result": "null",
         "legalMoves": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
         "names": #"{"white": "Ada", "black": "Grace"}"#,
         "match": #"{"id":"match-1","target":15,"scoreHalfPoints":{"white":0,"black":0},"ready":null,"result":null}"#,
