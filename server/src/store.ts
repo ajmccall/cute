@@ -95,7 +95,7 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA busy_timeout=5000;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version !== 0 && version.user_version !== 6) { this.db.close(); throw new Error('Unsupported database version'); }
+    if (version.user_version !== 0 && version.user_version !== 7) { this.db.close(); throw new Error('Unsupported database version'); }
     this.db.exec('PRAGMA journal_mode=WAL;');
     if (version.user_version === 0) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentMatch TEXT);
@@ -105,7 +105,7 @@ export class Store {
       CREATE TABLE cancellations (player TEXT NOT NULL, cancelId TEXT NOT NULL, matchId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(player, cancelId));
       CREATE TABLE receipts (player TEXT NOT NULL, actionId TEXT NOT NULL, matchId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(player, actionId));
       CREATE TABLE exchanges (nonce TEXT PRIMARY KEY, subject TEXT NOT NULL, idTokenHash TEXT NOT NULL, response TEXT NOT NULL);
-      PRAGMA user_version=6; COMMIT;`);
+      PRAGMA user_version=7; COMMIT;`);
   }
   private transaction<T>(f: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
