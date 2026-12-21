@@ -13,13 +13,13 @@ MATCH_DB="$PRIVATE/match-v6.sqlite"
 WIFI_IP=192.168.1.10
 # The Google web OAuth client ID (the ID token audience both apps request).
 GOOGLE_CLIENT_ID=000000000000-example.apps.googleusercontent.com
-# Dedicated local CA and a server certificate whose IP SAN matches the endpoint.
+# Dedicated local CA and a server certificate covering Wi-Fi and local administration.
 openssl req -x509 -newkey rsa:3072 -nodes -days 30 \
   -keyout "$PRIVATE/ca.key" -out "$PRIVATE/ca.pem" -subj '/CN=Cute playtest CA' \
   -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign'
 openssl req -newkey rsa:2048 -nodes -keyout "$PRIVATE/server.key" \
   -out "$PRIVATE/server.csr" -subj '/CN=Cute playtest server'
-printf 'subjectAltName=IP:%s\nextendedKeyUsage=serverAuth\n' "$WIFI_IP" > "$PRIVATE/server.ext"
+printf 'subjectAltName=IP:%s,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' "$WIFI_IP" > "$PRIVATE/server.ext"
 openssl x509 -req -in "$PRIVATE/server.csr" -CA "$PRIVATE/ca.pem" -CAkey "$PRIVATE/ca.key" \
   -CAcreateserial -out "$PRIVATE/server.pem" -days 7 -extfile "$PRIVATE/server.ext"
 node --import tsx src/cli.ts serve --db "$MATCH_DB" --host "$WIFI_IP" --port 8443 \
@@ -35,6 +35,28 @@ node --import tsx src/cli.ts reset --db "$MATCH_DB" --match "$MATCH_ID"
 ```
 
 Use `game.match.id` from the confirmed snapshot. Reset removes that match’s board and leaves `410 gameRemoved` evidence for its Players. Destroy private files and revoke/remove test CA trust after the playtest.
+
+## Open matches
+
+Administration is off unless you pass `--admin-port`. The normal command above needs no operator password. To enable the [read-only dashboard and API](contract/operator.md), stop the normal process first and use the same database, keys and Google client ID. Only the Player listener uses the supplied `--host`. The second listener binds to `127.0.0.1` on a separate port in the same process.
+
+The server certificate needs both the Wi-Fi IP and `127.0.0.1` as IP subject alternative names. If an existing certificate covers Wi-Fi only, repeat the `printf` and `openssl x509` steps above with the original CSR and CA. On the operator’s Mac, import the dedicated `ca.pem` into the login keychain in Keychain Access, open that certificate’s Trust settings and allow SSL trust for the playtest. Remove that trust afterwards. Never import the CA key or click through a certificate warning.
+
+In macOS zsh, run this from `server/` in the same shell as the setup above. Enter a unique, strong playtest password at the hidden prompt. The subshell keeps the password out of shell history and clears it on exit. Do not use shell tracing, put credentials in a URL or save them in the browser.
+
+```zsh
+(
+  unset CUTE_ADMIN_PASSWORD
+  read -rs 'CUTE_ADMIN_PASSWORD?Operator password: ' || exit 1
+  echo
+  export CUTE_ADMIN_PASSWORD
+  exec node --import tsx src/cli.ts serve --db "$MATCH_DB" --host "$WIFI_IP" --port 8443 \
+    --key "$PRIVATE/server.key" --cert "$PRIVATE/server.pem" --google-client-id "$GOOGLE_CLIENT_ID" \
+    --admin-port 8444
+)
+```
+
+An absent or blank password with `--admin-port` prevents startup. Open `https://127.0.0.1:8444/` in a private browser window on this Mac. Enter `operator` and the password at the browser’s Basic authentication prompt, not a Player sign-in. The list refreshes every five seconds or on **Refresh**. Click a Match or Game ID to copy just that ID. A failed read warns and retains the last successful view, if any. Close all private windows to clear cached credentials and stop the service with Ctrl-C.
 
 ## Player sign-in and version 6 storage
 

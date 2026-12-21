@@ -1,42 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import https from 'node:https';
+import { certificate, request } from '../test-support/https.js';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { createServer } from '../src/server.js';
 import { createTestGoogle } from '../test-support/google.js';
-
-function certificate(dir: string) {
-  const key = join(dir, 'key.pem'), cert = join(dir, 'cert.pem');
-  const certgen = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'], { encoding: 'utf8' });
-  assert.equal(certgen.status, 0, certgen.stderr);
-  return { key, cert, tls: { key: readFileSync(key), cert: readFileSync(cert) } };
-}
-
-function request(method: string, url: string, options: { token?: string; body?: object; ca?: Buffer } = {}) {
-  return new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: any; text: string }>((resolve, reject) => {
-    const payload = options.body ? JSON.stringify(options.body) : undefined;
-    const req = https.request(url, {
-      method, ca: options.ca, rejectUnauthorized: true, timeout: 3000,
-      headers: {
-        ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
-        ...(payload ? { 'content-type': 'application/json' } : {}),
-      },
-    }, res => {
-      let text = '';
-      res.setEncoding('utf8');
-      res.on('data', chunk => { text += chunk; });
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: text ? JSON.parse(text) : null, text }));
-    });
-    req.on('error', reject);
-    req.on('timeout', () => req.destroy(new Error('timeout')));
-    req.end(payload);
-  });
-}
 
 test('Player sign-in, naming, matching and game reads work over verified HTTPS with controlled Google keys', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cute-https-')), db = join(dir, 'game.sqlite');
@@ -112,6 +84,9 @@ test('operator CLI serves only verified HTTPS and requires the Google client ID 
     const [chunk] = await Promise.race([once(child.stdout, 'data'), exited.then(() => { throw Error(`server exited: ${stderr}`); })]);
     const base = String(chunk).trim();
     await assert.rejects(request('GET', `${base}/v1/me/game`), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
+    for (const path of ['/', '/api/open-matches']) {
+      assert.equal((await request('GET', base + path, { ca: tls.cert })).status, 404);
+    }
     const reply = await request('GET', `${base}/v1/me/game`, { ca: tls.cert });
     assert.equal(reply.status, 401); assert.deepEqual(reply.body, { error: 'invalidCredential' });
     assert.equal(reply.headers['cache-control'], 'no-store');

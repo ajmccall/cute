@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { Chess, type Square } from 'chess.js';
 import { randomUUID } from 'node:crypto';
 import { Store, freshGame, matchColor, opposite, pieces, targets, type GameResult, type Answer, type AutomaticOutcome, type Color, type ErrorCode, type QueuedMove, type State, type Target } from './store.js';
+import { operatorServer } from './operator.js';
 import { responses } from './schemas.js';
 import { spendMilestone } from './milestones.js';
 import { InvalidGoogleCredential, type GoogleVerifier } from './google.js';
@@ -155,7 +156,11 @@ export function createServer(path = ':memory:', now: () => number = Date.now, tl
   const app: FastifyInstance = tls ? Fastify({ ...options, https: tls }) as unknown as FastifyInstance : Fastify(options);
   app.setErrorHandler((error, _request, reply) => { const clientError = typeof error === 'object' && error !== null && (('validation' in error && !!error.validation) || ('statusCode' in error && typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500)); reply.code(clientError ? 400 : 500).send({ error: clientError ? 'invalidRequest' : 'internalError' }); });
   app.addHook('onSend', async (_request, reply, payload) => { reply.header('Cache-Control', 'no-store'); return payload; });
-  app.addHook('onClose', async () => { store.close(); });
+  let operator: ReturnType<typeof operatorServer> | undefined;
+  app.addHook('onClose', async () => {
+    await operator?.close();
+    store.close();
+  });
   app.post<{ Body: { idToken: string; nonce: string } }>('/v1/sessions', { schema: { body: sessionBody, response: responses('Session', [200, 400, 401]) } }, async (request, reply) => {
     const { idToken, nonce } = request.body;
     const replay = store.replayExchange(nonce, idToken);
@@ -183,5 +188,10 @@ export function createServer(path = ':memory:', now: () => number = Date.now, tl
     send(reply, store.cancelWaiting(bearer(request.headers.authorization), request.body.cancelId)));
   app.put<{ Body: { name: string } }>('/v1/me/name', { schema: { body: nameBody, response: responses('NameResult', [200, 400, 401, 409, 422]) } }, async (request, reply) =>
     send(reply, store.saveName(bearer(request.headers.authorization), request.body.name)));
-  return app;
+  async function listenForOperator(port: number, password: string) {
+    if (!tls || operator) throw new Error('Operator listener requires HTTPS and can only start once');
+    operator = operatorServer(store, tls, password);
+    return operator.listen({ host: '127.0.0.1', port });
+  }
+  return Object.assign(app, { listenForOperator });
 }

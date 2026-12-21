@@ -1,0 +1,50 @@
+#!/bin/bash
+# Run the iOS tests on the session's own simulator, as iOS rule 7.7 says.
+#
+#   scripts/ios-test <UDID>                        the whole suite, in parallel
+#   scripts/ios-test <UDID> <Target>/<Class>...    those classes, one at a time
+#
+# One `xcodebuild test` of <Name>, the one .xcodeproj in ios/ or a folder in
+# it, and its scheme. A failed test is retried once.
+#
+#   IOS_TEST_WORKERS    clones the whole suite runs on (default 3)
+#   IOS_TEST_ALLOWANCE  seconds one test may take (default 600)
+#
+# Build output goes to .build/DerivedData, and the result bundle to
+# .build/test-results.xcresult, in this checkout.
+set -euo pipefail
+
+udid="${1:?usage: scripts/ios-test <UDID> [<Target>/<Class>...]}"
+shift
+allowance="${IOS_TEST_ALLOWANCE:-600}"
+root="$(git rev-parse --show-toplevel)"
+shopt -s nullglob
+projects=("$root"/ios/*.xcodeproj "$root"/ios/*/*.xcodeproj)
+if [ ${#projects[@]} -ne 1 ]; then
+    echo "scripts/ios-test: expected one .xcodeproj in ios/ or a folder in it, found ${#projects[@]}" >&2
+    exit 1
+fi
+bundle="$root/.build/test-results.xcresult"
+rm -rf "$bundle"
+
+if [ $# -eq 0 ]; then
+    tests=(-parallel-testing-enabled YES -parallel-testing-worker-count "${IOS_TEST_WORKERS:-3}")
+else
+    tests=(-parallel-testing-enabled NO)
+    for class in "$@"; do tests+=("-only-testing:$class"); done
+fi
+
+code=0
+xcodebuild test -project "${projects[0]}" -scheme "$(basename "${projects[0]}" .xcodeproj)" \
+    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$root/.build/DerivedData" \
+    "${tests[@]}" -retry-tests-on-failure -test-iterations 2 \
+    -collect-test-diagnostics never -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance "$allowance" \
+    -maximum-test-execution-time-allowance "$allowance" \
+    -resultBundlePath "$bundle" -quiet || code=$?
+
+ran="$(xcrun xcresulttool get test-results summary --path "$bundle" |
+    python3 -c 'import json, sys; s = json.load(sys.stdin); print(s["totalTestCount"] - s["skippedTests"])')"
+echo "Tests run: $ran. Result bundle: $bundle"
+[ "$ran" -gt 0 ] || { echo "No tests ran." >&2; exit 1; }
+exit $code

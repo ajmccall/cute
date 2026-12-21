@@ -4,6 +4,10 @@ Cute is the codename of Chess Up to 11, a native iOS and Android chess app with 
 
 Alasdair McCall (`@ajmccall`) is the product owner: he decides product and UX questions, approves each schema change, accepts each build and merges into `main`.
 
+**Simplicity over completeness.** Unless explicitly required otherwise, prefer a simple solution for the common cases over a complex one for every case. In product decisions, business rules, code, scripts, documentation and processes, favour fewer states, transitions, rules and steps. Challenge complexity that buys little, even in the product owner's proposals. In review, flag unnecessary complexity rather than treating every uncovered edge case as a defect.
+
+Leave even known edge cases unsupported without asking when the benefit doesn't justify the complexity and the consequences are minor. Prefer a clear, safe stop and manual intervention to elaborate recovery. Raise significant risks with the product owner. Preserve approved requirements and required checks.
+
 **Online play is the default.** Scope new features, design decisions, prototypes and acceptance scenarios to online play. Take on pass-and-play work, including existing issues, only at the product owner's explicit request or when necessary to test an online feature. Keep any testing aid minimal. Shared functionality may benefit both modes without separate pass-and-play work.
 
 This is a choice of play mode, not platform. Both native apps still follow the shared schema. Preserve existing functionality, approved criteria and required checks.

@@ -316,6 +316,26 @@ export class Store {
     });
   }
 
+  openMatches() {
+    const rows = this.db.prepare(`SELECT matches.data, matchmaking.created FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
+      WHERE matches.removed=0 AND json_extract(matches.data, '$.state') <> 'matchOver'
+        AND (matchmaking.deadline>? OR (firstWhitePlayer IS NOT NULL AND firstBlackPlayer IS NOT NULL))
+      ORDER BY matchmaking.created DESC, matches.rowid DESC`).all(this.now()) as { data: string; created: number }[];
+    return rows.map(({ data, created }) => {
+      const game = JSON.parse(data) as State;
+      const seat = (color: Color) => {
+        const member = matchColor(game, color);
+        const name = game.match.names[member];
+        return name === null ? null : { name, points: game.match.scoreHalfPoints[member] / 2 };
+      };
+      return {
+        matchId: game.match.id, gameId: game.id, createdAt: new Date(created).toISOString(),
+        white: seat('white'), black: seat('black'), stake: game.stake,
+        status: game.state !== 'playing' ? game.state : new Chess(game.fen!).turn() === 'w' ? 'whiteToMove' : 'blackToMove',
+      };
+    });
+  }
+
   reset(id: string) {
     this.transaction(() => {
       const row = this.getMatch(id);
