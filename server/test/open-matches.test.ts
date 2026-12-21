@@ -109,7 +109,7 @@ async function service(t: TestContext, clock?: () => number) {
     assert.equal(reply.status, 200, reply.text);
     return reply.body.matches;
   }
-  const join = (token: string) => play('me/joins', token, { joinId: randomUUID() });
+  const join = (token: string) => play('me/joins', token, { joinId: randomUUID(), target: 15 });
   async function pair() {
     const ada = await signIn('Ada'), grace = await signIn('Grace');
     const { seat } = await join(ada);

@@ -8,7 +8,7 @@ npm ci
 umask 077
 mkdir -p "$HOME/cute-playtest"
 PRIVATE="$HOME/cute-playtest"
-MATCH_DB="$PRIVATE/match-v5.sqlite"
+MATCH_DB="$PRIVATE/match-v6.sqlite"
 # Set to this Mac's Wi-Fi IPv4 address, reachable by both test phones.
 WIFI_IP=192.168.1.10
 # The Google web OAuth client ID (the ID token audience both apps request).
@@ -58,9 +58,11 @@ In macOS zsh, run this from `server/` in the same shell as the setup above. Ente
 
 An absent or blank password with `--admin-port` prevents startup. Open `https://127.0.0.1:8444/` in a private browser window on this Mac. Enter `operator` and the password at the browser’s Basic authentication prompt, not a Player sign-in. The list refreshes every five seconds or on **Refresh**. Click a Match or Game ID to copy just that ID. A failed read warns and retains the last successful view, if any. Close all private windows to clear cached credentials and stop the service with Ctrl-C.
 
-## Player sign-in and version 5 storage
+## Player sign-in and version 6 storage
 
-The service initialises a fresh SQLite database as stored-data **version 5** for online matches. Versions 1–4 are refused; there is no migration or legacy credential path. Use coordinated service and app builds and a new, empty database path for the playtest. Do not reset or overwrite the old database to start the new version. Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. `serve` requires `--google-client-id`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
+The service initialises a fresh SQLite database as stored-data **version 6** for online matches. Versions 1–5 are refused; there is no migration or legacy credential path. Use coordinated service and app builds and a new, empty database path for the playtest. Do not reset or overwrite the old database to start the new version. Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. `serve` requires `--google-client-id`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
+
+`POST /v1/me/joins` requires the Player's chosen target, 15, 7, 3 or 1 points. Matchmaking pairs only Players seeking the same target, so different targets can wait at the same time; the confirmed target is stored with the match and returned in every snapshot.
 
 `POST /v1/sessions` verifies the Google ID token server-side with Node's `node:crypto` and cached Google signing keys fetched from `https://www.googleapis.com/oauth2/v3/certs`. The Mac needs normal HTTPS access to Google for that fetch; the keys are cached for the response's `Cache-Control: max-age` and refreshed on rotation. The service stores only a digest of the active Player token; an accepted-exchange receipt retains the original reply solely for exact idempotent retry, as documented in [the service spec](../docs/online-game-service.md#players-sign-in-and-names). The newest sign-in owns the only active Player token; sign-out is always `204` and never changes a match.
 

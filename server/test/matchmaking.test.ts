@@ -33,14 +33,281 @@ function insertClonedWaitingMatch(db: string, sourceMatchId: string, playerSub: 
     game.match.names[creator] = player.name;
     sqlite.prepare('INSERT INTO matches (id,firstWhitePlayer,firstBlackPlayer,data,removed) VALUES (?,?,?,?,0)')
       .run(matchId, creator === 'white' ? player.id : null, creator === 'black' ? player.id : null, JSON.stringify(game));
-    sqlite.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator) VALUES (?,?,?,?)')
-      .run(matchId, created, created + 86_400_000, creator);
+    sqlite.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator,target) VALUES (?,?,?,?,?)')
+      .run(matchId, created, created + 86_400_000, creator, game.match.target);
     sqlite.prepare('UPDATE players SET currentMatch=? WHERE id=?').run(matchId, player.id);
     return game.id as string;
   } finally { sqlite.close(); }
 }
 const cancel = (app: ReturnType<typeof createServer>, token: string, cancelId = randomUUID()) =>
   app.inject({ method: 'POST', url: '/v1/me/cancel-waiting', headers: auth(token), payload: { cancelId } });
+const joinWithTarget = (app: ReturnType<typeof createServer>, token: string, target: unknown, joinId = randomUUID()) =>
+  app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(token), payload: { joinId, target } });
+
+test('a fresh join requires one allowed target, rejects missing or unsupported values without allocating a Seat, and stores the target with the waiting match', async () => {
+  const { db, cleanup } = isolated('cute-target-');
+  const google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const ada = await namedPlayer(app, google, 'Ada', { sub: 'target-ada' });
+    const missing = await app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(ada.token), payload: { joinId: randomUUID() } });
+    assert.equal(missing.statusCode, 400);
+    assert.deepEqual(missing.json(), { error: 'invalidRequest' });
+    for (const target of [5, 0, 10, 30, -1, 2, 15.5, '15', null, true]) {
+      const refused = await joinWithTarget(app, ada.token, target);
+      assert.equal(refused.statusCode, 400, `target ${JSON.stringify(target)}: ${refused.body}`);
+      assert.deepEqual(refused.json(), { error: 'invalidRequest' });
+    }
+    const absent = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(ada.token) });
+    assert.equal(absent.statusCode, 200);
+    assert.deepEqual(absent.json(), { game: null });
+    for (const target of [15, 7, 3, 1] as const) {
+      const player = await namedPlayer(app, google, `Target${target}`, { sub: `target-${target}` });
+      const joined = await joinWithTarget(app, player.token, target);
+      assert.equal(joined.statusCode, 200, JSON.stringify(joined.body));
+      assert.equal(joined.json().game.state, 'waiting');
+      assert.equal(joined.json().game.match.target, target);
+      const lookup = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(player.token) });
+      assert.equal(lookup.statusCode, 200);
+      assert.equal(lookup.json().game.match.target, target);
+    }
+    const fresh = await joinWithTarget(app, ada.token, 7);
+    assert.equal(fresh.statusCode, 200, JSON.stringify(fresh.body));
+    assert.equal(fresh.json().game.state, 'playing');
+    assert.equal(fresh.json().game.match.target, 7);
+  } finally { await app.close(); cleanup(); }
+});
+
+test('Players joining 15, 7, 15 and 7 wait independently by target and pair only with the same target', async () => {
+  const { db, cleanup } = isolated('cute-targets-');
+  const google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const ada = await namedPlayer(app, google, 'Ada', { sub: 'four-ada' });
+    const grace = await namedPlayer(app, google, 'Grace', { sub: 'four-grace' });
+    const cara = await namedPlayer(app, google, 'Cara', { sub: 'four-cara' });
+    const dan = await namedPlayer(app, google, 'Dan', { sub: 'four-dan' });
+    const a = await joinWithTarget(app, ada.token, 15);
+    const g = await joinWithTarget(app, grace.token, 7);
+    assert.equal(a.statusCode, 200, JSON.stringify(a.body));
+    assert.equal(g.statusCode, 200, JSON.stringify(g.body));
+    assert.equal(a.json().game.state, 'waiting');
+    assert.equal(g.json().game.state, 'waiting');
+    assert.equal(a.json().game.match.target, 15);
+    assert.equal(g.json().game.match.target, 7);
+    assert.notEqual(a.json().game.id, g.json().game.id);
+    const c = await joinWithTarget(app, cara.token, 15);
+    const d = await joinWithTarget(app, dan.token, 7);
+    assert.equal(c.statusCode, 200, JSON.stringify(c.body));
+    assert.equal(d.statusCode, 200, JSON.stringify(d.body));
+    assert.equal(c.json().game.id, a.json().game.id);
+    assert.equal(d.json().game.id, g.json().game.id);
+    assert.notEqual(c.json().game.id, d.json().game.id);
+    for (const [joined, waiting, creator, joiner] of [[c, a, 'Ada', 'Cara'], [d, g, 'Grace', 'Dan']] as const) {
+      const game = joined.json().game;
+      const creatorSeat = waiting.json().seat as 'white' | 'black';
+      const expectedNames = creatorSeat === 'white' ? { white: creator, black: joiner } : { white: joiner, black: creator };
+      assert.equal(game.state, 'playing');
+      assert.equal(game.match.target, waiting.json().game.match.target);
+      assert.notEqual(joined.json().seat, waiting.json().seat);
+      assert.equal(game.revision, 1);
+      assert.equal(game.fen, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+      assert.equal(game.stake, 1);
+      assert.deepEqual(game.captures, { white: [], black: [] });
+      assert.deepEqual(game.match.scoreHalfPoints, { white: 0, black: 0 });
+      assert.deepEqual(game.match.ready, null);
+      assert.deepEqual(game.names, expectedNames);
+      assert.equal(game.legalMoves.length, joined.json().seat === 'white' ? 20 : 0);
+    }
+    for (const [player, waiting] of [[ada, a], [grace, g], [cara, c], [dan, d]] as const) {
+      const lookup = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(player.token) });
+      assert.equal(lookup.statusCode, 200);
+      assert.equal(lookup.json().game.id, waiting.json().game.id);
+      assert.equal(lookup.json().game.match.target, waiting.json().game.match.target);
+    }
+  } finally { await app.close(); cleanup(); }
+});
+
+test('join receipts bind the chosen target: changed or invalid retries are refused without changing the match or invalidating the original join', async () => {
+  const { db, cleanup } = isolated('cute-join-target-');
+  const google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const ada = await namedPlayer(app, google, 'Ada', { sub: 'join-target-ada' });
+    const grace = await namedPlayer(app, google, 'Grace', { sub: 'join-target-grace' });
+    const cara = await namedPlayer(app, google, 'Cara', { sub: 'join-target-cara' });
+    const joinId = randomUUID();
+    const joined = await joinWithTarget(app, ada.token, 7, joinId);
+    assert.equal(joined.statusCode, 200, JSON.stringify(joined.body));
+    const gameId = joined.json().game.id;
+    const seat = joined.json().seat;
+    assert.equal(joined.json().game.state, 'waiting');
+    assert.equal(joined.json().game.match.target, 7);
+    for (const target of [15, 3, 1]) {
+      const changed = await joinWithTarget(app, ada.token, target, joinId);
+      assert.equal(changed.statusCode, 409, `target ${target}: ${changed.body}`);
+      assert.deepEqual(changed.json(), { error: 'joinIdReused' });
+    }
+    const missing = await app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(ada.token), payload: { joinId } });
+    assert.equal(missing.statusCode, 400);
+    assert.deepEqual(missing.json(), { error: 'invalidRequest' });
+    const unsupported = await joinWithTarget(app, ada.token, 5, joinId);
+    assert.equal(unsupported.statusCode, 400);
+    assert.deepEqual(unsupported.json(), { error: 'invalidRequest' });
+    const unchanged = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(ada.token) });
+    assert.equal(unchanged.statusCode, 200);
+    assert.equal(unchanged.json().game.id, gameId);
+    assert.equal(unchanged.json().game.seat, seat);
+    assert.equal(unchanged.json().game.state, 'waiting');
+    assert.equal(unchanged.json().game.revision, 0);
+    assert.equal(unchanged.json().game.match.target, 7);
+    const retry = await joinWithTarget(app, ada.token, 7, joinId);
+    assert.equal(retry.statusCode, 200, JSON.stringify(retry.body));
+    assert.equal(retry.json().game.id, gameId);
+    assert.equal(retry.json().seat, seat);
+    assert.equal(retry.json().game.state, 'waiting');
+    assert.equal(retry.json().game.match.target, 7);
+
+    const graceWaiting = await joinWithTarget(app, grace.token, 15);
+    assert.equal(graceWaiting.statusCode, 200, JSON.stringify(graceWaiting.body));
+    assert.equal(graceWaiting.json().game.state, 'waiting');
+    assert.equal(graceWaiting.json().game.match.target, 15);
+    const switchTarget = await joinWithTarget(app, ada.token, 15);
+    assert.equal(switchTarget.statusCode, 409);
+    assert.deepEqual(switchTarget.json(), { error: 'activeGame' });
+
+    const matched = await joinWithTarget(app, cara.token, 7);
+    assert.equal(matched.statusCode, 200, JSON.stringify(matched.body));
+    assert.equal(matched.json().game.id, gameId);
+    assert.equal(matched.json().game.state, 'playing');
+    assert.equal(matched.json().game.match.target, 7);
+    const changedAfterMatch = await joinWithTarget(app, ada.token, 15, joinId);
+    assert.equal(changedAfterMatch.statusCode, 409);
+    assert.deepEqual(changedAfterMatch.json(), { error: 'joinIdReused' });
+    const retryAfterMatch = await joinWithTarget(app, ada.token, 7, joinId);
+    assert.equal(retryAfterMatch.statusCode, 200, JSON.stringify(retryAfterMatch.body));
+    assert.equal(retryAfterMatch.json().game.id, gameId);
+    assert.equal(retryAfterMatch.json().seat, seat);
+    assert.equal(retryAfterMatch.json().game.state, 'playing');
+    assert.equal(retryAfterMatch.json().game.match.target, 7);
+    const active = await joinWithTarget(app, ada.token, 3);
+    assert.equal(active.statusCode, 409);
+    assert.deepEqual(active.json(), { error: 'activeGame' });
+    const graceLookup = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(grace.token) });
+    assert.equal(graceLookup.statusCode, 200);
+    assert.equal(graceLookup.json().game.id, graceWaiting.json().game.id);
+    assert.equal(graceLookup.json().game.state, 'waiting');
+    assert.equal(graceLookup.json().game.match.target, 15);
+  } finally { await app.close(); cleanup(); }
+});
+
+test('concurrent joins at mixed targets pair only within each target, stay independent and survive restart', async () => {
+  const { db, cleanup } = isolated('cute-mixed-');
+  const google = createTestGoogle();
+  const open = () => createServer(db, Date.now, undefined, google.verifier);
+  let app = open();
+  try {
+    const wanted = [15, 7, 15, 7, 3, 3, 1, 1] as const;
+    const players = await Promise.all(wanted.map((_, index) => namedPlayer(app, google, `Mixed${index}`, { sub: `mixed-${index}` })));
+    const replies = await Promise.all(players.map((player, index) => joinWithTarget(app, player.token, wanted[index])));
+    for (const reply of replies) assert.equal(reply.statusCode, 200, JSON.stringify(reply.body));
+    const gamesByTarget = new Map<number, { id: string; seats: string[]; states: string[] }>();
+    for (const [index, reply] of replies.entries()) {
+      const target = wanted[index];
+      const game = reply.json().game;
+      assert.equal(game.match.target, target);
+      const entry: { id: string; seats: string[]; states: string[] } = gamesByTarget.get(target) ?? { id: game.id, seats: [], states: [] };
+      assert.equal(game.id, entry.id, `target ${target} paired with another target`);
+      entry.seats.push(String(reply.json().seat));
+      entry.states.push(String(game.state));
+      gamesByTarget.set(target, entry);
+    }
+    assert.equal(new Set([...gamesByTarget.values()].map(entry => entry.id)).size, 4);
+    for (const [target, entry] of gamesByTarget) {
+      assert.deepEqual([...entry.seats].sort(), ['black', 'white'], `target ${target}`);
+      assert.deepEqual([...entry.states].sort(), ['playing', 'waiting'], `target ${target}`);
+    }
+    await app.close();
+    app = open();
+    for (const [index, player] of players.entries()) {
+      const lookup = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(player.token) });
+      assert.equal(lookup.statusCode, 200, lookup.body);
+      assert.equal(lookup.json().game.match.target, wanted[index]);
+      assert.equal(lookup.json().game.id, gamesByTarget.get(wanted[index])!.id);
+    }
+  } finally { await app.close(); cleanup(); }
+});
+
+test('cancelling a chosen target’s wait leaves another target independent and retry keeps the cancellation receipt', async () => {
+  const { db, cleanup } = isolated('cute-cancel-target-');
+  const google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const ada = await namedPlayer(app, google, 'Ada', { sub: 'cancel-target-ada' });
+    const grace = await namedPlayer(app, google, 'Grace', { sub: 'cancel-target-grace' });
+    const cara = await namedPlayer(app, google, 'Cara', { sub: 'cancel-target-cara' });
+    const dan = await namedPlayer(app, google, 'Dan', { sub: 'cancel-target-dan' });
+    const seven = await joinWithTarget(app, ada.token, 7);
+    const fifteen = await joinWithTarget(app, grace.token, 15);
+    assert.equal(seven.statusCode, 200);
+    assert.equal(fifteen.statusCode, 200);
+    const cancelId = randomUUID();
+    const cancelled = await cancel(app, ada.token, cancelId);
+    assert.equal(cancelled.statusCode, 200);
+    assert.deepEqual(cancelled.json(), { outcome: 'cancelled' });
+    const cancelledLookup = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(ada.token) });
+    assert.equal(cancelledLookup.statusCode, 410);
+    assert.deepEqual(cancelledLookup.json(), { error: 'gameCancelled' });
+    const newSeven = await joinWithTarget(app, cara.token, 7);
+    assert.equal(newSeven.statusCode, 200, JSON.stringify(newSeven.body));
+    assert.equal(newSeven.json().game.state, 'waiting');
+    assert.equal(newSeven.json().game.match.target, 7);
+    assert.notEqual(newSeven.json().game.id, seven.json().game.id);
+    const matchedFifteen = await joinWithTarget(app, dan.token, 15);
+    assert.equal(matchedFifteen.statusCode, 200, JSON.stringify(matchedFifteen.body));
+    assert.equal(matchedFifteen.json().game.id, fifteen.json().game.id);
+    assert.equal(matchedFifteen.json().game.state, 'playing');
+    assert.equal(matchedFifteen.json().game.match.target, 15);
+    assert.notEqual(matchedFifteen.json().game.id, newSeven.json().game.id);
+    const retryCancel = await cancel(app, ada.token, cancelId);
+    assert.equal(retryCancel.statusCode, 200);
+    assert.deepEqual(retryCancel.json(), { outcome: 'cancelled' });
+    const freshChoice = await joinWithTarget(app, ada.token, 3);
+    assert.equal(freshChoice.statusCode, 200, JSON.stringify(freshChoice.body));
+    assert.equal(freshChoice.json().game.state, 'waiting');
+    assert.equal(freshChoice.json().game.match.target, 3);
+    const stillMatched = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(dan.token) });
+    assert.equal(stillMatched.statusCode, 200);
+    assert.equal(stillMatched.json().game.id, fifteen.json().game.id);
+    assert.equal(stillMatched.json().game.match.target, 15);
+  } finally { await app.close(); cleanup(); }
+});
+
+test('matching ignores earlier waiting games at other targets and picks the oldest eligible waiting match at the requested target', async () => {
+  const { db, cleanup } = isolated('cute-target-oldest-');
+  const google = createTestGoogle();
+  let now = 5_000_000;
+  const app = createServer(db, () => now, undefined, google.verifier);
+  try {
+    const ada = await namedPlayer(app, google, 'Ada', { sub: 'target-oldest-ada' });
+    const grace = await namedPlayer(app, google, 'Grace', { sub: 'target-oldest-grace' });
+    const cara = await namedPlayer(app, google, 'Cara', { sub: 'target-oldest-cara' });
+    const dan = await namedPlayer(app, google, 'Dan', { sub: 'target-oldest-dan' });
+    const seven = await joinWithTarget(app, ada.token, 7);
+    now += 1000;
+    const fifteen = await joinWithTarget(app, grace.token, 15);
+    now += 1000;
+    const fifteenJoin = await joinWithTarget(app, cara.token, 15);
+    now += 1000;
+    const sevenJoin = await joinWithTarget(app, dan.token, 7);
+    assert.equal(fifteenJoin.statusCode, 200, JSON.stringify(fifteenJoin.body));
+    assert.equal(fifteenJoin.json().game.id, fifteen.json().game.id);
+    assert.equal(fifteenJoin.json().game.match.target, 15);
+    assert.equal(sevenJoin.statusCode, 200, JSON.stringify(sevenJoin.body));
+    assert.equal(sevenJoin.json().game.id, seven.json().game.id);
+    assert.equal(sevenJoin.json().game.match.target, 7);
+  } finally { await app.close(); cleanup(); }
+});
 
 test('two Players match into one game without entering a game ID or credential', async () => {
   const { db, cleanup } = isolated();
@@ -132,26 +399,29 @@ test('an unmatched waiting game expires after 24 hours, is not matched, and allo
   try {
     const a = await namedPlayer(app, google, 'Ada', { sub: 'expiry-a' });
     const b = await namedPlayer(app, google, 'Grace', { sub: 'expiry-b' });
-    const first = await joinGame(app, a.token);
+    const first = await joinGame(app, a.token, randomUUID(), 7);
     assert.equal(first.status, 200);
     const oldId = first.body.game.id;
+    assert.equal(first.body.game.match.target, 7);
     await app.close();
     now += 86_400_000;
     app = createServer(db, () => now, undefined, google.verifier);
     const expiredLookup = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(a.token) });
     assert.equal(expiredLookup.statusCode, 410);
     assert.deepEqual(expiredLookup.json(), { error: 'gameExpired' });
-    const retry = await joinGame(app, a.token, first.joinId);
+    const retry = await joinGame(app, a.token, first.joinId, 7);
     assert.equal(retry.status, 410);
     assert.deepEqual(retry.body, { error: 'gameExpired' });
-    const bJoins = await joinGame(app, b.token);
+    const bJoins = await joinGame(app, b.token, randomUUID(), 7);
     assert.equal(bJoins.status, 200);
     assert.equal(bJoins.body.game.state, 'waiting');
+    assert.equal(bJoins.body.game.match.target, 7);
     assert.notEqual(bJoins.body.game.id, oldId);
-    const aFresh = await joinGame(app, a.token);
+    const aFresh = await joinGame(app, a.token, randomUUID(), 7);
     assert.equal(aFresh.status, 200);
     assert.equal(aFresh.body.game.id, bJoins.body.game.id);
     assert.equal(aFresh.body.game.state, 'playing');
+    assert.equal(aFresh.body.game.match.target, 7);
   } finally { await app.close(); cleanup(); }
 });
 
@@ -430,10 +700,10 @@ test('a committed join reply dropped on the wire can be retried after restart wi
   const { dir, db, cleanup } = isolated('cute-lost-join-');
   const google = createTestGoogle();
   let app = createServer(db, Date.now, undefined, google.verifier);
-  const target = { url: await app.listen({ host: '127.0.0.1', port: 0 }) };
+  const service = { url: await app.listen({ host: '127.0.0.1', port: 0 }) };
   const armed = { drop: false };
   const proxy = http.createServer((request, response) => {
-    const upstream = http.request(new URL(request.url!, target.url), { method: request.method, headers: request.headers }, reply => {
+    const upstream = http.request(new URL(request.url!, service.url), { method: request.method, headers: request.headers }, reply => {
       const chunks: Buffer[] = [];
       reply.on('data', chunk => chunks.push(chunk));
       reply.on('end', () => {
@@ -462,25 +732,38 @@ test('a committed join reply dropped on the wire can be retried after restart wi
     const a = await namedPlayer(app, google, 'Ada', { sub: 'lost-join-a' });
     const b = await namedPlayer(app, google, 'Grace', { sub: 'lost-join-b' });
     const joinId = randomUUID();
+    const target = 7;
     armed.drop = true;
-    await assert.rejects(post('/v1/me/joins', a.token, { joinId }));
+    await assert.rejects(post('/v1/me/joins', a.token, { joinId, target }));
     await app.close();
     app = createServer(db, Date.now, undefined, google.verifier);
-    target.url = await app.listen({ host: '127.0.0.1', port: 0 });
-    const retry = await post('/v1/me/joins', a.token, { joinId });
+    service.url = await app.listen({ host: '127.0.0.1', port: 0 });
+    const retry = await post('/v1/me/joins', a.token, { joinId, target });
     assert.equal(retry.status, 200);
     assert.equal(retry.body.game.state, 'waiting');
     assert.equal(retry.body.game.revision, 0);
-    const peer = await post('/v1/me/joins', b.token, { joinId: randomUUID() });
+    assert.equal(retry.body.game.match.target, target);
+    const changed = await post('/v1/me/joins', a.token, { joinId, target: 15 });
+    assert.equal(changed.status, 409);
+    assert.deepEqual(changed.body, { error: 'joinIdReused' });
+    const stillRetry = await post('/v1/me/joins', a.token, { joinId, target });
+    assert.equal(stillRetry.status, 200);
+    assert.equal(stillRetry.body.game.id, retry.body.game.id);
+    assert.equal(stillRetry.body.seat, retry.body.seat);
+    assert.equal(stillRetry.body.game.state, 'waiting');
+    assert.equal(stillRetry.body.game.match.target, target);
+    const peer = await post('/v1/me/joins', b.token, { joinId: randomUUID(), target });
     assert.equal(peer.status, 200);
     assert.equal(peer.body.game.id, retry.body.game.id);
     assert.equal(peer.body.game.state, 'playing');
+    assert.equal(peer.body.game.match.target, target);
     assert.notEqual(peer.body.seat, retry.body.seat);
-    const again = await post('/v1/me/joins', a.token, { joinId });
+    const again = await post('/v1/me/joins', a.token, { joinId, target });
     assert.equal(again.body.seat, retry.body.seat);
     assert.equal(again.body.game.id, retry.body.game.id);
     assert.equal(again.body.game.state, 'playing');
-    const duplicate = await post('/v1/me/joins', b.token, { joinId: randomUUID() });
+    assert.equal(again.body.game.match.target, target);
+    const duplicate = await post('/v1/me/joins', b.token, { joinId: randomUUID(), target });
     assert.equal(duplicate.status, 409);
     assert.deepEqual(duplicate.body, { error: 'activeGame' });
   } finally {

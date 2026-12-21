@@ -1,8 +1,8 @@
 import XCTest
 
 /// An online match on the redesigned board (online-game#C41–C50): each Player's total on their strip and the target
-/// in the title, readiness between games, Next game, Resign and Leave match asking first over the board, and Join
-/// another match at match over. Ported from main's match checks onto the game screen.
+/// in the title, readiness between games, Next game, Resign and Leave match asking first over the board, and Play
+/// again at match over returning to the target choice. Ported from main's match checks onto the game screen.
 final class OnlineMatchUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -13,7 +13,7 @@ final class OnlineMatchUITests: XCTestCase {
         board.expectStatus("Game over. You win 1 point. Automatic double: you continued, Black stopped. "
                            + "Grace not ready, Ada not ready.")
         XCTAssertTrue(board.app.staticTexts["Grace not ready · Ada not ready"].exists, "Readiness as one caption")
-        XCTAssertEqual(board.app.navigationBars.staticTexts["Match to 15"].exists, true)
+        XCTAssertEqual(board.app.navigationBars.staticTexts["matchTitle"].label, "Match to 15 points")
         board.expectLabel(of: board.strip("white"), "You, White, 1 point", "your strip")
         board.expectLabel(of: board.strip("black"), "Grace is Black, 0 points", "the opponent's strip")
         let next = board.app.buttons["Next game"]
@@ -57,7 +57,7 @@ final class OnlineMatchUITests: XCTestCase {
             board.expectLabel(of: board.strip("black"), "Grace is Black, 4 and a half points", "the opponent's strip")
             XCTAssertFalse(board.app.buttons["Next game"].exists, "Next game goes once you're ready")
             XCTAssertTrue(board.app.buttons["Leave match"].exists)
-            XCTAssertFalse(board.app.buttons["Join another match"].exists)
+            XCTAssertFalse(board.app.buttons["Play again"].exists)
             XCTAssertFalse(board.app.buttons["Resign"].isEnabled)
             try board.auditAccessibility()
         }
@@ -127,6 +127,7 @@ final class OnlineMatchUITests: XCTestCase {
                           "You will lose the match. No points are awarded for an unfinished game.", "consequence")
         board.attachScreenshot(named: "online-game-C47-largest-leave-confirmation", to: self)
         try board.auditAccessibility()
+        board.reveal([board.confirmation.buttons["Keep playing"]])
         board.keepPlaying()
         board.expectStatus("White to move.")
 
@@ -134,10 +135,11 @@ final class OnlineMatchUITests: XCTestCase {
         board.moreButton.tap()
         XCTAssertTrue(leave.waitForExistence(timeout: BoardRobot.settleTimeout))
         leave.tap()
+        board.reveal([board.confirmation.buttons["Leave match"]])
         board.confirm()
         board.expectStatus("You conceded the match.")
-        board.reveal([board.app.buttons["Join another match"]])
-        XCTAssertTrue(board.app.buttons["Join another match"].exists)
+        board.reveal([board.app.buttons["Play again"]])
+        XCTAssertTrue(board.app.buttons["Play again"].exists)
         XCTAssertTrue(board.app.buttons["Home"].exists)
         board.reveal([board.moreButton])
         board.moreButton.tap()
@@ -146,7 +148,7 @@ final class OnlineMatchUITests: XCTestCase {
         board.closeMore()
     }
 
-    @MainActor func testLargestTextJoinAnotherMatchEntersTheQueue() throws {
+    @MainActor func testLargestTextPlayAgainReturnsToTargetChoiceWithoutJoining() throws {
         var waiting = try BoardRobot.onlineFixtureGame("join-waiting")
         waiting["id"] = UUID().uuidString
         var match = try XCTUnwrap(waiting["match"] as? [String: Any])
@@ -159,14 +161,26 @@ final class OnlineMatchUITests: XCTestCase {
             "CUTE_UITEST_ONLINE_JOIN_REPLY": try Self.json(["seat": "white", "game": waiting]),
         ])
         board.expectStatus("You won by concession.")
-        let another = board.app.buttons["Join another match"]
+        let again = board.app.buttons["Play again"]
         board.reveal([board.app.staticTexts["status"]])
-        board.reveal([another])
-        XCTAssertTrue(another.isHittable)
-        board.attachScreenshot(named: "online-game-C48-largest-join-another-match", to: self)
+        board.reveal([again])
+        XCTAssertTrue(again.isHittable)
+        board.attachScreenshot(named: "online-game-C48-largest-play-again", to: self)
         try board.auditAccessibility()
-        board.reveal([another])
-        another.tap()
+        board.reveal([again])
+        again.tap()
+        // Play again returns to Online play's target choice with 15 selected and no join submitted.
+        XCTAssertTrue(board.app.descendants(matching: .any)["targetChoice"].waitForExistence(timeout: BoardRobot.settleTimeout))
+        let fifteen = board.app.buttons["target-15"]
+        board.reveal([fifteen])
+        XCTAssertTrue(fifteen.isSelected, "Play again returns with 15 selected")
+        let play = board.app.buttons["Play"]
+        board.reveal([play])
+        XCTAssertTrue(play.isHittable)
+        XCTAssertFalse(board.app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 2),
+                       "Play again submits no join")
+        board.attachScreenshot(named: "online-game-C48-C59-largest-target-choice", to: self)
+        play.tap()
         XCTAssertTrue(board.app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: BoardRobot.settleTimeout))
         XCTAssertFalse(board.strip("white").exists)
     }
@@ -189,7 +203,7 @@ final class OnlineMatchUITests: XCTestCase {
         let board = phone.board, app = phone.app
 
         phone.launch(as: ada)
-        let join = app.buttons["Join match"]
+        let join = app.buttons["Play"]
         XCTAssertTrue(join.waitForExistence(timeout: 10))
         join.tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
@@ -198,7 +212,7 @@ final class OnlineMatchUITests: XCTestCase {
         let adaFirst = adaWasWhite ? "White" : "Black", graceFirst = adaWasWhite ? "Black" : "White"
         phone.waitTurn("White", own: adaFirst)
         phone.expectStrips(own: adaFirst, ownTotal: "0 points", opponent: "Grace", opponentTotal: "0 points")
-        XCTAssertTrue(app.navigationBars.staticTexts["Match to 15"].exists)
+        XCTAssertEqual(app.navigationBars.staticTexts["matchTitle"].label, "Match to 15 points")
         board.expectCube("Doubling cube at 1, free.")
         board.expectSquare("e2", "e2, White pawn")
         try board.auditAccessibility()
@@ -219,7 +233,7 @@ final class OnlineMatchUITests: XCTestCase {
         phone.expectStrips(own: "White", ownTotal: "0 points", opponent: adaWasWhite ? "Grace" : "Ada",
                            opponentTotal: "1 point")
         XCTAssertFalse(board.resign.isEnabled)
-        XCTAssertFalse(app.buttons["Join another match"].exists)
+        XCTAssertFalse(app.buttons["Play again"].exists)
         try board.auditAccessibility()
         phone.capture("online-game-C43-C46-real-game-result", to: self)
 
@@ -282,10 +296,15 @@ final class OnlineMatchUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Take"].exists)
         phone.launch(as: ada); phone.resume()
         phone.waitStatus(containing: "You conceded the match")
-        let another = app.buttons["Join another match"]
+        let another = app.buttons["Play again"]
         try board.auditAccessibility()
         phone.reveal(another)
         another.tap()
+        let play = app.buttons["Play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 10), "Play again returns to Online play")
+        XCTAssertTrue(app.buttons["target-15"].isSelected, "15 is selected for a fresh choice")
+        phone.reveal(play)
+        play.tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
 
         phone.launch(as: grace); phone.resume()
@@ -301,6 +320,10 @@ final class OnlineMatchUITests: XCTestCase {
         // Grace rejoins and is paired with the waiting Ada; the stake grows to 16 and White resigns.
         phone.reveal(another)
         another.tap()
+        let playAgain = app.buttons["Play"]
+        XCTAssertTrue(playAgain.waitForExistence(timeout: 10), "Play again returns to Online play")
+        phone.reveal(playAgain)
+        playAgain.tap()
         let fresh = try await peer.current(grace)
         let graceSide = ServiceScenario.side(fresh.seat)
         phone.waitTurn("White", own: graceSide)

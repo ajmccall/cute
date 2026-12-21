@@ -2,7 +2,7 @@ import XCTest
 
 /// The online board as the game screen of Local game from this phone's point of view (online-game#C40): the board
 /// keeps its place (local-game#C30), the reading order (C36), check on a mated king (C38), More and About
-/// (online-game#C37, local-game#C33, C34), results with Join another match and Home (online-game#C11), and Both
+/// (online-game#C37, local-game#C33, C34), results with Play again and Home (online-game#C11), and Both
 /// continued kept until the next automatic decision (online-game#C24).
 final class OnlineGameScreenUITests: XCTestCase {
     override func setUp() {
@@ -182,7 +182,7 @@ final class OnlineGameScreenUITests: XCTestCase {
             "result": ["winner": "black", "reason": "resignation", "awardHalfPoints": ["white": 0, "black": 2]],
         ]), winner: "black"))
         board.expectStatus("Game over. You won the match. White resigned.")
-        let join = board.app.buttons["Join another match"], home = board.app.buttons["Home"]
+        let join = board.app.buttons["Play again"], home = board.app.buttons["Home"]
         board.reveal([join, home])
         XCTAssertGreaterThan(join.frame.minY, board.resign.frame.maxY, "in the answer row, under the actions")
         XCTAssertFalse(board.resign.isEnabled)

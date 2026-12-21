@@ -633,7 +633,7 @@ class OnlineGameScreenTest {
                             onResign = { calls += "resign" },
                             onLeaveMatch = { calls += "leave" },
                             onRetry = { calls += "retry" },
-                            onJoinAnother = { calls += "join" },
+                            onPlayAgain = { calls += "join" },
                             onHome = { calls += "home" }
                         )
                     )

@@ -362,8 +362,8 @@ data class OnlineBoardView(
 }
 
 /**
- * Whether [winner] winning this game's stake now takes them to the match's target, so a
- * resignation or a decline would end the match too.
+ * Whether [winner] winning this game's stake now takes them to the match's target or past it,
+ * so a resignation or a decline would end the match too (online-game#C62).
  */
 internal fun Snapshot.awardEndsMatch(winner: Side): Boolean =
     match.score.halvesOf(winner) + stake * 2 >= match.target * 2
@@ -515,7 +515,7 @@ enum class StripTag { YourMove, ToMove, NotConfirmed, Paused }
 sealed interface OnlineAnswers {
     /**
      * Take and Decline at the current [stake]; Decline [endsMatch] when the offerer's award
-     * would take them to 15 or more.
+     * would take them to the match's target or past it (online-game#C62).
      */
     data class Double(val stake: Int, val endsMatch: Boolean = false) : OnlineAnswers
 
@@ -536,7 +536,7 @@ sealed interface OnlineAnswers {
      */
     data class BetweenGames(val nextGame: Boolean) : OnlineAnswers
 
-    /** Join another match and Home, at match over (online-game#C48). */
+    /** Play again and Home, at match over (online-game#C48). */
     data object NextSteps : OnlineAnswers
 }
 

@@ -15,6 +15,7 @@ struct ServicePlayer {
                 let reason: String
             }
             let id: String
+            let target: Int
             let scoreHalfPoints: [String: Int]
             let result: Result?
         }
@@ -46,8 +47,8 @@ struct ServicePlayer {
     private struct Envelope: Decodable { let game: Game }
     let endpoint: URL
 
-    func join(_ player: ServicePlayer) async throws -> Game {
-        try await request("v1/me/joins", as: player, body: ["joinId": UUID().uuidString])
+    func join(_ player: ServicePlayer, target: Int = 15) async throws -> Game {
+        try await request("v1/me/joins", as: player, body: ["joinId": UUID().uuidString, "target": target])
     }
 
     func current(_ player: ServicePlayer) async throws -> Game {

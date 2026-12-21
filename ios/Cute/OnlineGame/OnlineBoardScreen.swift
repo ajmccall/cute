@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// One online match's board. Its owner, `OnlineJoinScreen`, shows a signed-out message instead and replaces the board
-/// with a fresh join when `joinMatch` is called.
+/// One online match's board. Its owner, `OnlineJoinScreen`, shows a signed-out message instead and returns to Online
+/// play's fresh target choice when `playAgain` is called.
 struct OnlineBoardScreen: View {
     let game: OnlineGame
-    let joinMatch: () -> Void
+    let playAgain: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.goHome) private var goHome
     /// The game shown when Resign was tapped, which the confirmed resignation is tied to.
@@ -19,11 +19,6 @@ struct OnlineBoardScreen: View {
     @State private var cubeArena = CubeArena()
     @State private var safeguard = TapSafeguard()
 
-    /// Waiting for an opponent, and a game this phone has no confirmed state for, are screens outside a game.
-    private var showsBoard: Bool {
-        game.reply != nil && game.reply?.game.state != .waiting
-    }
-
     /// Whether a confirmation is open over the board, which pauses everything under it.
     private var confirming: Bool {
         confirmingResignation != nil || leavingMatch != nil || game.queueCandidate != nil
@@ -31,8 +26,8 @@ struct OnlineBoardScreen: View {
 
     var body: some View {
         Group {
-            if let reply = game.reply, reply.game.state == .waiting {
-                OnlineWaitingScreen(game: game, reply: reply)
+            if game.reply?.game.state == .waiting {
+                OnlineWaitingScreen(game: game)
             } else if game.reply == nil {
                 noGameContent
             } else {
@@ -41,11 +36,19 @@ struct OnlineBoardScreen: View {
         }
         .tapSafeguard(safeguard)
         .background(Theme.paper)
-        .navigationTitle(showsBoard ? game.title : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // On the board and on Waiting for an opponent (online-game Screens and surfaces: Connection chip).
+            // The confirmed target is the title while waiting and on the board (online-game#C32, C42), announced with
+            // point units; the connection chip is at the end of the bar on both (online-game Screens and surfaces).
             if game.reply != nil {
+                ToolbarItem(placement: .principal) {
+                    Text(game.title)
+                        .typeStyle(.navigationTitle)
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityLabel(game.titleSpoken)
+                        .accessibilityIdentifier("matchTitle")
+                        .fixedSize()
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     ConnectionChip(connection: game.connection)
                 }
@@ -77,10 +80,7 @@ struct OnlineBoardScreen: View {
             case .disconnected:
                 Button("Retry") { Task { await game.refresh() } }
                     .primaryButton()
-            case .unavailable:
-                Button("Join match", action: joinMatch)
-                    .primaryButton()
-            case .checking, .unconfirmed, .current:
+            case .checking, .unconfirmed, .unavailable, .current:
                 EmptyView()
             }
         }
@@ -324,9 +324,9 @@ struct OnlineBoardScreen: View {
             }
         case .nextSteps:
             BandButtons {
-                Button(OnlineBoardText.joinAnother, action: guarded(joinMatch))
+                Button(OnlineBoardText.playAgain, action: guarded(playAgain))
                     .buttonStyle(.primaryAction)
-                    .disabled(!game.canJoinAnotherMatch)
+                    .disabled(!game.canPlayAgain)
                 Button(OnlineBoardText.home, action: guarded { goHome() })
                     .buttonStyle(.secondaryAction)
             }

@@ -1,15 +1,40 @@
 import SwiftUI
 
 /// Online play (design 1.3 and 1.4; the sign-in states are best effort from 12.2): the headline, what the confirmed
-/// status says, Change name and Sign out, and the one next step as the primary button at the bottom.
+/// status says, the target choice whenever Play is available, Change name and Sign out, and the one next step at the
+/// bottom. Play submits the selected target; Resume opens the confirmed match or checks a pending join.
 struct OnlineEntryScreen: View {
     let access: OnlineAccess
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingName = false
+    @State private var chosenTarget = OnlineTarget.initial
+    @State private var destination: Destination?
+
+    private enum Destination: Hashable {
+        case play(OnlineTarget)
+        case resumeGame
+        case resumePending
+    }
 
     private var isChoosingName: Bool {
         if case .choosingName = access.status { return true }
         return false
+    }
+
+    /// Whether a signed-in Player is offered Play and the target choice: no outage, and the match absent, over or
+    /// gone with no join or cancellation unresolved (online-game#C59, C61).
+    private static func canPlay(_ signed: OnlineAccess.SignedIn) -> Bool {
+        guard !signed.outage else { return false }
+        switch signed.game {
+        case .none, .gone: return true
+        case .game(let game): return game.canQueueFromEntry
+        case .checking, .unreachable, .pendingJoin: return false
+        }
+    }
+
+    private var canPlay: Bool {
+        guard case .signedIn(let signed) = access.status else { return false }
+        return Self.canPlay(signed)
     }
 
     var body: some View {
@@ -20,9 +45,25 @@ struct OnlineEntryScreen: View {
         }
         .namedOnBack("Online play")
         .navigationDestination(isPresented: $showingName) { OnlineNameScreen(access: access) }
+        .navigationDestination(item: $destination) { destination in
+            switch destination {
+            case .play(let target):
+                OnlineJoinScreen(access: access, target: target, onReturn: returnToPlay)
+            case .resumeGame:
+                OnlineJoinScreen(access: access, game: access.signedInGame, onReturn: returnToPlay)
+            case .resumePending:
+                OnlineJoinScreen(access: access, onReturn: returnToPlay)
+            }
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await access.entryAppeared()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { chosenTarget = .initial }
+        }
+        .onChange(of: canPlay) { _, can in
+            if can { chosenTarget = .initial }
         }
         .onAppear { if isChoosingName { showingName = true } }
         .onChange(of: isChoosingName) { _, choosing in
@@ -30,7 +71,8 @@ struct OnlineEntryScreen: View {
             else if showingName { showingName = false }
         }
         .onChange(of: showingName) { _, showing in
-            if !showing, isChoosingName { access.cancelNameChoice() }
+            if showing { chosenTarget = .initial }
+            else if isChoosingName { access.cancelNameChoice() }
         }
     }
 
@@ -62,6 +104,9 @@ struct OnlineEntryScreen: View {
             OutsideGameParagraph(Self.removalText(removal))
         case .checking, .unreachable, .pendingJoin, .none:
             EmptyView()
+        }
+        if canPlay {
+            OnlineTargetChoice(selection: $chosenTarget)
         }
         Button("Change name") {
             access.beginRename()
@@ -110,22 +155,34 @@ struct OnlineEntryScreen: View {
         switch signed.game {
         case .checking, .unreachable:
             EmptyView()
-        case .game(let game):
-            NavigationLink("Resume online match") { OnlineJoinScreen(access: access, game: game) }
+        case .game:
+            Button("Resume online match") { open(.resumeGame) }
                 .primaryButton()
-            if game.canQueueFromEntry, !signed.outage {
-                NavigationLink("Join match") { OnlineJoinScreen(access: access) }
+            if Self.canPlay(signed) {
+                Button(OnlineBoardText.play) { open(.play(chosenTarget)) }
                     .secondaryButton()
             }
         case .pendingJoin:
-            NavigationLink("Resume online match") { OnlineJoinScreen(access: access) }
+            Button("Resume online match") { open(.resumePending) }
                 .primaryButton()
         case .none, .gone:
-            if !signed.outage {
-                NavigationLink("Join match") { OnlineJoinScreen(access: access) }
+            if Self.canPlay(signed) {
+                Button(OnlineBoardText.play) { open(.play(chosenTarget)) }
                     .primaryButton()
             }
         }
+    }
+
+    /// Leaves Online play for a pushed destination, discarding any selection not yet submitted (online-game#C59).
+    private func open(_ destination: Destination) {
+        chosenTarget = .initial
+        self.destination = destination
+    }
+
+    /// Returns to Online play with a fresh choice, after Play again or a confirmed cancellation, expiry or removal.
+    private func returnToPlay() {
+        chosenTarget = .initial
+        destination = nil
     }
 
     static func removalText(_ removal: OnlineAccess.GameRemoval) -> String {
@@ -137,14 +194,17 @@ struct OnlineEntryScreen: View {
     }
 }
 
-/// The held seat on Resume (design 1.4): your colour beside the confirmed game's status, read as one element.
+/// The held seat on Resume (design 1.4): your colour beside the confirmed game's status, read as one element. Before
+/// pairing, no assigned colour is shown or announced (online-game#C32): a waiting match shows only its status.
 private struct ResumeBlock: View {
     let game: OnlineGame
 
     var body: some View {
         if let reply = game.reply, let status = game.resumeStatus {
             OutsideGameRuledBlock {
-                ColourSquare(side: reply.seat, size: Theme.cubeStrip)
+                if reply.game.state != .waiting {
+                    ColourSquare(side: reply.seat, size: Theme.cubeStrip)
+                }
                 Text(status)
                     .typeStyle(.seat)
                     .foregroundStyle(Theme.ink)

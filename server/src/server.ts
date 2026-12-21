@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { Chess, type Square } from 'chess.js';
 import { randomUUID } from 'node:crypto';
-import { Store, freshGame, matchColor, matchTarget, opposite, pieces, type GameResult, type Answer, type AutomaticOutcome, type Color, type ErrorCode, type QueuedMove, type State } from './store.js';
+import { Store, freshGame, matchColor, opposite, pieces, targets, type GameResult, type Answer, type AutomaticOutcome, type Color, type ErrorCode, type QueuedMove, type State, type Target } from './store.js';
 import { operatorServer } from './operator.js';
 import { responses } from './schemas.js';
 import { spendMilestone } from './milestones.js';
@@ -20,7 +20,7 @@ const actionSchema = {
 };
 const sessionBody = { type: 'object', additionalProperties: false, required: ['idToken', 'nonce'], properties: { idToken: { type: 'string', minLength: 1 }, nonce: { type: 'string', minLength: 1 } } };
 const nameBody = { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string' } } };
-const joinBody = { type: 'object', additionalProperties: false, required: ['joinId'], properties: { joinId: base.actionId } };
+const joinBody = { type: 'object', additionalProperties: false, required: ['joinId', 'target'], properties: { joinId: base.actionId, target: { type: 'integer', enum: [...targets] } } };
 const cancelBody = { type: 'object', additionalProperties: false, required: ['cancelId'], properties: { cancelId: base.actionId } };
 
 function insufficientMaterial(chess: Chess): boolean {
@@ -37,7 +37,7 @@ function finishGame(g: State, winner: Color | null, reason: GameResult['reason']
   const score = g.match.scoreHalfPoints;
   score[matchColor(g, 'white')] += awardHalfPoints.white;
   score[matchColor(g, 'black')] += awardHalfPoints.black;
-  if (Math.max(score.white, score.black) >= matchTarget * 2) {
+  if (Math.max(score.white, score.black) >= g.match.target * 2) {
     g.state = 'matchOver';
     g.match.result = { winner: score.white === score.black ? null : score.white > score.black ? 'white' : 'black', reason: 'targetReached' };
   } else {
@@ -70,7 +70,7 @@ function commitMove(g: State, chess: Chess, seat: Color, from: string | undefine
   else if (g.stake < 64 && spendMilestone(g.milestones, chess)) { g.state = 'awaitingAutomatic'; g.automaticOutcome = null; g.pendingAutomatic = { decisionId: randomUUID(), currentStake: g.stake, proposedStake: g.stake * 2, answers: { white: null, black: null } }; }
   return undefined;
 }
-const statuses: Record<ErrorCode, number> = { invalidCredential: 401, actionIdReused: 409, activeGame: 409, staleRevision: 409, gameRemoved: 410, gameExpired: 410, gameCancelled: 410, actionNotAllowed: 422, nameTaken: 409, invalidName: 422, tryLater: 429 };
+const statuses: Record<ErrorCode, number> = { invalidCredential: 401, actionIdReused: 409, joinIdReused: 409, activeGame: 409, staleRevision: 409, gameRemoved: 410, gameExpired: 410, gameCancelled: 410, actionNotAllowed: 422, nameTaken: 409, invalidName: 422, tryLater: 429 };
 const unconfiguredGoogleVerifier: GoogleVerifier = { async verify() { throw new InvalidGoogleCredential(); } };
 const send = (reply: FastifyReply, outcome: object) => reply.code('error' in outcome ? statuses[outcome.error as ErrorCode] : 200).send(outcome);
 const bearer = (authorization: string | undefined) => /^Bearer ([A-Za-z0-9_-]+)$/.exec(authorization ?? '')?.[1] ?? '';
@@ -182,8 +182,8 @@ export function createServer(path = ':memory:', now: () => number = Date.now, tl
     send(reply, store.lookup(bearer(request.headers.authorization))));
   app.post<{ Body: Action }>('/v1/me/game/actions', { schema: { body: actionSchema, response: responses('AcceptedAction', [200, 400, 401, 409, 410, 422]) } }, async (request, reply) =>
     send(reply, store.act(bearer(request.headers.authorization), request.body.actionId, canonical(request.body), (game, seat) => play(game, seat, request.body))));
-  app.post<{ Body: { joinId: string } }>('/v1/me/joins', { schema: { body: joinBody, response: responses('SeatGame', [200, 400, 401, 409, 410, 422]) } }, async (request, reply) =>
-    send(reply, store.join(bearer(request.headers.authorization), request.body.joinId)));
+  app.post<{ Body: { joinId: string; target: Target } }>('/v1/me/joins', { schema: { body: joinBody, response: responses('SeatGame', [200, 400, 401, 409, 410, 422]) } }, async (request, reply) =>
+    send(reply, store.join(bearer(request.headers.authorization), request.body.joinId, request.body.target)));
   app.post<{ Body: { cancelId: string } }>('/v1/me/cancel-waiting', { schema: { body: cancelBody, response: responses('Cancellation', [200, 400, 401, 410, 422]) } }, async (request, reply) =>
     send(reply, store.cancelWaiting(bearer(request.headers.authorization), request.body.cancelId)));
   app.put<{ Body: { name: string } }>('/v1/me/name', { schema: { body: nameBody, response: responses('NameResult', [200, 400, 401, 409, 422]) } }, async (request, reply) =>

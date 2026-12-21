@@ -151,15 +151,24 @@ class OnlineServiceClientTest {
     }
 
     @Test
-    fun joinReadsTheAssignedSeatAndCapturedNames() {
-        for (name in listOf("join-waiting", "join-matched")) {
+    fun joinSendsTheTargetAndReadsTheAssignedSeatNamesAndConfirmedTarget() {
+        for (name in listOf(
+            "join-waiting",
+            "join-matched",
+            "join-seven-waiting",
+            "join-seven-retry",
+            "join-seven-matched",
+            "join-one-waiting",
+            "join-one-matched"
+        )) {
             val fixture = fixture(name)
             val transport = FixtureTransport(fixture)
             val client = OnlineServiceClient("https://example.test", transport)
-            val joinId = fixture.getJSONObject("request").getJSONObject("body")
-                .getString("joinId")
+            val body = fixture.getJSONObject("request").getJSONObject("body")
+            val joinId = body.getString("joinId")
+            val target = checkNotNull(OnlineTarget.of(body.getInt("target")))
 
-            val reply = client.matchmake("player-token", joinId) as ServiceReply.Game
+            val reply = client.matchmake("player-token", joinId, target) as ServiceReply.Game
 
             assertEquals("POST", transport.method)
             assertEquals("https://example.test/v1/me/joins", transport.url)
@@ -179,7 +188,24 @@ class OnlineServiceClientTest {
                 fixture.getJSONObject("response").getString("seat").lowercase(),
                 reply.seat.name.lowercase()
             )
+            assertEquals(target.points, reply.game.match.target)
         }
+    }
+
+    @Test
+    fun joinRefusalsKeepTheirContractErrorCodes() {
+        val changed = fixture("join-changed-target")
+        val changedBody = changed.getJSONObject("request").getJSONObject("body")
+        val changedTransport = FixtureTransport(changed)
+        assertEquals(
+            ServiceReply.Error(409, "joinIdReused"),
+            OnlineServiceClient("https://example.test", changedTransport).matchmake(
+                "player-token",
+                changedBody.getString("joinId"),
+                checkNotNull(OnlineTarget.of(changedBody.getInt("target")))
+            )
+        )
+        assertBodyMatches(changed, changedTransport.body!!)
     }
 
     @Test

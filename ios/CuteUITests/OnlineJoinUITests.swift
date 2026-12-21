@@ -12,7 +12,7 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
                                  "CUTE_UITEST_HOLD_JOIN": "1",
                                  "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply(matched))]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.staticTexts["Checking join…"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Resume online match"].tap()
@@ -29,7 +29,7 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_JOIN_STATUS": "503",
                                  "CUTE_UITEST_JOIN_RETRY_SUCCEEDS": "1",
                                  "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply(matched))]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         XCUIDevice.shared.press(.home); app.activate()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 15), app.debugDescription)
@@ -44,7 +44,7 @@ final class OnlineJoinUITests: XCTestCase {
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": gameFile,
                                  "CUTE_UITEST_ONLINE_ACCOUNT": account,
                                  "CUTE_UITEST_ONLINE_JOIN_STATUS": "503"]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         app.terminate()
         app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "410"
@@ -52,12 +52,14 @@ final class OnlineJoinUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10))
         app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["This match is no longer available."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Join match"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["targetChoice"].waitForExistence(timeout: 10),
+                      "Removal returns to Online play's fresh target choice")
+        XCTAssertTrue(app.buttons["Play"].exists)
         try app.performAccessibilityAudit()
         app.terminate()
         app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "200"
         app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_REPLY"] = try json(joinReply(fresh))
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.textFields["Invite"].exists)
@@ -74,7 +76,7 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(join)]
         app.launch(); app.staticTexts["Pass-and-play"].tap(); app.buttons["square-e2"].tap(); app.buttons["square-e4"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.staticTexts["White to move"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 5))
@@ -96,7 +98,7 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
                                  "CUTE_UITEST_ONLINE_GET_FAIL": "1",
                                  "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply(playing))]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.staticTexts["Last confirmed position"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.descendants(matching: .any)["cube"].isEnabled)
@@ -131,7 +133,9 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_POLL_REPLY": try json(playing)]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
+        XCTAssertEqual(app.navigationBars.staticTexts["matchTitle"].label, "Match to 15 points")
+        XCTAssertTrue(app.staticTexts["waitingExplanation"].exists)
+        XCTAssertFalse(app.staticTexts["waitingIdentity"].exists)
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         screenshot.name = "online-game-C2-C32-waiting"; screenshot.lifetime = .keepAlways; add(screenshot)
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 8))
@@ -147,7 +151,7 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
                                  "CUTE_UITEST_ONLINE_JOIN_SAVE_FAIL": "1"]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.staticTexts["Your move"].exists)
@@ -163,7 +167,7 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_ACCOUNT": account,
                                  "CUTE_UITEST_ONLINE_JOIN_STATUS": "503",
                                  "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply(matched))]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.textFields["Invite"].exists)
         app.terminate(); app.launchEnvironment["CUTE_UITEST_ONLINE_JOIN_STATUS"] = "200"; app.launch()
@@ -180,13 +184,13 @@ final class OnlineJoinUITests: XCTestCase {
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "rejected-\(UUID().uuidString).json",
                                  "CUTE_UITEST_ONLINE_JOIN_STATUS": "403",
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].exists)
         XCTAssertFalse(app.staticTexts["Your move"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         try app.performAccessibilityAudit()
     }
 
@@ -196,7 +200,7 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
                                  "CUTE_UITEST_ONLINE_JOIN_STATUS": "503"]
         app.launch(); app.staticTexts["Online play"].tap()
-        let joinGame = app.buttons["Join match"]
+        let joinGame = app.buttons["Play"]
         XCTAssertTrue(joinGame.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         XCTAssertFalse(app.staticTexts["Checking join…"].exists)

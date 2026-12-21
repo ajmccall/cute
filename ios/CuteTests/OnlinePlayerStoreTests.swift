@@ -18,7 +18,7 @@ import Testing
         #expect(try reopened.signIn() == signIn)
         try reopened.updateName("Ada Lovelace", for: "google-sub")
         #expect(try reopened.signIn()?.name == "Ada Lovelace")
-        let join = OnlinePendingJoin(playerKey: "google-sub", endpoint: endpoint, joinID: UUID().uuidString)
+        let join = OnlinePendingJoin(playerKey: "google-sub", endpoint: endpoint, joinID: UUID().uuidString, target: .seven)
         try reopened.savePendingJoin(join)
         try reopened.clearSignIn()
         #expect(try reopened.signIn() == nil)
@@ -45,7 +45,7 @@ import Testing
         defer { try? store.removeForTesting() }
         let ada = OnlineSignIn(endpoint: endpoint, playerToken: "ada-token", playerKey: "ada-sub", name: "Ada")
         try store.saveSignIn(ada)
-        try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: UUID().uuidString))
+        try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: UUID().uuidString, target: .one))
         try store.savePendingAction(OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil), for: "ada-sub", matchID: "match-1")
 
         let grace = OnlineSignIn(endpoint: endpoint, playerToken: "grace-token", playerKey: "grace-sub", name: "Grace")
@@ -65,7 +65,7 @@ import Testing
         let store = KeychainOnlinePlayerStore(account: uniqueAccount())
         defer { try? store.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "old-token", playerKey: "ada-sub", name: "Ada"))
-        let join = OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: UUID().uuidString)
+        let join = OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: UUID().uuidString, target: .one)
         try store.savePendingJoin(join)
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "new-token", playerKey: "ada-sub", name: "Ada"))
         #expect(try store.signIn()?.playerToken == "new-token")
@@ -76,7 +76,7 @@ import Testing
         let store = KeychainOnlinePlayerStore(account: uniqueAccount())
         defer { try? store.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
-        let join = OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1")
+        let join = OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1", target: .three)
         try store.savePendingJoin(join)
         #expect(try store.pendingJoin(for: "ada-sub") == join)
         #expect(try store.pendingJoin(for: "grace-sub") == nil)
@@ -90,7 +90,7 @@ import Testing
         let store = KeychainOnlinePlayerStore(account: uniqueAccount())
         defer { try? store.removeForTesting() }
         #expect(throws: (any Error).self) {
-            try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1"))
+            try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1", target: .three))
         }
         #expect(try store.pendingJoin(for: "ada-sub") == nil)
     }
@@ -143,7 +143,7 @@ import Testing
         let store = KeychainOnlinePlayerStore(account: uniqueAccount())
         defer { try? store.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
-        try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1"))
+        try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1", target: .three))
         try store.savePendingAction(OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil), for: "ada-sub", matchID: "match-1")
         try store.clearPendingGameRequests(for: "grace-sub")
         #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1") != nil)

@@ -5,9 +5,25 @@ import Testing
 /// The online board's interface text (docs/schema/online-game.md, Interface text): the opponent by colour and this
 /// phone's player as You, never by Player name.
 @Suite struct OnlineBoardTextTests {
-    @Test func theWaitingIdentityNamesTheCapturedSeatAndColour() {
-        #expect(OnlineBoardText.waitingIdentity(side: .white, name: "Ada") == "You are White · Ada")
-        #expect(OnlineBoardText.waitingIdentity(side: .black, name: "Grace") == "You are Black · Grace")
+    @Test func theTargetOptionsNamePointsInTheSchemasOrder() {
+        #expect(OnlineTarget.allCases == [.fifteen, .seven, .three, .one])
+        #expect(OnlineTarget.initial == .fifteen)
+        #expect(OnlineTarget.allCases.map(OnlineBoardText.targetOption) == ["15 points", "7 points", "3 points", "1 point"])
+    }
+
+    @Test func thePlayAndWaitingCopyMatchesTheSchema() {
+        #expect(OnlineBoardText.firstTo == "First to")
+        #expect(OnlineBoardText.play == "Play")
+        #expect(OnlineBoardText.playAgain == "Play again")
+        #expect(OnlineBoardText.waitingForAnOpponent == "Waiting for an opponent")
+        #expect(OnlineBoardText.waitingExplanation == "We’ll keep looking for up to 24 hours, even if you leave.")
+    }
+
+    @Test(arguments: [(15, "Match to 15", "Match to 15 points"), (7, "Match to 7", "Match to 7 points"),
+                      (3, "Match to 3", "Match to 3 points"), (1, "Match to 1", "Match to 1 point")])
+    func theMatchTitleNamesTheTargetAndIsSpokenWithPointUnits(target: Int, shown: String, spoken: String) {
+        #expect(OnlineBoardText.matchTitle(target: target) == shown)
+        #expect(OnlineBoardText.matchTitleSpoken(target: target) == spoken)
     }
 
     @Test func theOpponentIdentityNamesTheCapturedOpponentAndColour() {

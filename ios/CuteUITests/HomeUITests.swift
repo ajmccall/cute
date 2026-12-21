@@ -36,7 +36,7 @@ final class HomeUITests: XCTestCase {
         attach("home-C7-largest-online")
         home.online.tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         attach("home-C4-C6-C7-largest-online-entry-back")
         app.navigationBars.buttons["Home"].tap()

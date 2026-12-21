@@ -26,7 +26,7 @@ extension OnlineGame {
         case retry
         /// Between games: Next game while this Player isn't ready yet, and Leave match (online-game#C44, C47).
         case betweenGames(nextGame: Bool)
-        /// Join another match and Home, once the match is over (online-game#C48).
+        /// Play again and Home, once the match is over (online-game#C48).
         case nextSteps
     }
 
@@ -356,7 +356,12 @@ extension OnlineGame {
 
     /// The board's title, which names the match's target: "Match to 15".
     var title: String {
-        OnlineBoardText.matchTitle(target: reply?.game.match.target ?? MatchScore.target.whole)
+        OnlineBoardText.matchTitle(target: reply?.game.match.target ?? OnlineTarget.initial.rawValue)
+    }
+
+    /// The title as screen readers announce it, with point units: "Match to 15 points".
+    var titleSpoken: String {
+        OnlineBoardText.matchTitleSpoken(target: reply?.game.match.target ?? OnlineTarget.initial.rawValue)
     }
 
     /// The cube on this phone, from the committed cube (online-game#C35): before the first take free on your own strip,
