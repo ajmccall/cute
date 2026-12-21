@@ -39,6 +39,7 @@ import java.util.UUID
 import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
+import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.toFen
 import md.alasdair.cute.localgame.boardAccessibilityValidator
@@ -253,21 +254,21 @@ class OnlineMatchServiceTest {
         on(white)
         awaitStatus("Your move.")
         tapAction("Offer draw")
-        awaitStatus("Your move. You offered a draw.")
+        awaitStatus(YOU_OFFERED)
         assertEquals(Snapshot.State.Playing, lookup(client, black).game.state)
 
         on(black)
         awaitStatus(WHITE_OFFERS)
-        awaitCaptions("White to move.")
+        awaitCaptions("White to move. Answer now, or wait for your move.")
         play(client, white, "e2", "e4")
-        awaitCaptions("Your move.")
-        awaitStatus(WHITE_OFFERS)
+        awaitCaptions("Your move. Or play on: a move or a double declines it.")
+        awaitStatus(WHITE_OFFERED_AND_MOVED)
         answer("Decline draw").assertIsEnabled()
 
         on(white)
-        awaitStatus("Black to move. You offered a draw.")
+        awaitStatus(YOU_OFFERED_AND_MOVED)
         on(black)
-        awaitStatus(WHITE_OFFERS)
+        awaitStatus(WHITE_OFFERED_AND_MOVED)
         tapAnswer("Accept draw")
         awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
         awaitTotals(Side.Black, you = "½", opponent = "½")
@@ -291,10 +292,10 @@ class OnlineMatchServiceTest {
         on(white)
         awaitStatus("Your move.")
         tapAction("Offer draw")
-        awaitStatus("Your move. You offered a draw.")
+        awaitStatus(YOU_OFFERED)
         tapSquare("e2")
         act(client, black, "declineDraw")
-        awaitStatus("Your move. Draw declined.")
+        awaitStatus("Your move. Draw declined. You can offer again on your next turn.")
         assertSelected("e2")
         action("Offer draw").assertIsNotEnabled()
 
@@ -304,7 +305,7 @@ class OnlineMatchServiceTest {
         play(client, black, "e7", "e5")
         awaitStatus("Your move.")
         tapAction("Offer draw")
-        awaitStatus("Your move. You offered a draw.")
+        awaitStatus(YOU_OFFERED)
     }
 
     /** A move, then a double and its take, each decline, and the double says its own (C55). */
@@ -313,7 +314,7 @@ class OnlineMatchServiceTest {
         act(client, white, "offerDraw")
         play(client, white, "e2", "e4")
         on(black)
-        awaitStatus(WHITE_OFFERS)
+        awaitStatus(WHITE_OFFERED_AND_MOVED)
         tapSquare("e7")
         tapSquare("e5")
         awaitStatus("White to move.")
@@ -321,13 +322,13 @@ class OnlineMatchServiceTest {
         on(white)
         awaitStatus("Your move. Draw declined.")
         tapAction("Offer draw")
-        awaitStatus("Your move. You offered a draw.")
+        awaitStatus(YOU_OFFERED)
         rule.onNodeWithTag("cube").performScrollTo().performTouchInput { doubleClick() }
         rule.waitForIdle()
         assertEquals(Snapshot.State.Playing, lookup(client, black).game.state)
         tapSquare("g1")
         tapSquare("f3")
-        awaitStatus("Black to move. You offered a draw.")
+        awaitStatus(YOU_OFFERED_AND_MOVED)
 
         act(client, black, "offerDouble")
         awaitStatus("Black doubles to 2.", substring = true)
@@ -347,7 +348,7 @@ class OnlineMatchServiceTest {
         on(white)
         awaitStatus("Your move.")
         tapAction("Offer draw")
-        awaitStatus("Your move. You offered a draw.")
+        awaitStatus(YOU_OFFERED)
         tapSquare("b7")
         tapSquare("a8")
         awaitStatus("Promote pawn.")
@@ -363,11 +364,11 @@ class OnlineMatchServiceTest {
     /** The offer closes with the move, and only the automatic decision shows (C73). */
     @Test
     fun theOfferersMoveThatTriggersAnAutomaticDoubleClosesTheOffer() = drawMatch(10) {
-        playMoves("g1f3 g8f6 b1c3 b8c6 e2e4 e7e5 f1c4 d7d6 d2d3 h7h6")
+        playMoves(BEFORE_AUTOMATIC)
         on(white)
         awaitStatus("Your move.")
         tapAction("Offer draw")
-        awaitStatus("Your move. You offered a draw.")
+        awaitStatus(YOU_OFFERED)
         tapSquare("c1")
         tapSquare("g5")
 
@@ -389,7 +390,7 @@ class OnlineMatchServiceTest {
         on(black)
         awaitStatus("Your move.")
         tapAction("Offer draw")
-        awaitStatus("Your move. You offered a draw.")
+        awaitStatus(YOU_OFFERED.replace("Black", "White"))
         tapSquare("d8")
         tapSquare("h4")
         awaitStatus("Game over. You win 1 point. Checkmate.", substring = true)
@@ -398,6 +399,149 @@ class OnlineMatchServiceTest {
         awaitStatus("Game over. Black wins 1 point. Checkmate.", substring = true)
         assertNoDrawSaid()
         rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun anOfferIsAcceptedBeforeTheOffererMoves() = drawMatch(22) {
+        act(client, white, "offerDraw")
+        on(black)
+        awaitStatus(WHITE_OFFERS)
+        tapAnswer("Accept draw")
+        awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
+        assertEquals(MatchScore(1, 1), lookup(client, white).game.match.score)
+        assertEquals(Position.Opening, lookup(client, white).game.position)
+    }
+
+    /** Check is said with the recipient's turn and with the offerer's decline (C39, C55). */
+    @Test
+    fun checkIsSaidWithAnOfferAndWithADecline() = drawMatch(24) {
+        playMoves("e2e4 d7d5")
+        act(client, white, "offerDraw")
+        play(client, white, "f1", "b5")
+        on(black)
+        awaitStatus(WHITE_OFFERED_AND_MOVED.replace("Your move.", "Your move. Check."))
+        awaitCaptions("Your move. Check. Or play on: a move or a double declines it.")
+        tapSquare("c7")
+        tapSquare("c6")
+        awaitStatus("White to move.")
+
+        act(client, white, "offerDraw")
+        play(client, white, "d2", "d4")
+        on(white)
+        awaitStatus(YOU_OFFERED_AND_MOVED)
+        play(client, black, "d8", "a5")
+        awaitStatus("Your move. Check. Draw declined.")
+    }
+
+    /** Cancel brings the offer back, and choosing a piece declines it (C36, C55). */
+    @Test
+    fun theRecipientCancelsAPromotionThenPromotesWhichDeclines() = drawMatch(26) {
+        playMoves("a2a3 e7e5 d2d4 e5d4 c2c3 d4c3 g1f3 c3b2")
+        act(client, white, "offerDraw")
+        play(client, white, "h2", "h3")
+        on(black)
+        awaitStatus(WHITE_OFFERED_AND_MOVED)
+        tapSquare("b2")
+        tapSquare("a1")
+        awaitStatus("Promote pawn. Choosing a piece declines the draw.")
+        rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
+        tapAnswer("Cancel: keep the pawn on b2")
+        awaitStatus(WHITE_OFFERED_AND_MOVED)
+        answer("Accept draw").assertIsEnabled()
+
+        tapSquare("b2")
+        tapSquare("a1")
+        rule.onNodeWithContentDescription("Queen").performClick()
+        awaitStatus("White to move.")
+        rule.onNodeWithTag("square-a1").assertContentDescriptionEquals("a1, Black queen")
+        on(white)
+        awaitStatus("Your move. Draw declined.")
+    }
+
+    /** Asked on White's turn, White then moves, and the resignation still counts (C46). */
+    @Test
+    fun aResignationConfirmedAfterTheOpponentMovesCounts() = drawMatch(28) {
+        on(black)
+        awaitStatus("White to move.")
+        tapAction("Resign")
+        await("Resign as Black?")
+        rule.onNodeWithTag("keep-playing").performClick()
+        assertEquals(Snapshot.State.Playing, lookup(client, black).game.state)
+
+        tapAction("Resign")
+        await("Resign as Black?")
+        val moved = play(client, white, "e2", "e4").game.revision
+        rule.waitUntil(15_000) { repository.shownRevision() == moved }
+        assertResigns(black)
+        assertEquals(AFTER_E4, lookup(client, white).game.position?.toFen())
+    }
+
+    @Test
+    fun theOffererResignsOnTheOpponentsTurnWithTheOfferOpen() = drawMatch(30) {
+        act(client, white, "offerDraw")
+        play(client, white, "e2", "e4")
+        on(white)
+        awaitStatus(YOU_OFFERED_AND_MOVED)
+        tapAction("Resign")
+        await("Resign as White?")
+        assertResigns(white)
+    }
+
+    @Test
+    fun theRecipientResignsOnTheOpponentsTurnWithTheOfferOpen() = drawMatch(32) {
+        on(black)
+        awaitStatus("White to move.")
+        tapAction("Resign")
+        await("Resign as Black?")
+        val offered = act(client, white, "offerDraw").game.revision
+        rule.waitUntil(15_000) { repository.shownRevision() == offered }
+        assertResigns(black)
+    }
+
+    /** Confirms the open question on [loser]'s phone: the opponent wins the stake, once. */
+    private fun DrawMatch.assertResigns(loser: PlayerSignIn) {
+        val winner = if (loser == white) Side.Black else Side.White
+        rule.onNodeWithTag("confirm-action").performClick()
+        awaitStatus("Game over. $winner wins 1 point. You resigned.", substring = true)
+        assertNoDrawSaid()
+        for (view in listOf(lookup(client, white), lookup(client, black))) {
+            assertEquals(GameResult(winner, EndReason.Resignation), view.game.result)
+            assertEquals(
+                if (winner == Side.White) MatchScore(2, 0) else MatchScore(0, 2),
+                view.game.match.score
+            )
+        }
+    }
+
+    @Test
+    fun aDoubleClosesTheResignQuestionWithoutResigning() = drawMatch(34) {
+        on(black)
+        awaitStatus("White to move.")
+        tapAction("Resign")
+        await("Resign as Black?")
+        act(client, white, "offerDouble")
+        awaitStatus("White doubles to 2.", substring = true)
+        assertNotResigned("Take")
+    }
+
+    @Test
+    fun anAutomaticDoubleClosesTheResignQuestionWithoutResigning() = drawMatch(36) {
+        playMoves(BEFORE_AUTOMATIC)
+        on(black)
+        awaitStatus("White to move.")
+        tapAction("Resign")
+        await("Resign as Black?")
+        play(client, white, "c1", "g5")
+        awaitStatus("Your choice is private. Automatic double.", substring = true)
+        assertNotResigned("Continue")
+    }
+
+    /** The question has gone, Resign waits, and the decision is there to answer with [label]. */
+    private fun DrawMatch.assertNotResigned(label: String) {
+        rule.onNodeWithTag("confirmation").assertDoesNotExist()
+        action("Resign").assertIsNotEnabled()
+        answer(label).assertIsEnabled()
+        assertEquals(null, lookup(client, black).game.result)
     }
 
     @Test
@@ -413,7 +557,7 @@ class OnlineMatchServiceTest {
             play(client, white, "e2", "e4")
             on(leaver())
             awaitStatus(
-                if (leaver() == white) "Black to move. You offered a draw." else WHITE_OFFERS
+                if (leaver() == white) YOU_OFFERED_AND_MOVED else WHITE_OFFERED_AND_MOVED
             )
             leaveMatchFromMore()
             await("Leave this match?")
@@ -443,7 +587,7 @@ class OnlineMatchServiceTest {
             tapAction("Offer draw")
             await("Retry")
             tapAnswer("Retry")
-            awaitStatus("Your move. You offered a draw.")
+            awaitStatus(YOU_OFFERED)
             transport.assertRetriedExactly()
             val offered = lookup(client, white).game
 
@@ -452,14 +596,14 @@ class OnlineMatchServiceTest {
             tapSquare("e4")
             await("Retry")
             tapAnswer("Retry")
-            awaitStatus("Black to move. You offered a draw.")
+            awaitStatus(YOU_OFFERED_AND_MOVED)
             transport.assertRetriedExactly()
             val moved = lookup(client, white).game
             assertEquals(offered.revision + 1, moved.revision)
             assertEquals(offered.pendingDraw, moved.pendingDraw)
 
             on(black)
-            awaitStatus(WHITE_OFFERS)
+            awaitStatus(WHITE_OFFERED_AND_MOVED)
             transport.arm("acceptDraw")
             tapAnswer("Accept draw")
             await("Retry")
@@ -562,8 +706,24 @@ class OnlineMatchServiceTest {
 
     private companion object {
         /** What Black's phone says to answer White's offer, at a stake of one. */
-        const val WHITE_OFFERS =
-            "White offered a draw. Accept draw: draw: half a point each. Decline draw: play on."
+        const val WHITE_OFFERS = "White offered a draw. White to move. " +
+            "Accept draw: half a point each. Decline draw: play on. " +
+            "A move or a double also declines it."
+
+        /** The same once White has moved. */
+        const val WHITE_OFFERED_AND_MOVED = "White offered a draw. Your move. " +
+            "Accept draw: half a point each. Decline draw: play on. " +
+            "A move or a double also declines it."
+
+        /** What White's phone says of its own open offer, before it moves and after. */
+        const val YOU_OFFERED =
+            "Your move. You offered a draw. It stands until Black answers or moves."
+        const val YOU_OFFERED_AND_MOVED =
+            "Black to move. You offered a draw. If Black moves instead, that declines it."
+
+        /** Moves after which White's bishop to g5 triggers the Opening milestone. */
+        const val BEFORE_AUTOMATIC =
+            "g1f3 g8f6 b1c3 b8c6 e2e4 e7e5 f1c4 d7d6 d2d3 h7h6"
 
         /** White's king's pawn opening, which the draw checks play. */
         const val AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
