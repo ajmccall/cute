@@ -19,7 +19,7 @@ Alasdair McCall (`@ajmccall`) is the product owner: he decides product and UX qu
 What Matt Pocock's skills ask a project to tell them:
 
 - **Issue tracker:** GitHub Issues on `ajmccall/cute`, through `gh`. A ticket is a sub-issue of its feature, with GitHub's blocked-by links. See `docs/agents/issue-tracker.md`.
-- **Claiming:** a ticket's assignee is its claim. Before building a ticket, assign it to yourself with `gh issue edit <n> --add-assignee @me`. If you are choosing work, choose only unassigned tickets. A ticket that `implement-spec` or the product owner hands you is yours to build, whoever it's assigned to. If you stop before the ticket is done, comment why on it and leave it assigned: the product owner unassigns it or hands it on.
+- **Claiming:** a ticket's assignee is its claim. Before building a ticket, assign it to yourself with `gh issue edit <n> --add-assignee @me`. If you are choosing work, choose only unassigned tickets (`gh issue list --search no:assignee`). A ticket that `implement-spec` or the product owner hands you is yours to build, whoever it's assigned to. If you stop before the ticket is done, comment why on it and leave it assigned: the product owner unassigns it or hands it on.
 - **Triage label:** `ready-for-agent` on a published feature or ticket. The five triage labels are in `docs/agents/triage-labels.md`.
 - **Domain docs:** `GLOSSARY.md` at the root; decision records in `docs/adr/`, created when the first one is written. See `docs/agents/domain.md`.
 
