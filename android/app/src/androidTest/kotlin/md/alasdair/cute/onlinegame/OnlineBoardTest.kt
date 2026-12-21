@@ -29,6 +29,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
+import md.alasdair.cute.DestinationWithUp
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
@@ -126,7 +127,7 @@ class OnlineBoardTest {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Your waiting game expired."))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Join match").assertExists()
+        rule.onNodeWithText("Play again").assertExists()
     }
 
     @Test
@@ -150,7 +151,7 @@ class OnlineBoardTest {
         )
         runBlocking {
             repository.load()
-            repository.matchmake()
+            repository.matchmake(OnlineTarget.Fifteen)
         }
         val model = OnlineGameViewModel(FIXTURE_MATCH_ID, repository)
         rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
@@ -430,7 +431,7 @@ class OnlineBoardTest {
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         board.assertCubeAction("Offer double", present = false)
         rule.onNodeWithText("Next game").assertExists()
-        rule.onNodeWithText("Join another match").assertDoesNotExist()
+        rule.onNodeWithText("Play again").assertDoesNotExist()
     }
 
     @Test
@@ -546,7 +547,7 @@ class OnlineBoardTest {
         }
         rule.assertTotal(Side.White, "16", "You, White, 16 points")
         rule.assertTotal(Side.Black, "½", "Grace is Black, half a point")
-        rule.onNodeWithText("Join another match").performScrollTo().assertExists()
+        rule.onNodeWithText("Play again").performScrollTo().assertExists()
         rule.onNodeWithText("Next game").assertDoesNotExist()
         rule.onNodeWithText("Leave match").assertDoesNotExist()
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
@@ -585,15 +586,15 @@ class OnlineBoardTest {
     }
 
     @Test
-    fun confirmedResetExplainsRemovalAndOffersFreshJoin() {
-        var joinRequested = false
+    fun confirmedResetExplainsRemovalAndOffersAFreshChoice() {
+        var playedAgain = false
         val transport = ServiceTransport { _, _, _, _ ->
             HttpResponse(410, "{\"error\":\"gameRemoved\"}")
         }
         rule.setContent {
             CuteTheme {
-                OnlineGameScreen(modelFor(transport), onJoinNew = {
-                    joinRequested = true
+                OnlineGameScreen(modelFor(transport), onPlayAgain = {
+                    playedAgain = true
                 }, onHome = {})
             }
         }
@@ -601,40 +602,273 @@ class OnlineBoardTest {
             rule.onAllNodes(androidx.compose.ui.test.hasText("This match is no longer available."))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Join match").performClick()
-        rule.runOnIdle { assertTrue(joinRequested) }
+        rule.onNodeWithText("Play again").performClick()
+        rule.runOnIdle { assertTrue(playedAgain) }
     }
 
+    /**
+     * C32: while waiting, the confirmed target, waiting message, explanation and Cancel
+     * waiting show; neither the board nor the assigned colour is shown or announced.
+     */
     @Test
-    fun blackSeesItsCapturedNameAndColourWhileWaitingForAnOpponent() {
+    fun waitingShowsTheConfirmedTargetExplanationAndCancelWithoutColourOrBoard() {
         val fixture = fixtureResponse("lookup-waiting.json")
         fixture.getJSONObject("game").put("seat", "black")
             .put("names", JSONObject().put("white", JSONObject.NULL).put("black", "Grace"))
+            .getJSONObject("match").put("target", 1)
         val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
-        rule.waitUntil(5000) {
-            rule.onAllNodes(hasText("You are Black · Grace")).fetchSemanticsNodes().isNotEmpty()
+        rule.setContent {
+            CuteTheme {
+                DestinationWithUp(
+                    onUp = {},
+                    content = { OnlineGameScreen(modelFor(transport), onHome = {}) }
+                )
+            }
         }
-        rule.onNodeWithText("Waiting for an opponent").assertExists()
-        rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
-        rule.onNodeWithText("Ada is White").assertDoesNotExist()
-    }
-
-    @Test
-    fun whiteSeesItsCapturedNameAndColourWhileWaitingForAnOpponent() {
-        val fixture = fixtureResponse("lookup-waiting.json")
-        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, fixture.toString()) }
-        rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         rule.waitUntil(5000) {
             rule.onAllNodes(hasText("Waiting for an opponent"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("You are White · Ada").assertExists()
-        rule.onNodeWithText("You 0 points · Opponent 0 points · First to 15").assertDoesNotExist()
-        rule.onNodeWithText("Ada is White").assertDoesNotExist()
-        rule.onNodeWithText("You are White").assertDoesNotExist()
+
+        rule.onNodeWithTag("title").assertTextEquals("Match to 1")
+            .assertContentDescriptionEquals("Match to 1 point")
+        rule.onNodeWithText("Waiting for an opponent").assertExists()
+        rule.onNodeWithText("We’ll keep looking for up to 24 hours, even if you leave.")
+            .assertExists()
+        rule.onNodeWithText("Cancel waiting").assertExists()
+        rule.onNodeWithText("Grace", substring = true).assertDoesNotExist()
+        rule.onAllNodes(hasText("Black", substring = true)).assertCountEquals(0)
+        rule.onAllNodes(hasText("White", substring = true)).assertCountEquals(0)
+        rule.onNodeWithText("You are Black").assertDoesNotExist()
+        rule.onNodeWithTag("board").assertDoesNotExist()
         rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
-        rule.onNodeWithText("Grace is Black").assertDoesNotExist()
+    }
+
+    /** C62, C42: a target-one match shows its target and names the match in resign and decline. */
+    @Test
+    fun targetOneMatchDrivesTheTitleResignationAndDeclineConsequences() {
+        val start = fixtureResponse("lookup-playing.json").also { response ->
+            response.getJSONObject("game").getJSONObject("match").put("target", 1)
+        }
+        val offered = JSONObject(start.toString()).also { response ->
+            response.getJSONObject("game")
+                .put("seat", "black")
+                .put("state", "awaitingDouble")
+                .put("offerDrawAvailable", false)
+                .put(
+                    "pendingDouble",
+                    JSONObject().put("offerer", "white").put("responder", "black")
+                )
+        }
+        var current by mutableStateOf(start.toString())
+        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, current) }
+        val model = modelFor(transport)
+        rule.setContent {
+            CuteTheme {
+                DestinationWithUp(
+                    onUp = {},
+                    content = { OnlineGameScreen(model, onHome = {}) }
+                )
+            }
+        }
+        awaitHeadline("Your move")
+        rule.onNodeWithTag("title").assertTextEquals("Match to 1")
+            .assertContentDescriptionEquals("Match to 1 point")
+        rule.assertTotal(Side.White, "0", "You, White, 0 points")
+
+        rule.onNodeWithText("Resign").performScrollTo().performClick()
+        rule.onNodeWithText("Resign as White?").assertExists()
+        rule.onNodeWithText("Black wins 1 point and the match.").assertExists()
+        rule.onNodeWithTag("keep-playing").performClick()
+
+        rule.runOnIdle {
+            current = offered.toString()
+            model.retry()
+        }
+        awaitHeadline("White doubles to 2.")
+        rule.onNodeWithText("Play for 2 points").assertExists()
+        rule.onNodeWithText("Lose 1 point and the match").assertExists()
+        rule.onNodeWithTag("title").assertTextEquals("Match to 1")
+    }
+
+    /** C62: at seven points an award below the target loses the game and at it loses the match. */
+    @Test
+    fun targetSevenMatchDistinguishesALostGameFromALostMatch() {
+        fun offeredAt(scoreHalfPointsWhite: Int) =
+            fixtureResponse("lookup-playing.json").also { response ->
+                response.getJSONObject("game")
+                    .put("seat", "black")
+                    .put("state", "awaitingDouble")
+                    .put("offerDrawAvailable", false)
+                    .put(
+                        "pendingDouble",
+                        JSONObject().put("offerer", "white").put("responder", "black")
+                    )
+                    .getJSONObject("match")
+                    .put("target", 7)
+                    .put(
+                        "scoreHalfPoints",
+                        JSONObject().put("white", scoreHalfPointsWhite).put("black", 0)
+                    )
+            }
+        var current by mutableStateOf(offeredAt(10).toString())
+        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, current) }
+        val model = modelFor(transport)
+        rule.setContent {
+            CuteTheme {
+                DestinationWithUp(
+                    onUp = {},
+                    content = { OnlineGameScreen(model, onHome = {}) }
+                )
+            }
+        }
+        awaitHeadline("White doubles to 2.")
+        rule.onNodeWithTag("title").assertTextEquals("Match to 7").assertContentDescriptionEquals(
+            "Match to 7 points"
+        )
+        rule.onNodeWithText("Lose 1 point").assertExists()
+        rule.onNodeWithText("Lose 1 point and the match").assertDoesNotExist()
+
+        rule.runOnIdle {
+            current = offeredAt(12).toString()
+            model.retry()
+        }
+        rule.waitUntil(5000) {
+            rule.onAllNodes(hasText("Lose 1 point and the match"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithText("Lose 1 point and the match").assertExists()
+    }
+
+    /**
+     * C62, C43, C48: from 0–0 at target one, a draw at stake one stays between games at ½–½,
+     * a draw at stake two draws the match at 1–1, and an award past the target shows in full.
+     */
+    @Test
+    fun targetOneDrawsAndAnAwardPastTheTargetShowTheirFullOutcomes() {
+        val between = fixtureResponse("lookup-between-games.json").also { response ->
+            response.getJSONObject("game")
+                .put("state", "betweenGames")
+                .put(
+                    "result",
+                    JSONObject().put("winner", JSONObject.NULL).put("reason", "agreedDraw")
+                        .put("awardHalfPoints", JSONObject().put("white", 1).put("black", 1))
+                )
+                .put("automaticOutcome", JSONObject.NULL)
+                .getJSONObject("match")
+                .put("target", 1)
+                .put("scoreHalfPoints", JSONObject().put("white", 1).put("black", 1))
+                .put("ready", JSONObject().put("white", false).put("black", false))
+        }
+        val drawn = fixtureResponse("lookup-match-over.json").also { response ->
+            response.getJSONObject("game")
+                .put("seat", "white")
+                .put("state", "matchOver")
+                .put("stake", 2)
+                .put("names", JSONObject().put("white", "Ada").put("black", "Grace"))
+                .put(
+                    "result",
+                    JSONObject().put("winner", JSONObject.NULL).put("reason", "agreedDraw")
+                        .put("awardHalfPoints", JSONObject().put("white", 2).put("black", 2))
+                )
+                .getJSONObject("match")
+                .put("target", 1)
+                .put("scoreHalfPoints", JSONObject().put("white", 2).put("black", 2))
+                .put(
+                    "result",
+                    JSONObject().put("winner", JSONObject.NULL).put("reason", "targetReached")
+                )
+        }
+        val beyond = fixtureResponse("lookup-match-over.json").also { response ->
+            response.getJSONObject("game")
+                .put("seat", "white")
+                .put("state", "matchOver")
+                .put("stake", 2)
+                .put("names", JSONObject().put("white", "Ada").put("black", "Grace"))
+                .put(
+                    "result",
+                    JSONObject().put("winner", "white").put("reason", "resignation")
+                        .put("awardHalfPoints", JSONObject().put("white", 4).put("black", 0))
+                )
+                .getJSONObject("match")
+                .put("target", 1)
+                .put("scoreHalfPoints", JSONObject().put("white", 4).put("black", 0))
+                .put("result", JSONObject().put("winner", "white").put("reason", "targetReached"))
+        }
+        var current by mutableStateOf(between.toString())
+        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, current) }
+        val model = modelFor(transport)
+        rule.setContent {
+            CuteTheme {
+                DestinationWithUp(
+                    onUp = {},
+                    content = { OnlineGameScreen(model, onHome = {}) }
+                )
+            }
+        }
+        awaitHeadline("Draw: ½ point each")
+        rule.onNodeWithTag("title").assertTextEquals("Match to 1")
+        rule.assertTotal(Side.White, "½", "You, White, half a point")
+        rule.assertTotal(Side.Black, "½", "Grace is Black, half a point")
+        rule.onNodeWithText("Next game").performScrollTo().assertExists()
+
+        rule.runOnIdle {
+            current = drawn.toString()
+            model.retry()
+        }
+        awaitHeadline("Match drawn")
+        rule.onNodeWithTag("title").assertTextEquals("Match to 1")
+        rule.assertTotal(Side.White, "1", "You, White, 1 point")
+        rule.assertTotal(Side.Black, "1", "Grace is Black, 1 point")
+        rule.onNodeWithText("Next game").assertDoesNotExist()
+        rule.onNodeWithText("Play again").performScrollTo().assertExists()
+
+        rule.runOnIdle {
+            current = beyond.toString()
+            model.retry()
+        }
+        awaitHeadline("You won the match")
+        rule.onNodeWithTag("title").assertTextEquals("Match to 1")
+        rule.assertTotal(Side.White, "2", "You, White, 2 points")
+        rule.assertTotal(Side.Black, "0", "Grace is Black, 0 points")
+        rule.onNodeWithText("Play again").performScrollTo().assertExists()
+        rule.onNodeWithText("Next game").assertDoesNotExist()
+    }
+
+    /** C61: the confirmed target and totals survive Next game and the colour swap. */
+    @Test
+    fun confirmedTargetSurvivesNextGameAndColourSwap() {
+        fun atSeven(response: JSONObject) = response.also {
+            it.getJSONObject("game").getJSONObject("match").put("target", 7)
+        }
+        val lookup = java.util.concurrent.atomic.AtomicReference(
+            atSeven(fixtureResponse("lookup-between-games.json"))
+        )
+        val transport = ServiceTransport { method, _, _, _ ->
+            if (method == "POST") lookup.set(atSeven(fixtureResponse("next-game-retry.json")))
+            HttpResponse(200, lookup.get().toString())
+        }
+        val model = modelFor(transport)
+        rule.setContent {
+            CuteTheme {
+                DestinationWithUp(
+                    onUp = {},
+                    content = { OnlineGameScreen(model, onHome = {}) }
+                )
+            }
+        }
+        awaitHeadline("You win 1 point")
+        rule.onNodeWithTag("title").assertTextEquals("Match to 7")
+            .assertContentDescriptionEquals("Match to 7 points")
+
+        rule.onNodeWithText("Next game").performScrollTo().performClick()
+        lookup.set(atSeven(fixtureResponse("next-game-retry.json")))
+        awaitHeadline("White to move")
+
+        rule.onNodeWithTag("title").assertTextEquals("Match to 7")
+            .assertContentDescriptionEquals("Match to 7 points")
+        rule.assertTotal(Side.Black, "1", "You, Black, 1 point")
+        rule.assertTotal(Side.White, "0", "Grace is White, 0 points")
     }
 
     @Test

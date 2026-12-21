@@ -320,7 +320,7 @@ class OnlineDrawBoardTest {
         rule.assertTotal(Side.White, "½", "You, White, half a point")
         rule.assertTotal(Side.Black, "½", "Grace is Black, half a point")
         answer("Next game").assertIsEnabled()
-        rule.onAllNodes(hasText("Join another match")).assertCountEquals(0)
+        rule.onAllNodes(hasText("Play again")).assertCountEquals(0)
         action("Offer draw").assertIsNotEnabled()
         board.assertCubeAction("Offer double", present = false)
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
@@ -340,7 +340,7 @@ class OnlineDrawBoardTest {
         board.status().assert(hasContentDescription("Draw agreed.", substring = true))
         rule.assertTotal(Side.White, "15", "You, White, 15 points")
         rule.assertTotal(Side.Black, "1½", "Grace is Black, 1 and a half points")
-        answer("Join another match").assertIsEnabled()
+        answer("Play again").assertIsEnabled()
         rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
     }
@@ -522,7 +522,7 @@ class OnlineDrawBoardTest {
         board.assertSquare("e2", "e2, White pawn")
         board.assertSquare("g1", "g1, White knight")
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
-        answer("Join another match").assertExists()
+        answer("Play again").assertExists()
     }
 
     @Test
@@ -545,7 +545,7 @@ class OnlineDrawBoardTest {
         awaitHeadline("You conceded the match")
         rule.onAllNodes(hasText("offered a draw", substring = true)).assertCountEquals(0)
         rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
-        answer("Join another match").assertExists()
+        answer("Play again").assertExists()
     }
 
     /** Leaving the backgrounded app and coming back keeps the offer and the queue. */

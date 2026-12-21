@@ -103,11 +103,12 @@ class OnlineMatchServiceTest {
                 }
             }
             openEntry()
-            tap("Join match")
+            tap("Play")
             await("Waiting for an opponent")
             val paired = client.matchmake(
                 peer.playerToken,
-                UUID.randomUUID().toString()
+                UUID.randomUUID().toString(),
+                15
             ) as ServiceReply.Game
             val initial = lookup(client, first)
             awaitTotals(initial.seat, you = "0", opponent = "0")
@@ -144,7 +145,7 @@ class OnlineMatchServiceTest {
             awaitTotals(initial.seat, you = "0", opponent = "1")
             transport.assertRetriedExactly()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
-            rule.onAllNodes(hasText("Join another match")).assertCountEquals(0)
+            rule.onAllNodes(hasText("Play again")).assertCountEquals(0)
 
             transport.arm("nextGame")
             tapAnswer("Next game")
@@ -221,7 +222,11 @@ class OnlineMatchServiceTest {
             awaitStatus("You conceded the match", substring = true)
             transport.assertRetriedExactly()
             rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
-            tapAnswer("Join another match")
+            tapAnswer("Play again")
+            await("Play")
+            rule.onAllNodes(hasText("Waiting for an opponent")).assertCountEquals(0)
+            assertEquals(over.game.match.id, lookup(client, first).game.match.id)
+            tap("Play")
             await("Waiting for an opponent")
             assertNotEquals(over.game.match.id, lookup(client, first).game.match.id)
 
@@ -231,7 +236,7 @@ class OnlineMatchServiceTest {
             awaitStatus("You won by concession", substring = true)
             awaitTotals(initial.seat, you = "1", opponent = "0")
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
-            answer("Join another match").assertIsEnabled()
+            answer("Play again").assertIsEnabled()
         } finally {
             // Leave no waiting match behind for a later check to be matched into.
             runCatching { client.cancelWaiting(first.playerToken, UUID.randomUUID().toString()) }
@@ -738,8 +743,8 @@ class OnlineMatchServiceTest {
         first: PlayerSignIn,
         second: PlayerSignIn
     ): Pair<PlayerSignIn, PlayerSignIn> {
-        client.matchmake(first.playerToken, UUID.randomUUID().toString())
-        client.matchmake(second.playerToken, UUID.randomUUID().toString())
+        client.matchmake(first.playerToken, UUID.randomUUID().toString(), 15)
+        client.matchmake(second.playerToken, UUID.randomUUID().toString(), 15)
         val firstSeat = lookup(client, first).seat
         return if (firstSeat == Side.White) first to second else second to first
     }
@@ -957,7 +962,7 @@ private fun MatchTestNavigation(repository: OnlinePlayerRepository) {
             OnlineEntryRoute(resume, chooseName, entry, up)
         },
         name = {},
-        game = { _, _ ->
+        game = { backToEntry, _ ->
             val destination = remember { OnlineGameSeatViewModel(repository) }
             val state by destination.uiState.collectAsStateWithLifecycle()
             val matchId = (state as? OnlineEntryState.Ready)?.matchId
@@ -967,7 +972,7 @@ private fun MatchTestNavigation(repository: OnlinePlayerRepository) {
                     model,
                     onHome = {},
                     onCancel = destination::cancelWaiting,
-                    onJoinNew = destination::joinAnother
+                    onPlayAgain = backToEntry
                 )
             } else {
                 OnlineEntryScreen(
@@ -976,6 +981,7 @@ private fun MatchTestNavigation(repository: OnlinePlayerRepository) {
                     destination::retry,
                     destination::retry,
                     destination::matchmake,
+                    onSelectTarget = destination::selectTarget,
                     onSignOut = destination::signOut
                 )
             }

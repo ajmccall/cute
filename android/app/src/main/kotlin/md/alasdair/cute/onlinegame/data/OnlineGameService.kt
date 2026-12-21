@@ -19,7 +19,7 @@ interface OnlineGameService {
 
     fun setName(baseUrl: String, playerToken: String, name: String): NameReply
 
-    fun matchmake(baseUrl: String, playerToken: String, joinId: String): ServiceReply
+    fun matchmake(baseUrl: String, playerToken: String, joinId: String, target: Int): ServiceReply
 
     fun cancelWaiting(baseUrl: String, playerToken: String, cancelId: String): CancelReply
 
@@ -41,8 +41,12 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
     override fun setName(baseUrl: String, playerToken: String, name: String): NameReply =
         client(baseUrl).setName(playerToken, name)
 
-    override fun matchmake(baseUrl: String, playerToken: String, joinId: String): ServiceReply =
-        client(baseUrl).matchmake(playerToken, joinId)
+    override fun matchmake(
+        baseUrl: String,
+        playerToken: String,
+        joinId: String,
+        target: Int
+    ): ServiceReply = client(baseUrl).matchmake(playerToken, joinId, target)
 
     override fun cancelWaiting(
         baseUrl: String,

@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import md.alasdair.cute.R
+import md.alasdair.cute.game.points
 import md.alasdair.cute.ui.components.BodyText
 import md.alasdair.cute.ui.components.CuteButton
 import md.alasdair.cute.ui.components.OutsideGameScreen
@@ -16,18 +17,20 @@ import md.alasdair.cute.ui.components.TopBarActions
 import md.alasdair.cute.ui.components.TopBarTitle
 
 /**
- * The online game destination: waiting for an opponent, the board, titled with the match's
- * target, Match to 15 (online-game#C42), or why there is neither.
+ * The online game destination: waiting for an opponent, the board, titled with the confirmed
+ * target, “Match to {target}”, while waiting and on the board (online-game#C32, C42, C63), or
+ * why there is neither.
  * The connection chip is at the end of the nav bar on the board and while waiting, the
  * surfaces the schema gives it (online-game, Screens and surfaces), and on no other. The board is
- * refreshed only while this destination is foreground-visible.
+ * refreshed only while this destination is foreground-visible. Play again, or a match this
+ * phone can no longer show, returns to Online play for a fresh target choice without joining.
  */
 @Composable
 fun OnlineGameScreen(
     viewModel: OnlineGameViewModel,
     onHome: () -> Unit,
     onCancel: () -> Unit = {},
-    onJoinNew: () -> Unit = {}
+    onPlayAgain: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -38,9 +41,8 @@ fun OnlineGameScreen(
     val waitingSeat = state.seat
     if (waiting != null && waitingSeat != null) {
         ConnectionChipInBar(state.connection)
+        MatchTitle(waiting.match.target)
         WaitingForOpponent(
-            waitingSeat,
-            waiting.names.of(waitingSeat),
             state.connection,
             onCancel,
             viewModel::retry
@@ -56,7 +58,7 @@ fun OnlineGameScreen(
     if (gone != null) {
         OutsideGameScreen(
             headline = stringResource(R.string.online_play),
-            buttons = { CuteButton(stringResource(R.string.online_join_game), onJoinNew) }
+            buttons = { CuteButton(stringResource(R.string.online_play_again), onPlayAgain) }
         ) { BodyText(stringResource(gone)) }
         return
     }
@@ -65,7 +67,7 @@ fun OnlineGameScreen(
         return
     }
     ConnectionChipInBar(state.connection)
-    state.game?.let { TopBarTitle(stringResource(R.string.online_match_title, it.match.target)) }
+    state.game?.let { MatchTitle(it.match.target) }
     OnlineBoardScreen(
         state,
         OnlineActions(
@@ -79,7 +81,7 @@ fun OnlineGameScreen(
             onDeclineDraw = viewModel::declineDraw,
             onResign = viewModel::resign,
             onRetry = viewModel::retry,
-            onJoinAnother = onJoinNew,
+            onPlayAgain = onPlayAgain,
             onNextGame = viewModel::nextGame,
             onLeaveMatch = viewModel::leaveMatch,
             onHome = onHome
@@ -108,6 +110,18 @@ private fun NoBoard(connection: Connection, onRetry: () -> Unit) {
             else -> BodyText(stringResource(R.string.online_checking))
         }
     }
+}
+
+/**
+ * The confirmed target in the destination's title, “Match to {target}”, read with its point
+ * units (online-game#C42, C63).
+ */
+@Composable
+private fun MatchTitle(target: Int) {
+    TopBarTitle(
+        stringResource(R.string.online_match_title, target),
+        stringResource(R.string.online_match_title_spoken, points(target))
+    )
 }
 
 /** The connection chip at the end of the nav bar, while there is a game to be current. */

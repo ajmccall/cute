@@ -6,13 +6,25 @@ import org.json.JSONObject
 
 enum class PendingRequestKind { Join, Cancel }
 
-/** A join or cancellation saved before sending it, usable only under [playerKey]. */
+/**
+ * A join or cancellation saved before sending it, usable only under [playerKey]. A join keeps
+ * its chosen [target], so every retry and replay seeks the same target (online-game#C4, C61); a
+ * cancellation has none.
+ */
 data class PendingRequest(
     val playerKey: String,
     val baseUrl: String,
     val kind: PendingRequestKind,
-    val requestId: String
-)
+    val requestId: String,
+    val target: OnlineTarget? = null
+) {
+    init {
+        require(kind != PendingRequestKind.Join || target != null) { "A join saves its target" }
+        require(kind != PendingRequestKind.Cancel || target == null) {
+            "A cancellation has no target"
+        }
+    }
+}
 
 interface PendingRequestStore {
     /** Throws for an unreadable record; only a confirmed absence returns null. */
@@ -44,15 +56,22 @@ class SecurePendingRequestStore(file: File, alias: String) :
     override fun decode(json: JSONObject): PendingRequest {
         check(json.has("playerKey") && json.has("baseUrl") && json.has("kind"))
         check(json.has("requestId"))
+        val kind = when (json.getString("kind")) {
+            "join" -> PendingRequestKind.Join
+            "cancel" -> PendingRequestKind.Cancel
+            else -> error("Unknown pending request kind")
+        }
+        val target = if (json.has("target")) {
+            OnlineTarget.of(json.getInt("target")) ?: error("Unknown pending request target")
+        } else {
+            null
+        }
         return PendingRequest(
             json.getString("playerKey"),
             json.getString("baseUrl"),
-            when (json.getString("kind")) {
-                "join" -> PendingRequestKind.Join
-                "cancel" -> PendingRequestKind.Cancel
-                else -> error("Unknown pending request kind")
-            },
-            json.getString("requestId")
+            kind,
+            json.getString("requestId"),
+            target
         )
     }
 
@@ -61,6 +80,7 @@ class SecurePendingRequestStore(file: File, alias: String) :
         .put("baseUrl", value.baseUrl)
         .put("kind", value.kind.name.lowercase())
         .put("requestId", value.requestId)
+        .also { json -> value.target?.let { json.put("target", it.points) } }
 
     override fun validate(value: PendingRequest) {
         OnlineServiceClient(value.baseUrl)

@@ -1,10 +1,15 @@
 package md.alasdair.cute
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -18,6 +23,7 @@ import md.alasdair.cute.localgame.LocalGameViewModel
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.onlinegame.HttpResponse
 import md.alasdair.cute.onlinegame.OnlineGameScreen
+import md.alasdair.cute.onlinegame.OnlineGameViewModel
 import md.alasdair.cute.onlinegame.ServiceTransport
 import md.alasdair.cute.onlinegame.onlineGameViewModel
 import md.alasdair.cute.ui.theme.CuteTheme
@@ -65,20 +71,34 @@ class GameScreenTitleTest {
 
     @Test
     fun theOnlineBoardIsTitledWithTheMatchsTarget() {
-        val game = JSONObject(
-            InstrumentationRegistry.getInstrumentation().context.assets
-                .open("lookup-playing.json").bufferedReader().use { it.readText() }
-        ).getJSONObject("response")
-        val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, game.toString()) }
-        val model = onlineGameViewModel(transport = transport)
+        fun boardAt(target: Int): OnlineGameViewModel {
+            val game = JSONObject(
+                InstrumentationRegistry.getInstrumentation().context.assets
+                    .open("lookup-playing.json").bufferedReader().use { it.readText() }
+            ).getJSONObject("response")
+            game.getJSONObject("game").getJSONObject("match").put("target", target)
+            val transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, game.toString()) }
+            return onlineGameViewModel(transport = transport)
+        }
+        val boards = listOf(15, 7, 3, 1).associateWith(::boardAt)
+        var target by mutableStateOf(15)
         rule.setContent {
             CuteTheme {
-                DestinationWithUp(onUp = {}, content = { OnlineGameScreen(model, onHome = {}) })
+                key(target) {
+                    DestinationWithUp(
+                        onUp = {},
+                        content = { OnlineGameScreen(boards.getValue(target), onHome = {}) }
+                    )
+                }
             }
         }
-        board.awaitStatus("Your move.")
-
-        title().assertTextEquals("Match to 15").assertIsDisplayed().assert(isHeading())
+        for (points in listOf(15, 7, 3, 1)) {
+            rule.runOnIdle { target = points }
+            board.awaitStatus("Your move.")
+            val spoken = if (points == 1) "1 point" else "$points points"
+            title().assertTextEquals("Match to $points").assertIsDisplayed().assert(isHeading())
+                .assertContentDescriptionEquals("Match to $spoken")
+        }
     }
 
     private fun title() = rule.onNodeWithTag("title")

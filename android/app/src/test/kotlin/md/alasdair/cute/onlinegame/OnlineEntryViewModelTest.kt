@@ -109,7 +109,8 @@ class OnlineEntryViewModelTest {
             PLAYER_KEY,
             OnlinePhone.ADDRESS,
             PendingRequestKind.Join,
-            "00000000-0000-4000-8000-000000000001"
+            "00000000-0000-4000-8000-000000000001",
+            OnlineTarget.Fifteen
         )
         phone.service.matchAnswer = { gameReply(state = Snapshot.State.Waiting, revision = 0) }
         val entry = OnlineEntryViewModel(phone.launch())
@@ -329,6 +330,167 @@ class OnlineEntryViewModelTest {
             entry.uiState.value
         )
     }
+
+    @Test
+    fun `a fresh choice selects 15 and selecting another target does not submit`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        assertEquals(
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.None,
+                target = OnlineTarget.Fifteen
+            ),
+            entry.uiState.value
+        )
+
+        entry.selectTarget(OnlineTarget.Seven)
+
+        assertEquals(
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.None,
+                target = OnlineTarget.Seven
+            ),
+            entry.uiState.value
+        )
+        assertTrue(phone.service.matches.isEmpty())
+    }
+
+    @Test
+    fun `Play submits only the selected target`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        phone.service.matchAnswer = {
+            assertEquals(7, it.target)
+            gameReply(state = Snapshot.State.Waiting, revision = 0, target = 7)
+        }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        entry.selectTarget(OnlineTarget.Seven)
+
+        entry.matchmake()
+        advanceUntilIdle()
+
+        assertEquals(listOf(7), phone.service.matches.map { it.target })
+        assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
+    }
+
+    @Test
+    fun `a target cannot be changed while a match is active or the lookup is unreachable`() =
+        runTest {
+            phone.signIns.saved = SIGN_IN
+            phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+            val entry = OnlineEntryViewModel(phone.launch())
+            advanceUntilIdle()
+            val active = OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.Active(GAME_REPLY.game, Side.White)
+            )
+
+            entry.selectTarget(OnlineTarget.Seven)
+            assertEquals(active, entry.uiState.value)
+
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.Uncertain }
+            entry.retry()
+            advanceUntilIdle()
+            val unreachable = OnlineEntryState.SignedIn("Ada", SignedInGame.Unreachable)
+            entry.selectTarget(OnlineTarget.Three)
+            assertEquals(unreachable, entry.uiState.value)
+            entry.matchmake()
+            advanceUntilIdle()
+            assertTrue(phone.service.matches.isEmpty())
+        }
+
+    @Test
+    fun `Resume replays the saved pending join and its target, ignoring the selection`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        phone.requests.saved = PendingRequest(
+            PLAYER_KEY,
+            OnlinePhone.ADDRESS,
+            PendingRequestKind.Join,
+            "00000000-0000-4000-8000-000000000006",
+            OnlineTarget.Three
+        )
+        phone.service.matchAnswer =
+            { gameReply(state = Snapshot.State.Waiting, revision = 0, target = 3) }
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        assertEquals(
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.None,
+                PendingUi.Join(PendingStep.Waiting)
+            ),
+            entry.uiState.value
+        )
+
+        entry.selectTarget(OnlineTarget.Seven)
+        entry.resume()
+        advanceUntilIdle()
+
+        assertEquals(3, phone.service.matches.single().target)
+        assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
+    }
+
+    @Test
+    fun `leaving before submission discards the choice and a fresh choice offers 15 again`() =
+        runTest {
+            phone.signIns.saved = SIGN_IN
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameCancelled") }
+            val entry = OnlineEntryViewModel(phone.launch())
+            advanceUntilIdle()
+            entry.selectTarget(OnlineTarget.One)
+            assertEquals(
+                OnlineTarget.One,
+                (entry.uiState.value as OnlineEntryState.SignedIn).target
+            )
+
+            entry.refreshOnReturn()
+            advanceUntilIdle()
+
+            assertEquals(
+                OnlineEntryState.SignedIn("Ada", SignedInGame.Cancelled),
+                entry.uiState.value
+            )
+            assertEquals(
+                OnlineTarget.Fifteen,
+                (entry.uiState.value as OnlineEntryState.SignedIn).target
+            )
+        }
+
+    @Test
+    fun `a finished match offers a fresh 15 point choice and Play sends the new target`() =
+        runTest {
+            phone.signIns.saved = SIGN_IN
+            phone.service.lookupAnswer =
+                { _, _ -> gameReply(state = Snapshot.State.MatchOver, revision = 4) }
+            phone.service.matchAnswer =
+                {
+                    gameReply(
+                        gameId = "game-2",
+                        state = Snapshot.State.Waiting,
+                        revision = 0,
+                        target = 3
+                    )
+                }
+            val entry = OnlineEntryViewModel(phone.launch())
+            advanceUntilIdle()
+            assertEquals(
+                OnlineTarget.Fifteen,
+                (entry.uiState.value as OnlineEntryState.SignedIn).target
+            )
+
+            entry.selectTarget(OnlineTarget.Three)
+            entry.matchmake()
+            advanceUntilIdle()
+
+            assertEquals(3, phone.service.matches.single().target)
+            assertEquals(OnlineEntryState.Joined("game-2"), entry.uiState.value)
+        }
 
     @Test
     fun `opening Online play after an invalid sign-out keeps its message until sign-in starts`() =

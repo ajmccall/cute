@@ -391,7 +391,7 @@ class OnlinePlayerRepositoryTest {
         val online = phone.launch()
         online.load()
 
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
 
         val call = phone.service.matches.single()
         assertEquals("player-token", call.playerToken)
@@ -410,6 +410,82 @@ class OnlinePlayerRepositoryTest {
     }
 
     @Test
+    fun `join saves its chosen target before sending and retries that exact target`() = runTest {
+        val phone = phone()
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+        var savedTarget: OnlineTarget? = null
+        phone.service.matchAnswer = {
+            savedTarget = phone.requests.saved?.target
+            ServiceReply.Uncertain
+        }
+        val online = phone.launch()
+        online.load()
+
+        online.matchmake(OnlineTarget.Seven)
+
+        val request = checkNotNull(phone.requests.saved)
+        assertEquals(OnlineTarget.Seven, request.target)
+        assertEquals(OnlineTarget.Seven, savedTarget)
+        val sent = phone.service.matches.single()
+        assertEquals(7, sent.target)
+
+        // A later selection never replaces the saved target for a retry or reopen.
+        phone.service.matchAnswer = {
+            gameReply(state = Snapshot.State.Waiting, revision = 0, target = 7)
+        }
+        online.matchmake(OnlineTarget.Three)
+        assertEquals(1, phone.service.matches.size)
+        val reopened = phone.launch()
+        reopened.load()
+        assertEquals(
+            PendingUi.Join(PendingStep.Waiting),
+            (reopened.status.value as OnlineStatus.SignedIn).pending
+        )
+        reopened.resume()
+
+        assertEquals(listOf(sent, sent), phone.service.matches)
+        assertEquals(7, phone.service.matches.last().target)
+        assertNull(phone.requests.saved)
+        val active = (reopened.status.value as OnlineStatus.SignedIn).game as SignedInGame.Active
+        assertEquals(7, active.snapshot.match.target)
+    }
+
+    @Test
+    fun `a joinIdReused refusal keeps the saved request and target for the identical retry`() =
+        runTest {
+            val phone = phone()
+            phone.signIns.saved = SIGN_IN
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
+            phone.service.matchAnswer = { ServiceReply.Error(409, "joinIdReused") }
+            val online = phone.launch()
+            online.load()
+
+            online.matchmake(OnlineTarget.One)
+
+            val sent = phone.service.matches.single()
+            assertEquals(1, sent.target)
+            assertEquals(
+                PendingUi.Join(PendingStep.NoAnswer),
+                (online.status.value as OnlineStatus.SignedIn).pending
+            )
+            assertEquals(OnlineTarget.One, phone.requests.saved?.target)
+
+            phone.service.matchAnswer = {
+                gameReply(state = Snapshot.State.Waiting, revision = 0, target = 1)
+            }
+            online.retry()
+
+            assertEquals(listOf(sent, sent), phone.service.matches)
+            assertNull(phone.requests.saved)
+            assertEquals(
+                1,
+                ((online.status.value as OnlineStatus.SignedIn).game as SignedInGame.Active)
+                    .snapshot.match.target
+            )
+        }
+
+    @Test
     fun `a join that cannot be saved securely is never sent`() = runTest {
         val phone = phone()
         phone.signIns.saved = SIGN_IN
@@ -418,7 +494,7 @@ class OnlinePlayerRepositoryTest {
         val online = phone.launch()
         online.load()
 
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
 
         assertTrue(phone.service.matches.isEmpty())
         assertEquals(
@@ -445,7 +521,7 @@ class OnlinePlayerRepositoryTest {
                 phone.service.matchAnswer = { ServiceReply.Uncertain }
                 val online = phone.launch()
                 online.load()
-                online.matchmake()
+                online.matchmake(OnlineTarget.Fifteen)
                 val original = phone.service.matches.single()
 
                 val reopened = phone.launch()
@@ -483,7 +559,7 @@ class OnlinePlayerRepositoryTest {
         assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Expired), online.status.value)
 
         phone.service.matchAnswer = { gameReply(state = Snapshot.State.Waiting, revision = 0) }
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
         assertEquals(2, phone.service.matches.size)
         assertNotEquals("saved-join", phone.service.matches.last().joinId)
     }
@@ -524,7 +600,7 @@ class OnlinePlayerRepositoryTest {
         phone.service.matchAnswer = { ServiceReply.Uncertain }
         val online = phone.launch()
         online.load()
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
         val request = phone.requests.saved
         assertTrue(request != null)
         assertEquals(
@@ -577,7 +653,7 @@ class OnlinePlayerRepositoryTest {
         val online = phone.launch()
         online.load()
 
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
 
         assertNull(phone.requests.saved)
         assertEquals(
@@ -598,13 +674,13 @@ class OnlinePlayerRepositoryTest {
         val online = phone.launch()
         online.load()
 
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
 
         assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Expired), online.status.value)
         assertNull(phone.requests.saved)
 
         phone.service.matchAnswer = { gameReply(state = Snapshot.State.Waiting, revision = 0) }
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
         assertEquals(2, phone.service.matches.size)
         assertEquals(
             OnlineStatus.SignedIn(
@@ -628,7 +704,7 @@ class OnlinePlayerRepositoryTest {
         online.load()
         assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Expired), online.status.value)
 
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
 
         assertEquals(1, phone.service.matches.size)
         assertNotEquals("game-1", phone.service.matches.single().joinId)
@@ -645,7 +721,7 @@ class OnlinePlayerRepositoryTest {
         online.load()
         assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Removed), online.status.value)
 
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
 
         assertEquals(
             OnlineStatus.SignedIn(
@@ -669,7 +745,7 @@ class OnlinePlayerRepositoryTest {
             phone.service.matchAnswer = { ServiceReply.Uncertain }
             val online = phone.launch()
             online.load()
-            online.matchmake()
+            online.matchmake(OnlineTarget.Fifteen)
             val original = phone.service.matches.single()
 
             val reopened = phone.launch()
@@ -682,7 +758,7 @@ class OnlinePlayerRepositoryTest {
                 ),
                 reopened.status.value
             )
-            reopened.matchmake()
+            reopened.matchmake(OnlineTarget.Fifteen)
             assertEquals(listOf(original), phone.service.matches)
 
             val waiting = gameReply(
@@ -711,7 +787,7 @@ class OnlinePlayerRepositoryTest {
         val online = phone.launch()
         online.load()
 
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
 
         assertEquals(1, phone.service.matches.size)
         assertEquals(
@@ -728,7 +804,7 @@ class OnlinePlayerRepositoryTest {
         val online = phone.launch()
         online.load()
 
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
 
         assertTrue(phone.service.matches.isEmpty())
         assertNull(phone.requests.saved)
@@ -742,6 +818,7 @@ class OnlinePlayerRepositoryTest {
         phone.service.lookupAnswer = { _, _ -> waiting }
         phone.service.cancelAnswer = {
             assertEquals(phone.requests.saved?.requestId, it.cancelId)
+            assertNull("a cancellation saves no target", phone.requests.saved?.target)
             CancelReply.Cancelled
         }
         val online = phone.launch()
@@ -869,7 +946,7 @@ class OnlinePlayerRepositoryTest {
             online.status.value
         )
 
-        online.matchmake()
+        online.matchmake(OnlineTarget.Fifteen)
 
         val sent = phone.service.matches.single()
         assertNotEquals("other-players-join", sent.joinId)
@@ -1077,10 +1154,15 @@ class OnlinePlayerRepositoryTest {
         assertTrue(phone.service.matches.isEmpty())
     }
 
-    private fun joinRequest(requestId: String, playerKey: String = PLAYER_KEY) = PendingRequest(
+    private fun joinRequest(
+        requestId: String,
+        playerKey: String = PLAYER_KEY,
+        target: OnlineTarget = OnlineTarget.Fifteen
+    ) = PendingRequest(
         playerKey,
         OnlinePhone.ADDRESS,
         PendingRequestKind.Join,
-        requestId
+        requestId,
+        target
     )
 }

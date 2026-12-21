@@ -84,8 +84,8 @@ class OnlineServiceClient(
         NameReply.Uncertain
     }
 
-    fun matchmake(playerToken: String, joinId: String): ServiceReply = execute {
-        val body = JSONObject().put("joinId", joinId).toString()
+    fun matchmake(playerToken: String, joinId: String, target: Int): ServiceReply = execute {
+        val body = JSONObject().put("joinId", joinId).put("target", target).toString()
         transport.request("POST", "$base/v1/me/joins", playerToken, body)
     }
 
