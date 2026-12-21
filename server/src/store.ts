@@ -77,6 +77,12 @@ export type ErrorCode =
 const failure = (error: ErrorCode) => ({ error });
 const parse = (row: MatchRow) => JSON.parse(row.data!) as State;
 
+// Every Open match, joined to its matchmaking row: not removed, not over, and either still within its waiting deadline or paired.
+// Binds one parameter, the current time. Both operator reads use it so their rule cannot drift.
+const openMatch = `matches JOIN matchmaking ON matches.id=matchmaking.matchId
+  WHERE matches.removed=0 AND json_extract(matches.data, '$.state') <> 'matchOver'
+    AND (matchmaking.deadline>? OR (matches.firstWhitePlayer IS NOT NULL AND matches.firstBlackPlayer IS NOT NULL))`;
+
 export class Store {
   private readonly db: DatabaseSync;
   constructor(path: string, private readonly now: () => number = Date.now) {
@@ -313,9 +319,7 @@ export class Store {
   }
 
   openMatches() {
-    const rows = this.db.prepare(`SELECT matches.data, matchmaking.created FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
-      WHERE matches.removed=0 AND json_extract(matches.data, '$.state') <> 'matchOver'
-        AND (matchmaking.deadline>? OR (firstWhitePlayer IS NOT NULL AND firstBlackPlayer IS NOT NULL))
+    const rows = this.db.prepare(`SELECT matches.data, matchmaking.created FROM ${openMatch}
       ORDER BY matchmaking.created DESC, matches.rowid DESC`).all(this.now()) as { data: string; created: number }[];
     return rows.map(({ data, created }) => {
       const game = JSON.parse(data) as State;
@@ -333,16 +337,14 @@ export class Store {
   }
 
   // Operator view: every signed-in Player, newest sign-up first, derived from what is already stored.
-  // A Player's Open match follows the same rule as openMatches().
+  // A Player's Open match follows the same rule as openMatches(), by sharing openMatch.
   players() {
     // Only reaching the Target or concession ends a Match; removal clears its record. The winner is a first-Game colour.
     const rows = this.db.prepare(`WITH finished AS (SELECT firstWhitePlayer, firstBlackPlayer, json_extract(data, '$.match.result.winner') AS winner
         FROM matches WHERE removed=0 AND json_extract(data, '$.state')='matchOver')
       SELECT players.name,
-        (SELECT json_extract(matches.data, '$.state') FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
-          WHERE players.id IN (matches.firstWhitePlayer, matches.firstBlackPlayer)
-            AND matches.removed=0 AND json_extract(matches.data, '$.state') <> 'matchOver'
-            AND (matchmaking.deadline>? OR (firstWhitePlayer IS NOT NULL AND firstBlackPlayer IS NOT NULL))) AS openState,
+        (SELECT json_extract(matches.data, '$.state') FROM ${openMatch}
+          AND players.id IN (matches.firstWhitePlayer, matches.firstBlackPlayer)) AS openState,
         (SELECT count(*) FROM finished WHERE players.id IN (firstWhitePlayer, firstBlackPlayer)) AS matchesFinished,
         (SELECT count(*) FROM finished WHERE players.id = CASE winner WHEN 'white' THEN firstWhitePlayer WHEN 'black' THEN firstBlackPlayer END) AS matchesWon
       FROM players ORDER BY players.rowid DESC`).all(this.now()) as { name: string | null; openState: State['state'] | null; matchesFinished: number; matchesWon: number }[];
