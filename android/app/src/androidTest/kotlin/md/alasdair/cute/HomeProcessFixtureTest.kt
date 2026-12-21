@@ -10,6 +10,7 @@ import md.alasdair.cute.localgame.data.DoublingCube
 import md.alasdair.cute.localgame.data.FileGameRepository
 import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
+import md.alasdair.cute.onlinegame.OnlineTarget
 import md.alasdair.cute.onlinegame.PendingRequest
 import md.alasdair.cute.onlinegame.PendingRequestKind
 import md.alasdair.cute.onlinegame.PlayerSignIn
@@ -76,7 +77,8 @@ class HomeProcessFixtureTest {
                     "fixture-player",
                     "https://127.0.0.1:9",
                     PendingRequestKind.Join,
-                    "00000000-0000-4000-8000-000000000001"
+                    "00000000-0000-4000-8000-000000000001",
+                    OnlineTarget.Fifteen
                 )
             )
         } else {

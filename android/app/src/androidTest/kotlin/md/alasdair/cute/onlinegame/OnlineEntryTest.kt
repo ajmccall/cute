@@ -2,9 +2,14 @@ package md.alasdair.cute.onlinegame
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
@@ -84,6 +89,12 @@ class OnlineEntryTest {
             .bufferedReader().use { it.readText() }
     ).getJSONObject("response").toString()
 
+    /** A waiting join reply at [target] for [gameId]. */
+    private fun waitingJoin(target: Int, gameId: String): String =
+        JSONObject(fixture("join-waiting")).also {
+            it.getJSONObject("game").put("id", gameId).getJSONObject("match").put("target", target)
+        }.toString()
+
     private fun screen(
         repository: md.alasdair.cute.onlinegame.data.OnlinePlayerRepository,
         transport: ServiceTransport
@@ -122,8 +133,10 @@ class OnlineEntryTest {
         screen(repository(Unreachable), Unreachable)
         rule.onNodeWithText("Online play").performClick()
         await("Sign in with Google")
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
         rule.onNodeWithText("Resume online match").assertDoesNotExist()
+        rule.onNodeWithContentDescription("First to").assertDoesNotExist()
+        rule.onNodeWithText("15 points").assertDoesNotExist()
 
         rule.onNodeWithText("Sign in with Google").performClick()
 
@@ -241,8 +254,9 @@ class OnlineEntryTest {
         rule.onNodeWithText("Sign in with Google").performClick()
 
         await("Couldn’t reach the online game service.")
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
         rule.onNodeWithText("Resume online match").assertDoesNotExist()
+        rule.onNodeWithContentDescription("First to").assertDoesNotExist()
         assertNull(signIns.load())
 
         fail = false
@@ -272,10 +286,12 @@ class OnlineEntryTest {
 
         rule.onNodeWithText("Save name").performClick()
 
-        await("Join match")
+        await("Play")
         rule.onNodeWithText("Change name").assertExists()
         rule.onNodeWithText("Sign out").assertExists()
         rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
+        rule.onNodeWithContentDescription("First to").assertIsDisplayed()
+        rule.onNodeWithText("15 points").assertIsSelected()
         assertEquals("Ada", signIns.load()?.name)
     }
 
@@ -298,7 +314,7 @@ class OnlineEntryTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
 
         await("Sign in with Google")
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
         rule.onNodeWithText("Resume online match").assertDoesNotExist()
         rule.waitUntil(5_000) { runCatching { signIns.load() }.getOrNull() == null }
     }
@@ -373,7 +389,7 @@ class OnlineEntryTest {
 
         await("You’ve been signed out. Sign in again to continue.")
         rule.onNodeWithText("Sign in with Google").assertExists()
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
         assertNull(signIns.load())
     }
 
@@ -392,26 +408,195 @@ class OnlineEntryTest {
         screen(repository(transport), transport)
         rule.onNodeWithText("Online play").performClick()
         await("Couldn’t reach the online game service.")
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
         rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
 
         fail = false
         rule.onNodeWithText("Retry").performClick()
 
-        await("Join match")
+        await("Play")
+        rule.onNodeWithText("15 points").assertIsSelected()
         assertTrue(signIns.load() != null)
+    }
+
+    @Test
+    fun targetChoiceDefaultsTo15OffersAllFourInOrderAndOnlyPlaySubmits() {
+        signIns.save(signedInPlayer())
+        val joinBodies = java.util.Collections.synchronizedList(mutableListOf<JSONObject>())
+        val transport = ServiceTransport { method, url, _, body ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, """{"game":null}""")
+                method == "POST" && url.endsWith("/v1/me/joins") -> {
+                    val sent = JSONObject(body!!)
+                    val saved = requests.load()
+                    assertEquals(saved?.requestId, sent.getString("joinId"))
+                    assertEquals(OnlineTarget.Three, saved?.target)
+                    joinBodies += sent
+                    HttpResponse(200, waitingJoin(3, "game-three"))
+                }
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        val repository = repository(transport)
+        screen(repository, transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Play")
+
+        rule.onNodeWithContentDescription("First to").assertIsDisplayed()
+        val options = listOf("15 points", "7 points", "3 points", "1 point")
+        val tops = options.map {
+            rule.onNodeWithText(it).assertIsDisplayed().getBoundsInRoot().top
+        }
+        assertEquals("options in 15, 7, 3, 1 order", tops.sorted(), tops)
+        rule.onNodeWithText("15 points").assertIsSelected()
+        for (other in options.drop(1)) rule.onNodeWithText(other).assertIsNotSelected()
+
+        rule.onNodeWithText("7 points").performClick()
+        rule.onNodeWithText("7 points").assertIsSelected()
+        rule.onNodeWithText("15 points").assertIsNotSelected()
+        rule.onNodeWithText("3 points").performClick()
+        rule.runOnIdle { assertTrue("selection alone submits nothing", joinBodies.isEmpty()) }
+
+        rule.onNodeWithText("Play").performClick()
+        await("Game destination")
+
+        assertEquals(1, joinBodies.size)
+        assertEquals(3, joinBodies.single().getInt("target"))
+        assertNull(requests.load())
+        val active = (
+            repository.status.value as
+                md.alasdair.cute.onlinegame.data.OnlineStatus.SignedIn
+            )
+            .game as md.alasdair.cute.onlinegame.data.SignedInGame.Active
+        assertEquals("game-three", active.snapshot.id)
+        assertEquals(3, active.snapshot.match.target)
+    }
+
+    @Test
+    fun aPendingJoinReopenedOffersResumeAndReplaysItsSavedTargetIgnoringTheSelection() {
+        signIns.save(signedInPlayer())
+        val joinId = UUID.fromString("00000000-0000-4000-8000-000000000005").toString()
+        requests.save(
+            PendingRequest(
+                TEST_PLAYER_KEY,
+                "https://example.test",
+                PendingRequestKind.Join,
+                joinId,
+                OnlineTarget.Seven
+            )
+        )
+        val joinBodies = java.util.Collections.synchronizedList(mutableListOf<JSONObject>())
+        val transport = ServiceTransport { method, url, _, body ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, """{"game":null}""")
+                method == "POST" && url.endsWith("/v1/me/joins") -> {
+                    joinBodies += JSONObject(body!!)
+                    HttpResponse(200, waitingJoin(7, "game-seven"))
+                }
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        val repository = repository(transport)
+        screen(repository, transport)
+        rule.onNodeWithText("Online play").performClick()
+
+        await("Resume online match")
+        rule.onNodeWithText("Play").assertDoesNotExist()
+        rule.onNodeWithContentDescription("First to").assertDoesNotExist()
+        assertTrue(joinBodies.isEmpty())
+
+        rule.onNodeWithText("Resume online match").performClick()
+        await("Game destination")
+
+        val sent = joinBodies.single()
+        assertEquals(joinId, sent.getString("joinId"))
+        assertEquals(7, sent.getInt("target"))
+        assertNull(requests.load())
+    }
+
+    @Test
+    fun aJoinWhoseReplyIsLostRetriesTheSameTargetAndRecoversTheWaitingMatch() {
+        signIns.save(signedInPlayer())
+        val joinBodies = java.util.Collections.synchronizedList(mutableListOf<JSONObject>())
+        var attempts = 0
+        val transport = ServiceTransport { method, url, _, body ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, """{"game":null}""")
+                method == "POST" && url.endsWith("/v1/me/joins") -> {
+                    joinBodies += JSONObject(body!!)
+                    attempts++
+                    if (attempts == 1) throw java.io.IOException("reply lost")
+                    HttpResponse(200, waitingJoin(7, "game-seven"))
+                }
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        val repository = repository(transport)
+        screen(repository, transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Play")
+        rule.onNodeWithText("7 points").performClick()
+        rule.onNodeWithText("Play").performClick()
+
+        await("Couldn’t reach the online game service.")
+        rule.onNodeWithText("Waiting for an opponent").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
+        val saved = requests.load()
+        assertEquals(OnlineTarget.Seven, saved?.target)
+
+        rule.onNodeWithText("Retry").performClick()
+        await("Game destination")
+
+        assertEquals(2, joinBodies.size)
+        assertEquals(joinBodies[0].toString(), joinBodies[1].toString())
+        assertEquals(7, joinBodies[1].getInt("target"))
+        assertNull(requests.load())
+        val active = (
+            repository.status.value as
+                md.alasdair.cute.onlinegame.data.OnlineStatus.SignedIn
+            )
+            .game as md.alasdair.cute.onlinegame.data.SignedInGame.Active
+        assertEquals(7, active.snapshot.match.target)
+    }
+
+    @Test
+    fun leavingOnlinePlayBeforePlayDiscardsTheTargetChoice() {
+        signIns.save(signedInPlayer())
+        val transport = ServiceTransport { method, url, _, _ ->
+            if (method == "GET" && url.endsWith("/v1/me/game")) {
+                HttpResponse(200, """{"game":null}""")
+            } else {
+                HttpResponse(500, "{}")
+            }
+        }
+        screen(repository(transport), transport)
+        rule.onNodeWithText("Online play").performClick()
+        await("Play")
+        rule.onNodeWithText("7 points").performClick()
+        rule.onNodeWithText("7 points").assertIsSelected()
+
+        rule.onNodeWithContentDescription("Navigate up").performClick()
+        rule.onNodeWithText("Online play").performClick()
+        await("Play")
+
+        rule.onNodeWithText("15 points").assertIsSelected()
     }
 
     @Test
     fun confirmedExpiredWaitIsExplainedAndJoinStartsMatchmaking() {
         signIns.save(signedInPlayer())
-        val joinId = UUID.fromString("00000000-0000-4000-8000-000000000001").toString()
-        val transport = ServiceTransport { method, url, _, _ ->
+        val sent = java.util.Collections.synchronizedList(mutableListOf<JSONObject>())
+        val transport = ServiceTransport { method, url, _, body ->
             when {
                 method == "GET" && url.endsWith("/v1/me/game") ->
                     HttpResponse(410, """{"error":"gameExpired"}""")
-                method == "POST" && url.endsWith("/v1/me/joins") ->
-                    HttpResponse(200, fixture("join-waiting").replace(FIXTURE_GAME_ID, "game-new"))
+                method == "POST" && url.endsWith("/v1/me/joins") -> {
+                    sent += JSONObject(body!!)
+                    HttpResponse(200, waitingJoin(7, "game-seven"))
+                }
                 else -> HttpResponse(500, "{}")
             }
         }
@@ -420,16 +605,28 @@ class OnlineEntryTest {
         rule.onNodeWithText("Online play").performClick()
 
         await("Your waiting game expired.")
-        rule.onNodeWithText("Join match").performClick()
+        rule.onNodeWithText("15 points").assertIsSelected()
+        rule.onNodeWithText("7 points").performClick()
+        rule.runOnIdle { assertTrue("choosing sends nothing", sent.isEmpty()) }
+        rule.onNodeWithText("Play").performClick()
         await("Game destination")
 
+        assertEquals(7, sent.single().getInt("target"))
+        assertEquals(
+            UUID.fromString(sent.single().getString("joinId")).toString(),
+            sent.single().getString("joinId")
+        )
         val status = repository.status.value as
             md.alasdair.cute.onlinegame.data.OnlineStatus.SignedIn
         assertEquals(
-            "game-new",
+            "game-seven",
             (status.game as md.alasdair.cute.onlinegame.data.SignedInGame.Active).snapshot.id
         )
-        assertTrue(joinId.isNotBlank())
+        assertEquals(
+            7,
+            (status.game as md.alasdair.cute.onlinegame.data.SignedInGame.Active)
+                .snapshot.match.target
+        )
     }
 
     @Test
@@ -446,7 +643,8 @@ class OnlineEntryTest {
         rule.onNodeWithText("Online play").performClick()
 
         await("This match is no longer available.")
-        rule.onNodeWithText("Join match").assertExists()
+        rule.onNodeWithText("Play").assertExists()
+        rule.onNodeWithText("15 points").assertIsSelected()
     }
 
     @Test
@@ -494,7 +692,8 @@ class OnlineEntryTest {
         rule.onNodeWithText("Retry").performClick()
 
         await("Your waiting game was cancelled.")
-        rule.onNodeWithText("Join match").assertExists()
+        rule.onNodeWithText("Play").assertExists()
+        rule.onNodeWithText("15 points").assertIsSelected()
         assertEquals(listOf(cancelId, cancelId), sentIds)
         assertNull(requests.load())
     }

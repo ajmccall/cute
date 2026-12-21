@@ -20,12 +20,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.sp
 import md.alasdair.cute.R
 import md.alasdair.cute.ui.theme.CuteTheme
 
@@ -75,6 +78,7 @@ fun CuteTopAppBar(
 @Stable
 class TopBarSlot {
     var title: String? by mutableStateOf(null)
+    var spoken: String? by mutableStateOf(null)
     var actions: (@Composable RowScope.() -> Unit)? by mutableStateOf(null)
 }
 
@@ -97,23 +101,41 @@ fun TopBarActions(content: @Composable RowScope.() -> Unit) {
 
 /**
  * Shows [title] as the destination's top app bar title, read as the screen's heading, for as
- * long as this is composed. Outside a destination with a top app bar it shows nothing.
+ * long as this is composed. Screen readers hear [spoken] instead when given, such as the
+ * online match title with point units. Outside a destination with a top app bar it shows
+ * nothing.
  */
 @Composable
-fun TopBarTitle(title: String) {
+fun TopBarTitle(title: String, spoken: String? = null) {
     val slot = LocalTopBarSlot.current ?: return
-    DisposableEffect(slot, title) {
+    DisposableEffect(slot, title, spoken) {
         slot.title = title
-        onDispose { if (slot.title == title) slot.title = null }
+        slot.spoken = spoken
+        onDispose {
+            if (slot.title == title) {
+                slot.title = null
+                slot.spoken = null
+            }
+        }
     }
 }
 
-/** A destination's title in its top app bar: one line, read as the screen's heading. */
+/**
+ * A destination's title in its top app bar: one line, read as the screen's heading. Like the
+ * system bars it keeps its standard size at every font scale (design: Design values, Not
+ * scaled), so the target stays whole at 200% text.
+ */
 @Composable
-internal fun TopBarTitleText(title: String) {
+internal fun TopBarTitleText(title: String, spoken: String? = null) {
+    val base = CuteTheme.type.button
+    val fontScale = LocalDensity.current.fontScale
     Text(
         title,
-        Modifier.testTag("title").semantics { heading() },
+        Modifier.testTag("title").semantics {
+            heading()
+            if (spoken != null) contentDescription = spoken
+        },
+        style = base.copy(fontSize = (base.fontSize.value / fontScale).sp),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )

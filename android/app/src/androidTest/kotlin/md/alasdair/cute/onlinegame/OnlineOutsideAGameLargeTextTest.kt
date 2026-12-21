@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
+import md.alasdair.cute.DestinationWithUp
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.BoardHarness
@@ -29,6 +30,7 @@ import md.alasdair.cute.onlinegame.data.SignedInGame
 import md.alasdair.cute.onlinegame.data.SignedOutReason
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +77,11 @@ class OnlineOutsideAGameLargeTextTest {
             OnlineEntryState.SignedOut(SignedOutReason.Invalidated),
             OnlineEntryState.SigningIn,
             OnlineEntryState.SignedIn("Ada", SignedInGame.None),
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.None,
+                target = OnlineTarget.One
+            ),
             OnlineEntryState.SignedIn("Ada", SignedInGame.Expired),
             OnlineEntryState.SignedIn(
                 "Ada",
@@ -106,28 +113,44 @@ class OnlineOutsideAGameLargeTextTest {
         assertReadableAndReachable()
     }
 
-    @Test fun waitingWithTheLongestNameIsReadableAndCancelWaitingReachable() {
+    @Test fun waitingShowsItsConfirmedTargetExplanationAndCancelWaitingAt200Percent() {
         val response = JSONObject(
             InstrumentationRegistry.getInstrumentation().context.assets.open("lookup-waiting.json")
                 .bufferedReader().use { it.readText() }
         ).getJSONObject("response")
         response.getJSONObject("game")
             .put("names", JSONObject().put("white", LONG_NAME).put("black", JSONObject.NULL))
+            .getJSONObject("match").put("target", 7)
         val model = onlineGameViewModel(
             transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) }
         )
-        rule.setContent { SmallPhone(fontScale = null) { OnlineGameScreen(model, onHome = {}) } }
+        rule.setContent {
+            SmallPhone(fontScale = null) {
+                DestinationWithUp(
+                    onUp = {},
+                    content = { OnlineGameScreen(model, onHome = {}) }
+                )
+            }
+        }
         rule.waitUntil(5_000) {
             rule.onAllNodes(hasText("Cancel waiting") and isEnabled()).fetchSemanticsNodes()
                 .isNotEmpty()
         }
-        rule.onNodeWithText("You are White · $LONG_NAME").assertIsDisplayed()
+        rule.onNodeWithText(
+            "We’ll keep looking for up to 24 hours, even if you leave."
+        ).assertIsDisplayed()
+        rule.onNodeWithText("Match to 7").assertIsDisplayed()
+        rule.onNodeWithText(LONG_NAME, substring = true).assertDoesNotExist()
         assertReadableAndReachable()
     }
 
     /** Every text laid out whole, and every button scrolled into view and actionable. */
     private fun assertReadableAndReachable() {
-        rule.onNode(isHeading()).assertIsDisplayed()
+        val headings = rule.onAllNodes(isHeading())
+        assertTrue("the screen has a heading", headings.fetchSemanticsNodes().isNotEmpty())
+        for (index in headings.fetchSemanticsNodes().indices) {
+            headings[index].assertIsDisplayed()
+        }
         val texts = rule.onAllNodes(
             SemanticsMatcher("has text") {
                 it.config.getOrNull(SemanticsProperties.Text) != null &&
@@ -142,7 +165,10 @@ class OnlineOutsideAGameLargeTextTest {
         }
         val buttons = rule.onAllNodes(hasClickAction())
         for (index in buttons.fetchSemanticsNodes().indices) {
-            buttons[index].performScrollTo().assertIsDisplayed().assertHasClickAction()
+            val button = buttons[index]
+            // The top bar's up arrow is outside the scrolling column; the rest scroll to view.
+            runCatching { button.performScrollTo() }
+            button.assertIsDisplayed().assertHasClickAction()
         }
     }
 

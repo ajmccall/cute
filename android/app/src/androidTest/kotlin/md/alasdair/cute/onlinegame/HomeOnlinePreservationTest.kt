@@ -125,7 +125,8 @@ class HomeOnlinePreservationTest {
                     TEST_PLAYER_KEY,
                     "https://example.test",
                     PendingRequestKind.Join,
-                    "00000000-0000-4000-8000-000000000001"
+                    "00000000-0000-4000-8000-000000000001",
+                    OnlineTarget.Fifteen
                 )
             )
         }
@@ -163,7 +164,7 @@ class HomeOnlinePreservationTest {
                             OnlineGameScreen(
                                 model,
                                 onCancel = destination::cancelWaiting,
-                                onJoinNew = destination::joinAnother,
+                                onPlayAgain = {},
                                 onHome = {}
                             )
                         } else {
@@ -173,6 +174,7 @@ class HomeOnlinePreservationTest {
                                 onResume = destination::retry,
                                 onRetry = destination::retry,
                                 onJoin = destination::matchmake,
+                                onSelectTarget = destination::selectTarget,
                                 onSignOut = destination::signOut
                             )
                         }
@@ -230,7 +232,10 @@ class HomeOnlinePreservationTest {
     @Test fun waitingSeatSurvivesHomeAndLocalPlay() {
         response.set(fixtureResponse("lookup-waiting.json"))
         roundTrip("Waiting for an opponent")
-        rule.onNodeWithText("You are White · Ada").assertExists()
+        rule.onNodeWithText("We’ll keep looking for up to 24 hours, even if you leave.")
+            .assertExists()
+        rule.onNodeWithTag("title").assertTextEquals("Match to 15")
+        rule.onNodeWithText("You are White").assertDoesNotExist()
     }
 
     @Test fun liveSeatSurvivesHomeAndForegroundRefresh() {
@@ -334,7 +339,7 @@ class HomeOnlinePreservationTest {
         offline.set(true)
         rule.onNodeWithText("Online play").performClick()
         await("Couldn’t reach the online game service.")
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
         offline.set(false)
         rule.onNodeWithText("Retry").performClick()
         await("Resume online match")
@@ -352,7 +357,7 @@ class HomeOnlinePreservationTest {
         offline.set(true)
         rule.onNodeWithText("Online play").performClick()
         await("Couldn’t reach the online game service.")
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
         rule.onNodeWithText("Sign in with Google").assertDoesNotExist()
         offline.set(false)
         rule.onNodeWithText("Retry").performClick()
@@ -372,10 +377,10 @@ class HomeOnlinePreservationTest {
             .assertContentDescriptionEquals(
                 "Doubling cube at 1, free, about to double automatically."
             )
-        rule.onNodeWithText("Join another match").assertDoesNotExist()
+        rule.onNodeWithText("Play again").assertDoesNotExist()
         back()
         await("Resume online match")
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
     }
 
     @Test fun theLocalAutomaticDoublesSwitchLeavesTheOnlineDecisionAlone() {
@@ -476,7 +481,7 @@ class HomeOnlinePreservationTest {
         repeat(2) {
             rule.onNodeWithText("Online play").performClick()
             await("Resume online match")
-            rule.onNodeWithText("Join match").assertDoesNotExist()
+            rule.onNodeWithText("Play").assertDoesNotExist()
             rule.onNodeWithText("Invite").assertDoesNotExist()
             assertTrue(requests.load() != null)
             back()

@@ -25,12 +25,14 @@ class PendingRequestStoreTest {
                 "player-key-a",
                 "https://example.test",
                 PendingRequestKind.Join,
-                UUID.fromString("00000000-0000-4000-8000-000000000001").toString()
+                UUID.fromString("00000000-0000-4000-8000-000000000001").toString(),
+                OnlineTarget.Seven
             )
             store.save(first)
             val bytes = file.readBytes()
             assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("player-key-a"))
             assertEquals(first, SecurePendingRequestStore(file, name).load())
+            assertEquals(OnlineTarget.Seven, store.load()?.target)
             assertThrows(Exception::class.java) {
                 store.save(first.copy(kind = PendingRequestKind.Cancel))
             }
@@ -38,6 +40,18 @@ class PendingRequestStoreTest {
             store.save(otherPlayer)
             assertEquals(otherPlayer, store.load())
             store.clear(otherPlayer)
+            assertNull(store.load())
+
+            val cancel = PendingRequest(
+                "player-key-a",
+                "https://example.test",
+                PendingRequestKind.Cancel,
+                UUID.fromString("00000000-0000-4000-8000-000000000002").toString()
+            )
+            store.save(cancel)
+            assertEquals(cancel, SecurePendingRequestStore(file, name).load())
+            assertEquals(null, store.load()?.target)
+            store.clear(cancel)
             assertNull(store.load())
 
             store.save(first)
@@ -51,6 +65,23 @@ class PendingRequestStoreTest {
                 load(null)
                 deleteEntry(name)
             }
+        }
+    }
+
+    @Test
+    fun aPendingJoinRequiresATargetAndACancellationHasNone() {
+        val id = UUID.fromString("00000000-0000-4000-8000-000000000003").toString()
+        assertThrows(IllegalArgumentException::class.java) {
+            PendingRequest("player-key", "https://example.test", PendingRequestKind.Join, id)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PendingRequest(
+                "player-key",
+                "https://example.test",
+                PendingRequestKind.Cancel,
+                id,
+                OnlineTarget.Fifteen
+            )
         }
     }
 }

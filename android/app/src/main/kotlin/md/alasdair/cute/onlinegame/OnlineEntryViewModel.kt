@@ -40,7 +40,7 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
                         return@collect
                     }
                 }
-                state.value = status.toEntryState(openName = !nameOpened)
+                state.value = status.toEntryState(openName = !nameOpened).withFreshTarget()
             }
         }
     }
@@ -70,23 +70,18 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
     /** Resume checks a saved pending join or cancellation, or fetches the confirmed game. */
     fun resume() = retry()
 
-    fun matchmake() = step {
-        val shown = state.value
-        if (shown !is OnlineEntryState.SignedIn || !canJoin(shown)) return@step
-        openWhenActive = true
-        repository.matchmake()
+    /** Replaces the target selection without submitting it; only Play submits it (C59). */
+    fun selectTarget(target: OnlineTarget) {
+        val shown = state.value as? OnlineEntryState.SignedIn ?: return
+        if (!shown.canChooseTarget) return
+        state.value = shown.copy(target = target)
     }
 
-    private fun canJoin(shown: OnlineEntryState.SignedIn): Boolean {
-        if (shown.pending != null) return false
-        return when (val game = shown.game) {
-            SignedInGame.None,
-            SignedInGame.Removed,
-            SignedInGame.Expired,
-            SignedInGame.Cancelled -> true
-            is SignedInGame.Active -> game.snapshot.state == Snapshot.State.MatchOver
-            else -> false
-        }
+    fun matchmake() = step {
+        val shown = state.value
+        if (shown !is OnlineEntryState.SignedIn || !shown.canChooseTarget) return@step
+        openWhenActive = true
+        repository.matchmake(shown.target)
     }
 
     /** The route is about to show the Choose name or Change name destination. */

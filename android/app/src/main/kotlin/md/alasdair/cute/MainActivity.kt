@@ -36,7 +36,11 @@ class MainActivity : ComponentActivity() {
                     },
                     name = { done -> OnlineNameRoute(onDone = done) },
                     game = { backToEntry, home ->
-                        OnlineGameRoute(onSignedOut = backToEntry, onHome = home)
+                        OnlineGameRoute(
+                            onSignedOut = backToEntry,
+                            onPlayAgain = backToEntry,
+                            onHome = home
+                        )
                     }
                 )
             }

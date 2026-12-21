@@ -517,6 +517,118 @@ class OnlineBoardViewTest {
     }
 
     @Test
+    fun `Decline names the match using the confirmed target at every target`() {
+        val cases = listOf(
+            Triple(1, 0, true),
+            Triple(3, 2, false),
+            Triple(3, 4, true),
+            Triple(7, 10, false),
+            Triple(7, 12, true),
+            Triple(15, 26, false),
+            Triple(15, 28, true)
+        )
+        for ((target, whiteHalves, endsMatch) in cases) {
+            val offered = offered(stake = 1).let {
+                it.copy(
+                    match = OnlineMatch(
+                        "match-example",
+                        target,
+                        MatchScore(whiteHalves = whiteHalves, blackHalves = 0),
+                        null,
+                        null
+                    )
+                )
+            }
+            assertEquals(
+                "target $target with $whiteHalves half points",
+                OnlineAnswers.Double(1, endsMatch = endsMatch),
+                viewOf(offered, Side.Black).answers
+            )
+            assertEquals(endsMatch, offered.awardEndsMatch(Side.White))
+        }
+    }
+
+    @Test
+    fun `at target one a stake one draw stays between games and a stake two draw ends it`() {
+        val drawnAtOne = snapshot(
+            state = Snapshot.State.BetweenGames,
+            stake = 1,
+            result = GameResult(null, EndReason.AgreedDraw),
+            match = OnlineMatch(
+                "match-one",
+                1,
+                MatchScore(whiteHalves = 1, blackHalves = 1),
+                MatchReadiness(white = false, black = false),
+                null
+            )
+        )
+        val between = viewOf(drawnAtOne, Side.White)
+        assertEquals(OnlineHeadline.Draw(1), between.above.headline)
+        assertEquals(OnlineAnswers.BetweenGames(nextGame = true), between.answers)
+        assertEquals(1, between.yourTotal)
+        assertEquals(1, between.opponentTotal)
+
+        val drawnMatch = snapshot(
+            state = Snapshot.State.MatchOver,
+            stake = 2,
+            result = GameResult(null, EndReason.AgreedDraw),
+            match = OnlineMatch(
+                "match-one",
+                1,
+                MatchScore(whiteHalves = 2, blackHalves = 2),
+                null,
+                MatchResult(null, MatchResult.Reason.TargetReached)
+            )
+        )
+        val over = viewOf(drawnMatch, Side.White)
+        assertEquals(OnlineHeadline.MatchDrawn, over.above.headline)
+        assertEquals(OnlineAnswers.NextSteps, over.answers)
+        assertEquals(2, over.yourTotal)
+        assertEquals(2, over.opponentTotal)
+    }
+
+    @Test
+    fun `the confirmed target does not restrict doubling`() {
+        val matchOne = OnlineMatch("match-one", 1, MatchScore.Zero, null, null)
+        val atOne = snapshot(match = matchOne)
+        assertEquals(CubeState.Live, viewOf(atOne, Side.White).cube.state)
+
+        val offeredAtThirtyTwo = snapshot(
+            state = Snapshot.State.AwaitingDouble,
+            stake = 32,
+            pendingDouble = PendingDouble(offerer = Side.White, responder = Side.Black),
+            match = matchOne
+        )
+        assertEquals(
+            CubeView(64, CubePlace.Centre, CubeState.Offered),
+            viewOf(offeredAtThirtyTwo, Side.Black).cube
+        )
+    }
+
+    @Test
+    fun `an award past the target is shown in full`() {
+        val beyond = snapshot(
+            state = Snapshot.State.MatchOver,
+            stake = 2,
+            result = GameResult(Side.White, EndReason.Resignation),
+            match = OnlineMatch(
+                "match-one",
+                1,
+                MatchScore(whiteHalves = 4, blackHalves = 0),
+                null,
+                MatchResult(Side.White, MatchResult.Reason.TargetReached)
+            )
+        )
+
+        val view = viewOf(beyond, Side.White)
+
+        assertEquals(4, view.yourTotal)
+        assertEquals(0, view.opponentTotal)
+        assertEquals(OnlineHeadline.YouWonMatch, view.above.headline)
+        assertTrue(beyond.awardEndsMatch(Side.White))
+    }
+
+    @Test
     fun `the board is locked while a decision waits and playable only on your current turn`() {
         assertTrue(viewOf(offered(), Side.White).locked)
         assertFalse(viewOf(snapshot(), Side.White).locked)
@@ -706,10 +818,11 @@ class OnlineBoardViewTest {
         result: GameResult? = null,
         pendingAutomatic: PendingAutomatic? = null,
         // As the service says on any turn whose offer is unused.
-        offerDrawAvailable: Boolean = true
+        offerDrawAvailable: Boolean = true,
+        match: OnlineMatch = openingMatch("match-example")
     ) = Snapshot(
         id = "game-example",
-        match = openingMatch("match-example"),
+        match = match,
         revision = 3,
         state = state,
         position = position,

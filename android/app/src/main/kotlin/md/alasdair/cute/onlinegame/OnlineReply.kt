@@ -261,7 +261,7 @@ internal object OnlineReply {
         winner: String?,
         reason: String?
     ): OnlineMatch {
-        ensure(id.isNotBlank() && target == MatchScore.TARGET) { "Invalid match" }
+        ensure(id.isNotBlank() && OnlineTarget.supports(target)) { "Invalid match" }
         val result = reason?.let {
             val resultReason = when (it) {
                 "targetReached" -> MatchResult.Reason.TargetReached

@@ -22,6 +22,7 @@ import md.alasdair.cute.localgame.data.IoDispatcher
 import md.alasdair.cute.onlinegame.CancelReply
 import md.alasdair.cute.onlinegame.NameReply
 import md.alasdair.cute.onlinegame.OnlineAction
+import md.alasdair.cute.onlinegame.OnlineTarget
 import md.alasdair.cute.onlinegame.PendingActionStore
 import md.alasdair.cute.onlinegame.PendingRequest
 import md.alasdair.cute.onlinegame.PendingRequestKind
@@ -564,8 +565,11 @@ class OnlinePlayerRepository @Inject constructor(
         }
     }
 
-    /** Joins the oldest waiting game or creates one, after saving the exact request first. */
-    suspend fun matchmake() = operations.withLock {
+    /**
+     * Joins the oldest waiting game at [target] or creates one, after saving the exact request
+     * and its target first (online-game#C4, C59). Every retry and replay uses the saved target.
+     */
+    suspend fun matchmake(target: OnlineTarget) = operations.withLock {
         try {
             val signIn = withContext(dispatcher) { signIns.load() } ?: return@withLock
             activate(signIn)
@@ -583,7 +587,8 @@ class OnlinePlayerRepository @Inject constructor(
                 signIn.playerKey,
                 signIn.baseUrl,
                 PendingRequestKind.Join,
-                UUID.randomUUID().toString()
+                UUID.randomUUID().toString(),
+                target
             )
             try {
                 withContext(dispatcher) { requests.save(request) }
@@ -618,6 +623,7 @@ class OnlinePlayerRepository @Inject constructor(
         replay: Boolean = false
     ) {
         val name = signIn.name ?: return
+        val target = checkNotNull(request.target) { "A saved join keeps its target" }
         val baseGame = (state.value as? OnlineStatus.SignedIn)?.game ?: SignedInGame.None
         state.value = OnlineStatus.SignedIn(
             name,
@@ -625,7 +631,7 @@ class OnlinePlayerRepository @Inject constructor(
             PendingUi.Join(PendingStep.Checking)
         )
         val reply = withContext(dispatcher) {
-            service.matchmake(signIn.baseUrl, signIn.playerToken, request.requestId)
+            service.matchmake(signIn.baseUrl, signIn.playerToken, request.requestId, target.points)
         }
         when (reply) {
             is ServiceReply.Game -> {
@@ -663,6 +669,8 @@ class OnlinePlayerRepository @Inject constructor(
                 reply.status == 422 && reply.code == "actionNotAllowed" -> {
                     state.value = OnlineStatus.ChoosingName(signIn.suggestedName)
                 }
+                // Any other refusal, such as a joinIdReused conflict, leaves the saved request
+                // and its target intact for the identical retry (online-game#C4, C60).
                 else -> state.value = OnlineStatus.SignedIn(
                     name,
                     baseGame,

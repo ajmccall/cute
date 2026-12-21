@@ -104,7 +104,7 @@ internal fun DestinationWithUp(
         topBar = {
             CuteTopAppBar(
                 onUp = onUp,
-                title = { slot.title?.let { TopBarTitleText(it) } },
+                title = { slot.title?.let { TopBarTitleText(it, slot.spoken) } },
                 actions = { slot.actions?.invoke(this) }
             )
         }
