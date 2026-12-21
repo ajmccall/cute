@@ -1,28 +1,22 @@
 #!/bin/bash
 # Run the iOS tests on the session's own simulator, as iOS rule 7.7 says.
 #
-#   scripts/ios-test <UDID>                        the whole suite
+#   scripts/ios-test <UDID>                        the whole suite, in parallel
 #   scripts/ios-test <UDID> <Target>/<Class>...    those classes, one at a time
 #
-# The whole suite builds once, runs every test target but <Name>UITests one at
-# a time, runs <Name>UITests in parallel on clones of the simulator, then reruns
-# each failing UI class one at a time: a UI failure counts unless the rerun
-# passes it. <Name> is the one .xcodeproj in ios/ or a folder in it, and its
-# scheme.
+# One `xcodebuild test` of <Name>, the one .xcodeproj in ios/ or a folder in
+# it, and its scheme. A failed test is retried once.
 #
-#   IOS_TEST_WORKERS    clones the UI tests run on (default 3)
+#   IOS_TEST_WORKERS    clones the whole suite runs on (default 3)
 #   IOS_TEST_ALLOWANCE  seconds one test may take (default 600)
 #
-# Build output goes to .build/DerivedData and result bundles to
-# .build/test-results/, both in this checkout. It never creates or deletes a
-# simulator (rule 8.8).
+# Build output goes to .build/DerivedData, and the result bundle to
+# .build/test-results.xcresult, in this checkout.
 set -euo pipefail
 
 udid="${1:?usage: scripts/ios-test <UDID> [<Target>/<Class>...]}"
 shift
-workers="${IOS_TEST_WORKERS:-3}"
 allowance="${IOS_TEST_ALLOWANCE:-600}"
-
 root="$(git rev-parse --show-toplevel)"
 shopt -s nullglob
 projects=("$root"/ios/*.xcodeproj "$root"/ios/*/*.xcodeproj)
@@ -30,113 +24,27 @@ if [ ${#projects[@]} -ne 1 ]; then
     echo "scripts/ios-test: expected one .xcodeproj in ios/ or a folder in it, found ${#projects[@]}" >&2
     exit 1
 fi
-name="$(basename "${projects[0]}" .xcodeproj)"
-results="$root/.build/test-results"
-rm -rf "$results"
-mkdir -p "$results"
+bundle="$root/.build/test-results.xcresult"
+rm -rf "$bundle"
 
-xcode=(-project "${projects[0]}" -scheme "$name"
-       -destination "platform=iOS Simulator,id=$udid"
-       -derivedDataPath "$root/.build/DerivedData")
-
-# run <label> <workers> <xcodebuild test filter>...: run those tests, without
-# building, on <workers> clones, or on the simulator itself when <workers> is 1.
-# Writes <label>.xcresult, and <label>.txt: "<tests run>", then a line per test,
-# "P <target>/<class>/<test>" if it passed or "F ..." if it failed. A run that
-# xcodebuild ends in error with no failed test, such as a runner that died, gets
-# the line "F <label>: run broken".
-run() {
-    local label="$1" n="$2" code=0
-    shift 2
-    local parallel=(-parallel-testing-enabled NO)
-    if [ "$n" -gt 1 ]; then
-        parallel=(-parallel-testing-enabled YES -parallel-testing-worker-count "$n")
-        # A booted simulator can't be cloned.
-        xcrun simctl shutdown "$udid" 2>/dev/null || true
-    fi
-    echo "== $label: $* ($n at a time)"
-    xcodebuild test-without-building "${xcode[@]}" "${parallel[@]}" "$@" \
-        -collect-test-diagnostics never -test-timeouts-enabled YES \
-        -default-test-execution-time-allowance "$allowance" \
-        -maximum-test-execution-time-allowance "$allowance" \
-        -resultBundlePath "$results/$label.xcresult" -quiet || code=$?
-    if [ -d "$results/$label.xcresult" ]; then
-        xcrun xcresulttool get test-results tests --path "$results/$label.xcresult"
-    else
-        echo '{}'
-    fi | python3 -c '
-import json, sys
-label, code = sys.argv[1], int(sys.argv[2])
-tests = []
-def walk(node, target):
-    kind = node.get("nodeType", "")
-    if kind.endswith("test bundle"):
-        target = node.get("name", "?")
-    if kind == "Test Case":
-        result = node.get("result", "")
-        if result in ("Passed", "Expected Failure"):
-            tests.append("P %s/%s" % (target, node.get("nodeIdentifier", "?")))
-        elif result == "Failed":
-            tests.append("F %s/%s" % (target, node.get("nodeIdentifier", "?")))
-        return
-    for child in node.get("children", []):
-        walk(child, target)
-for node in json.load(sys.stdin).get("testNodes", []):
-    walk(node, "?")
-print(len(tests))
-if code != 0 and not any(t.startswith("F ") for t in tests):
-    tests.append("F %s: run broken" % label)
-print("\n".join(sorted(tests)))' "$label" "$code" > "$results/$label.txt"
-}
-
-ran() { head -1 "$results/$1.txt"; }
-failures() { sed -n 's/^F //p' "$results/$1.txt"; }
-passes() { sed -n 's/^P //p' "$results/$1.txt"; }
-
-echo "== build"
-xcodebuild build-for-testing "${xcode[@]}" -quiet
-
-status=0
-flaky=""
-if [ $# -gt 0 ]; then
-    only=()
-    for class in "$@"; do only+=("-only-testing:$class"); done
-    run classes 1 "${only[@]}"
-    total="$(ran classes)"
-    failed="$(failures classes)"
+if [ $# -eq 0 ]; then
+    tests=(-parallel-testing-enabled YES -parallel-testing-worker-count "${IOS_TEST_WORKERS:-3}")
 else
-    run unit 1 "-skip-testing:${name}UITests"
-    run ui "$workers" "-only-testing:${name}UITests"
-    total="$(( $(ran unit) + $(ran ui) ))"
-    [ "$(ran unit)" -gt 0 ] || { echo "No unit tests ran." >&2; status=1; }
-    [ "$(ran ui)" -gt 0 ] || { echo "No UI tests ran." >&2; status=1; }
-    ui_failed="$(failures ui)"
-    rerun=()
-    if [ "$workers" -gt 1 ]; then
-        for class in $(grep '/' <<< "$ui_failed" | sed 's|/[^/]*$||' | sort -u); do
-            rerun+=("-only-testing:$class")
-        done
-    fi
-    if [ ${#rerun[@]} -gt 0 ]; then
-        run rerun 1 "${rerun[@]}"
-        flaky="$(LC_ALL=C comm -12 <(echo "$ui_failed") <(passes rerun))"
-        ui_failed="$(LC_ALL=C comm -23 <(echo "$ui_failed") <(echo "$flaky"))"
-    fi
-    failed="$(printf '%s\n%s' "$(failures unit)" "$ui_failed" | sed '/^$/d')"
+    tests=(-parallel-testing-enabled NO)
+    for class in "$@"; do tests+=("-only-testing:$class"); done
 fi
 
-echo
-echo "Tests run: $total"
-[ "$total" -gt 0 ] || { echo "No tests ran." >&2; status=1; }
-if [ -n "$flaky" ]; then
-    echo "Failed only in parallel, passed one at a time:"
-    sed 's/^/    /' <<< "$flaky"
-fi
-if [ -n "$failed" ]; then
-    echo "Failed:"
-    sed 's/^/    /' <<< "$failed"
-    status=1
-fi
-echo "Result bundles:"
-for bundle in "$results"/*.xcresult; do echo "    $bundle"; done
-exit $status
+code=0
+xcodebuild test -project "${projects[0]}" -scheme "$(basename "${projects[0]}" .xcodeproj)" \
+    -destination "platform=iOS Simulator,id=$udid" -derivedDataPath "$root/.build/DerivedData" \
+    "${tests[@]}" -retry-tests-on-failure -test-iterations 2 \
+    -collect-test-diagnostics never -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance "$allowance" \
+    -maximum-test-execution-time-allowance "$allowance" \
+    -resultBundlePath "$bundle" -quiet || code=$?
+
+ran="$(xcrun xcresulttool get test-results summary --path "$bundle" |
+    python3 -c 'import json, sys; s = json.load(sys.stdin); print(s["totalTestCount"] - s["skippedTests"])')"
+echo "Tests run: $ran. Result bundle: $bundle"
+[ "$ran" -gt 0 ] || { echo "No tests ran." >&2; exit 1; }
+exit $code

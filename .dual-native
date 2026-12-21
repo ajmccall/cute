@@ -1,15 +1,15 @@
 # Written by scripts/sync-template in ajmccall/dual-native. Don't edit:
 # docs/process.md, The template's files, says how these files change.
-commit 52907ff14848edb73d08639e627f0f863e4bf59f
+commit 46f44bea2a43b9a914d5151e35c3802a19e253ec
 b062e44fcbd9c98b92c9ea97cd48c0d38b4b03d4 docs/process.md
 a2f39be984d1022fa516927569e925f6aefb434c docs/testing.md
 ae2ceeae3c2d630252b6cc25dc05259c5fed24f4 docs/schema-template.md
 0a2a015b6c00fb2311fda4a6f739175e5cd5d319 docs/one-platform-first.md
-401746915709ba296c8c0e2d1212bf4edacdcfeb docs/conventions/ios.md
-958dde926b8465643daf6a29831521ec00eca933 docs/conventions/ios-sources.md
+6a0a4b972b225dea346f213b8bee88e61becbbf3 docs/conventions/ios.md
+a860f4998328e7c20717559c4032d430062fa9f4 docs/conventions/ios-sources.md
 501e33144d717a25a3a78d2aefc72e484fa1be8d docs/conventions/android.md
 1cbdef7fec8d4775b5b45d364de336feae57996d docs/conventions/android-sources.md
 232e1e1ec657e836163f4d1c213b70f4da42e189 scripts/hooks/install
 39c6e36676dfb75c7af022240c51efe3c2ddcc2b scripts/hooks/pre-commit
 949ff54cba41a17edef6752aa789701903e157f7 scripts/hooks/pre-merge-commit
-c0678c048e4b85d38be8d9baf23685ea0d095ec8 scripts/ios-test
+4ea3672a4390cc2bb811521d6ddbc3fb9e7a5208 scripts/ios-test
