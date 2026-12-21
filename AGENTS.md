@@ -20,6 +20,7 @@ This is a choice of play mode, not platform. Both native apps still follow the s
 - `GLOSSARY.md`: use its terms in the schema, the code and the tests. Game and match are different things.
 - `docs/scenarios.md`: Cute's own interaction scenarios, beside the checks in `docs/testing.md`.
 - `docs/pr-checks.md`: what informational PR checks run, what they skip, and how to see runner use.
+- **Design documents:** when a feature changes what a screen shows, or before touching the handoff, canvas or design system behind `docs/design/`, follow "How these design documents change" at the top of the [design handoff](https://claude.ai/artifact/NWAZ8myCkKnQaJLWtJVxhb). Engineering writes the feature's behaviour there; Design alone draws frames and changes the design system.
 - **Manual Android playtest:** when the product owner asks to try a build on Android, follow [`docs/android-manual-playtest.md`](docs/android-manual-playtest.md) for the persistent emulator and matching local service.
 
 ## Agent skills
