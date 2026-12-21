@@ -1,7 +1,7 @@
 # Written by scripts/sync-template in ajmccall/dual-native. Don't edit:
 # docs/process.md, The template's files, says how these files change.
-commit 0d6335b96eb136c682bd23470601e0b9be1d92e1
-b7c296b3143c5b2d066124d3f73fc69cd46a9c20 docs/process.md
+commit 0da26a422057c744f743f0b1efac9addef4013d8
+9e338c0918157124abd09ec221dd36bead18ef21 docs/process.md
 a2f39be984d1022fa516927569e925f6aefb434c docs/testing.md
 ae2ceeae3c2d630252b6cc25dc05259c5fed24f4 docs/schema-template.md
 0a2a015b6c00fb2311fda4a6f739175e5cd5d319 docs/one-platform-first.md
