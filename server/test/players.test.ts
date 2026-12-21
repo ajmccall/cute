@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { service } from '../test-support/operator.js';
+import { playersPath, service } from '../test-support/operator.js';
 
 const idle = (name: string | null) => ({ name, matchesFinished: 0, matchesWon: 0, now: null });
 
@@ -31,7 +31,7 @@ test('Now shows waiting within the deadline, playing for any other Open match, a
   assert.deepEqual(await s.players(), [idle('Lin')]);
 
   const { white, black, game } = await s.pair();
-  const nowOf = async () => Object.fromEntries((await s.players()).map((p: { name: string; now: string | null }) => [p.name, p.now]));
+  const nowOf = async () => Object.fromEntries((await s.players()).map(p => [p.name, p.now]));
   const playing = { Grace: 'playing', Ada: 'playing', Lin: null };
   assert.deepEqual(await nowOf(), playing);
   const doubled = await s.act(white, game, 'offerDouble');
@@ -53,7 +53,7 @@ test('Now shows waiting within the deadline, playing for any other Open match, a
 test('Matches finished and won count only Matches ended by the Target or concession, per Player across Matches', async t => {
   const s = await service(t);
   const ada = await s.signIn('Ada'), grace = await s.signIn('Grace'), lin = await s.signIn('Lin');
-  const tally = async () => Object.fromEntries((await s.players()).map((p: { name: string; matchesFinished: number; matchesWon: number }) =>
+  const tally = async () => Object.fromEntries((await s.players()).map(p =>
     [p.name, [p.matchesFinished, p.matchesWon]]));
   // Each cancelled attempt is a cancelled Match, which never counts.
   async function pairAs(white: string, black: string) {
@@ -148,10 +148,10 @@ test('repeated, concurrent and discarded Players reads and a restart change noth
   const views = () => Promise.all([white, black, lin].map(token => s.play('me/game', token)));
   const before = await views();
   const figures = await s.players();
-  assert.deepEqual(figures.map((p: { now: string | null }) => p.now), ['waiting', 'playing', 'playing']);
-  assert.deepEqual(figures.map((p: { matchesFinished: number }) => p.matchesFinished), [0, 1, 1]);
-  await s.discardList('/api/players');
-  const [one, two, , three] = await Promise.all([s.players(), s.players(), s.list(), s.players()]);
+  assert.deepEqual(figures.map(p => p.now), ['waiting', 'playing', 'playing']);
+  assert.deepEqual(figures.map(p => p.matchesFinished), [0, 1, 1]);
+  await s.discardRead(playersPath);
+  const [one, two, , three] = await Promise.all([s.players(), s.players(), s.openMatches(), s.players()]);
   assert.deepEqual([one, two, three], [figures, figures, figures]);
   assert.deepEqual(await views(), before);
   await s.restart();

@@ -21,8 +21,11 @@ export function files(t: TestContext) {
 export const password = randomUUID();
 export const basic = (secret: string) => `Basic ${Buffer.from(`operator:${secret}`).toString('base64')}`;
 export const authorization = basic(password);
-export const listPath = '/api/open-matches';
+export const openMatchesPath = '/api/open-matches';
 export const playersPath = '/api/players';
+
+// One row of a Players read, as contract/players.json defines it.
+export type PlayerRow = { name: string | null; matchesFinished: number; matchesWon: number; now: 'waiting' | 'playing' | null };
 
 const start = Date.parse('2026-01-02T03:04:05.000Z');
 export async function service(t: TestContext, clock?: () => number) {
@@ -52,18 +55,16 @@ export async function service(t: TestContext, clock?: () => number) {
     if (name !== undefined) await play('me/name', playerToken, { name }, 'PUT');
     return playerToken;
   }
-  const readList = () => request('GET', running.admin + listPath, { ca, authorization });
-  async function list() {
-    const reply = await readList();
+  const read = (path: string) => request('GET', running.admin + path, { ca, authorization });
+  async function readOk(path: string) {
+    const reply = await read(path);
     assert.equal(reply.status, 200, reply.text);
-    return reply.body.matches;
+    return reply.body;
   }
-  const readPlayers = () => request('GET', running.admin + playersPath, { ca, authorization });
-  async function players() {
-    const reply = await readPlayers();
-    assert.equal(reply.status, 200, reply.text);
-    return reply.body.players;
-  }
+  const readOpenMatches = () => read(openMatchesPath);
+  const openMatches = async () => (await readOk(openMatchesPath)).matches;
+  const readPlayers = () => read(playersPath);
+  const players = async (): Promise<PlayerRow[]> => (await readOk(playersPath)).players;
   const join = (token: string) => play('me/joins', token, { joinId: randomUUID() });
   async function pair() {
     const ada = await signIn('Ada'), grace = await signIn('Grace');
@@ -80,13 +81,13 @@ export async function service(t: TestContext, clock?: () => number) {
     return result.game;
   }
   return {
-    play, signIn, readList, list, readPlayers, players, join, pair, act,
+    play, signIn, readOpenMatches, openMatches, readPlayers, players, join, pair, act,
     advance(ms: number) { now += ms; },
     async restart() {
       await running.app.close();
       running = await listen();
     },
-    async discardList(path = listPath) {
+    async discardRead(path: string) {
       const req = get(running.admin + path, { ca, headers: { authorization } });
       const [response] = await once(req, 'response');
       response.destroy();
