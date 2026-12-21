@@ -4,6 +4,10 @@ Cute is the codename of Chess Up to 11, a native iOS and Android chess app with 
 
 Alasdair McCall (`@ajmccall`) is the product owner: he decides product and UX questions, approves each schema change, accepts each build and merges into `main`.
 
+**Online play is the default.** Scope new features, design decisions, prototypes and acceptance scenarios to online play. Take on pass-and-play work, including existing issues, only at the product owner's explicit request or when necessary to test an online feature. Keep any testing aid minimal. Shared functionality may benefit both modes without separate pass-and-play work.
+
+This is a choice of play mode, not platform. Both native apps still follow the shared schema. Preserve existing functionality, approved criteria and required checks.
+
 **Read `docs/process.md` before any work.** It holds parity, a feature from start to finish, a feature with a service, and how sessions share one machine. It and the files it lists under The template's files are copies from the template `ajmccall/dual-native`: change them there, never here. This file holds what is Cute's own.
 
 ## Where to look
