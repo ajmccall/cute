@@ -332,6 +332,26 @@ export class Store {
     });
   }
 
+  // Operator view: every signed-in Player, newest sign-up first, derived from what is already stored.
+  // A Player's Open match follows the same rule as openMatches().
+  players() {
+    // Only reaching the Target or concession ends a Match; removal clears its record. The winner is a first-Game colour.
+    const rows = this.db.prepare(`WITH finished AS (SELECT firstWhitePlayer, firstBlackPlayer, json_extract(data, '$.match.result.winner') AS winner
+        FROM matches WHERE removed=0 AND json_extract(data, '$.state')='matchOver')
+      SELECT players.name,
+        (SELECT json_extract(matches.data, '$.state') FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
+          WHERE players.id IN (matches.firstWhitePlayer, matches.firstBlackPlayer)
+            AND matches.removed=0 AND json_extract(matches.data, '$.state') <> 'matchOver'
+            AND (matchmaking.deadline>? OR (firstWhitePlayer IS NOT NULL AND firstBlackPlayer IS NOT NULL))) AS openState,
+        (SELECT count(*) FROM finished WHERE players.id IN (firstWhitePlayer, firstBlackPlayer)) AS matchesFinished,
+        (SELECT count(*) FROM finished WHERE players.id = CASE winner WHEN 'white' THEN firstWhitePlayer WHEN 'black' THEN firstBlackPlayer END) AS matchesWon
+      FROM players ORDER BY players.rowid DESC`).all(this.now()) as { name: string | null; openState: State['state'] | null; matchesFinished: number; matchesWon: number }[];
+    return rows.map(({ name, openState, matchesFinished, matchesWon }) => ({
+      name, matchesFinished, matchesWon,
+      now: openState === null ? null : openState === 'waiting' ? 'waiting' : 'playing',
+    }));
+  }
+
   reset(id: string) {
     this.transaction(() => {
       const row = this.getMatch(id);

@@ -18,7 +18,7 @@ export function operatorServer(store: Store, tls: { key: Buffer; cert: Buffer },
     reply.header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'");
     const supplied = Buffer.from(/^Basic +(.+)$/i.exec(request.headers.authorization ?? '')?.[1] ?? '');
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-      return reply.code(401).header('WWW-Authenticate', 'Basic realm="Open matches", charset="UTF-8"')
+      return reply.code(401).header('WWW-Authenticate', 'Basic realm="Admin", charset="UTF-8"')
         .send({ error: 'invalidCredential' });
     }
   });
@@ -28,8 +28,10 @@ export function operatorServer(store: Store, tls: { key: Buffer; cert: Buffer },
     app.get(file === 'index.html' ? '/' : `/${file}`, { schema: { response: errors } },
       async (_request, reply) => reply.type(type).send(content));
   }
-  const response = JSON.parse(readFileSync(new URL('../contract/open-matches.json', import.meta.url), 'utf8'));
-  app.get('/api/open-matches', { schema: { response: { 200: response, ...errors } } },
+  const contract = (file: string) => JSON.parse(readFileSync(new URL(`../contract/${file}`, import.meta.url), 'utf8'));
+  app.get('/api/open-matches', { schema: { response: { 200: contract('open-matches.json'), ...errors } } },
     async () => ({ matches: store.openMatches() }));
+  app.get('/api/players', { schema: { response: { 200: contract('players.json'), ...errors } } },
+    async () => ({ players: store.players() }));
   return app;
 }

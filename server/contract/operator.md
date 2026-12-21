@@ -1,6 +1,6 @@
 # Local operator contract
 
-This is separate from the [Player API](README.md). Only the optional HTTPS listener at `https://127.0.0.1:<admin-port>` serves it. All requests, including `GET /` (dashboard), `/dashboard.css` and `/dashboard.js`, require HTTP Basic authentication: username `operator`, password from `CUTE_ADMIN_PASSWORD` (see [startup](../README.md#open-matches)). No Player credential grants access. Responses are `Cache-Control: no-store`.
+This is separate from the [Player API](README.md). Only the optional HTTPS listener at `https://127.0.0.1:<admin-port>` serves it. All requests, including `GET /` (dashboard), `/dashboard.css` and `/dashboard.js`, require HTTP Basic authentication: username `operator`, password from `CUTE_ADMIN_PASSWORD` (see [startup](../README.md#administration)). No Player credential grants access. Responses are `Cache-Control: no-store`.
 
 ## `GET /api/open-matches`
 
@@ -28,6 +28,26 @@ One row per unfinished match, excluding removals, cancellations and waits at or 
 - `white` and `black` are current Seats. Each is `null` if vacant, otherwise exactly the captured display `name` and that Player’s Match score in `points` (including halves). `stake` is the current whole-point stake, not a proposed double.
 - `status` is one of `waiting`, `whiteToMove`, `blackToMove`, `awaitingDouble`, `awaitingAutomatic`, `awaitingDraw`, `betweenGames`. No identities beyond display names, authentication data, readiness, answer information, Queued move information or other fields are returned.
 
+## `GET /api/players`
+
+No body or parameters. `200 application/json` returns the [complete current list](players.json): one entry per Player who has signed in with Google, named or not, newest sign-up first (the order Players were first stored). `{"players":[]}` is a successful empty list. Reads behave as Open matches reads do: repeating, overlapping or retrying one changes no play, deadlines or storage, and triggers no expiry cleanup. Everything is derived from data already stored.
+
+```json
+{
+  "players": [
+    { "name": null, "matchesFinished": 0, "matchesWon": 0, "now": null },
+    { "name": "Grace", "matchesFinished": 3, "matchesWon": 2, "now": "waiting" },
+    { "name": "Ada", "matchesFinished": 4, "matchesWon": 1, "now": "playing" }
+  ]
+}
+```
+
+- `name` is the display name, or `null` if the Player has not chosen one yet.
+- `matchesFinished` counts the Player's Matches that ended by reaching the Target or by concession, with or without a Game result. Cancelled, expired, reset and removed Matches never count, and nor do Open matches. Counts are per Match, never per Game.
+- `matchesWon` counts those finished Matches the Player won. A conceded Match is won by the opponent. A Match that ends level is finished for both Players and won by neither.
+- `now` is `waiting` when the Player is in a Waiting match still within its deadline, `playing` when in any other Open match (the same rule as `GET /api/open-matches`), otherwise `null`.
+- No other fields are returned: no Google subject, internal Player ID, token, Match ID, date or other identity or authentication data.
+
 ## Errors
 
-Missing or invalid credentials: `401` with `WWW-Authenticate: Basic realm="Open matches", charset="UTF-8"` and `{"error":"invalidCredential"}`. An internal read failure returns `500 {"error":"internalError"}`, never an empty list. On failure retain the last successful view, if any, and retry. There are no write operations.
+Missing or invalid credentials: `401` with `WWW-Authenticate: Basic realm="Admin", charset="UTF-8"` and `{"error":"invalidCredential"}`. An internal read failure returns `500 {"error":"internalError"}`, never an empty list. On failure retain the last successful view, if any, and retry. There are no write operations.
