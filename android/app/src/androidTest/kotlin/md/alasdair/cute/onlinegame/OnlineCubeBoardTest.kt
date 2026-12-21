@@ -65,9 +65,9 @@ class OnlineCubeBoardTest {
         board.cube().assertContentDescriptionEquals("Doubling cube at 1, free.")
         assertInside("cube", "strip-Black")
         assertBelow("strip-Black", "board")
-        // Not this seat's turn: the cube can't be offered, and Resign waits in place.
+        // Not this seat's turn: the cube can't be offered, but Resign is live (C46).
         board.assertCubeAction("Offer double", present = false)
-        rule.onNodeWithText("Resign").assertIsNotEnabled()
+        rule.onNodeWithText("Resign").assertIsEnabled()
         tag("To move", Side.White).assertExists()
         tag("Your move", Side.Black).assertDoesNotExist()
     }

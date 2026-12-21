@@ -56,7 +56,10 @@ try {
   // Each device check gets its own pair of Players, so one test never depends on another's match.
   const names = [
     'Ada', 'Grace', 'Amy', 'Beth', 'Cara', 'Dale', 'Eve', 'Finn',
-    'Gina', 'Hugo', 'Iris', 'Jack', 'Kai', 'Lena', 'Milo', 'Nora'
+    'Gina', 'Hugo', 'Iris', 'Jack', 'Kai', 'Lena', 'Milo', 'Nora',
+    'Omar', 'Pia', 'Quin', 'Rosa', 'Sam', 'Tess', 'Uma', 'Vic',
+    'Wes', 'Xena', 'Yara', 'Zoe', 'Abel', 'Bo', 'Cleo', 'Dara',
+    'Enzo', 'Faye', 'Gus', 'Hana', 'Ivo', 'Joy'
   ];
   const players = [];
   for (const name of names) players.push(await createPlayer(name));

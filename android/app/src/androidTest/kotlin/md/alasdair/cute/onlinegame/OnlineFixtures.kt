@@ -70,6 +70,9 @@ internal class FakeGoogleSignIn(var result: GoogleSignInResult = GoogleSignInRes
 internal const val FIXTURE_GAME_ID = "00000000-0000-4000-8000-000000000101"
 internal const val FIXTURE_MATCH_ID = "00000000-0000-4000-8000-000000000201"
 
+/** The first draw offer in the draw fixtures: White's, answered by Black. */
+internal const val FIXTURE_OFFER_ID = "00000000-0000-4000-8000-000000000501"
+
 internal const val TEST_PLAYER_KEY = "fixture-new-player"
 
 /** A Google ID token carrying [subject] in its payload, as the repository reads it locally. */

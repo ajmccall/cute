@@ -51,20 +51,22 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.bothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declinedEndingTheMatch
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
+import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclinedInCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.inCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.matchWon
 import md.alasdair.cute.onlinegame.OnlineScreenStates.mated
 import md.alasdair.cute.onlinegame.OnlineScreenStates.promoting
-import md.alasdair.cute.onlinegame.OnlineScreenStates.queueTooLate
 import md.alasdair.cute.onlinegame.OnlineScreenStates.stopped
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawThenChecked
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawWhilePromoting
 import md.alasdair.cute.onlinegame.OnlineScreenStates.wonByConcession
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youAreReady
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDraw
-import md.alasdair.cute.onlinegame.OnlineScreenStates.youQueued
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDrawThenChecked
 import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
@@ -251,6 +253,48 @@ class OnlineGameScreenTest {
         board.confirm()
         rule.runOnIdle { assertEquals(listOf("resign"), calls.toList()) }
         rule.onNodeWithTag("confirmation").assertDoesNotExist()
+    }
+
+    /**
+     * A resignation belongs to its game: what the opponent plays, offers or answers while you
+     * are asked leaves the question open, and confirming then resigns (online-game#C46).
+     */
+    @Test
+    fun c46_theResignConfirmationStaysOpenThroughAMoveAnOfferAndAnAnswer() {
+        launch(theirMove())
+        actionButton("Resign").assertIsEnabled().performClick()
+
+        for (next in listOf(
+            yourMove(),
+            theyOfferedDraw(),
+            theyOfferedDrawThenChecked(),
+            youOfferedDraw(),
+            drawDeclined()
+        ).mapIndexed { index, it -> it.copy(game = it.game?.copy(revision = index + 2L)) }) {
+            show(next)
+            inConfirmation("Resign as White?").assertIsDisplayed()
+        }
+        rule.runOnIdle { assertEquals(emptyList<String>(), calls.toList()) }
+        board.confirm()
+        rule.runOnIdle { assertEquals(listOf("resign"), calls.toList()) }
+    }
+
+    /** A decision to make, or the result, closes the question without resigning (C46). */
+    @Test
+    fun c46_theResignConfirmationClosesForADoubleAnAutomaticDoubleAndTheResult() {
+        launch(theirMove())
+        for (next in listOf(theyDoubled(), automatic(answer = null), declined())) {
+            show(theirMove())
+            actionButton("Resign").assertIsEnabled().performClick()
+            rule.onNodeWithTag("confirmation").assertIsDisplayed()
+
+            show(next)
+            rule.onNodeWithTag("confirmation").assertDoesNotExist()
+            actionButton("Resign").assertIsNotEnabled()
+            show(theirMove())
+            rule.onNodeWithTag("confirmation").assertDoesNotExist()
+        }
+        rule.runOnIdle { assertEquals(emptyList<String>(), calls.toList()) }
     }
 
     @Test
@@ -471,7 +515,7 @@ class OnlineGameScreenTest {
 
     @Test
     fun c32_aTouchHeldOnResignAsItComesLive_doesNotActWhenItLifts_butAFreshTapDoes() {
-        launch(theirMove())
+        launch(youDoubled())
         val held = fingers.now()
 
         fingers.down(0, bounds(actionButton("Resign")).center, held)
@@ -576,25 +620,29 @@ class OnlineGameScreenTest {
         check("an automatic double's result")
         show(youOfferedDraw())
         check("you offered a draw")
-        board.square("e2").performClick()
-        board.square("e4").performClick()
-        rule.onNodeWithTag("confirmation").assertExists()
-        check("the Queue move confirmation")
-        rule.onNodeWithTag("keep-playing").performClick()
-        show(youQueued())
-        check("a queued move")
-        show(youQueued().copy(actionRejected = true))
-        check("a rejected action under a queued move")
+        show(youOfferedDrawThenChecked())
+        check("you offered a draw, then moved")
         show(theyOfferedDraw())
         check("a draw offer to answer")
         show(theyOfferedDraw().copy(actionRejected = true))
         check("a rejected action under a draw offer to answer")
+        show(theyOfferedDrawThenChecked())
+        check("a draw offer to answer on your turn in check")
+        show(theyOfferedDrawWhilePromoting())
+        board.square("a7").performClick()
+        board.square("a8").performClick()
+        rule.onNodeWithTag("promotion").assertExists()
+        check("promotion with a draw offer to answer")
+        back()
+        rule.waitUntil(BoardHarness.TIMEOUT) {
+            rule.onAllNodes(hasTestTag("promotion")).fetchSemanticsNodes().isEmpty()
+        }
         show(drawDeclined())
         check("your draw offer declined")
-        show(queueTooLate())
-        check("your queue too late")
-        show(inCheck().copy(game = inCheck().game?.copy(offerDrawAvailable = false)))
+        show(drawDeclinedInCheck())
         check("in check after your draw offer was declined")
+        show(drawDeclined().copy(actionRejected = true))
+        check("a rejected action after your draw offer was declined")
         show(youAreReady())
         check("waiting for the opponent's Next game")
         show(youAreReady().copy(actionRejected = true))

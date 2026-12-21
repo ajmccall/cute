@@ -85,7 +85,7 @@ internal fun bandAboveText(screen: GameScreen, game: GameRecord): BandAboveText 
         captions = listOfNotNull(
             stringResource(R.string.check).takeIf { line == BandLine.Check },
             above.took?.let { stringResource(R.string.took, sideName(it.taker), it.stake) }
-        ),
+        ).map(::plain),
         reason = when (line) {
             is BandLine.OnlyOneWins ->
                 plain(stringResource(R.string.automatic_only_one, points(line.stake)))

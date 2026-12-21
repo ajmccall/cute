@@ -35,40 +35,57 @@ import md.alasdair.cute.ui.theme.CuteTheme
 /**
  * The band above the board as shown, and as a screen reader reads it: an [eyebrow], with the
  * [signal] square beside it while a decision waits for an answer, the [headline], its
- * [captions], a [reason] line, and captions [underReason], such as online readiness.
+ * [captions], a [reason] line, and captions [underReason], such as online readiness. With
+ * [underApart], what is under the headline is read by itself, so that a change to it can be
+ * announced without the headline.
  */
 internal class BandAboveText(
     val eyebrow: String?,
     val signal: Boolean,
     val headline: Spoken,
-    val captions: List<String>,
+    val captions: List<Spoken>,
     val reason: Spoken?,
-    val underReason: List<Spoken> = emptyList()
+    val underReason: List<Spoken> = emptyList(),
+    val underApart: Boolean = false
 ) {
     /**
      * Eyebrow, headline, captions, reason line and the captions under it as one phrase, each
      * ending in one full stop unless it ends in an ellipsis.
      */
-    val spoken: String get() =
-        (
-            listOfNotNull(eyebrow, headline.spoken) + captions + listOfNotNull(reason?.spoken) +
-                underReason.map { it.spoken }
-            )
-            .map { it.removeSuffix(".") }
-            .joinToString(" ") { if (it.endsWith("…")) it else "$it." }
+    val spoken: String get() = sentences(listOfNotNull(eyebrow) + headline.spoken + under)
+
+    /** The same down to the captions, without the lines under them. */
+    val spokenToCaptions: String get() =
+        sentences(listOfNotNull(eyebrow) + headline.spoken + captions.map { it.spoken })
+
+    /** What is under the headline, as one phrase. */
+    val spokenUnder: String get() = sentences(under)
+
+    private val under: List<String> get() =
+        (captions + listOfNotNull(reason) + underReason).map { it.spoken }
 
     /** The headline as the board's summary names it. */
     val summaryHeadline: String get() = headline.spoken.removeSuffix(".")
+
+    private fun sentences(parts: List<String>) = parts
+        .map { it.removeSuffix(".") }
+        .joinToString(" ") { if (it.endsWith("…")) it else "$it." }
 }
 
 /**
  * The band above's heading: what screen readers read as one heading, the [text]'s headline as
- * shown, and the [prompt], or else the band, as spoken, announced as it changes. When a prompt
- * arrives, focus moves to it where it is, so the screen never scrolls by itself (local-game#C35,
- * C36); [promptOf] is what the prompt is about, and a new one moves focus again.
+ * shown, and the [prompt], or else the band, as spoken, announced as it changes while
+ * [announced]. When a prompt arrives, focus moves to it where it is, so the screen never scrolls
+ * by itself (local-game#C35, C36); [promptOf] is what the prompt is about, and a new one moves
+ * focus again, or null for one that leaves focus where it is, because play goes on beside it.
  */
 @Composable
-internal fun Modifier.bandHeading(text: BandAboveText, prompt: String?, promptOf: Any): Modifier {
+internal fun Modifier.bandHeading(
+    text: BandAboveText,
+    prompt: String?,
+    promptOf: Any?,
+    announced: Boolean
+): Modifier {
     val focus = remember { FocusRequester() }
     val key = promptOf.takeIf { prompt != null }
     LaunchedEffect(key) { if (key != null) focus.requestFocus() }
@@ -80,16 +97,18 @@ internal fun Modifier.bandHeading(text: BandAboveText, prompt: String?, promptOf
             this.text = AnnotatedString(text.headline.shown)
             contentDescription = prompt ?: text.spoken
             heading()
-            liveRegion = LiveRegionMode.Polite
+            if (announced) liveRegion = LiveRegionMode.Polite
         }
 }
 
 /**
  * The band above's content (design: GameScreen, above): an eyebrow, the headline in `status`
- * with its captions, reason line and the captions under it, bottom-aligned 8 above the top strip, then [footer], such
- * as Pass-and-play's ledger. The [heading] modifier goes on all but the footer, which screen
- * readers read as one heading, and the footer after it. [stacked] below the game actions
- * (local-game#C35), it starts at the top at its own height.
+ * with its captions, reason line and the captions under it, bottom-aligned 8 above the top strip,
+ * then [footer], such as Pass-and-play's ledger. The [heading] modifier goes on all but what is
+ * read apart and the footer, which screen readers read as one heading, and those after it.
+ * [stacked] below the game actions (local-game#C35), it starts at the top at its own height.
+ * With [announcesUnder], changes to what is read apart are announced: never while the heading's
+ * are, as the two would then say the same thing.
  */
 @Composable
 internal fun BandAboveContent(
@@ -97,6 +116,7 @@ internal fun BandAboveContent(
     modifier: Modifier = Modifier,
     heading: Modifier = Modifier,
     stacked: Boolean = false,
+    announcesUnder: Boolean = false,
     footer: @Composable () -> Unit = {}
 ) {
     val colors = CuteTheme.colors
@@ -136,28 +156,44 @@ internal fun BandAboveContent(
             }
             Column {
                 Text(text.headline.shown, style = CuteTheme.type.status, color = colors.ink)
-                text.captions.forEach {
-                    CapsLabel(it, Modifier.padding(top = spacing.space1), color = colors.inkMuted)
-                }
-                text.reason?.let {
-                    Text(
-                        it.shown,
-                        Modifier.padding(top = spacing.space1),
-                        style = CuteTheme.type.bodySm,
-                        color = colors.inkSoft
-                    )
-                }
-                text.underReason.forEach {
-                    CapsLabel(
-                        it.shown,
-                        Modifier.padding(top = spacing.space1),
-                        color = colors.inkMuted
-                    )
-                }
+                if (!text.underApart) UnderHeadline(text)
             }
+        }
+        if (text.underApart) {
+            Column(
+                Modifier.testTag("status-captions").clearAndSetSemantics {
+                    contentDescription = text.spokenUnder
+                    if (announcesUnder) liveRegion = LiveRegionMode.Polite
+                }
+            ) { UnderHeadline(text) }
         }
         footer()
     }
+}
+
+/** The [text]'s captions, its reason line, then the captions under that. */
+@Composable
+private fun UnderHeadline(text: BandAboveText) {
+    Captions(text.captions)
+    text.reason?.let {
+        Text(
+            it.shown,
+            Modifier.padding(top = CuteTheme.spacing.space1),
+            style = CuteTheme.type.bodySm,
+            color = CuteTheme.colors.inkSoft
+        )
+    }
+    Captions(text.underReason)
+}
+
+/** Each of [captions] on a line of its own. */
+@Composable
+private fun Captions(captions: List<Spoken>) = captions.forEach {
+    CapsLabel(
+        it.shown,
+        Modifier.padding(top = CuteTheme.spacing.space1),
+        color = CuteTheme.colors.inkMuted
+    )
 }
 
 /** Between the eyebrow and the headline (design: GameScreen, above). */
@@ -176,7 +212,7 @@ private fun BandAboveContentPreview() {
                     eyebrow = "Black to answer",
                     signal = true,
                     headline = plain("White doubles to 4."),
-                    captions = listOf("Check"),
+                    captions = listOf(plain("Check")),
                     reason = null
                 )
             )
