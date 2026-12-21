@@ -48,6 +48,10 @@ _Avoid_: Account, user, installation
 **Seat**:
 A **Player**’s right to play as White or Black in one **Online game**. Leaving the board does not give up the Seat.
 
+**Open match**:
+An **Online match** that has not ended. This includes a **Waiting match** and a match between **Games**. Only a **Waiting match** is open to join.
+_Avoid_: Open game
+
 **Waiting match**:
 An unmatched **Online match** open for a second **Player** to join.
 
