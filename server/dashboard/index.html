@@ -2,26 +2,39 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Open matches</title>
+  <title>Admin</title>
   <link rel="stylesheet" href="/dashboard.css">
   <script src="/dashboard.js" defer></script>
 </head>
 <body>
   <main>
     <header>
-      <h1>Open matches <span id="count"></span></h1>
+      <h1>Admin</h1>
       <span id="updated">Loading…</span>
       <button id="refresh">Refresh</button>
     </header>
     <p id="warning" role="alert" hidden></p>
-    <p id="empty" hidden>No open matches.</p>
-    <table hidden>
-      <thead>
-        <tr><th>Created</th><th>White · points</th><th>Black · points</th><th>Stake</th><th>Status</th><th>IDs · click to copy</th></tr>
-      </thead>
-      <tbody></tbody>
-    </table>
-    <p id="copied" role="status"></p>
+    <section id="matches">
+      <h2>Open matches <span class="count"></span></h2>
+      <p class="empty" hidden>No open matches.</p>
+      <table hidden>
+        <thead>
+          <tr><th>Created</th><th>White · points</th><th>Black · points</th><th>Stake</th><th>Status</th><th>IDs · click to copy</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p id="copied" role="status"></p>
+    </section>
+    <section id="players">
+      <h2>Players <span class="count"></span></h2>
+      <p class="empty" hidden>No players have signed in yet.</p>
+      <table hidden>
+        <thead>
+          <tr><th>Name</th><th>Matches finished</th><th>Matches won</th><th>Now</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
   </main>
 </body>
 </html>

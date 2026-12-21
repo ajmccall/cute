@@ -36,7 +36,7 @@ node --import tsx src/cli.ts reset --db "$MATCH_DB" --match "$MATCH_ID"
 
 Use `game.match.id` from the confirmed snapshot. Reset removes that match’s board and leaves `410 gameRemoved` evidence for its Players. Destroy private files and revoke/remove test CA trust after the playtest.
 
-## Open matches
+## Administration
 
 Administration is off unless you pass `--admin-port`. The normal command above needs no operator password. To enable the [read-only dashboard and API](contract/operator.md), stop the normal process first and use the same database, keys and Google client ID. Only the Player listener uses the supplied `--host`. The second listener binds to `127.0.0.1` on a separate port in the same process.
 
@@ -56,7 +56,7 @@ In macOS zsh, run this from `server/` in the same shell as the setup above. Ente
 )
 ```
 
-An absent or blank password with `--admin-port` prevents startup. Open `https://127.0.0.1:8444/` in a private browser window on this Mac. Enter `operator` and the password at the browser’s Basic authentication prompt, not a Player sign-in. The list refreshes every five seconds or on **Refresh**. Click a Match or Game ID to copy just that ID. A failed read warns and retains the last successful view, if any. Close all private windows to clear cached credentials and stop the service with Ctrl-C.
+An absent or blank password with `--admin-port` prevents startup. Open `https://127.0.0.1:8444/` in a private browser window on this Mac. Enter `operator` and the password at the browser’s **Admin** Basic authentication prompt, not a Player sign-in. The page shows **Open matches** and, below it, **Players**. Both refresh together every five seconds or on **Refresh**. Click a Match or Game ID to copy just that ID. If either read fails, the page warns once and keeps both tables' last successful rows, if any. Close all private windows to clear cached credentials and stop the service with Ctrl-C.
 
 ## Player sign-in and version 6 storage
 

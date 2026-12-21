@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["players"],
+  "properties": {
+    "players": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "matchesFinished", "matchesWon", "now"],
+        "properties": {
+          "name": { "type": ["string", "null"] },
+          "matchesFinished": { "type": "integer", "minimum": 0 },
+          "matchesWon": { "type": "integer", "minimum": 0 },
+          "now": { "type": ["string", "null"], "enum": ["waiting", "playing", null] }
+        }
+      }
+    }
+  }
+}
