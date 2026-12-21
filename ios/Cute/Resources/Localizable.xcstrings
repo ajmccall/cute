@@ -829,6 +829,21 @@
           }
         }
       }
+    },
+    "First to": {
+      "extractionState": "manual"
+    },
+    "Play": {
+      "extractionState": "manual"
+    },
+    "Play again": {
+      "extractionState": "manual"
+    },
+    "We’ll keep looking for up to 24 hours, even if you leave.": {
+      "extractionState": "manual"
+    },
+    "Match to %@": {
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

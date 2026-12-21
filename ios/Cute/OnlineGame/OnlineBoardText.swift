@@ -18,12 +18,6 @@ enum OnlineBoardText {
     /// The tag on your strip while disconnected.
     static var pausedTag: String { String(localized: "Paused") }
 
-    /// The waiting Seat's captured name and colour.
-    static func waitingIdentity(side: PieceColor, name: String) -> String {
-        let side = BoardText.side(side)
-        return String(localized: "You are \(side) · \(name)")
-    }
-
     /// The opponent's captured name and colour, on their strip above the board.
     static func opponentIdentity(name: String, side: PieceColor) -> String {
         let side = BoardText.side(side)
@@ -133,7 +127,8 @@ enum OnlineBoardText {
 
     // MARK: Next steps and More
 
-    static var joinAnother: String { String(localized: "Join another match") }
+    static var play: String { String(localized: "Play") }
+    static var playAgain: String { String(localized: "Play again") }
     static var home: String { String(localized: "Home") }
     static var nextGame: String { String(localized: "Next game") }
     static var leaveMatch: String { String(localized: "Leave match") }
@@ -145,9 +140,21 @@ enum OnlineBoardText {
 
     // MARK: Match
 
-    /// The board's title: "Match to {target}".
+    /// The target choice's group label and option labels with point units, in the schema's order (online-game#C59).
+    static var firstTo: String { String(localized: "First to") }
+    static func targetOption(_ target: OnlineTarget) -> String {
+        BoardText.points(target.rawValue)
+    }
+
+    /// The board's title while waiting and on the board: "Match to {target}".
     static func matchTitle(target: Int) -> String {
         String(localized: "Match to \(target)")
+    }
+
+    /// The title as screen readers announce it, with point units: "Match to {target} points" (online-game#C42, C63).
+    static func matchTitleSpoken(target: Int) -> String {
+        let points = BoardText.points(target)
+        return String(localized: "Match to \(points)")
     }
 
     /// The match result's headline at match over: by reaching the target, or by concession (online-game#C48).
@@ -163,6 +170,11 @@ enum OnlineBoardText {
 
     /// The waiting screen's headline, and Resume's status while a seat waits.
     static var waitingForAnOpponent: String { String(localized: "Waiting for an opponent") }
+
+    /// The waiting screen's explanation of how long the search continues.
+    static var waitingExplanation: String {
+        String(localized: "We’ll keep looking for up to 24 hours, even if you leave.")
+    }
 
     /// The headline between games once your Next game is confirmed.
     static var waitingForOpponent: String { String(localized: "Waiting for your opponent") }

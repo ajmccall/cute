@@ -323,7 +323,7 @@ private enum Translate {
     }
 
     static func match(_ wire: WireGame.Match, state: OnlineSnapshot.State) throws -> OnlineMatch {
-        guard !wire.id.isEmpty, wire.target == 15, wire.scoreHalfPoints.white >= 0,
+        guard !wire.id.isEmpty, OnlineTarget(rawValue: wire.target) != nil, wire.scoreHalfPoints.white >= 0,
               wire.scoreHalfPoints.black >= 0, (wire.ready != nil) == (state == .betweenGames),
               (wire.result != nil) == (state == .matchOver) else { throw OnlineServiceError.invalidResponse }
         let result: OnlineMatch.Result?

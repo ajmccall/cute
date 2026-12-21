@@ -110,6 +110,19 @@ import Testing
         #expect(try reply(["stake": "64"]).game.isAtMaximumStake == true)
     }
 
+    @Test(arguments: [15, 7, 3, 1])
+    func translatesEachSupportedMatchTarget(target: Int) throws {
+        let match = #"{"id":"match-1","target":\#(target),"scoreHalfPoints":{"white":0,"black":0},"ready":null,"result":null}"#
+        let translated = try reply(["match": match])
+        #expect(translated.game.match.target == target)
+    }
+
+    @Test(arguments: [0, 2, 4, 5, 8, 11, 16, 30])
+    func rejectsAnUnsupportedMatchTarget(target: Int) {
+        let match = #"{"id":"match-1","target":\#(target),"scoreHalfPoints":{"white":0,"black":0},"ready":null,"result":null}"#
+        #expect(throws: OnlineServiceError.self) { try reply(["match": match]) }
+    }
+
     @Test(arguments: [
         Untranslatable("an unknown seat colour", seat: "red"),
         Untranslatable("an unknown state", ["state": json("paused")]),

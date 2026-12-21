@@ -139,7 +139,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     var canQueueFromEntry: Bool { !hasUnresolvedAction && reply?.game.state == .matchOver }
-    var canJoinAnotherMatch: Bool { connection == .current && canQueueFromEntry }
+    var canPlayAgain: Bool { connection == .current && canQueueFromEntry }
 
     func answerAutomatic(_ answer: OnlineAutomaticAnswer) async {
         guard canAnswerAutomatic, let game = reply?.game, let decision = pendingAutomatic else { return }

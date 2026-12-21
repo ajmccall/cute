@@ -149,7 +149,7 @@ final class OnlineDrawUITests: XCTestCase {
         board.expectStatus("Game over. Match drawn. Draw agreed.")
         board.expectLabel(of: board.strip("black"), "You, Black, 15 points", "your strip")
         board.expectLabel(of: board.strip("white"), "Ada is White, 15 points", "the opponent's strip")
-        XCTAssertTrue(board.app.buttons["Join another match"].exists)
+        XCTAssertTrue(board.app.buttons["Play again"].exists)
         XCTAssertFalse(board.app.buttons["Next game"].exists)
         XCTAssertFalse(board.app.buttons["Leave match"].exists)
         try board.auditAccessibility()
@@ -266,7 +266,7 @@ final class OnlineDrawUITests: XCTestCase {
         board.expectSquare("g1", "g1, White knight")
         board.expectLabel(of: board.strip("white"), "You, White, 0 points", "your strip")
         board.expectLabel(of: board.strip("black"), "Grace is Black, 0 points", "the opponent's strip")
-        XCTAssertTrue(board.app.buttons["Join another match"].exists)
+        XCTAssertTrue(board.app.buttons["Play again"].exists)
         try board.auditAccessibility()
         board.attachScreenshot(named: "online-game-C56-C57-leave-match-concession", to: self)
     }
@@ -354,7 +354,7 @@ final class OnlineDrawUITests: XCTestCase {
         // MARK: Game 1 - Ada offers and privately queues with a lost reply; Grace declines in her app.
 
         phone.launch(as: ada)
-        let join = app.buttons["Join match"]
+        let join = app.buttons["Play"]
         XCTAssertTrue(join.waitForExistence(timeout: 15))
         join.tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 15))
@@ -607,7 +607,7 @@ final class OnlineDrawUITests: XCTestCase {
         XCTAssertNil(afterConcession.pendingDraw)
         XCTAssertEqual(afterConcession.fen, beforeConcession.fen)
         XCTAssertEqual(afterConcession.match.scoreHalfPoints, beforeConcession.match.scoreHalfPoints)
-        XCTAssertTrue(app.buttons["Join another match"].exists)
+        XCTAssertTrue(app.buttons["Play again"].exists)
         try board.auditAccessibility()
         phone.capture("online-game-C56-C57-real-concession", to: self)
     }

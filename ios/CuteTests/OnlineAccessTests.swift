@@ -388,11 +388,11 @@ import Testing
 
     // MARK: - Join, pending join, removal
 
-    @Test func joinSavesThePendingJoinBeforeSendingAndShowsTheWaitingSeat() async throws {
+    @Test func joinSavesThePendingJoinAndChosenTargetBeforeSendingAndShowsTheWaitingSeat() async throws {
         let store = InMemoryPlayerStore(signIn: signIn())
         let backend = FakeBackend()
         backend.lookupGame = nil
-        let waiting = snapshot(state: "waiting", revision: 0, names: ("Ada", nil))
+        let waiting = snapshot(state: "waiting", revision: 0, names: ("Ada", nil), target: 7)
         backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
         var savedWhenSent: OnlinePendingJoin?
         var statusWhenSent: OnlineAccess.PendingJoinStep?
@@ -404,18 +404,35 @@ import Testing
             }
         }
         await access.open()
-        await access.join()
+        await access.join(target: .seven)
         let joinRequest = try #require(backend.requests.first { $0.path == "/v1/me/joins" })
         #expect(savedWhenSent?.joinID == joinRequest.body?["joinId"] as? String)
         #expect(savedWhenSent?.playerKey == "ada-sub")
+        #expect(savedWhenSent?.target == .seven)
+        #expect(joinRequest.body?["target"] as? Int == 7)
         #expect(statusWhenSent == .checking)
         #expect(joinRequest.authorization == "Bearer player-token")
         #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
         let game = try #require(access.signedInGame)
         #expect(game.reply?.game.state == .waiting)
         #expect(game.reply?.seat == .white)
+        #expect(game.reply?.game.match.target == 7)
         #expect(game.reply?.game.names.white == "Ada")
         #expect(game.reply?.game.names.black == nil)
+    }
+
+    @Test func aFreshJoinWithoutASelectedTargetSendsNothing() async {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = nil
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.join()
+        #expect(backend.requests.contains { $0.path == "/v1/me/joins" } == false)
+        #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
+        if case .signedIn(let signed) = access.status, case .none = signed.game {} else {
+            Issue.record("No fresh search starts without a selected target")
+        }
     }
 
     @Test func aPendingJoinThatCannotBeSavedIsNotSent() async {
@@ -424,7 +441,7 @@ import Testing
         let backend = FakeBackend()
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
-        await access.join()
+        await access.join(target: .seven)
         #expect(backend.requests.contains { $0.path == "/v1/me/joins" } == false)
         if case .signedIn(let signed) = access.status, case .pendingJoin(.couldNotSave) = signed.game {} else {
             Issue.record("A join that could not be saved is not sent")
@@ -432,23 +449,25 @@ import Testing
         #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
     }
 
-    @Test func aLostJoinReplyStaysPendingAndReopenRetriesTheSameRequest() async throws {
+    @Test func aLostJoinReplyStaysPendingAndReopenRetriesTheSameRequestAndTarget() async throws {
         let store = InMemoryPlayerStore(signIn: signIn())
         let backend = FakeBackend()
         backend.lookupGame = nil
         backend.joinFails = true
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
-        await access.join()
+        await access.join(target: .seven)
         if case .signedIn(let signed) = access.status, case .pendingJoin(.noAnswer) = signed.game {} else {
             Issue.record("An unanswered join stays pending")
         }
         let first = try #require(backend.requests.first { $0.path == "/v1/me/joins" })
         let saved = try #require(try store.pendingJoin(for: "ada-sub"))
         #expect(saved.joinID == first.body?["joinId"] as? String)
+        #expect(saved.target == .seven)
+        #expect(first.body?["target"] as? Int == 7)
 
         backend.joinFails = false
-        let waiting = snapshot(state: "waiting", revision: 0, seat: "black", names: (nil, "Ada"))
+        let waiting = snapshot(state: "waiting", revision: 0, seat: "black", names: (nil, "Ada"), target: 7)
         backend.joinOutcomes = [.reply(seat: "other-seat-not-used", game: waiting)]
         let relaunched = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await relaunched.open()
@@ -456,13 +475,59 @@ import Testing
         if case .signedIn(let signed) = relaunched.status, case .pendingJoin(.notSent) = signed.game {} else {
             Issue.record("Reopening keeps the unresolved join available to check")
         }
-        await relaunched.join()
+        // A retry uses the saved target unchanged even if another choice is offered.
+        await relaunched.join(target: .fifteen)
         let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
         #expect(joins.count == 2)
         #expect(joins.first?.body?["joinId"] as? String == joins.last?.body?["joinId"] as? String)
+        #expect(joins.first?.body?["target"] as? Int == 7)
+        #expect(joins.last?.body?["target"] as? Int == 7)
         #expect(joins.first?.authorization == joins.last?.authorization)
         #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
         #expect(relaunched.signedInGame?.reply?.game.state == .waiting)
+        #expect(relaunched.signedInGame?.reply?.game.match.target == 7)
+    }
+
+    @Test func aChangedTargetRetryRefusalKeepsTheOriginalPendingJoinForRetry() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = nil
+        let waiting = snapshot(state: "waiting", revision: 0, names: ("Ada", nil), target: 7)
+        backend.joinOutcomes = [.refusal(status: 409, code: "joinIdReused"), .reply(seat: "white", game: waiting)]
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.join(target: .seven)
+        if case .signedIn(let signed) = access.status, case .pendingJoin(.noAnswer) = signed.game {} else {
+            Issue.record("A refused retry leaves the join unresolved")
+        }
+        let saved = try #require(try store.pendingJoin(for: "ada-sub"))
+        #expect(saved.target == .seven)
+        await access.join(target: .three)
+        let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
+        #expect(joins.count == 2)
+        #expect(joins.last?.body?["joinId"] as? String == saved.joinID)
+        #expect(joins.last?.body?["target"] as? Int == 7)
+        #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
+        #expect(access.signedInGame?.reply?.game.match.target == 7)
+    }
+
+    @Test func aReplyWithAnUnsupportedTargetKeepsThePendingJoinForRetry() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = nil
+        let bad = snapshot(state: "waiting", revision: 0, names: ("Ada", nil), target: 5)
+        let good = snapshot(state: "waiting", revision: 0, names: ("Ada", nil), target: 7)
+        backend.joinOutcomes = [.reply(seat: "white", game: bad), .reply(seat: "white", game: good)]
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.join(target: .seven)
+        if case .signedIn(let signed) = access.status, case .pendingJoin(.noAnswer) = signed.game {} else {
+            Issue.record("An untranslatable reply leaves the join unresolved")
+        }
+        #expect((try? store.pendingJoin(for: "ada-sub"))?.target == .seven)
+        await access.join(target: .three)
+        #expect(access.signedInGame?.reply?.game.match.target == 7)
+        #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
     }
 
     @Test func joinThatWinsMatchingShowsTheStartedGame() async {
@@ -473,7 +538,7 @@ import Testing
         backend.joinOutcomes = [.reply(seat: "black", game: playing)]
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
-        await access.join()
+        await access.join(target: .fifteen)
         #expect(access.signedInGame?.reply?.game.state == .playing)
         #expect(access.signedInGame?.reply?.seat == .black)
         #expect(access.signedInGame?.reply?.game.names.black == "Ada")
@@ -488,7 +553,7 @@ import Testing
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
         backend.lookupGame = playing
-        await access.join()
+        await access.join(target: .fifteen)
         #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
         #expect(access.signedInGame?.reply?.game.revision == 3)
     }
@@ -500,7 +565,7 @@ import Testing
         backend.joinOutcomes = [.refusal(status: 410, code: "gameExpired")]
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
-        await access.join()
+        await access.join(target: .fifteen)
         guard case .signedIn(let signed) = access.status, case .gone(.expired) = signed.game else {
             Issue.record("An expired wait is reported as expiry")
             return
@@ -508,7 +573,7 @@ import Testing
         #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
         let waiting = snapshot(state: "waiting", revision: 0)
         backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
-        await access.join()
+        await access.join(target: .fifteen)
         #expect(access.signedInGame?.reply?.game.state == .waiting)
     }
 
@@ -530,7 +595,7 @@ import Testing
         let waiting = snapshot(state: "waiting", revision: 0)
         backend.lookupRemoval = nil
         backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
-        await access.join()
+        await access.join(target: .fifteen)
         #expect(access.signedInGame?.reply?.game.state == .waiting)
     }
 
@@ -617,19 +682,22 @@ import Testing
         let first = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await first.open()
         backend.joinFails = true
-        await first.join()
+        await first.join(target: .seven)
         let pending = try #require(try store.pendingJoin(for: "ada-sub"))
+        #expect(pending.target == .seven)
 
         let reopened = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await reopened.open()
         #expect(reopened.signedInGame == nil)
         #expect(try store.pendingJoin(for: "ada-sub") == pending)
         backend.joinFails = false
-        backend.joinOutcomes = [.reply(seat: "white", game: snapshot(id: "new-game", state: "waiting", names: ("Ada", nil)))]
-        await reopened.join()
+        backend.joinOutcomes = [.reply(seat: "white", game: snapshot(id: "new-game", state: "waiting", names: ("Ada", nil), target: 7))]
+        await reopened.join(target: .fifteen)
         #expect(reopened.signedInGame?.reply?.game.id == "new-game")
-        #expect(backend.requests.filter { $0.path == "/v1/me/joins" }.map { $0.body?["joinId"] as? String }
-                == [pending.joinID, pending.joinID])
+        #expect(reopened.signedInGame?.reply?.game.match.target == 7)
+        let requeues = backend.requests.filter { $0.path == "/v1/me/joins" }
+        #expect(requeues.map { $0.body?["joinId"] as? String } == [pending.joinID, pending.joinID])
+        #expect(requeues.map { $0.body?["target"] as? Int } == [7, 7])
         #expect(try store.pendingJoin(for: "ada-sub") == nil)
     }
 
@@ -640,11 +708,12 @@ import Testing
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
         #expect(access.signedInGame?.reply?.game.state == .matchOver)
-        let nextWaiting = snapshot(id: "game-2", state: "waiting", revision: 0, names: ("Ada", nil))
+        let nextWaiting = snapshot(id: "game-2", state: "waiting", revision: 0, names: ("Ada", nil), target: 3)
         backend.joinOutcomes = [.reply(seat: "white", game: nextWaiting)]
-        await access.join()
+        await access.join(target: .three)
         #expect(access.signedInGame?.reply?.game.id == "game-2")
-        #expect(backend.requests.contains { $0.path == "/v1/me/joins" })
+        #expect(access.signedInGame?.reply?.game.match.target == 3)
+        #expect(backend.requests.contains { $0.path == "/v1/me/joins" && $0.body?["target"] as? Int == 3 })
     }
 
     @Test func aPlayerCanOnlyCancelExplicitlyAndUncertainCancellationRetriesTheSameRequest() async throws {
@@ -697,7 +766,7 @@ import Testing
         #expect(try store.pendingCancellation(for: "ada-sub", matchID: "game-example") == nil)
         let waiting = snapshot(id: "game-3", state: "waiting", revision: 0, names: ("Ada", nil))
         backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
-        await access.join()
+        await access.join(target: .fifteen)
         #expect(access.signedInGame?.reply?.game.id == "game-3")
     }
 
@@ -712,7 +781,7 @@ import Testing
         // Fracture the join so a Pending join stays saved under Ada.
         backend.lookupGame = nil
         backend.joinFails = true
-        await access.join()
+        await access.join(target: .fifteen)
         let adaJoin = try #require(try store.pendingJoin(for: "ada-sub"))
         await access.signOut()
         let kept = try? store.pendingJoin(for: "ada-sub")
@@ -727,7 +796,7 @@ import Testing
         #expect(oldJoin == nil, "A new Player's sign-in clears the old Player's request")
         let waiting = snapshot(id: "game-grace", state: "waiting", revision: 0, names: ("Grace", nil))
         backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
-        await access.join()
+        await access.join(target: .fifteen)
         let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
         #expect(joins.last?.body?["joinId"] as? String != adaJoin.joinID)
         #expect(joins.last?.authorization == "Bearer grace-token")
@@ -751,7 +820,7 @@ import Testing
         backend.lookupRemoval = nil
         let waiting = snapshot(id: "game-new", state: "waiting", revision: 0, names: ("Ada", nil))
         backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
-        await access.join()
+        await access.join(target: .fifteen)
         #expect(access.signedInGame?.reply?.game.id == "game-new")
     }
 
@@ -774,7 +843,7 @@ import Testing
         let waiting = snapshot(id: "game-fresh", state: "waiting", revision: 0)
         backend.lookupRemoval = nil
         backend.joinOutcomes = [.reply(seat: "white", game: waiting)]
-        await access.join()
+        await access.join(target: .fifteen)
         #expect(access.signedInGame?.reply?.game.id == "game-fresh")
     }
 
@@ -822,7 +891,8 @@ private func matchFixture(_ name: String) throws -> [String: Any] {
 }
 
 private func snapshot(id: String = "game-example", state: String = "playing", revision: Int = 0,
-                      seat: String = "white", names: (String?, String?) = ("Ada", "Grace")) -> [String: Any] {
+                      seat: String = "white", names: (String?, String?) = ("Ada", "Grace"),
+                      target: Int = 15) -> [String: Any] {
     let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
     var game: [String: Any] = [
         "id": id, "revision": revision, "seat": seat, "state": state,
@@ -832,12 +902,12 @@ private func snapshot(id: String = "game-example", state: String = "playing", re
         "pendingDraw": NSNull(), "queuedMove": NSNull(), "offerDrawAvailable": false,
         "result": NSNull(), "legalMoves": [[String: String]](),
         "pendingAutomatic": NSNull(), "automaticOutcome": NSNull(),
-        "match": ["id": id, "target": 15, "scoreHalfPoints": ["white": 0, "black": 0],
+        "match": ["id": id, "target": target, "scoreHalfPoints": ["white": 0, "black": 0],
                   "ready": NSNull(), "result": NSNull()],
         "names": ["white": names.0.map { $0 as Any } ?? NSNull(), "black": names.1.map { $0 as Any } ?? NSNull()],
     ]
     if state == "matchOver" {
-        game["match"] = ["id": id, "target": 15, "scoreHalfPoints": ["white": 32, "black": 0],
+        game["match"] = ["id": id, "target": target, "scoreHalfPoints": ["white": target * 2, "black": 0],
                          "ready": NSNull(), "result": ["reason": "targetReached", "winner": "white"]]
         game["result"] = ["winner": "white", "reason": "resignation", "awardHalfPoints": ["white": 2, "black": 0]]
     }

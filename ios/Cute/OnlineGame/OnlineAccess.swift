@@ -485,9 +485,10 @@ import Security
 
     // MARK: - Join and pending join
 
-    /// Joins matchmaking, or retries the Player's saved pending join unchanged. The pending join is saved
-    /// before it is sent; if it cannot be saved, nothing is sent.
-    func join() async {
+    /// Joins matchmaking for a fresh selected target, or retries the Player's saved pending join with its original
+    /// target unchanged. A fresh join requires a target and saves the pending join and target before sending it; if
+    /// it cannot be saved, nothing is sent. A retry ignores any target passed and never changes the saved choice.
+    func join(target: OnlineTarget? = nil) async {
         guard case .signedIn(let signed) = status else { return }
         let saved: OnlineSignIn?
         do {
@@ -508,14 +509,14 @@ import Security
                 join = pending
                 retrying = true
             } else {
-                guard !signed.outage else { return }
+                guard !signed.outage, let target else { return }
                 switch signed.game {
                 case .none, .gone, .pendingJoin(.couldNotSave): break
                 case .game(let game) where game.canQueueFromEntry: break
                 default: return
                 }
                 join = OnlinePendingJoin(playerKey: signIn.playerKey, endpoint: signIn.endpoint,
-                                         joinID: UUID().uuidString.lowercased())
+                                         joinID: UUID().uuidString.lowercased(), target: target)
                 retrying = false
                 try store.savePendingJoin(join)
             }
@@ -528,7 +529,7 @@ import Security
         status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.checking), outage: false))
         let service = OnlineService(baseURL: join.endpoint, transport: transport)
         do {
-            let reply = try await service.join(joinID: join.joinID, playerToken: signIn.playerToken)
+            let reply = try await service.join(joinID: join.joinID, target: join.target, playerToken: signIn.playerToken)
             var snapshot = reply.game
             if retrying {
                 // A join receipt can refer to an older match. The current lookup takes precedence across matches.
