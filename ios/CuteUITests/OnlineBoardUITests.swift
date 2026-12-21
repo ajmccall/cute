@@ -346,11 +346,12 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(board.resign.isEnabled)
     }
 
-    @MainActor func testOnTheOpponentsTurnResignPausesAndTheAnswerRowIsEmpty() throws {
+    @MainActor func testOnTheOpponentsTurnResignIsLiveOfferDrawPausesAndTheAnswerRowIsEmpty() throws {
         let board = BoardRobot()
         try board.launchOnline(BoardRobot.onlineGame(seat: "black"))
         board.expectStatus("White to move.")
-        XCTAssertFalse(board.resign.isEnabled)
+        XCTAssertTrue(board.resign.isEnabled)
+        XCTAssertFalse(board.app.buttons["Offer draw"].isEnabled)
         XCTAssertTrue(board.moreButton.isEnabled)
         XCTAssertFalse(board.app.buttons["Take"].exists)
         XCTAssertFalse(board.app.buttons["Retry"].exists)

@@ -132,6 +132,14 @@ struct ServicePlayer {
                       file: file, line: line)
     }
 
+    /// Waits until the band above says exactly this.
+    func waitStatus(_ text: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
+        let found = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text),
+                                                                   object: status)], timeout: timeout) == .completed
+        XCTAssertTrue(found, "Expected the band to say \"\(text)\"; it says \"\(status.exists ? status.label : "nothing")\"",
+                      file: file, line: line)
+    }
+
     /// Waits for a side's turn as this phone says it: Your move on this phone's own turn, "{side} to move" otherwise.
     func waitTurn(_ side: String, own: String, file: StaticString = #filePath, line: UInt = #line) {
         waitStatus(containing: side == own ? "Your move" : "\(side) to move", file: file, line: line)

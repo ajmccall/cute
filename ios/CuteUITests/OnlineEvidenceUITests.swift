@@ -138,7 +138,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         try board.launchOnline(game)
         board.expectStatus("White to move. Check.")
         board.expectCube("Doubling cube at 1, free.")
-        XCTAssertFalse(board.cube.isEnabled); XCTAssertFalse(board.resign.isEnabled)
+        XCTAssertFalse(board.cube.isEnabled); XCTAssertTrue(board.resign.isEnabled)
         try board.auditAccessibility()
     }
 

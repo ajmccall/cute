@@ -48,22 +48,17 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         try board.auditAccessibility()
     }
 
-    @MainActor func testAFingerDownOnResignWhenYourTurnArrivesDoesNotResignWhenItLifts() throws {
+    @MainActor func testAFingerDownOnResignWhenTheOpponentTakesDoesNotResignWhenItLifts() throws {
         let board = BoardRobot()
-        let yourTurn = try BoardRobot.onlineGame([
-            "revision": 3, "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
-        ])
-        try board.launchOnline(BoardRobot.onlineGame([
-            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
-            "legalMoves": [[String: String]](),
-        ]), poll: yourTurn)
-        board.expectStatus("Black to move.")
+        try board.launchOnline(BoardRobot.onlineGame(Self.offeredByWhite),
+                               poll: BoardRobot.onlineGame(["revision": 3, "stake": 2, "nextDoubler": "black"]))
+        board.expectStatus("Waiting for Black. You doubled to 2.")
         board.reveal([board.resign])
         XCTAssertFalse(board.resign.isEnabled)
-        // The finger rests on the paused Resign while Black's move arrives and Resign goes live under it.
+        // The finger rests on the paused Resign while Black's take arrives and Resign goes live under it.
         try Fingers.play([Fingers.Touch(point: Fingers.centre(of: board.resign), up: 5)])
 
-        board.expectStatus("Your move.")
+        board.expectStatus("Your move. Black took 2.")
         XCTAssertTrue(board.resign.isEnabled)
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(board.confirmation.exists, "lifting the finger asked to resign")

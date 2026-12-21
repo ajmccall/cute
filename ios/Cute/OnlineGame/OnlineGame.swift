@@ -89,8 +89,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// Never while this seat's own draw offer is open (online-game#C35, C72), nor once a pawn is being promoted.
     var canOfferDouble: Bool {
-        guard canMove, promotionChoices.isEmpty, let game = reply?.game, !game.isAtMaximumStake, game.pendingDraw?.offerer != game.seat
-        else { return false }
+        guard canMove, promotionChoices.isEmpty, let game = reply?.game, !game.isAtMaximumStake,
+              game.pendingDraw?.offerer != game.seat else { return false }
         return game.nextDoubler == nil || game.nextDoubler == game.seat
     }
 
@@ -219,8 +219,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     private func submitDisplayedAction(_ kind: String, game: OnlineSnapshot) async {
         await waitForRefresh()
-        // If a poll overtook the tap, report a rejected action instead of applying it to
-        // a different board. These game actions are tied to the displayed revision.
+        // If a poll overtook the tap, report a rejected action instead of applying it to a different board. These
+        // game actions are tied to the displayed revision.
         guard connection == .current else { return }
         guard reply?.game.revision == game.revision, reply?.game.id == game.id else {
             actionRejected = true

@@ -2,7 +2,7 @@ import XCTest
 
 /// Online draw offers while play goes on (online-game#C51 to C58, C72 and C73): the offer on each phone before and
 /// after the offerer moves, each way of declining, and the ways an offer closes without one. Driven through the real
-/// screens with the contract's snapshots.
+/// screens with the contract's snapshots; `OnlineDrawScreensUITests` compares the screens with the design.
 final class OnlineDrawUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -21,11 +21,12 @@ final class OnlineDrawUITests: XCTestCase {
         XCTAssertTrue(offerDraw.isEnabled)
         offerDraw.tap()
 
-        board.expectStatus("Your move. You offered a draw.")
+        board.expectStatus("Your move. You offered a draw. It stands until Black answers or moves.")
         XCTAssertFalse(board.confirmation.exists, "Offering asks nothing first")
         XCTAssertFalse(board.app.buttons["Accept draw"].exists, "Only the recipient answers")
         XCTAssertFalse(board.app.buttons["Decline draw"].exists)
-        XCTAssertFalse(offerDraw.isEnabled, "One offer a turn")
+        XCTAssertFalse(offerDraw.exists, "The paused action says the offer is open")
+        XCTAssertFalse(board.app.buttons["Draw offered"].isEnabled)
         XCTAssertFalse(board.cube.isEnabled, "The offerer can't double until the offer closes")
         XCTAssertTrue(board.resign.isEnabled)
         XCTAssertTrue(board.moreButton.isEnabled)
@@ -37,13 +38,13 @@ final class OnlineDrawUITests: XCTestCase {
         board.expectValue(of: "g1", "Selected")
         board.expectLegalDestinations(["f3", "h3"])
         board.tap("f3")
-        board.expectStatus("Black to move. You offered a draw.")
+        board.expectStatus("Black to move. You offered a draw. If Black moves instead, that declines it.")
         XCTAssertFalse(board.confirmation.exists, "The move is played at once")
         board.expectSquare("f3", "f3, White knight")
         board.expectSquare("g1", "g1, Empty")
         board.expectLabel(of: board.tag("black"), "To move", "their tag")
         board.expectAnnouncedOnce("Black to move.")
-        XCTAssertEqual(board.announcements.filter { $0.contains("offered a draw") }, ["Your move. You offered a draw."],
+        XCTAssertEqual(board.announcements.filter { $0.contains("offered a draw") }, ["Your move. You offered a draw. It stands until Black answers or moves."],
                        "The offer isn't announced again when the turn changes")
         try board.auditAccessibility()
         board.attachScreenshot(named: "online-game-C52-C72-offerer-after-moving", to: self)
@@ -54,13 +55,13 @@ final class OnlineDrawUITests: XCTestCase {
         let moved = try BoardRobot.onlineFixtureGame("draw-offer-moved", ["revision": 4, "pendingDraw": NSNull()])
         try launch(board, BoardRobot.onlineFixtureGame("draw-offered"), actions: ["move": moved],
                    poll: Self.declinedBeforeMoving(), afterLookups: 5)
-        board.expectStatus("Your move. You offered a draw.")
+        board.expectStatus("Your move. You offered a draw. It stands until Black answers or moves.")
         board.tap("g1")
         board.expectValue(of: "g1", "Selected")
-        board.expectStatus("Your move. Draw declined.")
+        board.expectStatus("Your move. Draw declined. You can offer again on your next turn.")
         board.expectValue(of: "g1", "Selected")
         board.expectValue(of: "f3", "Legal destination")
-        board.expectAnnouncedOnce("Your move. Draw declined.")
+        board.expectAnnouncedOnce("Your move. Draw declined. You can offer again on your next turn.")
         XCTAssertFalse(board.app.buttons["Offer draw"].isEnabled, "Only on a later turn of theirs")
         XCTAssertTrue(board.cube.isEnabled, "They may double again")
         try board.auditAccessibility()
@@ -77,15 +78,16 @@ final class OnlineDrawUITests: XCTestCase {
         ]) { $1 })
         try launch(board, BoardRobot.onlineFixtureGame("draw-offered", Self.whitePromotes), actions: ["move": promoted],
                    poll: Self.declinedBeforeMoving(Self.whitePromotes), afterLookups: 5)
-        board.expectStatus("Your move. You offered a draw.")
+        board.expectStatus("Your move. You offered a draw. It stands until Black answers or moves.")
         board.tap("a7", "a8")
         board.expectStatus("Promote pawn.")
         board.attachScreenshot(named: "online-game-C55-offerer-promotion-with-offer-open", to: self)
         // The decline arrives behind the choice, which stays open.
-        Thread.sleep(forTimeInterval: 8)
+        XCTAssertFalse(board.app.buttons["Draw offered"].isEnabled)
+        XCTAssertTrue(board.app.buttons["Offer draw"].waitForExistence(timeout: 20), "the offer has closed")
         board.expectStatus("Promote pawn.")
         let knight = board.app.descendants(matching: .any)["promotion"].buttons["Knight"]
-        XCTAssertTrue(knight.isHittable)
+        XCTAssertTrue(knight.waitForExistence(timeout: BoardRobot.settleTimeout))
         knight.tap()
         board.expectStatus("Black to move.")
         board.expectSquare("a8", "a8, White knight")
@@ -98,14 +100,14 @@ final class OnlineDrawUITests: XCTestCase {
             "legalMoves": [["from": "b1", "to": "c3"], ["from": "b1", "to": "d2"], ["from": "c1", "to": "d2"]],
         ]
         try board.launchOnline(BoardRobot.onlineFixtureGame("draw-offered", offererChecked))
-        board.expectStatus("Your move. Check. You offered a draw.")
+        board.expectStatus("Your move. Check. You offered a draw. It stands until Black answers or moves.")
         XCTAssertTrue(board.app.staticTexts["Check · You offered a draw"].exists)
         board.expectValue(of: "e1", "In check")
         try board.auditAccessibility()
         board.attachScreenshot(named: "online-game-C52-offerer-in-check", to: self)
 
         try board.launchOnline(Self.declinedBeforeMoving(offererChecked))
-        board.expectStatus("Your move. Check. Draw declined.")
+        board.expectStatus("Your move. Check. Draw declined. You can offer again on your next turn.")
         XCTAssertTrue(board.app.staticTexts["Check · Draw declined."].exists)
         try board.auditAccessibility()
         board.attachScreenshot(named: "online-game-C55-declined-in-check", to: self)
@@ -114,7 +116,7 @@ final class OnlineDrawUITests: XCTestCase {
             "fen": "rnbqkbnr/ppp2ppp/3p4/1B2p3/4P3/2N5/PPPP1PPP/R1BQK1NR b KQkq - 1 3", "inCheck": true,
             "legalMoves": [["from": "c7", "to": "c6"], ["from": "b8", "to": "c6"], ["from": "c8", "to": "d7"]],
         ]))
-        board.expectStatus("White offered a draw. Your move. Check.")
+        board.expectStatus("White offered a draw. Your move. Check. Or play on: a move or a double declines it.")
         XCTAssertTrue(board.app.staticTexts["Your move · Check"].exists)
         board.expectValue(of: "e8", "In check")
         XCTAssertTrue(board.app.buttons["Accept draw"].isEnabled)
@@ -136,7 +138,8 @@ final class OnlineDrawUITests: XCTestCase {
         board.reveal([take])
         take.tap()
         board.expectStatus("Black to move. You took 2.")
-        board.expectStatus("Your move. Draw declined.")
+        expectation(for: NSPredicate(format: "label == %@", "Your move. Draw declined."), evaluatedWith: board.app.staticTexts["status"])
+        waitForExpectations(timeout: 30)
         XCTAssertTrue(board.app.buttons["Offer draw"].isEnabled, "They may offer again on a later turn")
         board.attachScreenshot(named: "online-game-C55-declined-after-the-take", to: self)
     }
@@ -145,7 +148,7 @@ final class OnlineDrawUITests: XCTestCase {
         let board = BoardRobot()
         try launch(board, BoardRobot.onlineFixtureGame("draw-offered"),
                    actions: ["move": BoardRobot.onlineFixtureGame("draw-closed-by-automatic")])
-        board.expectStatus("Your move. You offered a draw.")
+        board.expectStatus("Your move. You offered a draw. It stands until Black answers or moves.")
         board.tap("g1", "f3")
         board.expectStatus("Your choice is private. Automatic double. If only one of you continues, they win 1 point.")
         XCTAssertTrue(board.app.buttons["Continue"].exists && board.app.buttons["Stop"].exists)
@@ -160,7 +163,7 @@ final class OnlineDrawUITests: XCTestCase {
         let board = BoardRobot()
         try launch(board, BoardRobot.onlineFixtureGame("draw-recipient-read"),
                    poll: BoardRobot.onlineFixtureGame("draw-recipient-read-after-move"), afterLookups: 6)
-        board.expectStatus("White offered a draw. White to move.")
+        board.expectStatus("White offered a draw. White to move. Answer now, or wait for your move.")
         let accept = board.app.buttons["Accept draw"], decline = board.app.buttons["Decline draw"]
         XCTAssertEqual(accept.value as? String, "Draw: half a point each")
         XCTAssertEqual(decline.value as? String, "Play on")
@@ -168,12 +171,13 @@ final class OnlineDrawUITests: XCTestCase {
         XCTAssertTrue(accept.isEnabled && decline.isEnabled)
         XCTAssertFalse(board.app.buttons["Offer draw"].isEnabled)
         XCTAssertFalse(board.cube.isEnabled)
+        XCTAssertTrue(board.resign.isEnabled, "On the opponent's turn too")
         board.expectLabel(of: board.tag("white"), "To move", "their tag")
         board.tap("e7")
         XCTAssertNotEqual(board.square("e7").value as? String, "Selected", "Not their turn")
         board.attachScreenshot(named: "online-game-C52-recipient-before-the-offerer-moves", to: self)
 
-        board.expectStatus("White offered a draw. Your move.")
+        board.expectStatus("White offered a draw. Your move. Or play on: a move or a double declines it.")
         board.expectSquare("f3", "f3, White knight")
         XCTAssertTrue(accept.isEnabled && decline.isEnabled)
         XCTAssertTrue(board.cube.isEnabled)
@@ -183,8 +187,9 @@ final class OnlineDrawUITests: XCTestCase {
         board.expectValue(of: "e7", "Selected")
         board.expectAnnouncedOnce("Your move.")
         XCTAssertEqual(board.announcements.filter { $0.contains("offered a draw") },
-                       ["White offered a draw. White to move. Accept draw: draw: half a point each. "
-                        + "Decline draw: play on."], "A new offer is announced once, with its choices")
+                       ["White offered a draw. White to move. Accept draw: half a point each. "
+                        + "Decline draw: play on. A move or a double also declines it."],
+                       "A new offer is announced once, with its choices")
         try board.auditAccessibility()
         board.attachScreenshot(named: "online-game-C52-C72-recipient-after-the-offerer-moves", to: self)
     }
@@ -193,7 +198,7 @@ final class OnlineDrawUITests: XCTestCase {
         let board = BoardRobot()
         try launch(board, BoardRobot.onlineFixtureGame("draw-recipient-read-after-move"),
                    actions: ["acceptDraw": BoardRobot.onlineFixtureGame("draw-accepted")])
-        board.expectStatus("White offered a draw. Your move.")
+        board.expectStatus("White offered a draw. Your move. Or play on: a move or a double declines it.")
         let accept = board.app.buttons["Accept draw"]
         board.reveal([accept, board.app.buttons["Decline draw"]])
         accept.tap()
@@ -240,7 +245,7 @@ final class OnlineDrawUITests: XCTestCase {
                 "move": BoardRobot.onlineFixtureGame("draw-declined-by-move"),
                 "offerDouble": BoardRobot.onlineFixtureGame("draw-declined-by-double"),
             ])
-            board.expectStatus("White offered a draw. Your move.")
+            board.expectStatus("White offered a draw. Your move. Or play on: a move or a double declines it.")
             return board
         }
         let declining = try open()
@@ -272,10 +277,10 @@ final class OnlineDrawUITests: XCTestCase {
         let board = BoardRobot()
         try launch(board, BoardRobot.onlineFixtureGame("draw-recipient-read-after-move", promotion),
                    actions: ["move": promoted])
-        board.expectStatus("White offered a draw. Your move.")
+        board.expectStatus("White offered a draw. Your move. Or play on: a move or a double declines it.")
         let accept = board.app.buttons["Accept draw"], decline = board.app.buttons["Decline draw"]
         board.tap("b2", "a1")
-        board.expectStatus("Promote pawn.")
+        board.expectStatus("Promote pawn. Choosing a piece declines the draw.")
         let cancel = board.app.buttons["Cancel: keep the pawn on b2"]
         XCTAssertTrue(cancel.waitForExistence(timeout: BoardRobot.settleTimeout))
         XCTAssertFalse(accept.exists)
@@ -283,7 +288,7 @@ final class OnlineDrawUITests: XCTestCase {
         try board.auditAccessibility()
         board.attachScreenshot(named: "online-game-C36-recipient-promotion-with-offer-open", to: self)
         cancel.tap()
-        board.expectStatus("White offered a draw. Your move.")
+        board.expectStatus("White offered a draw. Your move. Or play on: a move or a double declines it.")
         XCTAssertTrue(accept.isEnabled && decline.isEnabled)
         board.expectSquare("b2", "b2, Black pawn")
         XCTAssertEqual(board.announcements.filter { $0.contains("offered a draw") }.count, 1)
@@ -321,7 +326,7 @@ final class OnlineDrawUITests: XCTestCase {
         let board = BoardRobot()
         try launch(board, BoardRobot.onlineFixtureGame("draw-recipient-read"),
                    actions: ["leaveMatch": BoardRobot.onlineFixtureGame("draw-concession")])
-        board.expectStatus("White offered a draw. White to move.")
+        board.expectStatus("White offered a draw. White to move. Answer now, or wait for your move.")
         board.reveal([board.moreButton])
         board.moreButton.tap()
         let leave = board.app.buttons["Leave match"]
@@ -330,7 +335,7 @@ final class OnlineDrawUITests: XCTestCase {
         XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
         XCTAssertFalse(board.app.buttons["Accept draw"].isEnabled, "The answers pause while it asks")
         board.keepPlaying()
-        board.expectStatus("White offered a draw. White to move.")
+        board.expectStatus("White offered a draw. White to move. Answer now, or wait for your move.")
         board.moreButton.tap()
         XCTAssertTrue(leave.waitForExistence(timeout: BoardRobot.settleTimeout))
         leave.tap()
@@ -357,10 +362,11 @@ final class OnlineDrawUITests: XCTestCase {
         board.attachScreenshot(named: "online-game-C58-largest-offer-draw", to: self)
 
         let messages: [(String, [String: Any], String)] = [
-            ("offerer-before-moving", try BoardRobot.onlineFixtureGame("draw-offered"), "Your move. You offered a draw."),
+            ("offerer-before-moving", try BoardRobot.onlineFixtureGame("draw-offered"), "Your move. You offered a draw. It stands until Black answers or moves."),
             ("offerer-after-moving", try BoardRobot.onlineFixtureGame("draw-offer-moved"),
-             "Black to move. You offered a draw."),
-            ("declined", try Self.declinedBeforeMoving(), "Your move. Draw declined."),
+             "Black to move. You offered a draw. If Black moves instead, that declines it."),
+            ("declined", try Self.declinedBeforeMoving(),
+             "Your move. Draw declined. You can offer again on your next turn."),
         ]
         for (name, game, says) in messages {
             try board.launchOnline(game)
@@ -371,8 +377,8 @@ final class OnlineDrawUITests: XCTestCase {
         }
 
         for (name, fixture, says) in [
-            ("before-the-offerer-moves", "draw-recipient-read", "White offered a draw. White to move."),
-            ("after-the-offerer-moves", "draw-recipient-read-after-move", "White offered a draw. Your move."),
+            ("before-the-offerer-moves", "draw-recipient-read", "White offered a draw. White to move. Answer now, or wait for your move."),
+            ("after-the-offerer-moves", "draw-recipient-read-after-move", "White offered a draw. Your move. Or play on: a move or a double declines it."),
         ] {
             try board.launchOnline(BoardRobot.onlineFixtureGame(fixture))
             board.expectStatus(says)
