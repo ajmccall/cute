@@ -5,11 +5,13 @@ import androidx.compose.ui.res.stringResource
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.game.Answer
 import md.alasdair.cute.game.BandAboveText
 import md.alasdair.cute.game.Spoken
 import md.alasdair.cute.game.plain
 import md.alasdair.cute.game.points
 import md.alasdair.cute.game.pointsTotal
+import md.alasdair.cute.game.promptText
 import md.alasdair.cute.game.sideName
 
 /*
@@ -30,12 +32,11 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
             is OnlineLine.OnlyOneWins ->
                 reason = plain(stringResource(R.string.automatic_only_one, points(line.stake)))
             is OnlineLine.Reason -> reason = plain(onlineReasonText(line, opponent))
+            is DrawHint -> reason = plain(drawHintText(line, opponent))
             is OnlineLine.Readiness -> underReason += readinessText(line, seat)
             is OnlineLine.Caption -> captions += onlineCaptionText(line)
         }
     }
-    // Under a draw offer the captions say the turn, which changes while the offer stays.
-    val apart = above.headline is OnlineHeadline.DrawOffered
     return BandAboveText(
         eyebrow = when (above.eyebrow) {
             OnlineEyebrow.LastConfirmed -> stringResource(R.string.online_last_confirmed)
@@ -45,11 +46,32 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
         },
         signal = false,
         headline = onlineHeadlineText(above.headline),
-        captions = if (apart) emptyList() else captions,
+        captions = captions,
         reason = reason,
         underReason = underReason,
-        apart = if (apart) captions else emptyList()
+        // Under a draw offer that is the turn, which changes while the offer stays.
+        underApart = above.headline is OnlineHeadline.DrawOffered
     )
+}
+
+/**
+ * How a draw offer to answer is announced, once (`drawOfferedAnnouncement`): the [band] with the
+ * turn as it stands, then each of the [answers], then what else declines it.
+ */
+@Composable
+internal fun drawOfferedText(band: BandAboveText, answers: List<Answer>): String =
+    promptText(band.spokenToCaptions, answers) + " " +
+        stringResource(R.string.online_draw_also_declines)
+
+/** The line under a draw message's caption, naming the [opponent] by colour. */
+@Composable
+private fun drawHintText(hint: DrawHint, opponent: String): String = when (hint) {
+    DrawHint.AnswerOrWait -> stringResource(R.string.online_draw_answer_or_wait)
+    DrawHint.OrPlayOn -> stringResource(R.string.online_draw_or_play_on)
+    DrawHint.StandsUntilAnswer -> stringResource(R.string.online_draw_stands, opponent)
+    DrawHint.MoveDeclines -> stringResource(R.string.online_draw_move_declines, opponent)
+    DrawHint.OfferAgainNextTurn -> stringResource(R.string.online_draw_offer_again)
+    DrawHint.PromotionDeclines -> stringResource(R.string.online_draw_promotion_declines)
 }
 
 /** One caption under the headline, as shown and as read. */
@@ -191,8 +213,11 @@ internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveT
     val drawMessages = listOf(
         DrawNotice.Offered(Side.Black),
         DrawNotice.YouOffered,
-        DrawNotice.Declined
-    ).map { drawAbove(it, OnlineHeadline.ToMove(Side.Black), check = true) }.map {
+        DrawNotice.Declined(canOfferAgain = false)
+    ).flatMap { notice ->
+        listOf(OnlineHeadline.YourMove, OnlineHeadline.ToMove(Side.Black))
+            .map { turn -> drawAbove(notice, turn, check = true) }
+    }.map {
         it.copy(
             lines = listOf(OnlineLine.Rejected) + it.lines +
                 listOf(OnlineLine.Took(Side.Black, 64), OnlineLine.BothContinued)
@@ -254,6 +279,10 @@ internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveT
         ),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
+        OnlineAbove(
+            headline = OnlineHeadline.PromotePawn,
+            lines = listOf(DrawHint.PromotionDeclines)
+        ),
         OnlineAbove(headline = OnlineHeadline.CheckingAction),
         OnlineAbove(headline = OnlineHeadline.Rejected)
     )

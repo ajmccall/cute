@@ -23,13 +23,18 @@ data class OnlineBoardView(
     val cubeAnswers: Boolean,
     val yourTag: StripTag?,
     val opponentTag: StripTag?,
-    /** Whether Resign acts now, as it does under an open draw offer; else it pauses in place. */
+    /**
+     * Whether Resign acts now: on either player's turn while nothing waits, whether or not a
+     * draw offer is open (online-game#C46); otherwise it pauses in place.
+     */
     val resignLive: Boolean,
     /**
      * Offer draw acts only on your turn while nothing waits, no draw offer is open and this
      * turn's offer is unused (online-game#C51); otherwise it pauses in place.
      */
     val offerDrawLive: Boolean = false,
+    /** Whether your own draw offer is open: Offer draw then reads Draw offered (`drawOfferOpen`). */
+    val drawOfferOpen: Boolean = false,
     val answers: OnlineAnswers?,
     val answersLive: Boolean,
     /** Whether a piece of yours can be selected and moved now. */
@@ -79,12 +84,12 @@ data class OnlineBoardView(
             val position = game.position ?: return null
             val current = state.connection == Connection.Current && !confirming
             val playing = game.state == Snapshot.State.Playing
-            val yourTurn = playing && position.sideToMove == seat
             // Whose move it is is said only over a current board: a cached one is not
             // presented as current (online-game, Checking or retry status).
             val turnShown = playing && state.connection == Connection.Current
-            // Your move now: current, your turn, and no promotion choice open.
-            val yourMoveNow = current && yourTurn && promotion == null
+            // Play goes on: current, nothing waits for an answer, and no promotion choice open.
+            val playingNow = current && playing && promotion == null
+            val yourMoveNow = playingNow && position.sideToMove == seat
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
             val mayDouble = yourMoveNow &&
                 !game.atMaximumStake &&
@@ -105,8 +110,9 @@ data class OnlineBoardView(
                 opponentTag = StripTag.ToMove.takeIf {
                     turnShown && position.sideToMove == seat.opponent
                 },
-                resignLive = yourMoveNow,
+                resignLive = playingNow,
                 offerDrawLive = yourMoveNow && game.offerDrawAvailable,
+                drawOfferOpen = playing && game.pendingDraw?.offerer == seat,
                 answers = answers,
                 answersLive = when (answers) {
                     OnlineAnswers.Retry, is OnlineAnswers.CancelPromotion -> true
@@ -175,9 +181,15 @@ data class OnlineBoardView(
                     OnlineAbove(
                         headline = OnlineHeadline.Rejected,
                         lines = game.aboveFor(seat, state).lines
-                            .filterIsInstance<OnlineLine.DrawCaption>()
+                            .filter { it is OnlineLine.DrawCaption || it is DrawHint }
                     )
-                promotion != null -> OnlineAbove(headline = OnlineHeadline.PromotePawn)
+                promotion != null -> OnlineAbove(
+                    headline = OnlineHeadline.PromotePawn,
+                    lines = listOfNotNull(
+                        DrawHint.PromotionDeclines
+                            .takeIf { game.pendingDraw?.responder == seat }
+                    )
+                )
                 rejected -> game.aboveFor(seat, state).let { above ->
                     above.copy(lines = listOf(OnlineLine.Rejected) + above.lines)
                 }
@@ -295,7 +307,8 @@ data class OnlineBoardView(
             return when {
                 offer?.responder == seat -> DrawNotice.Offered(offer.offerer)
                 offer != null -> DrawNotice.YouOffered
-                drawDeclined && took == null -> DrawNotice.Declined
+                drawDeclined && took == null ->
+                    DrawNotice.Declined(canOfferAgain = offerDrawAvailable)
                 else -> null
             }
         }

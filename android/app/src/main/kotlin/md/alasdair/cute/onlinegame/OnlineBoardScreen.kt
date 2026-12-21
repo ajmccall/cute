@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -142,15 +143,15 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val confirmOpen = confirming != null && canConfirm
     val view = if (confirmOpen) unconfirmed.whileConfirming() else unconfirmed
     val above = onlineAboveText(view.above, seat)
-    // A draw offer is read with its answers for as long as it is the headline, even while they
-    // pause, so it is announced once; and focus stays on the board, as play goes on (C58).
-    val drawOffered = view.above.headline is OnlineHeadline.DrawOffered
-    val asked = if (drawOffered) {
-        unconfirmed.answers
-    } else {
-        view.answers.takeUnless { it is OnlineAnswers.Draw }
-    }
-    val prompt = decisionAnswers(asked, actions)?.let { promptText(above, it) }
+    // A draw offer is announced once, even while its answers pause behind a confirmation, then
+    // only what changes under it; and focus stays on the board, as play goes on (C58).
+    val offerText = unconfirmed.answers.takeIf { view.above.headline is OnlineHeadline.DrawOffered }
+        ?.let { decisionAnswers(it, actions) }
+        ?.let { drawOfferedText(above, it) }
+    val announcingOffer = announcesOffer(game.pendingDraw?.offerId, offerText)
+    val prompt = offerText
+        ?: decisionAnswers(view.answers.takeUnless { it is OnlineAnswers.Draw }, actions)
+            ?.let { promptText(above.spoken, it) }
     val targets = remember { CubeTargets() }
     val controls = cubeControls(
         view.cube,
@@ -184,8 +185,9 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         above = GameBandAbove(
             above,
             prompt,
-            promptOf = view.above.takeUnless { drawOffered },
-            templates = onlineAboveTemplates(seat, game.names)
+            promptOf = view.above.takeIf { offerText == null },
+            templates = onlineAboveTemplates(seat, game.names),
+            announced = offerText == null || announcingOffer
         ),
         below = GameBandBelow(
             template = { OnlineBandBelowTemplate() },
@@ -294,6 +296,28 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     }
 }
 
+/**
+ * Whether the draw offer [offerId] is still being announced as [text]: from when it first shows
+ * until the turn changes under it or something else takes its place, and never again after that.
+ * The [text] is null while it isn't the headline.
+ */
+@Composable
+private fun announcesOffer(offerId: String?, text: String?): Boolean {
+    val offer = remember(offerId) { AnnouncedOffer() }
+    val first = offer.text ?: text
+    SideEffect {
+        offer.text = first
+        if (text != first) offer.over = true
+    }
+    return !offer.over && text == first
+}
+
+/** What was announced of one draw offer, and whether that is over. */
+private class AnnouncedOffer {
+    var text: String? = null
+    var over = false
+}
+
 /** The Leave match confirmation (`confirmLeaveMatch`). */
 @Composable
 private fun leaveMatchText() = ConfirmText(
@@ -363,7 +387,7 @@ private fun OnlineBandBelowTemplate() = OnlineBandBelowLayout(
             false,
             listOf(
                 { modifier ->
-                    ActionButton(stringResource(R.string.online_offer_draw), {}, modifier)
+                    ActionButton(stringResource(R.string.online_draw_open), {}, modifier)
                 },
                 { modifier -> ActionButton(stringResource(R.string.resign), {}, modifier) },
                 { modifier -> MoreButton(null, modifier) }
@@ -411,15 +435,19 @@ private fun OnlineBandBelowLayout(
     }
 }
 
-/** The online game actions, in their order (online-game, Interface text: offerDraw). */
+/**
+ * The longest each online game action reads, in their order (online-game, Interface text:
+ * offerDraw), so the layout is the same whether or not a draw offer is open.
+ */
 @Composable
 private fun onlineActionLabels() =
-    listOf(R.string.online_offer_draw, R.string.resign, R.string.more).map { stringResource(it) }
+    listOf(R.string.online_draw_open, R.string.resign, R.string.more).map { stringResource(it) }
 
 /**
- * The actions row (online-game#C36): Offer draw, live only as online-game#C51 allows, Resign,
- * live only on your turn while nothing waits, each otherwise paused in place, and More, always
- * live; as [columns] of full-width buttons at the largest text sizes. Offer draw sends at once.
+ * The actions row (online-game#C36): Offer draw, live only as online-game#C51 allows and reading
+ * Draw offered while your offer is open, Resign, live on either player's turn while nothing
+ * waits, each otherwise paused in place, and More, always live; as [columns] of full-width
+ * buttons at the largest text sizes. Offer draw sends at once.
  * Each becomes a new control whenever it changes, so a touch already on it can't act on it
  * (local-game#C32).
  */
@@ -439,7 +467,13 @@ private fun ActionsRow(
             { buttonModifier ->
                 key(view.offerDrawLive) {
                     ActionButton(
-                        stringResource(R.string.online_offer_draw),
+                        stringResource(
+                            if (view.drawOfferOpen) {
+                                R.string.online_draw_open
+                            } else {
+                                R.string.online_offer_draw
+                            }
+                        ),
                         onOfferDraw,
                         buttonModifier,
                         enabled = view.offerDrawLive,

@@ -35,6 +35,7 @@ import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.DisplaySettings
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
+import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclinedInCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
@@ -165,21 +166,24 @@ class OnlineGameLargeTextTest {
 
         show(theyOfferedDraw())
         board.awaitStatus(
-            "Black offered a draw. Accept draw: draw: half a point each. Decline draw: play on."
+            "Black offered a draw. Black to move. Accept draw: half a point each. " +
+                "Decline draw: play on. A move or a double also declines it."
         )
         assertEquals("nothing moves or scrolls", before, place())
         board.status().assert(readFirst())
-        assertDrawOfferShown("BLACK TO MOVE")
+        assertDrawOfferShown("BLACK TO MOVE", "Answer now, or wait for your move.")
 
         show(theyOfferedDrawThenChecked())
-        rule.onNodeWithTag("status-captions").assertContentDescriptionEquals("Your move. Check.")
-        assertDrawOfferShown("YOUR MOVE · CHECK")
+        rule.onNodeWithTag("status-captions").assertContentDescriptionEquals(
+            "Your move. Check. Or play on: a move or a double declines it."
+        )
+        assertDrawOfferShown("YOUR MOVE · CHECK", "Or play on: a move or a double declines it.")
     }
 
-    private fun assertDrawOfferShown(caption: String) {
+    private fun assertDrawOfferShown(caption: String, hint: String) {
         assertWhollyShown("Black offered a draw.", within = hasAnyAncestor(hasTestTag("status")))
         // Captions are shown in capitals.
-        assertWhollyShown(caption, within = hasAnyAncestor(hasTestTag("status-captions")))
+        assertWhollyShown(caption, hint, within = hasAnyAncestor(hasTestTag("status-captions")))
         assertWhollyShown(
             "Accept draw",
             "Draw: ½ point each",
@@ -194,12 +198,34 @@ class OnlineGameLargeTextTest {
     @Test
     fun c58_onAShortPhone_yourOfferAndItsDeclineAreWhollyShown() {
         launch(youOfferedDraw(), SHORT_PHONE)
-        board.awaitStatus("Your move. You offered a draw.")
-        assertStatusShown("Your move", "YOU OFFERED A DRAW")
+        board.awaitStatus(
+            "Your move. You offered a draw. It stands until Black answers or moves."
+        )
+        assertStatusShown(
+            "Your move",
+            "YOU OFFERED A DRAW",
+            "It stands until Black answers or moves."
+        )
+        assertWhollyShown("Draw offered")
 
         show(youOfferedDrawThenChecked())
-        board.awaitStatus("Black to move. Check. You offered a draw.")
-        assertStatusShown("Black to move", "CHECK · YOU OFFERED A DRAW")
+        board.awaitStatus(
+            "Black to move. Check. You offered a draw. If Black moves instead, that declines it."
+        )
+        assertStatusShown(
+            "Black to move",
+            "CHECK · YOU OFFERED A DRAW",
+            "If Black moves instead, that declines it."
+        )
+
+        show(drawDeclined())
+        board.awaitStatus("Your move. Draw declined. You can offer again on your next turn.")
+        assertStatusShown(
+            "Your move",
+            "DRAW DECLINED.",
+            "You can offer again on your next turn."
+        )
+        assertWhollyShown("Offer draw")
 
         show(drawDeclinedInCheck())
         board.awaitStatus("Your move. Check. Draw declined.")

@@ -228,13 +228,23 @@ class OnlineBoardViewTest {
     }
 
     @Test
-    fun `Resign is live only on your turn while nothing waits`() {
-        assertTrue(viewOf(snapshot(), Side.White).resignLive)
-        assertFalse(viewOf(snapshot(), Side.Black).resignLive)
-        assertFalse(viewOf(offered(), Side.White).resignLive)
-        assertFalse(viewOf(offered(), Side.Black).resignLive)
-        assertFalse(viewOf(snapshot(), Side.White, Connection.ActionPending).resignLive)
-        assertFalse(viewOf(snapshot(), Side.White, Connection.Disconnected).resignLive)
+    fun `Resign is live on either player's turn, and pauses while anything else waits`() {
+        val automatic = snapshot(
+            state = Snapshot.State.AwaitingAutomatic,
+            pendingAutomatic = PendingAutomatic("decision", 1, 2, null)
+        )
+        val resigned = GameResult(Side.White, EndReason.Resignation)
+        for (seat in Side.entries) {
+            assertTrue(viewOf(snapshot(), seat).resignLive)
+            assertTrue(viewOf(whiteOfferedDraw(), seat).resignLive)
+            assertTrue(viewOf(whiteOfferedDraw(position = BLACK_TO_MOVE), seat).resignLive)
+            for (waiting in listOf(offered(), automatic, finished(resigned))) {
+                assertFalse("${waiting.state} $seat", viewOf(waiting, seat).resignLive)
+            }
+            for (connection in Connection.entries - Connection.Current) {
+                assertFalse(viewOf(snapshot(), seat, connection).resignLive)
+            }
+        }
         assertFalse(viewOf(snapshot(), Side.White, promotion = Square.of("a8")).resignLive)
     }
 
@@ -406,7 +416,8 @@ class OnlineBoardViewTest {
                 lines = listOf(
                     OnlineLine.DrawCaption(
                         listOf(OnlineLine.Turn(OnlineHeadline.ToMove(Side.White)))
-                    )
+                    ),
+                    DrawHint.AnswerOrWait
                 )
             ),
             aboveOf(before, Side.Black)
@@ -417,7 +428,8 @@ class OnlineBoardViewTest {
                 lines = listOf(
                     OnlineLine.DrawCaption(
                         listOf(OnlineLine.Turn(OnlineHeadline.YourMove), OnlineLine.Check)
-                    )
+                    ),
+                    DrawHint.OrPlayOn
                 )
             ),
             aboveOf(after, Side.Black)
@@ -436,7 +448,10 @@ class OnlineBoardViewTest {
         assertEquals(
             OnlineAbove(
                 headline = OnlineHeadline.YourMove,
-                lines = listOf(OnlineLine.DrawCaption(listOf(OnlineLine.YouOfferedDraw)))
+                lines = listOf(
+                    OnlineLine.DrawCaption(listOf(OnlineLine.YouOfferedDraw)),
+                    DrawHint.StandsUntilAnswer
+                )
             ),
             aboveOf(whiteOfferedDraw(), Side.White)
         )
@@ -444,7 +459,8 @@ class OnlineBoardViewTest {
             OnlineAbove(
                 headline = OnlineHeadline.ToMove(Side.Black),
                 lines = listOf(
-                    OnlineLine.DrawCaption(listOf(OnlineLine.Check, OnlineLine.YouOfferedDraw))
+                    OnlineLine.DrawCaption(listOf(OnlineLine.Check, OnlineLine.YouOfferedDraw)),
+                    DrawHint.MoveDeclines
                 )
             ),
             aboveOf(whiteOfferedDraw(position = BLACK_TO_MOVE, inCheck = true), Side.White)
@@ -464,6 +480,7 @@ class OnlineBoardViewTest {
         assertEquals(
             listOf(
                 OnlineLine.DrawCaption(listOf(OnlineLine.YouOfferedDraw)),
+                DrawHint.StandsUntilAnswer,
                 OnlineLine.Took(Side.Black, 2)
             ),
             lines(Side.White)
@@ -473,6 +490,7 @@ class OnlineBoardViewTest {
                 OnlineLine.DrawCaption(
                     listOf(OnlineLine.Turn(OnlineHeadline.ToMove(Side.White)))
                 ),
+                DrawHint.AnswerOrWait,
                 OnlineLine.YouTook(2)
             ),
             lines(Side.Black)
@@ -491,15 +509,18 @@ class OnlineBoardViewTest {
             assertTrue(mover.canMove)
             assertTrue(mover.resignLive)
             assertFalse(mover.offerDrawLive)
+            assertEquals(seat == Side.White, mover.drawOfferOpen)
             assertFalse(mover.locked)
             assertEquals(StripTag.YourMove, mover.yourTag)
             val waiting = viewOf(offered, seat.opponent)
             assertFalse(waiting.canMove)
+            assertEquals(seat == Side.Black, waiting.drawOfferOpen)
             assertFalse(waiting.locked)
             assertEquals(StripTag.ToMove, waiting.opponentTag)
         }
         assertEquals(CubeState.Held, viewOf(onMove.getValue(Side.White), Side.White).cube.state)
         assertEquals(CubeState.Live, viewOf(onMove.getValue(Side.Black), Side.Black).cube.state)
+        assertFalse(viewOf(snapshot(), Side.White).drawOfferOpen)
     }
 
     @Test
@@ -508,35 +529,62 @@ class OnlineBoardViewTest {
         val choosing = viewOf(offered, Side.Black, promotion = Square.of("a2"))
 
         assertEquals(OnlineAnswers.CancelPromotion(Square.of("a2")), choosing.answers)
-        assertEquals(OnlineAbove(headline = OnlineHeadline.PromotePawn), choosing.above)
+        assertEquals(
+            OnlineAbove(
+                headline = OnlineHeadline.PromotePawn,
+                lines = listOf(DrawHint.PromotionDeclines)
+            ),
+            choosing.above
+        )
+        assertFalse(choosing.resignLive)
         assertEquals(OnlineAnswers.Draw(1), viewOf(offered, Side.Black).answers)
+        // Your own open offer isn't declined by your move.
+        assertEquals(
+            OnlineAbove(headline = OnlineHeadline.PromotePawn),
+            viewOf(whiteOfferedDraw(), Side.White, promotion = Square.of("a7")).above
+        )
     }
 
     /**
-     * Told on either player's turn until they next move, whatever a new offer's availability
-     * says (online-game#C55).
+     * Told on either player's turn until they next move, with when they can offer again until
+     * they can (online-game#C55).
      */
     @Test
     fun `after a decline the offerer sees that under the turn, with Check first`() {
-        val theirTurn = snapshot().copy(drawDeclined = true, offerDrawAvailable = true)
-        val opponentsTurn = snapshot(position = BLACK_TO_MOVE, inCheck = true)
+        val beforeMoving = snapshot().copy(drawDeclined = true, offerDrawAvailable = false)
+        val afterMoving = snapshot(position = BLACK_TO_MOVE, inCheck = true)
             .copy(drawDeclined = true, offerDrawAvailable = false)
+        val nextTurn = snapshot(inCheck = true)
+            .copy(drawDeclined = true, offerDrawAvailable = true)
 
         assertEquals(
             OnlineAbove(
                 headline = OnlineHeadline.YourMove,
-                lines = listOf(OnlineLine.DrawCaption(listOf(OnlineLine.DrawDeclined)))
+                lines = listOf(
+                    OnlineLine.DrawCaption(listOf(OnlineLine.DrawDeclined)),
+                    DrawHint.OfferAgainNextTurn
+                )
             ),
-            aboveOf(theirTurn, Side.White)
+            aboveOf(beforeMoving, Side.White)
         )
         assertEquals(
             OnlineAbove(
                 headline = OnlineHeadline.ToMove(Side.Black),
                 lines = listOf(
+                    OnlineLine.DrawCaption(listOf(OnlineLine.Check, OnlineLine.DrawDeclined)),
+                    DrawHint.OfferAgainNextTurn
+                )
+            ),
+            aboveOf(afterMoving, Side.White)
+        )
+        assertEquals(
+            OnlineAbove(
+                headline = OnlineHeadline.YourMove,
+                lines = listOf(
                     OnlineLine.DrawCaption(listOf(OnlineLine.Check, OnlineLine.DrawDeclined))
                 )
             ),
-            aboveOf(opponentsTurn, Side.White)
+            aboveOf(nextTurn, Side.White)
         )
         assertEquals(
             OnlineAbove(headline = OnlineHeadline.YourMove),
@@ -554,7 +602,7 @@ class OnlineBoardViewTest {
         )
 
         val taken = snapshot(position = BLACK_TO_MOVE, stake = 2, nextDoubler = Side.White)
-            .copy(drawDeclined = true)
+            .copy(drawDeclined = true, offerDrawAvailable = false)
         assertEquals(
             OnlineAbove(
                 headline = OnlineHeadline.ToMove(Side.Black),
@@ -565,7 +613,10 @@ class OnlineBoardViewTest {
             ).above
         )
         assertEquals(
-            listOf(OnlineLine.DrawCaption(listOf(OnlineLine.DrawDeclined))),
+            listOf(
+                OnlineLine.DrawCaption(listOf(OnlineLine.DrawDeclined)),
+                DrawHint.OfferAgainNextTurn
+            ),
             aboveOf(taken, Side.White).lines
         )
 
@@ -608,7 +659,8 @@ class OnlineBoardViewTest {
                     OnlineLine.Rejected,
                     OnlineLine.DrawCaption(
                         listOf(OnlineLine.Turn(OnlineHeadline.ToMove(Side.White)))
-                    )
+                    ),
+                    DrawHint.AnswerOrWait
                 )
             ),
             rejected(whiteOfferedDraw(), Side.Black)
@@ -616,9 +668,15 @@ class OnlineBoardViewTest {
         assertEquals(
             OnlineAbove(
                 headline = OnlineHeadline.Rejected,
-                lines = listOf(OnlineLine.DrawCaption(listOf(OnlineLine.DrawDeclined)))
+                lines = listOf(
+                    OnlineLine.DrawCaption(listOf(OnlineLine.DrawDeclined)),
+                    DrawHint.OfferAgainNextTurn
+                )
             ),
-            rejected(snapshot().copy(drawDeclined = true), Side.White)
+            rejected(
+                snapshot().copy(drawDeclined = true, offerDrawAvailable = false),
+                Side.White
+            )
         )
     }
 

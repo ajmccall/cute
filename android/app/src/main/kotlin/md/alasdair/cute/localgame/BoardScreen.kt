@@ -193,7 +193,7 @@ private fun PassAndPlayGame(
 ) {
     val bottom = state.bottomSide
     val above = bandAboveText(screen, game)
-    val prompt = decisionAnswers(screen.below, actions)?.let { promptText(above, it) }
+    val prompt = decisionAnswers(screen.below, actions)?.let { promptText(above.spoken, it) }
     val targets = remember { CubeTargets() }
     val cube = screen.cube
     val controls = cube?.takeIf { state.cubeEnabled }?.let {

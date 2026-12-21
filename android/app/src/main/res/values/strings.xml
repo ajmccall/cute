@@ -122,6 +122,19 @@
     <string name="online_play_on">Play on</string>
     <string name="online_draw_declined">Draw declined.</string>
     <string name="online_you_offered_draw">You offered a draw</string>
+    <!-- The line under a draw message: for the recipient on the opponent's turn and on yours,
+         for the offerer before and after they move, and after a decline. -->
+    <string name="online_draw_answer_or_wait">Answer now, or wait for your move.</string>
+    <string name="online_draw_or_play_on">Or play on: a move or a double declines it.</string>
+    <string name="online_draw_stands">It stands until %1$s answers or moves.</string>
+    <string name="online_draw_move_declines">If %1$s moves instead, that declines it.</string>
+    <string name="online_draw_offer_again">You can offer again on your next turn.</string>
+    <!-- Under promotion's headline while the opponent's draw offer is open. -->
+    <string name="online_draw_promotion_declines">Choosing a piece declines the draw.</string>
+    <!-- Offer draw, paused, on the offerer's phone while their offer is open. -->
+    <string name="online_draw_open">Draw offered</string>
+    <!-- Ends the announcement of a draw offer, after its two answers; screen readers only. -->
+    <string name="online_draw_also_declines">A move or a double also declines it.</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
 
@@ -211,6 +224,8 @@
     <string name="game_over">Game over</string>
     <string name="win_points">%1$s wins %2$s</string>
     <string name="draw_each">Draw: %1$s each</string>
+    <!-- Accept draw's consequence as the offer's announcement reads it; screen readers only. -->
+    <string name="online_each">%1$s each</string>
     <!-- A game finished in a save from before the cube, which has no point award. -->
     <string name="win_plain">%1$s wins</string>
     <string name="draw_plain">Draw</string>

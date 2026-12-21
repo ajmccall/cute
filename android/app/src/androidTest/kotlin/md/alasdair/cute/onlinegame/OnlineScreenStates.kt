@@ -188,6 +188,11 @@ internal object OnlineScreenStates {
             .map { Move(Square.of("a7"), Square.of("a8"), it) }
     )
 
+    /** Black's draw offer is open while White can promote on a8. */
+    fun theyOfferedDrawWhilePromoting() = promoting().let {
+        it.copy(game = it.game?.copy(pendingDraw = BLACKS_OFFER, offerDrawAvailable = false))
+    }
+
     const val LONG_WHITE = "Wilhelmina Ashworth"
     const val LONG_BLACK = "Bartholomew Ashworth"
     val MATCH = OnlineMatch("match", MatchScore.TARGET, MatchScore.Zero, null, null)

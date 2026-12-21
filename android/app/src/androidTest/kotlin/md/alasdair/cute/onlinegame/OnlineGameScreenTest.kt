@@ -61,6 +61,7 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawThenChecked
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawWhilePromoting
 import md.alasdair.cute.onlinegame.OnlineScreenStates.wonByConcession
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youAreReady
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youDoubled
@@ -252,6 +253,48 @@ class OnlineGameScreenTest {
         board.confirm()
         rule.runOnIdle { assertEquals(listOf("resign"), calls.toList()) }
         rule.onNodeWithTag("confirmation").assertDoesNotExist()
+    }
+
+    /**
+     * A resignation belongs to its game: what the opponent plays, offers or answers while you
+     * are asked leaves the question open, and confirming then resigns (online-game#C46).
+     */
+    @Test
+    fun c46_theResignConfirmationStaysOpenThroughAMoveAnOfferAndAnAnswer() {
+        launch(theirMove())
+        actionButton("Resign").assertIsEnabled().performClick()
+
+        for (next in listOf(
+            yourMove(),
+            theyOfferedDraw(),
+            theyOfferedDrawThenChecked(),
+            youOfferedDraw(),
+            drawDeclined()
+        ).mapIndexed { index, it -> it.copy(game = it.game?.copy(revision = index + 2L)) }) {
+            show(next)
+            inConfirmation("Resign as White?").assertIsDisplayed()
+        }
+        rule.runOnIdle { assertEquals(emptyList<String>(), calls.toList()) }
+        board.confirm()
+        rule.runOnIdle { assertEquals(listOf("resign"), calls.toList()) }
+    }
+
+    /** A decision to make, or the result, closes the question without resigning (C46). */
+    @Test
+    fun c46_theResignConfirmationClosesForADoubleAnAutomaticDoubleAndTheResult() {
+        launch(theirMove())
+        for (next in listOf(theyDoubled(), automatic(answer = null), declined())) {
+            show(theirMove())
+            actionButton("Resign").assertIsEnabled().performClick()
+            rule.onNodeWithTag("confirmation").assertIsDisplayed()
+
+            show(next)
+            rule.onNodeWithTag("confirmation").assertDoesNotExist()
+            actionButton("Resign").assertIsNotEnabled()
+            show(theirMove())
+            rule.onNodeWithTag("confirmation").assertDoesNotExist()
+        }
+        rule.runOnIdle { assertEquals(emptyList<String>(), calls.toList()) }
     }
 
     @Test
@@ -472,7 +515,7 @@ class OnlineGameScreenTest {
 
     @Test
     fun c32_aTouchHeldOnResignAsItComesLive_doesNotActWhenItLifts_butAFreshTapDoes() {
-        launch(theirMove())
+        launch(youDoubled())
         val held = fingers.now()
 
         fingers.down(0, bounds(actionButton("Resign")).center, held)
@@ -585,6 +628,15 @@ class OnlineGameScreenTest {
         check("a rejected action under a draw offer to answer")
         show(theyOfferedDrawThenChecked())
         check("a draw offer to answer on your turn in check")
+        show(theyOfferedDrawWhilePromoting())
+        board.square("a7").performClick()
+        board.square("a8").performClick()
+        rule.onNodeWithTag("promotion").assertExists()
+        check("promotion with a draw offer to answer")
+        back()
+        rule.waitUntil(BoardHarness.TIMEOUT) {
+            rule.onAllNodes(hasTestTag("promotion")).fetchSemanticsNodes().isEmpty()
+        }
         show(drawDeclined())
         check("your draw offer declined")
         show(drawDeclinedInCheck())

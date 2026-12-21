@@ -227,16 +227,10 @@ class OnlineGameViewModel @AssistedInject constructor(
         submitAction("offerDouble", game)
     }
 
+    /** Resigns the game, on either player's turn: it belongs to the game, not to a position. */
     fun resign() {
-        val current = state.value
-        val game = current.game ?: return
-        val position = game.position ?: return
-        if (!canSubmit(game) ||
-            game.state != Snapshot.State.Playing ||
-            position.sideToMove != current.seat
-        ) {
-            return
-        }
+        val game = state.value.game ?: return
+        if (!canSubmit(game) || game.state != Snapshot.State.Playing) return
         submitAction("resign", game)
     }
 

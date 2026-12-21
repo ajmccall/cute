@@ -110,13 +110,12 @@ class OnlineDrawOffersTest {
     }
 
     @Test
-    fun `the responder on its turn can move, double or resign`() = runTest {
+    fun `the responder on its turn can move or double`() = runTest {
         val e5 = move("e7", "e5")
         val offered = whiteOffered(Side.Black, AFTER_E4, legalMoves = listOf(e5))
         val actions = mapOf<String, (OnlineGameViewModel) -> Unit>(
             "move" to { it.move(e5) },
-            "offerDouble" to { it.offerDouble() },
-            "resign" to { it.resign() }
+            "offerDouble" to { it.offerDouble() }
         )
         for ((kind, act) in actions) {
             act(open(offered))
@@ -126,16 +125,65 @@ class OnlineDrawOffersTest {
     }
 
     @Test
-    fun `the offerer on its turn can resign but not double`() = runTest {
-        val game = open(whiteOffered(Side.White))
-        game.offerDouble()
+    fun `the offerer on its turn can't double`() = runTest {
+        open(whiteOffered(Side.White)).offerDouble()
         advanceUntilIdle()
-        assertEquals(emptyList<String>(), sentKinds())
 
-        game.resign()
-        advanceUntilIdle()
-        assertEquals(listOf("resign"), sentKinds())
+        assertEquals(emptyList<String>(), sentKinds())
     }
+
+    @Test
+    fun `either seat can resign on either player's turn, whether or not an offer is open`() =
+        runTest {
+            for (seat in Side.entries) {
+                val cases = listOf(
+                    playing(seat, offerDrawAvailable = false),
+                    whiteOffered(seat),
+                    whiteOffered(seat, AFTER_E4)
+                )
+                for (case in cases) {
+                    open(case).resign()
+                    advanceUntilIdle()
+                    val sent = phone.service.acts.single().action
+                    assertEquals("resign", sent.kind)
+                    assertEquals("game-1", sent.gameId)
+                }
+            }
+        }
+
+    @Test
+    fun `no one can resign while a double waits or once the game is over`() = runTest {
+        val states = Snapshot.State.entries - Snapshot.State.Playing
+        for (state in states) {
+            for (seat in Side.entries) {
+                open(reply(seat, state)).resign()
+                advanceUntilIdle()
+                assertEquals("$state $seat", emptyList<String>(), sentKinds())
+            }
+        }
+    }
+
+    /** A double committed first: it is there to answer, and nothing was resigned (C46). */
+    @Test
+    fun `a resignation that arrives after a double is said as not applied, over the double`() =
+        runTest {
+            val game = open(playing(Side.Black, offerDrawAvailable = false))
+            val doubled = reply(
+                Side.Black,
+                Snapshot.State.AwaitingDouble,
+                REVISION + 1,
+                pendingDouble = PendingDouble(Side.White, Side.Black)
+            )
+            phone.service.actAnswer = { ServiceReply.Error(422, "actionNotAllowed") }
+            phone.service.lookupAnswer = { _, _ -> doubled }
+
+            game.resign()
+            advanceUntilIdle()
+
+            assertTrue(game.uiState.value.actionRejected)
+            assertEquals(doubled.game, game.uiState.value.game)
+            assertNull(phone.actions.saved)
+        }
 
     @Test
     fun `out of turn an open offer allows neither seat a move or a double`() = runTest {
