@@ -7,7 +7,8 @@
 # The whole suite builds once, runs every test target but <Name>UITests one at
 # a time, runs <Name>UITests in parallel on clones of the simulator, then reruns
 # each failing UI class one at a time: a UI failure counts unless the rerun
-# passes it. <Name> is the one .xcodeproj in ios/, and its scheme.
+# passes it. <Name> is the one .xcodeproj in ios/ or a folder in it, and its
+# scheme.
 #
 #   IOS_TEST_WORKERS    clones the UI tests run on (default 3)
 #   IOS_TEST_ALLOWANCE  seconds one test may take (default 600)
@@ -24,9 +25,9 @@ allowance="${IOS_TEST_ALLOWANCE:-600}"
 
 root="$(git rev-parse --show-toplevel)"
 shopt -s nullglob
-projects=("$root"/ios/*.xcodeproj)
+projects=("$root"/ios/*.xcodeproj "$root"/ios/*/*.xcodeproj)
 if [ ${#projects[@]} -ne 1 ]; then
-    echo "scripts/ios-test: expected one .xcodeproj in ios/, found ${#projects[@]}" >&2
+    echo "scripts/ios-test: expected one .xcodeproj in ios/ or a folder in it, found ${#projects[@]}" >&2
     exit 1
 fi
 name="$(basename "${projects[0]}" .xcodeproj)"
