@@ -13,7 +13,7 @@ A contest between two players whose points accumulate across **Games** until one
 _Avoid_: Game (when referring to the whole match)
 
 **Target**:
-The points total that ends a match once a player reaches it or goes past it: 15.
+The points total that ends a **Match** once a player reaches it or goes past it. Both players play to the same target throughout the match.
 _Avoid_: Goal, match length
 
 **Match score**:
