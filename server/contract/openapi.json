@@ -423,7 +423,7 @@
             }
           },
           "409": {
-            "description": "activeGame",
+            "description": "activeGame or joinIdReused",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1744,10 +1744,21 @@
           "joinId": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "target": {
+            "type": "integer",
+            "enum": [
+              15,
+              7,
+              3,
+              1
+            ],
+            "description": "Chosen match target in whole points. Required on a fresh join and on an exact retry, which must repeat the original target."
           }
         },
         "required": [
-          "joinId"
+          "joinId",
+          "target"
         ]
       },
       "CancelWaiting": {
@@ -1774,6 +1785,7 @@
               "invalidCredential",
               "staleRevision",
               "actionIdReused",
+              "joinIdReused",
               "gameRemoved",
               "actionNotAllowed",
               "tryLater",
@@ -1801,8 +1813,13 @@
           },
           "target": {
             "type": "integer",
-            "const": 15,
-            "description": "Target in whole points."
+            "enum": [
+              15,
+              7,
+              3,
+              1
+            ],
+            "description": "Target in whole points, fixed when the match was created and shared by both Players for every game in the match."
           },
           "scoreHalfPoints": {
             "type": "object",

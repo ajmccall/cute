@@ -133,7 +133,7 @@ test('a confirmed name gates game lookup, joining, cancelling and actions', asyn
     const unnamed = await signIn(app, google, { sub: 'gated' });
     const checks = [
       app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(unnamed.token) }),
-      app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(unnamed.token), payload: { joinId: randomUUID() } }),
+      app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(unnamed.token), payload: { joinId: randomUUID(), target: 15 } }),
       app.inject({ method: 'POST', url: '/v1/me/cancel-waiting', headers: auth(unnamed.token), payload: { cancelId: randomUUID() } }),
       app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(unnamed.token), payload: { actionId: randomUUID(), gameId: randomUUID(), expectedRevision: 0, kind: 'resign' } }),
     ];

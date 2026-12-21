@@ -113,6 +113,30 @@ async function whiteWaitingContext(): Promise<Context> {
   }
   throw new Error('could not create a white-seated waiting game');
 }
+async function sevenWaitingContext(): Promise<Context> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const ctx = await context();
+    const cara = await namedPlayer(ctx.app, ctx.google, 'Cara', { sub: 'fixture-cara' });
+    const dan = await namedPlayer(ctx.app, ctx.google, 'Dan', { sub: 'fixture-dan' });
+    ctx.tokens = { seven: cara.token, other: dan.token };
+    const joined = await joinGame(ctx.app, cara.token, '00000000-0000-4000-8000-000000000005', 7);
+    if (joined.status === 200 && joined.body.seat === 'white') return ctx;
+    await ctx.close();
+  }
+  throw new Error('could not create a white-seated target-seven waiting game');
+}
+async function onePointWhiteWaitingContext(): Promise<Context> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const ctx = await context();
+    const ada = await namedPlayer(ctx.app, ctx.google, 'Ada', { sub: 'fixture-ada' });
+    const grace = await namedPlayer(ctx.app, ctx.google, 'Grace', { sub: 'fixture-grace' });
+    ctx.tokens = { white: ada.token, black: grace.token };
+    const joined = await joinGame(ctx.app, ada.token, '00000000-0000-4000-8000-000000000009', 1);
+    if (joined.status === 200 && joined.body.seat === 'white') return ctx;
+    await ctx.close();
+  }
+  throw new Error('could not create a white-seated target-one waiting game');
+}
 async function matchedWhiteContext(): Promise<Context> {
   for (let attempt = 0; attempt < 40; attempt++) {
     const ctx = await context();
@@ -161,7 +185,7 @@ test('join, lookup, cancel and game-action fixtures match the live API', async (
   try {
     // join-waiting was exercised while constructing the deterministic white-seated waiting game.
     const spec = fixture('join-waiting');
-    const joined = await ctx.app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(ctx.tokens.white), payload: { joinId: '00000000-0000-4000-8000-000000000001' } });
+    const joined = await ctx.app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(ctx.tokens.white), payload: { joinId: '00000000-0000-4000-8000-000000000001', target: 15 } });
     assert.equal(joined.statusCode, spec.status);
     // The exact retry replays the original waiting response.
     const normalized = normalize(joined.json(), ctx.live);
@@ -210,6 +234,24 @@ test('draw concession fixture matches the live API after an open offer and priva
   const ctx = await matchedWhiteContext();
   try {
     for (const name of ['draw-offered', 'draw-queued', 'draw-concession']) {
+      await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+    }
+  } finally { await ctx.close(); }
+});
+
+test('target-seven matchmaking, changed-target retries and invalid-target fixtures match the live API', async () => {
+  const ctx = await sevenWaitingContext();
+  try {
+    for (const name of ['join-seven-waiting', 'join-changed-target', 'join-unsupported-target', 'join-missing-target', 'join-seven-retry', 'join-seven-matched']) {
+      await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+    }
+  } finally { await ctx.close(); }
+});
+
+test('a one-point match completion fixture matches the live API', async () => {
+  const ctx = await onePointWhiteWaitingContext();
+  try {
+    for (const name of ['join-one-waiting', 'join-one-matched', 'resign-one-point-match-over']) {
       await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
     }
   } finally { await ctx.close(); }

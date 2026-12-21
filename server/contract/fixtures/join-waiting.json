@@ -1,11 +1,12 @@
 {
-  "description": "With no eligible waiting game, Join creates a waiting game with a randomly chosen seat, standard opening, stake one and the joining Player’s captured name. The open Seat reveals no prospective opponent.",
+  "description": "With no eligible waiting game at the chosen target, Join creates a waiting game at 15 points with a randomly chosen seat, standard opening, stake one and the joining Player’s captured name. The open Seat reveals no prospective opponent.",
   "request": {
     "method": "POST",
     "path": "/v1/me/joins",
     "seat": "white",
     "body": {
-      "joinId": "00000000-0000-4000-8000-000000000001"
+      "joinId": "00000000-0000-4000-8000-000000000001",
+      "target": 15
     }
   },
   "status": 200,

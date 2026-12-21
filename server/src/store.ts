@@ -7,7 +7,8 @@ import type { GoogleClaims } from './google.js';
 import { parseName, suggestedName } from './name.js';
 
 export type Color = 'white' | 'black';
-export const matchTarget = 15;
+export const targets = [15, 7, 3, 1] as const;
+export type Target = typeof targets[number];
 export const opposite = (color: Color): Color => color === 'white' ? 'black' : 'white';
 export type GameResult = { winner: Color | null; reason: 'checkmate' | 'stalemate' | 'insufficientMaterial' | 'resignation' | 'doubleDeclined' | 'opponentStopped' | 'bothStopped' | 'agreedDraw'; awardHalfPoints: Record<Color, number> };
 type MatchResult = { winner: Color | null; reason: 'targetReached' | 'concession' };
@@ -35,6 +36,7 @@ export type State = {
   milestones: Milestones;
   match: {
     id: string;
+    target: Target;
     swapped: boolean;
     names: Record<Color, string | null>;
     scoreHalfPoints: Record<Color, number>;
@@ -65,6 +67,7 @@ export const pieces: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bish
 export type ErrorCode =
   | 'invalidCredential'
   | 'actionIdReused'
+  | 'joinIdReused'
   | 'activeGame'
   | 'staleRevision'
   | 'gameRemoved'
@@ -84,17 +87,17 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA busy_timeout=5000;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version !== 0 && version.user_version !== 5) { this.db.close(); throw new Error('Unsupported database version'); }
+    if (version.user_version !== 0 && version.user_version !== 6) { this.db.close(); throw new Error('Unsupported database version'); }
     this.db.exec('PRAGMA journal_mode=WAL;');
     if (version.user_version === 0) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentMatch TEXT);
       CREATE TABLE matches (id TEXT PRIMARY KEY, firstWhitePlayer TEXT, firstBlackPlayer TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE matchmaking (matchId TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, reason TEXT);
-      CREATE TABLE joins (player TEXT NOT NULL, joinId TEXT NOT NULL, matchId TEXT NOT NULL, PRIMARY KEY(player, joinId));
+      CREATE TABLE matchmaking (matchId TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, target INTEGER NOT NULL, reason TEXT);
+      CREATE TABLE joins (player TEXT NOT NULL, joinId TEXT NOT NULL, matchId TEXT NOT NULL, target INTEGER NOT NULL, PRIMARY KEY(player, joinId));
       CREATE TABLE cancellations (player TEXT NOT NULL, cancelId TEXT NOT NULL, matchId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(player, cancelId));
       CREATE TABLE receipts (player TEXT NOT NULL, actionId TEXT NOT NULL, matchId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(player, actionId));
       CREATE TABLE exchanges (nonce TEXT PRIMARY KEY, subject TEXT NOT NULL, idTokenHash TEXT NOT NULL, response TEXT NOT NULL);
-      PRAGMA user_version=5; COMMIT;`);
+      PRAGMA user_version=6; COMMIT;`);
   }
   private transaction<T>(f: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
@@ -204,25 +207,26 @@ export class Store {
     });
   }
 
-  join(token: string, joinId: string) {
+  join(token: string, joinId: string, target: Target) {
     return this.transaction(() => {
       this.expire();
       const player = this.playerForToken(token);
       if (!player) return failure('invalidCredential');
       if (player.name === null) return failure('actionNotAllowed');
-      const receipt = this.db.prepare('SELECT matchId FROM joins WHERE player=? AND joinId=?').get(player.id, joinId) as
-        { matchId: string } | undefined;
+      const receipt = this.db.prepare('SELECT matchId, target FROM joins WHERE player=? AND joinId=?').get(player.id, joinId) as
+        { matchId: string; target: number } | undefined;
       if (receipt) {
         const row = this.getMatch(receipt.matchId)!;
         if (row.removed) return failure(this.removal(row.id));
+        if (receipt.target !== target) return failure('joinIdReused');
         const game = this.matchView(row, player);
         return { seat: game.seat, game };
       }
       const current = player.currentMatch && this.getMatch(player.currentMatch);
       if (current && !current.removed && parse(current).state !== 'matchOver') return failure('activeGame');
       const waiting = this.db.prepare(`SELECT matches.* FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
-        WHERE matches.removed=0 AND matchmaking.deadline>? AND ((matches.firstWhitePlayer IS NULL) <> (matches.firstBlackPlayer IS NULL))
-        ORDER BY matchmaking.created, matches.rowid LIMIT 1`).get(this.now()) as MatchRow | undefined;
+        WHERE matches.removed=0 AND matchmaking.deadline>? AND matchmaking.target=? AND ((matches.firstWhitePlayer IS NULL) <> (matches.firstBlackPlayer IS NULL))
+        ORDER BY matchmaking.created, matches.rowid LIMIT 1`).get(this.now(), target) as MatchRow | undefined;
       let seat: Color, game: State;
       if (waiting) {
         seat = waiting.firstWhitePlayer === null ? 'white' : 'black';
@@ -236,14 +240,14 @@ export class Store {
         names[seat] = player.name;
         game = {
           ...freshGame(), revision: 0, state: 'waiting',
-          match: { id, swapped: false, names, scoreHalfPoints: { white: 0, black: 0 }, ready: null, result: null },
+          match: { id, target, swapped: false, names, scoreHalfPoints: { white: 0, black: 0 }, ready: null, result: null },
         };
         this.db.prepare('INSERT INTO matches (id,firstWhitePlayer,firstBlackPlayer,data,removed) VALUES (?,?,?,?,0)')
           .run(id, seat === 'white' ? player.id : null, seat === 'black' ? player.id : null, JSON.stringify(game));
-        this.db.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator) VALUES (?,?,?,?)')
-          .run(id, this.now(), this.now() + 86400000, seat);
+        this.db.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator,target) VALUES (?,?,?,?,?)')
+          .run(id, this.now(), this.now() + 86400000, seat, target);
       }
-      this.db.prepare('INSERT INTO joins (player,joinId,matchId) VALUES (?,?,?)').run(player.id, joinId, game.match.id);
+      this.db.prepare('INSERT INTO joins (player,joinId,matchId,target) VALUES (?,?,?,?)').run(player.id, joinId, game.match.id, target);
       this.setCurrentMatch(player.id, game.match.id);
       return { seat, game: snapshot(game, seat) };
     });
@@ -332,13 +336,13 @@ function snapshot(g: State, seat: Color) {
     ? chess.moves({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: pieces[m.promotion] } : {}) })) : [];
   const queuedMove = g.pendingDraw?.offerer === seat ? g.queuedMove ?? null : null;
   const bySeat = <T>(values: Record<Color, T>): Record<Color, T> => ({ white: values[matchColor(g, 'white')], black: values[matchColor(g, 'black')] });
-  const { id, scoreHalfPoints, ready, result } = g.match;
+  const { id, target, scoreHalfPoints, ready, result } = g.match;
   return {
     id: g.id, revision: g.revision, seat, state: g.state, fen: g.fen, inCheck: chess ? chess.isCheck() : null,
     captures: g.captures, stake: g.stake, nextDoubler: g.nextDoubler, pendingDouble: g.pendingDouble, result: g.result,
     legalMoves, pendingDraw: g.pendingDraw ?? null, queuedMove, offerDrawAvailable: g.state === 'playing' && !g.drawOfferUsed && !!ownTurn,
     pendingAutomatic: seatDecision(g.pendingAutomatic, seat), automaticOutcome: g.automaticOutcome,
     names: bySeat(g.match.names),
-    match: { id, target: matchTarget, scoreHalfPoints: bySeat(scoreHalfPoints), ready: ready && bySeat(ready), result: result && { ...result, winner: result.winner && matchColor(g, result.winner) } },
+    match: { id, target, scoreHalfPoints: bySeat(scoreHalfPoints), ready: ready && bySeat(ready), result: result && { ...result, winner: result.winner && matchColor(g, result.winner) } },
   };
 }

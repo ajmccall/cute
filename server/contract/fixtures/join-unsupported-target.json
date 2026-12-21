@@ -1,0 +1,16 @@
+{
+  "description": "A join with an unsupported target is refused with 400 invalidRequest without allocating a Seat or creating a match.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/joins",
+    "seat": "seven",
+    "body": {
+      "joinId": "00000000-0000-4000-8000-000000000007",
+      "target": 5
+    }
+  },
+  "status": 400,
+  "response": {
+    "error": "invalidRequest"
+  }
+}
