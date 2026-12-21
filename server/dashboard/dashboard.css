@@ -1,0 +1,15 @@
+body { margin: 2rem; font: 16px/1.5 system-ui, sans-serif; color: #162637; background: #f6f8fa; }
+main { max-width: 90rem; margin: auto; }
+header { display: flex; align-items: center; gap: 1rem; }
+h1 { flex: 1; font-size: 1.6rem; }
+#updated, #count, #copied { color: #475b70; }
+#warning { background: #fff0cd; color: #733800; padding: 1rem; }
+#empty { background: white; text-align: center; padding: 3rem; }
+table { width: 100%; border-collapse: collapse; background: white; font-variant-numeric: tabular-nums; }
+th, td { padding: .75rem; text-align: left; border-bottom: 1px solid #d0dae4; }
+th { background: #e5edf4; white-space: nowrap; }
+td:nth-child(2), td:nth-child(3) { overflow-wrap: anywhere; }
+button { font: inherit; cursor: pointer; border-radius: .3rem; padding: .35rem .8rem; border: none; background: #185689; color: white; }
+button:disabled { opacity: .65; cursor: wait; }
+td button { display: block; background: transparent; color: #185689; font: 14px/1.6 monospace; padding: .2rem; white-space: pre; user-select: text; }
+button:hover { text-decoration: underline; }
