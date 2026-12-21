@@ -3,6 +3,12 @@ import { readFileSync } from 'node:fs';
 import Fastify from 'fastify';
 import type { Store } from './store.js';
 
+const errorSchema = (code: string) => ({
+  type: 'object', additionalProperties: false, required: ['error'],
+  properties: { error: { type: 'string', const: code } },
+});
+const errors = { 401: errorSchema('invalidCredential'), 500: errorSchema('internalError') };
+
 export function operatorServer(store: Store, tls: { key: Buffer; cert: Buffer }, password: string) {
   if (!password.trim()) throw new Error('Missing CUTE_ADMIN_PASSWORD');
   const expected = Buffer.from(Buffer.from(`operator:${password}`).toString('base64'));
@@ -19,9 +25,11 @@ export function operatorServer(store: Store, tls: { key: Buffer; cert: Buffer },
   app.setErrorHandler((_error, _request, reply) => reply.code(500).send({ error: 'internalError' }));
   for (const [file, type] of [['index.html', 'text/html'], ['dashboard.css', 'text/css'], ['dashboard.js', 'text/javascript']]) {
     const content = readFileSync(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
-    app.get(file === 'index.html' ? '/' : `/${file}`, async (_request, reply) => reply.type(type).send(content));
+    app.get(file === 'index.html' ? '/' : `/${file}`, { schema: { response: errors } },
+      async (_request, reply) => reply.type(type).send(content));
   }
   const response = JSON.parse(readFileSync(new URL('../contract/open-matches.json', import.meta.url), 'utf8'));
-  app.get('/api/open-matches', { schema: { response: { 200: response } } }, async () => ({ matches: store.openMatches() }));
+  app.get('/api/open-matches', { schema: { response: { 200: response, ...errors } } },
+    async () => ({ matches: store.openMatches() }));
   return app;
 }

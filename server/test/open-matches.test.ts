@@ -61,6 +61,7 @@ test('the CLI serves the dashboard only over separate loopback HTTPS with Basic 
       for (const header of [undefined, basic('wrong')]) {
         const denied = await request('GET', admin + path, { ca, authorization: header });
         assert.equal(denied.status, 401);
+        assert.equal(denied.headers['cache-control'], 'no-store');
         assert.equal(denied.headers['www-authenticate'], 'Basic realm="Open matches", charset="UTF-8"');
         assert.deepEqual(denied.body, { error: 'invalidCredential' });
       }
@@ -76,29 +77,35 @@ test('the CLI serves the dashboard only over separate loopback HTTPS with Basic 
 });
 
 const start = Date.parse('2026-01-02T03:04:05.000Z');
-async function service(t: TestContext) {
+async function service(t: TestContext, clock?: () => number) {
   const { db, tls } = files(t);
   const google = createTestGoogle();
   let now = start;
-  let app = createServer(db, () => now, tls, google.verifier);
-  let player = await app.listen({ host: '127.0.0.1', port: 0 });
-  let admin = await app.listenForOperator(0, password);
-  t.after(() => app.close());
+  const readTime = clock ?? (() => now);
+  async function listen() {
+    const app = createServer(db, readTime, tls, google.verifier);
+    const player = await app.listen({ host: '127.0.0.1', port: 0 });
+    const admin = await app.listenForOperator(0, password);
+    return { app, player, admin };
+  }
+  let running = await listen();
+  t.after(() => running.app.close());
   const ca = tls.cert;
   async function play(path: string, token?: string, body?: object, method = body ? 'POST' : 'GET', status = 200) {
-    const reply = await request(method, player + '/v1/' + path, { ca, token, body });
+    const reply = await request(method, running.player + '/v1/' + path, { ca, token, body });
     assert.equal(reply.status, status, `${path}: ${reply.status}`);
     return reply.body;
   }
   async function signIn(name: string): Promise<string> {
     const nonce = randomUUID();
-    const idToken = google.sign(nonce, { sub: randomUUID() }, { nowMs: now });
+    const idToken = google.sign(nonce, { sub: randomUUID() }, { nowMs: readTime() });
     const { playerToken } = await play('sessions', undefined, { nonce, idToken });
     await play('me/name', playerToken, { name }, 'PUT');
     return playerToken;
   }
+  const readList = () => request('GET', running.admin + listPath, { ca, authorization });
   async function list() {
-    const reply = await request('GET', admin + listPath, { ca, authorization });
+    const reply = await readList();
     assert.equal(reply.status, 200, reply.text);
     return reply.body.matches;
   }
@@ -118,16 +125,14 @@ async function service(t: TestContext) {
     return result.game;
   }
   return {
-    play, signIn, list, join, pair, act,
+    play, signIn, readList, list, join, pair, act,
     advance(ms: number) { now += ms; },
     async restart() {
-      await app.close();
-      app = createServer(db, () => now, tls, google.verifier);
-      player = await app.listen({ host: '127.0.0.1', port: 0 });
-      admin = await app.listenForOperator(0, password);
+      await running.app.close();
+      running = await listen();
     },
     async discardList() {
-      const req = get(admin + listPath, { ca, headers: { authorization } });
+      const req = get(running.admin + listPath, { ca, headers: { authorization } });
       const [response] = await once(req, 'response');
       response.destroy();
       assert.equal(response.statusCode, 200);
@@ -136,7 +141,7 @@ async function service(t: TestContext) {
       const result = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', db, '--match', matchId]);
       assert.equal(result.status, 0);
     },
-    operatorWithPlayerToken: (path: string, token: string) => request('GET', admin + path, { ca, token }),
+    operatorWithPlayerToken: (path: string, token: string) => request('GET', running.admin + path, { ca, token }),
   };
 }
 
@@ -148,6 +153,14 @@ test('a Player token never authorizes the dashboard or list', async t => {
     assert.equal(denied.status, 401);
     assert.match(String(denied.headers['www-authenticate']), /^Basic /);
   }
+});
+
+test('a failed Open matches read returns only an internal error, not an empty list', async t => {
+  const s = await service(t, () => { throw new Error('clock unavailable'); });
+  const failed = await s.readList();
+  assert.equal(failed.status, 500);
+  assert.equal(failed.headers['cache-control'], 'no-store');
+  assert.deepEqual(failed.body, { error: 'internalError' });
 });
 
 test('both waiting Seat assignments show one vacancy until cancellation', async t => {
