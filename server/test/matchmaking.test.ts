@@ -272,6 +272,14 @@ test('cancelling a chosen target’s wait leaves another target independent and 
     const retryCancel = await cancel(app, ada.token, cancelId);
     assert.equal(retryCancel.statusCode, 200);
     assert.deepEqual(retryCancel.json(), { outcome: 'cancelled' });
+    const freshChoice = await joinWithTarget(app, ada.token, 3);
+    assert.equal(freshChoice.statusCode, 200, JSON.stringify(freshChoice.body));
+    assert.equal(freshChoice.json().game.state, 'waiting');
+    assert.equal(freshChoice.json().game.match.target, 3);
+    const stillMatched = await app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(dan.token) });
+    assert.equal(stillMatched.statusCode, 200);
+    assert.equal(stillMatched.json().game.id, fifteen.json().game.id);
+    assert.equal(stillMatched.json().game.match.target, 15);
   } finally { await app.close(); cleanup(); }
 });
 
