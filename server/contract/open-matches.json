@@ -16,7 +16,7 @@
           "white": { "$ref": "#/definitions/seat" },
           "black": { "$ref": "#/definitions/seat" },
           "stake": { "type": "integer" },
-          "status": { "type": "string", "enum": ["waiting", "whiteToMove", "blackToMove", "awaitingDouble", "awaitingAutomatic", "awaitingDraw", "betweenGames"] }
+          "status": { "type": "string", "enum": ["waiting", "whiteToMove", "blackToMove", "awaitingDouble", "awaitingAutomatic", "betweenGames"] }
         }
       }
     }

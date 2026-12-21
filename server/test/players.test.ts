@@ -39,7 +39,7 @@ test('Now shows waiting within the deadline, playing for any other Open match, a
   const taken = await s.act(black, doubled, 'take');
   const draw = await s.act(white, taken, 'offerDraw');
   assert.deepEqual(await nowOf(), playing);
-  const declined = await s.act(black, draw, 'declineDraw');
+  const declined = await s.act(black, draw, 'declineDraw', { offerId: draw.pendingDraw.offerId });
   const between = await s.act(white, declined, 'resign');
   assert.equal(between.state, 'betweenGames');
   assert.deepEqual(await nowOf(), playing);
@@ -112,7 +112,7 @@ test('Matches finished and won count only Matches ended by the Target or concess
 
   // Reaching the Target.
   game = await pairAs(ada, grace);
-  let current = await doubleTo16(game, ada, grace);
+  let current: any = await doubleTo16(game, ada, grace);
   assert.equal(current.stake, 16);
   assert.equal((await s.act(ada, current, 'resign')).match.result.reason, 'targetReached');
   assert.deepEqual(await tally(), { Lin: [0, 0], Grace: [3, 2], Ada: [3, 1] });
@@ -123,7 +123,7 @@ test('Matches finished and won count only Matches ended by the Target or concess
   current = await s.act(ada, current, 'offerDouble');
   current = await s.act(grace, current, 'take');
   current = await s.act(ada, current, 'offerDraw');
-  const level = await s.act(grace, current, 'acceptDraw');
+  const level = await s.act(grace, current, 'acceptDraw', { offerId: current.pendingDraw.offerId });
   assert.deepEqual(level.match.result, { winner: null, reason: 'targetReached' });
   assert.deepEqual(await tally(), { Lin: [0, 0], Grace: [4, 2], Ada: [4, 1] });
 

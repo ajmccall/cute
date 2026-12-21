@@ -1,5 +1,5 @@
 {
-  "description": "Black, now on move, opens a draw offer of its own; the responder will see it and the offerer may queue one legal move.",
+  "description": "Black, on move with no offer open, makes its own offer. It has a new offerId.",
   "request": {
     "method": "POST",
     "path": "/v1/me/game/actions",
@@ -7,19 +7,19 @@
     "body": {
       "gameId": "00000000-0000-4000-8000-000000000101",
       "actionId": "00000000-0000-4000-8000-000000000407",
-      "expectedRevision": 3,
+      "expectedRevision": 4,
       "kind": "offerDraw"
     }
   },
   "status": 200,
   "response": {
     "seat": "black",
-    "acceptedRevision": 4,
+    "acceptedRevision": 5,
     "game": {
       "id": "00000000-0000-4000-8000-000000000101",
-      "revision": 4,
+      "revision": 5,
       "seat": "black",
-      "state": "awaitingDraw",
+      "state": "playing",
       "fen": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
       "inCheck": false,
       "captures": {
@@ -30,46 +30,34 @@
       "nextDoubler": null,
       "pendingDouble": null,
       "pendingDraw": {
+        "offerId": "00000000-0000-4000-8000-000000000502",
         "offerer": "black",
         "responder": "white"
       },
-      "queuedMove": null,
       "result": null,
       "legalMoves": [
-        {
-          "from": "b8",
-          "to": "c6"
-        },
-        {
-          "from": "b8",
-          "to": "a6"
-        },
-        {
-          "from": "g8",
-          "to": "h6"
-        },
-        {
-          "from": "g8",
-          "to": "f6"
-        },
-        {
-          "from": "a7",
-          "to": "a6"
-        },
         {
           "from": "a7",
           "to": "a5"
         },
         {
-          "from": "b7",
-          "to": "b6"
+          "from": "a7",
+          "to": "a6"
         },
         {
           "from": "b7",
           "to": "b5"
         },
         {
-          "from": "c7",
+          "from": "b7",
+          "to": "b6"
+        },
+        {
+          "from": "b8",
+          "to": "a6"
+        },
+        {
+          "from": "b8",
           "to": "c6"
         },
         {
@@ -77,47 +65,60 @@
           "to": "c5"
         },
         {
-          "from": "d7",
-          "to": "d6"
+          "from": "c7",
+          "to": "c6"
         },
         {
           "from": "d7",
           "to": "d5"
         },
         {
-          "from": "e7",
-          "to": "e6"
+          "from": "d7",
+          "to": "d6"
         },
         {
           "from": "e7",
           "to": "e5"
         },
         {
-          "from": "f7",
-          "to": "f6"
+          "from": "e7",
+          "to": "e6"
         },
         {
           "from": "f7",
           "to": "f5"
         },
         {
-          "from": "g7",
-          "to": "g6"
+          "from": "f7",
+          "to": "f6"
         },
         {
           "from": "g7",
           "to": "g5"
         },
         {
-          "from": "h7",
+          "from": "g7",
+          "to": "g6"
+        },
+        {
+          "from": "g8",
+          "to": "f6"
+        },
+        {
+          "from": "g8",
           "to": "h6"
         },
         {
           "from": "h7",
           "to": "h5"
+        },
+        {
+          "from": "h7",
+          "to": "h6"
         }
       ],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {

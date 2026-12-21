@@ -1,28 +1,28 @@
 {
-  "description": "White confirms one private queued move: its receipt keeps the shared revision so the responder’s view is unchanged, and only the offerer sees queuedMove.",
+  "description": "Black moves instead of answering. The move and the decline commit together.",
   "request": {
     "method": "POST",
     "path": "/v1/me/game/actions",
-    "seat": "white",
+    "seat": "black",
     "body": {
       "gameId": "00000000-0000-4000-8000-000000000101",
-      "actionId": "00000000-0000-4000-8000-000000000403",
-      "expectedRevision": 2,
-      "kind": "queueMove",
-      "from": "g1",
-      "to": "f3"
+      "actionId": "00000000-0000-4000-8000-000000000411",
+      "expectedRevision": 3,
+      "kind": "move",
+      "from": "e7",
+      "to": "e5"
     }
   },
   "status": 200,
   "response": {
-    "seat": "white",
-    "acceptedRevision": 2,
+    "seat": "black",
+    "acceptedRevision": 4,
     "game": {
       "id": "00000000-0000-4000-8000-000000000101",
-      "revision": 2,
-      "seat": "white",
-      "state": "awaitingDraw",
-      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "revision": 4,
+      "seat": "black",
+      "state": "playing",
+      "fen": "rnbqkbnr/pppp1ppp/8/4p3/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 2",
       "inCheck": false,
       "captures": {
         "white": [],
@@ -31,17 +31,11 @@
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
-      "pendingDraw": {
-        "offerer": "white",
-        "responder": "black"
-      },
-      "queuedMove": {
-        "from": "g1",
-        "to": "f3"
-      },
+      "pendingDraw": null,
       "result": null,
       "legalMoves": [],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {

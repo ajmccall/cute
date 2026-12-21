@@ -1,0 +1,61 @@
+{
+  "description": "White moves as usual and its offer stays open on the new position.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000404",
+      "expectedRevision": 2,
+      "kind": "move",
+      "from": "g1",
+      "to": "f3"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "acceptedRevision": 3,
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 3,
+      "seat": "white",
+      "state": "playing",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "pendingDraw": {
+        "offerId": "00000000-0000-4000-8000-000000000501",
+        "offerer": "white",
+        "responder": "black"
+      },
+      "result": null,
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "drawDeclined": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 0
+        },
+        "ready": null,
+        "result": null
+      }
+    }
+  }
+}

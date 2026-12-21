@@ -100,7 +100,7 @@ test('both waiting Seat assignments show one vacancy until cancellation', async 
   assert.equal(seats.size, 2);
 });
 
-test('newest matches come first; public turns, stake and offers never reveal a Queued move', async t => {
+test('newest matches come first; an open draw offer shows whose move it is', async t => {
   const s = await service(t);
   const { white, black, game } = await s.pair();
   const first = {
@@ -121,12 +121,9 @@ test('newest matches come first; public turns, stake and offers never reveal a Q
   assert.deepEqual(await s.openMatches(), [waiting, { ...first, status: 'awaitingDouble' }]);
   const taken = await s.act(black, doubled, 'take');
   const draw = await s.act(white, taken, 'offerDraw');
-  const pending = [waiting, { ...first, stake: 2, status: 'awaitingDraw' }];
-  assert.deepEqual(await s.openMatches(), pending);
-  const queued = await s.act(white, draw, 'queueMove', { from: 'e2', to: 'e4' });
-  assert.deepEqual(await s.openMatches(), pending);
-  assert.deepEqual(await s.play('me/game', white), { game: queued });
-  await s.act(black, draw, 'declineDraw');
+  assert.deepEqual(await s.openMatches(), [waiting, { ...first, stake: 2 }]);
+  const moved = await s.act(white, draw, 'move', { from: 'e2', to: 'e4' });
+  assert.ok(moved.pendingDraw);
   assert.deepEqual(await s.openMatches(), [waiting, { ...first, stake: 2, status: 'blackToMove' }]);
 });
 

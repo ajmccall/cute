@@ -53,7 +53,7 @@ test('a target-one match leaves half a point each between games after a stake-on
   assert.equal(m.game.match.target, 1);
   assert.deepEqual(m.game.match.scoreHalfPoints, { white: 0, black: 0 });
   const offered = await m.act('white', m.game, 'offerDraw');
-  const drawn = await m.act('black', offered, 'acceptDraw');
+  const drawn = await m.act('black', offered, 'acceptDraw', { offerId: offered.pendingDraw.offerId });
   assert.equal(drawn.state, 'betweenGames');
   assert.deepEqual(drawn.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 1, black: 1 } });
   assert.deepEqual(drawn.match, {
@@ -87,7 +87,7 @@ test('a target-one stake-two agreed draw from 0–0 draws the match at 1–1 and
   assert.equal(view.match.target, 1);
   view = await m.act('white', view, 'offerDraw');
   assert.equal(view.match.target, 1);
-  const over = await m.act('black', view, 'acceptDraw');
+  const over = await m.act('black', view, 'acceptDraw', { offerId: view.pendingDraw.offerId });
   assert.equal(over.state, 'matchOver');
   assert.deepEqual(over.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 2, black: 2 } });
   assert.deepEqual(over.match, {
