@@ -16,20 +16,6 @@ This file binds Matt Pocock's engineering skills to GitHub. `docs/process.md` (A
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
-## Claiming a ticket
-
-Every session runs as the same GitHub account, so an assignee shows only that a ticket is taken, not by whom. A **claim** is therefore a comment, `Claim <id>`, where `<id>` is a fresh `uuidgen` the session keeps for as long as it works the ticket. The claim is live until a `Release <id>` comment with the same id. The **holder** is the session with the earliest live claim:
-
-```bash
-gh issue view <n> --json comments --jq '[.comments[].body | gsub("^\\s+|\\s+$"; "")] | [.[] | select(startswith("Release ")) | ltrimstr("Release ")] as $released | [.[] | select(startswith("Claim ")) | ltrimstr("Claim ") | select(IN($released[]) | not)] | first // empty'
-```
-
-- **Picking new work**: skip any ticket with an assignee, a holder, or the `needs-info` label.
-- **Claim**, as the session's first write on the ticket: post `Claim <id>`, add the assignee with `gh issue edit <n> --add-assignee @me`, then run the query above. If it prints your id, you hold the ticket. If it prints another id, another session claimed first: post `Release <id>` with your id, leave the assignee, and pick other work.
-- **A handed ticket**: a session that `implement-spec` or the product owner gives a ticket builds it whoever holds it, and posts no claim of its own. That includes the implementer that fixes review findings and a session resuming a ticket after the product owner answers its question.
-- **Release**, when the holder stops before the ticket is done, for a question, a failure or a handoff: post `Release <id>` with the reason, then `gh issue edit <n> --remove-assignee @me`. A question for the product owner also adds `needs-info`, which the product owner removes with the answer. A finished ticket keeps its claim until it closes.
-- **A claim left by a session that ended** without releasing it is the product owner's to clear, with the same two commands. A session leaves it, since it can't tell an ended session from a slow one.
-
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
@@ -62,5 +48,5 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 - **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
 - **Blocking**: see **Blocking** under Conventions.
 - **Frontier query**: list the map's open sub-issues with no assignee and no open blocker, in map order; the first wins. `gh api --paginate repos/{owner}/{repo}/issues/<map>/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) == 0 and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'`. Without sub-issues, read the children from the map's task list instead, and drop any with an assignee or an open issue in its `Blocked by` line.
-- **Claim**: as **Claiming a ticket** above, the session's first write.
+- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
 - **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n>`, then add a context pointer (gist + link) under the map's `## Decisions so far` heading.
