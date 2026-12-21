@@ -63,7 +63,7 @@ These files are copies from the template `ajmccall/dual-native`, the same in eve
 
 - `docs/process.md`, `docs/testing.md`, `docs/schema-template.md`, `docs/one-platform-first.md`
 - `docs/conventions/`: both references and their sources files
-- `scripts/hooks/`
+- `scripts/hooks/`, `scripts/ios-test`
 
 `.dual-native` at the root records the template commit they were copied from and each file's content, and the commit check refuses a commit in which one of them differs from that record.
 
