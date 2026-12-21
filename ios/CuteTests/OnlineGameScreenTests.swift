@@ -52,9 +52,21 @@ import Testing
         #expect(game.stripName(.black).spoken == "You, Black, half a point")
     }
 
-    @Test func theTitleNamesTheMatchTarget() async throws {
-        let game = try await board()
-        #expect(game.title == "Match to 15")
+    @Test(arguments: [15, 7, 3, 1])
+    func theTitleNamesTheMatchTarget(target: Int) async throws {
+        let match = try match(target: target)
+        let game = try await board(["match": match])
+        #expect(game.title == "Match to \(target)")
+        #expect(game.titleSpoken == OnlineBoardText.matchTitleSpoken(target: target))
+    }
+
+    @Test func theConfirmedTargetSurvivesTheNextGameAndColourSwap() async throws {
+        let match = try match(target: 7, score: ["white": 2, "black": 0])
+        let game = try await board(seat: "black", ["match": match, "revision": 16])
+        #expect(game.title == "Match to 7")
+        #expect(game.titleSpoken == "Match to 7 points")
+        #expect(game.stripScore(.white) == "1")
+        #expect(game.stripScore(.black) == "0")
     }
 
     // MARK: The cube's place on each phone (online-game#C35)
@@ -158,6 +170,55 @@ import Testing
             return
         }
         #expect(decline.consequence == "Lose 2 points and the match")
+    }
+
+    @Test(arguments: [
+        (1, 0, "Lose 1 point and the match"),
+        (3, 0, "Lose 1 point"),
+        (3, 4, "Lose 1 point and the match"),
+        (7, 11, "Lose 1 point"),
+        (7, 12, "Lose 1 point and the match"),
+        (15, 27, "Lose 1 point"),
+        (15, 28, "Lose 1 point and the match"),
+    ])
+    func declineConsequenceUsesTheActualTarget(target: Int, blackHalfPoints: Int, consequence: String) async throws {
+        let match = try match(target: target, score: ["white": 0, "black": blackHalfPoints])
+        let game = try await board(seat: "white", ["revision": 2, "state": "awaitingDouble", "stake": 1,
+                                                     "legalMoves": [[String: String]](),
+                                                     "pendingDouble": ["offerer": "black", "responder": "white"],
+                                                     "match": match])
+        guard case let .doubleAnswers(_, decline) = game.answerRow else {
+            Issue.record("Expected Take and Decline")
+            return
+        }
+        #expect(decline.consequence == consequence)
+    }
+
+    @Test(arguments: [
+        (1, 0, "Black wins 1 point and the match."),
+        (3, 0, "Black wins 1 point and the game."),
+        (3, 4, "Black wins 1 point and the match."),
+        (7, 11, "Black wins 1 point and the game."),
+        (7, 12, "Black wins 1 point and the match."),
+        (15, 27, "Black wins 1 point and the game."),
+        (15, 28, "Black wins 1 point and the match."),
+    ])
+    func resignConsequenceUsesTheActualTarget(target: Int, blackHalfPoints: Int, consequence: String) async throws {
+        let match = try match(target: target, score: ["white": 0, "black": blackHalfPoints])
+        let game = try await board(seat: "white", ["match": match])
+        let snapshot = try #require(game.reply?.game)
+        #expect(game.resignQuestion(snapshot).consequence == consequence)
+    }
+
+    @Test func theTargetDoesNotRestrictDoubling() async throws {
+        let match = try match(target: 1)
+        let atOne = try await board(["match": match])
+        #expect(atOne.canOfferDouble)
+        #expect(atOne.cube?.control == .double)
+        let high = try await board(["match": match, "stake": 32])
+        #expect(high.canOfferDouble)
+        #expect(high.cube?.stake == 32)
+        #expect(high.cube?.control == .double)
     }
 
     @Test func theOffererWaitsForTheResponderWithNothingToAnswer() async throws {
@@ -354,7 +415,7 @@ import Testing
         "result": ["winner": "white", "reason": "resignation", "awardHalfPoints": ["white": 2, "black": 0]],
     ]
 
-    @Test func theCompletedMatchOffersJoinAnotherMatchAndHomeInTheAnswerRow() async throws {
+    @Test func theCompletedMatchOffersPlayAgainAndHomeInTheAnswerRow() async throws {
         let game = try await board(try matchOver(["legalMoves": [[String: String]](),
                                                   "result": ["winner": "white", "reason": "checkmate",
                                                              "awardHalfPoints": ["white": 2, "black": 0]]],
@@ -365,7 +426,48 @@ import Testing
         #expect(game.bandAbove.reason == "Checkmate.")
         #expect(!game.canResign)
         #expect(!game.canLeaveMatch)
-        #expect(game.canJoinAnotherMatch)
+        #expect(game.canPlayAgain)
+    }
+
+    @Test func aOnePointMatchDrawAtStakeOneStaysBetweenGamesAtHalfPointEach() async throws {
+        let match = try match(target: 1, score: ["white": 1, "black": 1], ready: ["white": false, "black": false])
+        let game = try await board(["state": "betweenGames", "legalMoves": [[String: String]](), "match": match,
+                                    "result": ["winner": NSNull(), "reason": "agreedDraw",
+                                               "awardHalfPoints": ["white": 1, "black": 1]]])
+        #expect(game.title == "Match to 1")
+        #expect(game.bandAbove.headline == "Draw: ½ point each")
+        #expect(game.bandAbove.reason == "Draw agreed.")
+        #expect(game.answerRow == .betweenGames(nextGame: true))
+        #expect(game.stripScore(.white) == "½")
+        #expect(game.stripScore(.black) == "½")
+        #expect(game.stripName(.white).spoken == "You, White, half a point")
+        #expect(!game.canResign)
+    }
+
+    @Test func aOnePointMatchDrawAtStakeTwoEndsTheMatchAtOneEach() async throws {
+        let match = try match(target: 1, score: ["white": 2, "black": 2], result: ["reason": "targetReached", "winner": NSNull()])
+        let game = try await board(["state": "matchOver", "legalMoves": [[String: String]](), "match": match,
+                                    "result": ["winner": NSNull(), "reason": "agreedDraw",
+                                               "awardHalfPoints": ["white": 2, "black": 2]]])
+        #expect(game.title == "Match to 1")
+        #expect(game.bandAbove.headline == "Match drawn")
+        #expect(game.bandAbove.reason == "Draw agreed.")
+        #expect(game.answerRow == .nextSteps)
+        #expect(game.canPlayAgain)
+        #expect(game.stripScore(.white) == "1")
+        #expect(game.stripScore(.black) == "1")
+    }
+
+    @Test func anAwardBeyondTheTargetIsShownInFull() async throws {
+        let match = try match(target: 1, score: ["white": 0, "black": 8], result: ["reason": "targetReached", "winner": "black"])
+        let game = try await board(["state": "matchOver", "legalMoves": [[String: String]](), "match": match,
+                                    "result": ["winner": "black", "reason": "resignation",
+                                               "awardHalfPoints": ["white": 0, "black": 8]]])
+        #expect(game.title == "Match to 1")
+        #expect(game.bandAbove.headline == "You lost the match")
+        #expect(game.bandAbove.reason == "You resigned.")
+        #expect(game.stripScore(.black) == "4")
+        #expect(game.stripName(.black).spoken == "Grace is Black, 4 points")
     }
 
     @Test func aConcededMatchSaysSoWithNoGameOverOrAward() async throws {
@@ -729,6 +831,17 @@ import Testing
         match["ready"] = ready
         match["result"] = NSNull()
         return overrides.merging(["state": "betweenGames", "match": match]) { $1 }
+    }
+
+    /// The contract's match object with its target and optional score, readiness and result replaced.
+    private func match(target: Int, score: [String: Int]? = nil, ready: [String: Bool]? = nil,
+                       result: [String: Any]? = nil) throws -> [String: Any] {
+        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+        match["target"] = target
+        if let score { match["scoreHalfPoints"] = score }
+        if let ready { match["ready"] = ready }
+        if let result { match["result"] = result }
+        return match
     }
 
     /// Overrides that end the contract's match: the winner reaching the target, or by concession.

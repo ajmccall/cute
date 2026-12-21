@@ -8,6 +8,7 @@ import { get } from 'node:https';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { createServer } from '../src/server.js';
+import type { Target } from '../src/store.js';
 import { createTestGoogle } from './google.js';
 import { certificate, request } from './https.js';
 
@@ -65,7 +66,7 @@ export async function service(t: TestContext, clock?: () => number) {
   const openMatches = async () => (await readOk(openMatchesPath)).matches;
   const readPlayers = () => read(playersPath);
   const players = async (): Promise<PlayerRow[]> => (await readOk(playersPath)).players;
-  const join = (token: string) => play('me/joins', token, { joinId: randomUUID() });
+  const join = (token: string, target: Target = 15) => play('me/joins', token, { joinId: randomUUID(), target });
   async function pair() {
     const ada = await signIn('Ada'), grace = await signIn('Grace');
     const { seat } = await join(ada);

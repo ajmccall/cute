@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cute online game API",
-    "version": "4.0.0",
-    "description": "HTTPS only. All responses are no-store. Online play pairs Players for one first-to-15 match. /v1 preserves the existing routes; wire contract version 4 adds draw offers, seat-specific private queued moves and the awaitingDraw state to match snapshots and actions. Authenticate with the Player bearer token from POST /v1/sessions."
+    "version": "5.0.0",
+    "description": "HTTPS only. All responses are no-store. Online play pairs Players at their chosen target: 15, 7, 3 or 1 points. /v1 preserves the existing routes; wire contract version 5 requires the chosen target on join, matches only within that target, adds joinIdReused for changed-target retries, and keeps draw offers, seat-specific private queued moves and the awaitingDraw state. Authenticate with the Player bearer token from POST /v1/sessions."
   },
   "servers": [
     {
@@ -355,8 +355,8 @@
     },
     "/v1/me/joins": {
       "post": {
-        "summary": "Join the oldest eligible waiting match or create one",
-        "description": "Authenticate and require a confirmed name. Exact retry by Player and joinId returns the original match’s latest snapshot and requesting Player’s seat, including after a colour swap or restart. A waiting or active match, including between games, blocks a new join with activeGame; a completed or removed match does not. One queue chooses the oldest eligible waiting match, breaking ties by creation order, or creates one with a random creator colour, zero score, standard opening and stake one. Unmatched entries expire after 24 hours. Matching increments revision and starts immediately.",
+        "summary": "Join the oldest eligible waiting match at the chosen target or create one",
+        "description": "Authenticate and require a confirmed name and one allowed target: 15, 7, 3 or 1 whole points. Receipt lookup by Player and joinId comes first. An exact retry with the same target returns the original match’s latest snapshot and requesting Player’s seat, including after a colour swap or restart. The same joinId with a different target is not an exact retry: it returns 409 joinIdReused without changing the match or invalidating retries with the original target. A missing or unsupported target returns 400 invalidRequest without allocating a Seat. A waiting or active match at any target, including between games, blocks a fresh join with activeGame; a completed or removed match does not. Matchmaking chooses the oldest eligible waiting match at the requested target only, breaking ties by creation order, or creates a waiting match at that target with a random creator colour, zero score, standard opening and stake one. Different targets wait independently. Unmatched entries expire after 24 hours and never match after it. Matching increments revision and starts immediately. The snapshot’s match.target confirms the chosen target from waiting through completion.",
         "requestBody": {
           "required": true,
           "content": {
@@ -423,7 +423,7 @@
             }
           },
           "409": {
-            "description": "activeGame",
+            "description": "activeGame or joinIdReused",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -1744,10 +1744,21 @@
           "joinId": {
             "type": "string",
             "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "target": {
+            "type": "integer",
+            "enum": [
+              15,
+              7,
+              3,
+              1
+            ],
+            "description": "Chosen match target in whole points. Required on a fresh join and on an exact retry, which must repeat the original target."
           }
         },
         "required": [
-          "joinId"
+          "joinId",
+          "target"
         ]
       },
       "CancelWaiting": {
@@ -1774,6 +1785,7 @@
               "invalidCredential",
               "staleRevision",
               "actionIdReused",
+              "joinIdReused",
               "gameRemoved",
               "actionNotAllowed",
               "tryLater",
@@ -1801,8 +1813,13 @@
           },
           "target": {
             "type": "integer",
-            "const": 15,
-            "description": "Target in whole points."
+            "enum": [
+              15,
+              7,
+              3,
+              1
+            ],
+            "description": "Target in whole points, fixed when the match was created and shared by both Players for every game in the match."
           },
           "scoreHalfPoints": {
             "type": "object",

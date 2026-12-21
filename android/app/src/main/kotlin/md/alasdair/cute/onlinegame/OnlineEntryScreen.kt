@@ -1,11 +1,20 @@
 package md.alasdair.cute.onlinegame
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -17,8 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -36,6 +48,7 @@ import md.alasdair.cute.onlinegame.data.SignedOutReason
 import md.alasdair.cute.ui.components.Banner
 import md.alasdair.cute.ui.components.BodyText
 import md.alasdair.cute.ui.components.ButtonKind
+import md.alasdair.cute.ui.components.CapsLabel
 import md.alasdair.cute.ui.components.CuteButton
 import md.alasdair.cute.ui.components.OutsideGameScreen
 import md.alasdair.cute.ui.components.RuledBlock
@@ -77,6 +90,7 @@ fun OnlineEntryRoute(
         },
         onRetry = viewModel::retry,
         onJoin = viewModel::matchmake,
+        onSelectTarget = viewModel::selectTarget,
         onChangeName = {
             viewModel.nameOpened()
             onChooseName()
@@ -98,6 +112,7 @@ fun OnlineNameRoute(onDone: () -> Unit, viewModel: OnlineNameViewModel = hiltVie
 @Composable
 fun OnlineGameRoute(
     onHome: () -> Unit,
+    onPlayAgain: () -> Unit = {},
     viewModel: OnlineGameSeatViewModel = hiltViewModel(),
     onSignedOut: () -> Unit = {}
 ) {
@@ -112,7 +127,7 @@ fun OnlineGameRoute(
         OnlineGameScreen(
             game,
             onCancel = viewModel::cancelWaiting,
-            onJoinNew = viewModel::joinAnother,
+            onPlayAgain = onPlayAgain,
             onHome = onHome
         )
     } else {
@@ -125,6 +140,7 @@ fun OnlineGameRoute(
             onResume = viewModel::retry,
             onRetry = viewModel::retry,
             onJoin = viewModel::matchmake,
+            onSelectTarget = viewModel::selectTarget,
             onSignOut = viewModel::signOut
         )
     }
@@ -142,6 +158,7 @@ fun OnlineEntryScreen(
     onResume: () -> Unit = {},
     onRetry: () -> Unit = {},
     onJoin: () -> Unit = {},
+    onSelectTarget: (OnlineTarget) -> Unit = {},
     onChangeName: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onUp: (() -> Unit)? = null
@@ -150,7 +167,7 @@ fun OnlineEntryScreen(
         val signIn = stringResource(R.string.online_sign_in)
         val retry = stringResource(R.string.retry)
         val resume = stringResource(R.string.online_resume)
-        val join = stringResource(R.string.online_join_game)
+        val play = stringResource(R.string.online_play_match)
         val joining = stringResource(R.string.online_join_checking)
         val shown: EntryShown = when (state) {
             OnlineEntryState.Checking -> EntryShown(R.string.online_checking)
@@ -186,10 +203,11 @@ fun OnlineEntryScreen(
                 primary = { CuteButton(retry, onRetry) }
             )
             is OnlineEntryState.Joined -> EntryShown(
-                primary = { CuteButton(join, {}, paused = true, status = joining) }
+                primary = { CuteButton(play, {}, paused = true, status = joining) }
             )
             is OnlineEntryState.Ready -> EntryShown(primary = { CuteButton(resume, onResume) })
-            is OnlineEntryState.SignedIn -> signedIn(state, onResume, onRetry, onJoin)
+            is OnlineEntryState.SignedIn ->
+                signedIn(state, onResume, onRetry, onJoin, onSelectTarget)
         }
         OutsideGameScreen(
             headline = stringResource(R.string.online_play),
@@ -234,13 +252,17 @@ private fun signedIn(
     state: OnlineEntryState.SignedIn,
     onResume: () -> Unit,
     onRetry: () -> Unit,
-    onJoin: () -> Unit
+    onJoin: () -> Unit,
+    onSelectTarget: (OnlineTarget) -> Unit
 ): EntryShown {
     val retry: @Composable ColumnScope.() -> Unit = {
         CuteButton(stringResource(R.string.retry), onRetry)
     }
-    val join: @Composable ColumnScope.() -> Unit = {
-        CuteButton(stringResource(R.string.online_join_game), onJoin)
+    val choice: @Composable () -> Unit = {
+        TargetChoice(state.target, onSelectTarget)
+    }
+    val play: @Composable ColumnScope.() -> Unit = {
+        CuteButton(stringResource(R.string.online_play_match), onJoin)
     }
     return when (val pending = state.pending) {
         is PendingUi.Join -> when (pending.step) {
@@ -250,7 +272,7 @@ private fun signedIn(
             PendingStep.Checking -> EntryShown(
                 primary = {
                     CuteButton(
-                        stringResource(R.string.online_join_game),
+                        stringResource(R.string.online_play_match),
                         {},
                         paused = true,
                         status = stringResource(R.string.online_join_checking)
@@ -273,26 +295,110 @@ private fun signedIn(
         }
         null -> when (val game = state.game) {
             SignedInGame.Checking -> EntryShown(R.string.online_checking)
-            SignedInGame.None -> EntryShown(primary = join)
-            SignedInGame.Removed -> EntryShown(R.string.online_game_removed, primary = join)
-            SignedInGame.Expired -> EntryShown(R.string.online_expired, primary = join)
-            SignedInGame.Cancelled -> EntryShown(R.string.online_cancelled, primary = join)
             SignedInGame.Unreachable ->
                 EntryShown(R.string.online_service_unreachable, primary = retry)
-            is SignedInGame.Active -> EntryShown(
-                block = { ResumeBlock(game) },
-                primary = {
-                    CuteButton(stringResource(R.string.online_resume), onResume)
-                    if (game.snapshot.state == Snapshot.State.MatchOver) {
+            is SignedInGame.Active -> if (state.canChooseTarget) {
+                EntryShown(
+                    block = {
+                        ResumeBlock(game)
+                        choice()
+                    },
+                    primary = {
+                        CuteButton(stringResource(R.string.online_resume), onResume)
                         CuteButton(
-                            stringResource(R.string.online_join_another_match),
+                            stringResource(R.string.online_play_match),
                             onJoin,
                             kind = ButtonKind.Secondary
                         )
                     }
-                }
+                )
+            } else {
+                EntryShown(
+                    block = { ResumeBlock(game) },
+                    primary = { CuteButton(stringResource(R.string.online_resume), onResume) }
+                )
+            }
+            SignedInGame.None, SignedInGame.Removed, SignedInGame.Expired,
+            SignedInGame.Cancelled -> EntryShown(
+                when (game) {
+                    SignedInGame.Removed -> R.string.online_game_removed
+                    SignedInGame.Expired -> R.string.online_expired
+                    SignedInGame.Cancelled -> R.string.online_cancelled
+                    else -> null
+                },
+                block = if (state.canChooseTarget) choice else null,
+                primary = if (state.canChooseTarget) play else null
             )
         }
+    }
+}
+
+/**
+ * The single-choice match target, 15, 7, 3 and 1 points under “First to” (online-game#C59,
+ * C63), best effort from the design system's Button and label: there is no design for it yet.
+ * Each option is one selectable row at least 48 dp high; the selected one is filled ink and the
+ * rest outlined, and TalkBack hears the group, each option's point units and its selected state.
+ */
+@Composable
+private fun TargetChoice(
+    selected: OnlineTarget,
+    onSelectTarget: (OnlineTarget) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = CuteTheme.colors
+    val sizes = CuteTheme.sizes
+    Column(modifier.fillMaxWidth().selectableGroup()) {
+        CapsLabel(
+            stringResource(R.string.online_target_choice),
+            Modifier.semantics { heading() },
+            color = colors.inkSoft
+        )
+        Spacer(Modifier.height(CuteTheme.spacing.space2))
+        Column(verticalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)) {
+            OnlineTarget.entries.forEach { target ->
+                val chosen = target == selected
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = sizes.buttonH)
+                        .then(
+                            if (chosen) {
+                                Modifier.background(colors.ink, MaterialTheme.shapes.small)
+                            } else {
+                                Modifier.border(
+                                    CuteTheme.borders.rule,
+                                    colors.ink,
+                                    MaterialTheme.shapes.small
+                                )
+                            }
+                        )
+                        .selectable(
+                            selected = chosen,
+                            role = Role.RadioButton,
+                            onClick = { onSelectTarget(target) }
+                        )
+                        .padding(
+                            horizontal = CuteTheme.spacing.space4,
+                            vertical = CuteTheme.spacing.space2
+                        ),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        pluralStringResource(R.plurals.points, target.points, target.points),
+                        style = CuteTheme.type.action,
+                        color = if (chosen) colors.onInk else colors.ink
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun TargetChoicePreview() {
+    CuteTheme {
+        TargetChoice(selected = OnlineTarget.Fifteen, onSelectTarget = {})
     }
 }
 
@@ -304,16 +410,20 @@ private fun signedIn(
 @Composable
 private fun ResumeBlock(game: SignedInGame.Active) {
     RuledBlock {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SideSwatch(game.seat, CuteTheme.sizes.cubeStrip)
-            Column(Modifier.weight(1f)) {
-                val snapshot = game.snapshot
-                if (snapshot.state == Snapshot.State.Waiting) {
-                    SeatLine(stringResource(R.string.online_waiting))
-                } else {
+        val snapshot = game.snapshot
+        if (snapshot.state == Snapshot.State.Waiting) {
+            // Before pairing neither the board nor the assigned colour is shown (C32).
+            Column(verticalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space1)) {
+                SeatLine(stringResource(R.string.online_waiting))
+                BodyText(stringResource(R.string.online_match_title, snapshot.match.target))
+            }
+        } else {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space4),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SideSwatch(game.seat, CuteTheme.sizes.cubeStrip)
+                Column(Modifier.weight(1f)) {
                     val board = OnlineGameState(snapshot, game.seat, Connection.Current)
                     OnlineBoardView.of(board)?.let { view ->
                         SeatLine(onlineHeadlineText(view.above.headline).shown)

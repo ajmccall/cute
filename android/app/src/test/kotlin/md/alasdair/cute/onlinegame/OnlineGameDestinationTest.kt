@@ -63,11 +63,11 @@ class OnlineGameDestinationTest {
     @Test
     fun `a destination opened after a pending join offers Resume without sending it`() = runTest {
         phone.signIns.saved = SIGN_IN
-        phone.requests.saved = PendingRequest(
+        phone.requests.saved = PendingRequest.Join(
             PLAYER_KEY,
             OnlinePhone.ADDRESS,
-            PendingRequestKind.Join,
-            "00000000-0000-4000-8000-000000000003"
+            "00000000-0000-4000-8000-000000000003",
+            OnlineTarget.Fifteen
         )
         val online = phone.launch()
         online.load()
@@ -102,22 +102,42 @@ class OnlineGameDestinationTest {
     }
 
     @Test
-    fun `Join game on a finished board starts matchmaking and shows the new game`() = runTest {
+    fun `Play on the destination entry starts matchmaking at the selected target`() = runTest {
         phone.signIns.saved = SIGN_IN
-        phone.service.lookupAnswer =
-            { _, _ -> gameReply(state = Snapshot.State.MatchOver, revision = 4) }
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
         phone.service.matchAnswer =
-            { gameReply(gameId = "game-2", state = Snapshot.State.Waiting, revision = 0) }
+            {
+                gameReply(
+                    gameId = "game-2",
+                    state = Snapshot.State.Waiting,
+                    revision = 0,
+                    target = 7
+                )
+            }
         val online = phone.launch()
         online.load()
-        val destination = OnlineGameSeatViewModel(online)
-        assertEquals(OnlineEntryState.Ready("game-1"), destination.uiState.value)
+        val entry = OnlineGameSeatViewModel(online)
+        advanceUntilIdle()
+        assertEquals(
+            OnlineEntryState.SignedIn("Ada", SignedInGame.Removed),
+            entry.uiState.value
+        )
 
-        destination.joinAnother()
+        entry.selectTarget(OnlineTarget.Seven)
+        assertEquals(
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.Removed,
+                target = OnlineTarget.Seven
+            ),
+            entry.uiState.value
+        )
+        entry.matchmake()
         advanceUntilIdle()
 
         assertEquals(1, phone.service.matches.size)
-        assertEquals(OnlineEntryState.Ready("game-2"), destination.uiState.value)
+        assertEquals(OnlineTarget.Seven, phone.service.matches.single().target)
+        assertEquals(OnlineEntryState.Ready("game-2"), entry.uiState.value)
     }
 
     @Test
@@ -125,7 +145,7 @@ class OnlineGameDestinationTest {
         val online = open()
         val destination = OnlineGameSeatViewModel(online)
 
-        destination.joinAnother()
+        destination.matchmake()
         advanceUntilIdle()
 
         assertTrue(phone.service.matches.isEmpty())
@@ -135,24 +155,21 @@ class OnlineGameDestinationTest {
     @Test
     fun `failed pending join persistence sends no matchmaking request`() = runTest {
         phone.signIns.saved = SIGN_IN
-        phone.service.lookupAnswer =
-            { _, _ -> gameReply(state = Snapshot.State.MatchOver, revision = 4) }
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
         phone.requests.failsSaves = true
         val online = phone.launch()
         online.load()
         val destination = OnlineGameSeatViewModel(online)
+        advanceUntilIdle()
 
-        destination.joinAnother()
+        destination.matchmake()
         advanceUntilIdle()
 
         assertTrue(phone.service.matches.isEmpty())
         assertEquals(
             OnlineEntryState.SignedIn(
                 "Ada",
-                SignedInGame.Active(
-                    gameReply(state = Snapshot.State.MatchOver, revision = 4).game,
-                    Side.White
-                ),
+                SignedInGame.None,
                 PendingUi.Join(PendingStep.NotSaved)
             ),
             destination.uiState.value

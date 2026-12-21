@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Cute
 
-/// The iOS client against the shared contract (server/contract/openapi.json, version 4.0.0) and its fixtures.
+/// The iOS client against the shared contract (server/contract/openapi.json, version 5.0.0) and its fixtures.
 @Suite struct OnlineServiceTests {
     private let endpoint = URL(string: "https://example.test")!
 
@@ -111,26 +111,38 @@ import Testing
         }
     }
 
-    @Test func joinSendsThePersistedJoinIDAndReadsWaitingAndMatchedReplies() async throws {
-        for (fixture, state) in [("join-waiting", OnlineSnapshot.State.waiting), ("join-matched", .playing)] {
-            let transport = RecordingTransport(status: 200, body: try fixtureResponse(fixture))
-            let service = OnlineService(baseURL: endpoint, transport: transport)
-            let joinID = try #require(try fixtureRequestBody(fixture)["joinId"] as? String)
-            let reply = try await service.join(joinID: joinID, playerToken: "player-token-example")
-            #expect(reply.game.state == state)
-            #expect(transport.request?.httpMethod == "POST")
-            #expect(transport.request?.url?.path == "/v1/me/joins")
-            #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer player-token-example")
-            #expect(try fixtureRequestBody(fixture) == jsonObject(transport.request?.httpBody))
-        }
+    @Test(arguments: [
+        ("join-waiting", OnlineSnapshot.State.waiting, 15),
+        ("join-matched", .playing, 15),
+        ("join-seven-waiting", .waiting, 7),
+        ("join-seven-retry", .waiting, 7),
+        ("join-seven-matched", .playing, 7),
+        ("join-one-waiting", .waiting, 1),
+        ("join-one-matched", .playing, 1),
+    ])
+    func joinSendsThePersistedJoinIDAndChosenTargetAndReadsItsReply(fixture: String, state: OnlineSnapshot.State,
+                                                                    target: Int) async throws {
+        let transport = RecordingTransport(status: 200, body: try fixtureResponse(fixture))
+        let service = OnlineService(baseURL: endpoint, transport: transport)
+        let joinID = try #require(try fixtureRequestBody(fixture)["joinId"] as? String)
+        let reply = try await service.join(joinID: joinID, target: try #require(OnlineTarget(rawValue: target)),
+                                           playerToken: "player-token-example")
+        #expect(reply.game.state == state)
+        #expect(reply.game.match.target == target)
+        #expect(transport.request?.httpMethod == "POST")
+        #expect(transport.request?.url?.path == "/v1/me/joins")
+        #expect(transport.request?.value(forHTTPHeaderField: "Authorization") == "Bearer player-token-example")
+        #expect(try fixtureRequestBody(fixture) == jsonObject(transport.request?.httpBody))
     }
 
-    @Test(arguments: [(409, "activeGame"), (410, "gameExpired"), (410, "gameRemoved"), (422, "actionNotAllowed")])
+    @Test(arguments: [(400, "invalidRequest"), (409, "activeGame"), (409, "joinIdReused"),
+                      (410, "gameExpired"), (410, "gameRemoved"), (422, "actionNotAllowed")])
     func joinReportsTheContractsRefusals(status: Int, code: String) async throws {
         let transport = RecordingTransport(status: status, body: Data(#"{"error":"\#(code)"}"#.utf8))
         let service = OnlineService(baseURL: endpoint, transport: transport)
         do {
-            _ = try await service.join(joinID: "00000000-0000-4000-8000-000000000001", playerToken: "player-token-example")
+            _ = try await service.join(joinID: "00000000-0000-4000-8000-000000000001", target: .seven,
+                                       playerToken: "player-token-example")
             Issue.record("A refused join is not a joined game")
         } catch OnlineServiceError.server(let actualStatus, let actualCode) {
             #expect(actualStatus == status)

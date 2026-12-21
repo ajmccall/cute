@@ -47,7 +47,7 @@ enum OnlineServiceError: Error {
     case server(status: Int, code: String?)
 }
 
-/// The HTTPS routes of the shared contract (server/contract/openapi.json, version 4.0.0). One credential type:
+/// The HTTPS routes of the shared contract (server/contract/openapi.json, version 5.0.0). One credential type:
 /// the Player token from `POST /v1/sessions`.
 struct OnlineService {
     let baseURL: URL
@@ -81,9 +81,15 @@ struct OnlineService {
         return try await send(request)
     }
 
-    func join(joinID: String, playerToken: String) async throws -> OnlineGameReply {
+    func join(joinID: String, target: OnlineTarget, playerToken: String) async throws -> OnlineGameReply {
+        struct Body: Encodable {
+            let joinId: String
+            let target: Int
+        }
         var request = try makeRequest(path: "v1/me/joins", method: "POST", playerToken: playerToken)
-        request.httpBody = try encode(["joinId": joinID])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        request.httpBody = try encoder.encode(Body(joinId: joinID, target: target.rawValue))
         return try await send(request)
     }
 

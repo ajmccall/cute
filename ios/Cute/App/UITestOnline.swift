@@ -51,6 +51,8 @@ extension UITestHarness {
         static let sessionStatusKey = "CUTE_UITEST_ONLINE_SESSION_STATUS"
         /// The HTTP status the service answers a join with, instead of the network.
         static let joinStatusKey = "CUTE_UITEST_ONLINE_JOIN_STATUS"
+        /// With a numeric target: a join whose body names another target fails as if the service refused it.
+        static let joinExpectTargetKey = "CUTE_UITEST_ONLINE_JOIN_EXPECT_TARGET"
         /// Test-only key for remembering the first join ID across relaunch; on recovery only that ID has expired.
         static let expiredJoinReceiptKey = "CUTE_UITEST_ONLINE_EXPIRED_JOIN_RECEIPT"
         /// With `joinStatusKey` 200: the join reply, a `SeatGame`.
@@ -77,7 +79,7 @@ extension UITestHarness {
                         Self.afterRejectReplyKey, Self.pollReplyKey, Self.gameRemovedKey,
                         Self.holdActionKey, Self.invalidSignInKey, Self.lookupFailKey, Self.lookupFailOnceKey,
                         Self.seedSignInKey, Self.seedNameKey, Self.googleResultKey, Self.sessionReplyKey,
-                        Self.sessionStatusKey, Self.joinStatusKey, Self.joinReplyKey, Self.getFailKey,
+                        Self.sessionStatusKey, Self.joinStatusKey, Self.joinExpectTargetKey, Self.joinReplyKey, Self.getFailKey,
                         Self.signOutFailKey, Self.joinSaveFailKey, Self.nameStatusKey,
                         Self.cancelKey, Self.actionResultKey, "CUTE_UITEST_HOLD_JOIN", "CUTE_UITEST_JOIN_RETRY_SUCCEEDS"]
             return keys.contains { environment[$0] != nil }
@@ -321,16 +323,24 @@ final class OnlineUITestTransport: OnlineTransport {
         }
         let succeeds = environment["CUTE_UITEST_JOIN_RETRY_SUCCEEDS"] == "1" && joinCount > 1
         let status = succeeds ? 200 : Int(environment[UITestHarness.Online.joinStatusKey] ?? "200") ?? 200
+        let joinBody = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any] ?? [:]
+        guard let sentTarget = joinBody["target"] as? Int, OnlineTarget(rawValue: sentTarget) != nil,
+              joinBody["joinId"] is String else { throw URLError(.badServerResponse) }
+        if let expected = environment[UITestHarness.Online.joinExpectTargetKey].flatMap({ Int($0) }), sentTarget != expected {
+            throw URLError(.badServerResponse)
+        }
         if let key = expiredJoinReceipt {
-            let joinID = try JSONDecoder().decode([String: String].self, from: request.httpBody ?? Data())["joinId"]
-            guard let joinID else { throw URLError(.badServerResponse) }
+            guard let joinID = joinBody["joinId"] as? String else { throw URLError(.badServerResponse) }
             let defaults = UserDefaults.standard
             let originalID = defaults.string(forKey: key)
             if status == 503, originalID == nil {
                 defaults.set(joinID, forKey: key)
             } else if status == 200 {
                 guard let originalID else { throw URLError(.badServerResponse) }
-                if joinID == originalID { return error(request, status: 410, code: "gameExpired") }
+                if joinID == originalID {
+                    removal = "expired"
+                    return error(request, status: 410, code: "gameExpired")
+                }
             }
         }
         switch status {
@@ -346,7 +356,9 @@ final class OnlineUITestTransport: OnlineTransport {
             if let key = expiredJoinReceipt { UserDefaults.standard.removeObject(forKey: key) }
             return response(request, status: 200, body: Data(reply.utf8))
         case 409: return error(request, status: 409, code: "activeGame")
-        case 410: return error(request, status: 410, code: removalCode())
+        case 410:
+            if removal == nil { removal = "removed" }
+            return error(request, status: 410, code: removalCode())
         case 422: return error(request, status: 422, code: "actionNotAllowed")
         default: return error(request, status: status, code: "tryLater")
         }
@@ -367,6 +379,8 @@ final class OnlineUITestTransport: OnlineTransport {
             current = game
             return response(request, status: 200, body: Self.json(reply))
         }
+        // A confirmed cancellation is a removed waiting game on every later lookup, as the service reports it.
+        removal = "cancelled"
         return response(request, status: 200, body: Data(#"{"outcome":"cancelled"}"#.utf8))
     }
 

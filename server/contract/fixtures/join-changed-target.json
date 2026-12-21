@@ -1,0 +1,16 @@
+{
+  "description": "Reusing a joinId with a changed target is not an exact retry: it returns 409 joinIdReused without changing the original waiting match or invalidating retries with the original target.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/joins",
+    "seat": "seven",
+    "body": {
+      "joinId": "00000000-0000-4000-8000-000000000005",
+      "target": 15
+    }
+  },
+  "status": 409,
+  "response": {
+    "error": "joinIdReused"
+  }
+}

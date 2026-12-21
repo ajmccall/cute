@@ -10,7 +10,8 @@ final class OnlineSignInUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
         app.launch(); app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["targetChoice"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         XCTAssertFalse(app.buttons["Change name"].exists)
         XCTAssertFalse(app.buttons["Sign out"].exists)
@@ -25,7 +26,7 @@ final class OnlineSignInUITests: XCTestCase {
         app.launch(); app.staticTexts["Online play"].tap()
         app.buttons["Sign in with Google"].tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
     }
@@ -39,7 +40,7 @@ final class OnlineSignInUITests: XCTestCase {
         app.buttons["Sign in with Google"].tap()
         XCTAssertTrue(app.staticTexts["Couldn’t sign in with Google. Try again."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Sign in with Google"].exists)
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
     }
@@ -54,12 +55,12 @@ final class OnlineSignInUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Couldn’t reach the online game service."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.buttons["Sign in with Google"].exists)
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
         app.buttons["Retry"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
     }
 
     @MainActor func testFirstSignInPrefillsSuggestedNameAndGatesJoinUntilSaved() throws {
@@ -74,11 +75,13 @@ final class OnlineSignInUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Ada")
         XCTAssertTrue(app.staticTexts["Use 1–20 characters, including at least one letter or number. Spaces, hyphens, apostrophes and full stops are allowed."].exists)
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["targetChoice"].exists,
+                       "No target choice is offered until a name is confirmed")
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
         app.buttons["Save name"].tap()
-        XCTAssertTrue(app.buttons["Join match"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.buttons["Sign in with Google"].exists)
         XCTAssertTrue(app.buttons["Change name"].exists)
         XCTAssertTrue(app.buttons["Sign out"].exists)
@@ -100,13 +103,13 @@ final class OnlineSignInUITests: XCTestCase {
         let field = app.textFields["Name"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Ada", "Reopening keeps the saved suggestion")
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
         field.tap(); field.typeText("2")
         XCTAssertEqual(field.value as? String, "Ada2", "The saved suggestion stays editable")
         OutsideGame(app).tapClearOfKeyboard(app.buttons["Save name"])
-        XCTAssertTrue(app.buttons["Join match"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10), app.debugDescription)
         try app.performAccessibilityAudit()
     }
 
@@ -121,12 +124,12 @@ final class OnlineSignInUITests: XCTestCase {
         XCTAssertTrue(OutsideGame(app).headline("Choose your name").waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
         app.terminate(); app.launch(); app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
     }
 
     @MainActor func testTakenNameKeepsEnteredTextAndShowsError() throws {
@@ -144,7 +147,7 @@ final class OnlineSignInUITests: XCTestCase {
         OutsideGame(app).tapClearOfKeyboard(app.buttons["Save name"])
         XCTAssertTrue(app.staticTexts["That name is taken."].waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Ada2", "A rejected name keeps the entered text")
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         try app.performAccessibilityAudit()
     }
 
@@ -163,11 +166,11 @@ final class OnlineSignInUITests: XCTestCase {
         OutsideGame(app).tapClearOfKeyboard(app.buttons["Save name"])
         XCTAssertTrue(app.staticTexts["Enter a name that follows the rules."].waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Ada!", "An invalid name keeps the entered text")
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         try app.performAccessibilityAudit()
     }
 
-    @MainActor func testRenameIsPrefilledAndLeavesCapturedSeatNameUnchanged() throws {
+    @MainActor func testRenameIsPrefilledAndWaitingShowsNoNameOrColour() throws {
         let waiting = try fixtureReply("lookup-waiting")
         let app = XCUIApplication()
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "rename-\(UUID().uuidString).json",
@@ -185,8 +188,10 @@ final class OnlineSignInUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10))
         app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada",
-                       "Renaming does not change the captured Seat name")
+        XCTAssertEqual(app.navigationBars.staticTexts["matchTitle"].label, "Match to 15 points")
+        XCTAssertTrue(app.staticTexts["waitingExplanation"].exists)
+        XCTAssertFalse(app.staticTexts["waitingIdentity"].exists, "Waiting hides captured names and colour")
+        XCTAssertFalse(app.staticTexts["You are White"].exists)
         try app.performAccessibilityAudit()
         attach("online-game-C31-C32-renamed-waiting")
     }
@@ -201,11 +206,11 @@ final class OnlineSignInUITests: XCTestCase {
         app.buttons["Sign in with Google"].tap()
         XCTAssertTrue(OutsideGame(app).headline("Choose your name").waitForExistence(timeout: 10))
         app.buttons["Save name"].tap()
-        XCTAssertTrue(app.buttons["Join match"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Sign in with Google"].exists)
         app.terminate(); app.launch()
         app.staticTexts["Online play"].tap()
-        XCTAssertTrue(app.buttons["Join match"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Sign in with Google"].exists, "A saved valid sign-in needs no new Google prompt")
         XCTAssertFalse(OutsideGame(app).headline("Choose your name").exists)
         try app.performAccessibilityAudit()
@@ -225,12 +230,12 @@ final class OnlineSignInUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Sign out"].waitForExistence(timeout: 10))
         app.buttons["Sign out"].tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
         app.terminate(); app.launch(); app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.buttons["Sign in with Google"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
     }
 
     @MainActor func testInvalidSavedSignInShowsSchemaMessageAndHidesGameData() throws {
@@ -246,7 +251,7 @@ final class OnlineSignInUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["You’ve been signed out. Sign in again to continue."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Sign in with Google"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         XCTAssertFalse(app.staticTexts["Your move"].exists)
         try app.performAccessibilityAudit()
         app.terminate()
@@ -267,7 +272,8 @@ final class OnlineSignInUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Couldn’t reach the online game service."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.buttons["Sign in with Google"].exists, "An outage is not sign-out")
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["targetChoice"].exists)
         XCTAssertFalse(app.buttons["Resume online match"].exists)
         try app.performAccessibilityAudit()
         app.buttons["Retry"].tap()
@@ -288,7 +294,7 @@ final class OnlineSignInUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_JOIN_STATUS": "200",
                                  "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply(playing)),
                                  "CUTE_UITEST_ONLINE_GET_FAIL": "1"]
-        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Join match"].tap()
+        app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Last confirmed position"].exists)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
@@ -314,7 +320,7 @@ final class OnlineSignInUITests: XCTestCase {
         app.buttons["Sign in with Google"].tap()
         XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(OutsideGame(app).headline("Choose your name").exists)
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["strip-black"].label, "Grace is Black, 0 points")

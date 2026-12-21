@@ -472,7 +472,7 @@ import Testing
         #expect(game.reply?.game.award == .split(2))
         #expect(game.reply?.game.match.result == .targetReached(winner: nil))
         #expect(!game.canStartNextGame)
-        #expect(game.canJoinAnotherMatch)
+        #expect(game.canPlayAgain)
     }
 
     @Test func reopeningRecoversTheConfirmedOfferAndPrivateQueueAcrossDisconnection() async throws {

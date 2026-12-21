@@ -85,7 +85,8 @@ class OnlineActions(
     /** Resigns, once the confirmation over the board has asked first. */
     val onResign: () -> Unit = {},
     val onRetry: () -> Unit = {},
-    val onJoinAnother: () -> Unit = {},
+    /** Play again at match over, or a fresh start from a gone match: returns to Online play. */
+    val onPlayAgain: () -> Unit = {},
     val onNextGame: () -> Unit = {},
     /** Leaves the match, once the confirmation over the board has asked first. */
     val onLeaveMatch: () -> Unit = {},
@@ -521,8 +522,8 @@ private fun AnswerRow(
 /**
  * The buttons for [answers]: Take and Decline, Continue and Stop, Accept draw and Decline draw,
  * each with its consequence;
- * Retry; Cancel during promotion; Next game and Leave match between games; or Join another
- * match and Home at match over.
+ * Retry; Cancel during promotion; Next game and Leave match between games; or Play again and
+ * Home at match over.
  */
 @Composable
 private fun onlineAnswerButtons(
@@ -558,8 +559,8 @@ private fun onlineAnswerButtons(
     OnlineAnswers.NextSteps -> listOf(
         { modifier ->
             NextStepButton(
-                stringResource(R.string.online_join_another_match),
-                actions.onJoinAnother,
+                stringResource(R.string.online_play_again),
+                actions.onPlayAgain,
                 modifier,
                 live
             )

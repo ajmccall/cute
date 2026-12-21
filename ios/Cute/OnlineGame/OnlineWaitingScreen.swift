@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Waiting for an opponent (design 1.6): the headline, your seat with your captured name and colour, and Cancel
-/// waiting at the bottom, paused in place while the connection isn't current. No board and no prospective opponent.
+/// Waiting for an opponent (online-game#C32): the headline, how long the search continues, and Cancel waiting at
+/// the bottom, paused in place while the connection isn't current. The confirmed target is the navigation title.
+/// No board, assigned colour, captured name or prospective opponent is shown or announced before pairing.
 struct OnlineWaitingScreen: View {
     let game: OnlineGame
-    let reply: OnlineGameReply
 
     var body: some View {
         OutsideGameScreen(OnlineBoardText.waitingForAnOpponent) {
@@ -21,16 +21,8 @@ struct OnlineWaitingScreen: View {
             if game.actionRejected {
                 OutsideGameParagraph(String(localized: "Action not applied."))
             }
-            if let name = reply.game.names.name(for: reply.seat) {
-                OutsideGameRuledBlock {
-                    ColourSquare(side: reply.seat, size: Theme.cubeStrip)
-                    Text(OnlineBoardText.waitingIdentity(side: reply.seat, name: name))
-                        .typeStyle(.seat)
-                        .foregroundStyle(Theme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("waitingIdentity")
-                }
-            }
+            OutsideGameParagraph(OnlineBoardText.waitingExplanation)
+                .accessibilityIdentifier("waitingExplanation")
         } buttons: {
             if game.connection == .disconnected {
                 Button("Retry") { Task { await game.refresh() } }

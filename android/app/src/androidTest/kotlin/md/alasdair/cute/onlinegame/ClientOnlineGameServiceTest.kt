@@ -73,7 +73,14 @@ class ClientOnlineGameServiceTest {
         val join = service(200, response("join-waiting"))
         assertEquals(
             Snapshot.State.Waiting,
-            (join.matchmake("https://play.example", "player-token", "join-id") as ServiceReply.Game)
+            (
+                join.matchmake(
+                    "https://play.example",
+                    "player-token",
+                    "join-id",
+                    OnlineTarget.Fifteen
+                ) as ServiceReply.Game
+                )
                 .game.state
         )
         val cancel = service(200, response("cancel-waiting"))
@@ -121,7 +128,7 @@ class ClientOnlineGameServiceTest {
         assertEquals(
             ServiceReply.Error(409, "activeGame"),
             service(409, error("activeGame"))
-                .matchmake("https://play.example", "player-token", "join-id")
+                .matchmake("https://play.example", "player-token", "join-id", OnlineTarget.Fifteen)
         )
         assertEquals(
             ServiceReply.Error(410, "gameExpired"),

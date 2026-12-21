@@ -4,6 +4,19 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 This file binds Matt Pocock's engineering skills to GitHub. `docs/process.md` (A feature, start to finish) says how a feature and its tickets use the tracker. Where the two disagree, `docs/process.md` wins.
 
+## Labels and titles
+
+An issue's label and title prefix say what kind of issue it is:
+
+| Kind                      | Label                                           | Title                                                        |
+| ------------------------- | ----------------------------------------------- | ------------------------------------------------------------ |
+| Spec, from `to-spec`      | `spec`                                          | `Spec: <what it lets someone do>`                            |
+| Ticket, from `to-tickets` | `platform:ios`, `platform:android` or `service` | `iOS: …`, `Android: …` or `Service: …`                       |
+| Follow-up                 | its platform's label, if it has only one        | that platform's prefix, if it has only one; otherwise none   |
+| Wayfinding                | `wayfinder:*`                                   | a question, or the task                                      |
+
+Triage labels (`docs/agents/triage-labels.md`) go alongside these. After the prefix, write in sentence case.
+
 ## Conventions
 
 - **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.

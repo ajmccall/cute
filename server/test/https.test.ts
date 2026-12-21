@@ -34,9 +34,9 @@ test('Player sign-in, naming, matching and game reads work over verified HTTPS w
     const black = await signIn('https-black', 'Grace');
     const absent = await request('GET', `${base}/v1/me/game`, { ca: tls.cert, token: white });
     assert.deepEqual(absent.body, { game: null });
-    const first = await request('POST', `${base}/v1/me/joins`, { ca: tls.cert, token: white, body: { joinId: randomUUID() } });
+    const first = await request('POST', `${base}/v1/me/joins`, { ca: tls.cert, token: white, body: { joinId: randomUUID(), target: 15 } });
     assert.equal(first.status, 200, first.text);
-    const second = await request('POST', `${base}/v1/me/joins`, { ca: tls.cert, token: black, body: { joinId: randomUUID() } });
+    const second = await request('POST', `${base}/v1/me/joins`, { ca: tls.cert, token: black, body: { joinId: randomUUID(), target: 15 } });
     assert.equal(second.status, 200, second.text);
     assert.equal(second.body.game.id, first.body.game.id);
     assert.equal(second.body.game.state, 'playing');

@@ -50,6 +50,24 @@ test('Now shows waiting within the deadline, playing for any other Open match, a
   assert.deepEqual(await nowOf(), { Grace: null, Ada: null, Lin: null });
 });
 
+test('Players waiting at different Targets each show waiting, and a Match finished at a smaller Target counts', async t => {
+  const s = await service(t);
+  const ada = await s.signIn('Ada'), lin = await s.signIn('Lin');
+  await s.join(ada, 15);
+  await s.join(lin, 1);
+  const state = async () => Object.fromEntries((await s.players()).map(p => [p.name, [p.now, p.matchesFinished, p.matchesWon]]));
+  assert.deepEqual(await state(), { Lin: ['waiting', 0, 0], Ada: ['waiting', 0, 0] });
+  const grace = await s.signIn('Grace');
+  const { game } = await s.join(grace, 1);
+  assert.equal(game.match.target, 1);
+  assert.deepEqual(await state(), { Grace: ['playing', 0, 0], Lin: ['playing', 0, 0], Ada: ['waiting', 0, 0] });
+  // White resigns on its turn, which ends a one-point Match.
+  const graceWhite = game.seat === 'white';
+  const over = await s.act(graceWhite ? grace : lin, game, 'resign');
+  assert.equal(over.match.result.reason, 'targetReached');
+  assert.deepEqual(await state(), { Grace: [null, 1, graceWhite ? 0 : 1], Lin: [null, 1, graceWhite ? 1 : 0], Ada: ['waiting', 0, 0] });
+});
+
 test('Matches finished and won count only Matches ended by the Target or concession, per Player across Matches', async t => {
   const s = await service(t);
   const ada = await s.signIn('Ada'), grace = await s.signIn('Grace'), lin = await s.signIn('Lin');
