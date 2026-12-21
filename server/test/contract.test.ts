@@ -251,6 +251,15 @@ test('draw offer fixtures match the live API before and after the offerer\u2019s
   }
 });
 
+test('resignation fixtures match the live API on the opponent\u2019s turn, too late, and sent from before a move', async () => {
+  for (const names of [['resign-on-opponents-turn', 'resign-too-late'], ['move-accepted', 'resign-sent-before-move']]) {
+    const ctx = await matchedWhiteContext();
+    try {
+      for (const name of names) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+    } finally { await ctx.close(); }
+  }
+});
+
 test('checkmate and automatic-double fixtures close an open draw offer as the live API does', async () => {
   const mate = await matchedWhiteContext();
   try {
