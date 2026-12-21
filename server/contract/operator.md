@@ -1,0 +1,33 @@
+# Local operator contract
+
+This is separate from the [Player API](README.md). Only the optional HTTPS listener at `https://127.0.0.1:<admin-port>` serves it. All requests, including `GET /` (dashboard), `/dashboard.css` and `/dashboard.js`, require HTTP Basic authentication: username `operator`, password from `CUTE_ADMIN_PASSWORD` (see [startup](../README.md#open-matches)). No Player credential grants access. Responses are `Cache-Control: no-store`.
+
+## `GET /api/open-matches`
+
+No body or parameters. `200 application/json` returns the [complete current list](open-matches.json), newest original match creation first (newest insertion first on ties). `{"matches":[]}` is a successful empty list. Repeating or overlapping reads, including retry after a lost reply, simply reads again: no changes to play, readiness, deadlines or storage, including no expiry cleanup.
+
+```json
+{
+  "matches": [
+    {
+      "matchId": "84e4d5f4-e481-4128-acac-c291540b884d",
+      "gameId": "825df777-d7d9-450a-a87f-12526bf6957b",
+      "createdAt": "2026-01-02T03:04:05.000Z",
+      "white": { "name": "Ada", "points": 1.5 },
+      "black": { "name": "Grace", "points": 0.5 },
+      "stake": 2,
+      "status": "blackToMove"
+    }
+  ]
+}
+```
+
+One row per unfinished match, excluding removals, cancellations and waits at or past their deadline. Paired matches never time out. Reaching the Target or conceding ends the match even without a Game result.
+
+- `matchId` and `gameId` are UUIDs. `createdAt` is UTC ISO 8601 with milliseconds. The current Game remains the completed one between Games; starting the next Game changes `gameId`, not creation time or `matchId`.
+- `white` and `black` are current Seats. Each is `null` if vacant, otherwise exactly the captured display `name` and that Player’s Match score in `points` (including halves). `stake` is the current whole-point stake, not a proposed double.
+- `status` is one of `waiting`, `whiteToMove`, `blackToMove`, `awaitingDouble`, `awaitingAutomatic`, `awaitingDraw`, `betweenGames`. No identities beyond display names, authentication data, readiness, answer information, Queued move information or other fields are returned.
+
+## Errors
+
+Missing or invalid credentials: `401` with `WWW-Authenticate: Basic realm="Open matches", charset="UTF-8"` and `{"error":"invalidCredential"}`. An internal read failure returns `500 {"error":"internalError"}`, never an empty list. On failure retain the last successful view, if any, and retry. There are no write operations.
