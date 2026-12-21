@@ -72,16 +72,13 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
 
     /** Replaces the target selection without submitting it; only Play submits it (C59). */
     fun selectTarget(target: OnlineTarget) {
-        val shown = state.value as? OnlineEntryState.SignedIn ?: return
-        if (!shown.canChooseTarget) return
-        state.value = shown.copy(target = target)
+        state.value = state.value.selectTarget(target)
     }
 
     fun matchmake() = step {
-        val shown = state.value
-        if (shown !is OnlineEntryState.SignedIn || !shown.canChooseTarget) return@step
+        val target = state.value.targetToPlay ?: return@step
         openWhenActive = true
-        repository.matchmake(shown.target)
+        repository.matchmake(target)
     }
 
     /** The route is about to show the Choose name or Change name destination. */

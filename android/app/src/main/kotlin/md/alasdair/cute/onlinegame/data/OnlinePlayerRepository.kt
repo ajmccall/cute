@@ -25,7 +25,6 @@ import md.alasdair.cute.onlinegame.OnlineAction
 import md.alasdair.cute.onlinegame.OnlineTarget
 import md.alasdair.cute.onlinegame.PendingActionStore
 import md.alasdair.cute.onlinegame.PendingRequest
-import md.alasdair.cute.onlinegame.PendingRequestKind
 import md.alasdair.cute.onlinegame.PendingRequestStore
 import md.alasdair.cute.onlinegame.PlayerSignIn
 import md.alasdair.cute.onlinegame.PlayerSignInStore
@@ -33,6 +32,7 @@ import md.alasdair.cute.onlinegame.SavedPendingAction
 import md.alasdair.cute.onlinegame.ServiceReply
 import md.alasdair.cute.onlinegame.SessionReply
 import md.alasdair.cute.onlinegame.Snapshot
+import md.alasdair.cute.onlinegame.allowsFreshJoin
 
 /** How far a saved join or cancellation has got. */
 enum class PendingStep {
@@ -194,9 +194,9 @@ class OnlinePlayerRepository @Inject constructor(
                 ?.takeIf { it.playerKey == signIn.playerKey }
             if (request != null) {
                 if (sendPending) {
-                    when (request.kind) {
-                        PendingRequestKind.Join -> sendJoin(signIn, request, replay = true)
-                        PendingRequestKind.Cancel -> sendCancel(signIn, request)
+                    when (request) {
+                        is PendingRequest.Join -> sendJoin(signIn, request, replay = true)
+                        is PendingRequest.Cancel -> sendCancel(signIn, request)
                     }
                 } else {
                     checkPendingOnLoad(signIn, request)
@@ -218,8 +218,8 @@ class OnlinePlayerRepository @Inject constructor(
         state.value = OnlineStatus.SignedIn(name, SignedInGame.Checking, pendingFor(request))
         val reply = withContext(dispatcher) { service.lookup(signIn.baseUrl, signIn.playerToken) }
         if (!isActive(epoch)) return
-        when (request.kind) {
-            PendingRequestKind.Join -> {
+        when (request) {
+            is PendingRequest.Join -> {
                 if (reply is ServiceReply.Error && reply.isInvalidCredential()) {
                     invalidateLocked()
                     return
@@ -237,7 +237,7 @@ class OnlinePlayerRepository @Inject constructor(
                 }
                 state.value = OnlineStatus.SignedIn(name, game, pendingFor(request))
             }
-            PendingRequestKind.Cancel -> when (reply) {
+            is PendingRequest.Cancel -> when (reply) {
                 is ServiceReply.Game -> if (reply.game.state == Snapshot.State.Waiting) {
                     state.value = OnlineStatus.SignedIn(
                         name,
@@ -576,17 +576,16 @@ class OnlinePlayerRepository @Inject constructor(
             val name = signIn.name ?: return@withLock
             val current = state.value as? OnlineStatus.SignedIn ?: return@withLock
             if (current.pending != null || pendingActionCache != null) return@withLock
-            if (!joinAllowed(current.game)) return@withLock
+            if (!current.game.allowsFreshJoin()) return@withLock
             val existing = withContext(dispatcher) { requests.load() }
                 ?.takeIf { it.playerKey == signIn.playerKey }
             if (existing != null) {
                 state.value = current.copy(pending = pendingFor(existing))
                 return@withLock
             }
-            val request = PendingRequest(
+            val request = PendingRequest.Join(
                 signIn.playerKey,
                 signIn.baseUrl,
-                PendingRequestKind.Join,
                 UUID.randomUUID().toString(),
                 target
             )
@@ -610,20 +609,12 @@ class OnlinePlayerRepository @Inject constructor(
         }
     }
 
-    private fun joinAllowed(game: SignedInGame): Boolean = when (game) {
-        SignedInGame.None -> true
-        SignedInGame.Removed, SignedInGame.Expired, SignedInGame.Cancelled -> true
-        is SignedInGame.Active -> game.snapshot.state == Snapshot.State.MatchOver
-        else -> false
-    }
-
     private suspend fun sendJoin(
         signIn: PlayerSignIn,
-        request: PendingRequest,
+        request: PendingRequest.Join,
         replay: Boolean = false
     ) {
         val name = signIn.name ?: return
-        val target = checkNotNull(request.target) { "A saved join keeps its target" }
         val baseGame = (state.value as? OnlineStatus.SignedIn)?.game ?: SignedInGame.None
         state.value = OnlineStatus.SignedIn(
             name,
@@ -631,7 +622,7 @@ class OnlinePlayerRepository @Inject constructor(
             PendingUi.Join(PendingStep.Checking)
         )
         val reply = withContext(dispatcher) {
-            service.matchmake(signIn.baseUrl, signIn.playerToken, request.requestId, target.points)
+            service.matchmake(signIn.baseUrl, signIn.playerToken, request.requestId, request.target)
         }
         when (reply) {
             is ServiceReply.Game -> {
@@ -697,24 +688,26 @@ class OnlinePlayerRepository @Inject constructor(
             if (active.snapshot.state != Snapshot.State.Waiting) return@withLock
             val existing = withContext(dispatcher) { requests.load() }
                 ?.takeIf { it.playerKey == signIn.playerKey }
-            if (existing != null && existing.kind != PendingRequestKind.Cancel) return@withLock
-            val request = existing ?: PendingRequest(
-                signIn.playerKey,
-                signIn.baseUrl,
-                PendingRequestKind.Cancel,
-                UUID.randomUUID().toString()
-            ).also {
-                try {
-                    withContext(dispatcher) { requests.save(it) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    state.value = OnlineStatus.SignedIn(
-                        name,
-                        current.game,
-                        PendingUi.Cancel(PendingStep.NotSaved)
-                    )
-                    return@withLock
+            val request = when (existing) {
+                is PendingRequest.Join -> return@withLock
+                is PendingRequest.Cancel -> existing
+                null -> PendingRequest.Cancel(
+                    signIn.playerKey,
+                    signIn.baseUrl,
+                    UUID.randomUUID().toString()
+                ).also {
+                    try {
+                        withContext(dispatcher) { requests.save(it) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        state.value = OnlineStatus.SignedIn(
+                            name,
+                            current.game,
+                            PendingUi.Cancel(PendingStep.NotSaved)
+                        )
+                        return@withLock
+                    }
                 }
             }
             sendCancel(signIn, request)
@@ -725,7 +718,7 @@ class OnlinePlayerRepository @Inject constructor(
         }
     }
 
-    private suspend fun sendCancel(signIn: PlayerSignIn, request: PendingRequest) {
+    private suspend fun sendCancel(signIn: PlayerSignIn, request: PendingRequest.Cancel) {
         val name = signIn.name ?: return
         val baseGame = (state.value as? OnlineStatus.SignedIn)?.game ?: SignedInGame.Checking
         state.value = OnlineStatus.SignedIn(
@@ -790,9 +783,9 @@ class OnlinePlayerRepository @Inject constructor(
         false
     }
 
-    private fun pendingFor(request: PendingRequest): PendingUi = when (request.kind) {
-        PendingRequestKind.Join -> PendingUi.Join(PendingStep.Waiting)
-        PendingRequestKind.Cancel -> PendingUi.Cancel(PendingStep.Waiting)
+    private fun pendingFor(request: PendingRequest): PendingUi = when (request) {
+        is PendingRequest.Join -> PendingUi.Join(PendingStep.Waiting)
+        is PendingRequest.Cancel -> PendingUi.Cancel(PendingStep.Waiting)
     }
 
     /**

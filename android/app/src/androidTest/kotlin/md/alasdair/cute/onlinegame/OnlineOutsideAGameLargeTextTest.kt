@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -30,6 +31,7 @@ import md.alasdair.cute.onlinegame.data.SignedInGame
 import md.alasdair.cute.onlinegame.data.SignedOutReason
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -140,6 +142,11 @@ class OnlineOutsideAGameLargeTextTest {
             "We’ll keep looking for up to 24 hours, even if you leave."
         ).assertIsDisplayed()
         rule.onNodeWithText("Match to 7").assertIsDisplayed()
+        assertEquals(
+            "the title scales with the largest text and wraps rather than truncating",
+            2,
+            rule.onNodeWithTag("title").textLayout().lineCount
+        )
         rule.onNodeWithText(LONG_NAME, substring = true).assertDoesNotExist()
         assertReadableAndReachable()
     }

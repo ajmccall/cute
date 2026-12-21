@@ -21,15 +21,20 @@ struct OnlineEntryScreen: View {
         return false
     }
 
-    /// Whether the target choice and Play are offered: signed in with no outage, and no join or cancellation
-    /// unresolved with the match absent, over or gone (online-game#C59, C61).
-    private var canPlay: Bool {
-        guard case .signedIn(let signed) = access.status, !signed.outage else { return false }
+    /// Whether a signed-in Player is offered Play and the target choice: no outage, and the match absent, over or
+    /// gone with no join or cancellation unresolved (online-game#C59, C61).
+    private static func canPlay(_ signed: OnlineAccess.SignedIn) -> Bool {
+        guard !signed.outage else { return false }
         switch signed.game {
         case .none, .gone: return true
         case .game(let game): return game.canQueueFromEntry
         case .checking, .unreachable, .pendingJoin: return false
         }
+    }
+
+    private var canPlay: Bool {
+        guard case .signedIn(let signed) = access.status else { return false }
+        return Self.canPlay(signed)
     }
 
     var body: some View {
@@ -66,7 +71,8 @@ struct OnlineEntryScreen: View {
             else if showingName { showingName = false }
         }
         .onChange(of: showingName) { _, showing in
-            if !showing, isChoosingName { access.cancelNameChoice() }
+            if showing { chosenTarget = .initial }
+            else if isChoosingName { access.cancelNameChoice() }
         }
     }
 
@@ -149,10 +155,10 @@ struct OnlineEntryScreen: View {
         switch signed.game {
         case .checking, .unreachable:
             EmptyView()
-        case .game(let game):
+        case .game:
             Button("Resume online match") { open(.resumeGame) }
                 .primaryButton()
-            if game.canQueueFromEntry, !signed.outage {
+            if Self.canPlay(signed) {
                 Button(OnlineBoardText.play) { open(.play(chosenTarget)) }
                     .secondaryButton()
             }
@@ -160,7 +166,7 @@ struct OnlineEntryScreen: View {
             Button("Resume online match") { open(.resumePending) }
                 .primaryButton()
         case .none, .gone:
-            if !signed.outage {
+            if Self.canPlay(signed) {
                 Button(OnlineBoardText.play) { open(.play(chosenTarget)) }
                     .primaryButton()
             }

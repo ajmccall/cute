@@ -166,7 +166,7 @@ class OnlineServiceClientTest {
             val client = OnlineServiceClient("https://example.test", transport)
             val body = fixture.getJSONObject("request").getJSONObject("body")
             val joinId = body.getString("joinId")
-            val target = body.getInt("target")
+            val target = checkNotNull(OnlineTarget.of(body.getInt("target")))
 
             val reply = client.matchmake("player-token", joinId, target) as ServiceReply.Game
 
@@ -188,7 +188,7 @@ class OnlineServiceClientTest {
                 fixture.getJSONObject("response").getString("seat").lowercase(),
                 reply.seat.name.lowercase()
             )
-            assertEquals(target, reply.game.match.target)
+            assertEquals(target.points, reply.game.match.target)
         }
     }
 
@@ -202,23 +202,10 @@ class OnlineServiceClientTest {
             OnlineServiceClient("https://example.test", changedTransport).matchmake(
                 "player-token",
                 changedBody.getString("joinId"),
-                changedBody.getInt("target")
+                checkNotNull(OnlineTarget.of(changedBody.getInt("target")))
             )
         )
         assertBodyMatches(changed, changedTransport.body!!)
-
-        val unsupported = fixture("join-unsupported-target")
-        val unsupportedBody = unsupported.getJSONObject("request").getJSONObject("body")
-        val unsupportedTransport = FixtureTransport(unsupported)
-        assertEquals(
-            ServiceReply.Error(400, "invalidRequest"),
-            OnlineServiceClient("https://example.test", unsupportedTransport).matchmake(
-                "player-token",
-                unsupportedBody.getString("joinId"),
-                unsupportedBody.getInt("target")
-            )
-        )
-        assertBodyMatches(unsupported, unsupportedTransport.body!!)
     }
 
     @Test

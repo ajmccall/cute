@@ -41,17 +41,14 @@ class OnlineGameSeatViewModel @Inject constructor(private val repository: Online
 
     /** Replaces the target selection without submitting it; only Play submits it (C59). */
     fun selectTarget(target: OnlineTarget) {
-        val shown = state.value as? OnlineEntryState.SignedIn ?: return
-        if (!shown.canChooseTarget) return
-        state.value = shown.copy(target = target)
+        state.value = state.value.selectTarget(target)
     }
 
     fun retry() = step { repository.retry() }
 
     fun matchmake() = step {
-        val shown = state.value as? OnlineEntryState.SignedIn ?: return@step
-        if (!shown.canChooseTarget) return@step
-        repository.matchmake(shown.target)
+        val target = state.value.targetToPlay ?: return@step
+        repository.matchmake(target)
     }
 
     fun signIn(context: Context? = null) = step { repository.signIn() }

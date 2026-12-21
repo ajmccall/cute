@@ -21,10 +21,9 @@ class PendingRequestStoreTest {
         try {
             val store = SecurePendingRequestStore(file, name)
             assertNull(store.load())
-            val first = PendingRequest(
+            val first = PendingRequest.Join(
                 "player-key-a",
                 "https://example.test",
-                PendingRequestKind.Join,
                 UUID.fromString("00000000-0000-4000-8000-000000000001").toString(),
                 OnlineTarget.Seven
             )
@@ -32,9 +31,9 @@ class PendingRequestStoreTest {
             val bytes = file.readBytes()
             assertFalse(bytes.toString(Charsets.ISO_8859_1).contains("player-key-a"))
             assertEquals(first, SecurePendingRequestStore(file, name).load())
-            assertEquals(OnlineTarget.Seven, store.load()?.target)
+            assertEquals(OnlineTarget.Seven, (store.load() as? PendingRequest.Join)?.target)
             assertThrows(Exception::class.java) {
-                store.save(first.copy(kind = PendingRequestKind.Cancel))
+                store.save(first.copy(target = OnlineTarget.Fifteen))
             }
             val otherPlayer = first.copy(playerKey = "player-key-b")
             store.save(otherPlayer)
@@ -42,15 +41,13 @@ class PendingRequestStoreTest {
             store.clear(otherPlayer)
             assertNull(store.load())
 
-            val cancel = PendingRequest(
+            val cancel = PendingRequest.Cancel(
                 "player-key-a",
                 "https://example.test",
-                PendingRequestKind.Cancel,
                 UUID.fromString("00000000-0000-4000-8000-000000000002").toString()
             )
             store.save(cancel)
             assertEquals(cancel, SecurePendingRequestStore(file, name).load())
-            assertEquals(null, store.load()?.target)
             store.clear(cancel)
             assertNull(store.load())
 
@@ -65,23 +62,6 @@ class PendingRequestStoreTest {
                 load(null)
                 deleteEntry(name)
             }
-        }
-    }
-
-    @Test
-    fun aPendingJoinRequiresATargetAndACancellationHasNone() {
-        val id = UUID.fromString("00000000-0000-4000-8000-000000000003").toString()
-        assertThrows(IllegalArgumentException::class.java) {
-            PendingRequest("player-key", "https://example.test", PendingRequestKind.Join, id)
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            PendingRequest(
-                "player-key",
-                "https://example.test",
-                PendingRequestKind.Cancel,
-                id,
-                OnlineTarget.Fifteen
-            )
         }
     }
 }

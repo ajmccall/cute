@@ -157,7 +157,7 @@ data class JoinCall(
     val baseUrl: String,
     val playerToken: String,
     val joinId: String,
-    val target: Int
+    val target: OnlineTarget
 )
 
 data class CancelCall(val baseUrl: String, val playerToken: String, val cancelId: String)
@@ -210,7 +210,7 @@ class InMemoryService : OnlineGameService {
         baseUrl: String,
         playerToken: String,
         joinId: String,
-        target: Int
+        target: OnlineTarget
     ): ServiceReply {
         val call = JoinCall(baseUrl, playerToken, joinId, target)
         matches += call

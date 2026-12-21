@@ -146,7 +146,7 @@ class OnlineTargetServiceTest {
         rule.onNode(hasTestTag("title") and hasText("Match to 7")).assertDoesNotExist()
         val dropped = checkNotNull(dropping.dropped)
         assertEquals(7, JSONObject(dropped).getInt("target"))
-        val saved = checkNotNull(requests.saved)
+        val saved = checkNotNull(requests.saved) as PendingRequest.Join
         assertEquals(JSONObject(dropped).getString("joinId"), saved.requestId)
         assertEquals(OnlineTarget.Seven, saved.target)
 
@@ -163,8 +163,11 @@ class OnlineTargetServiceTest {
         rule.onNodeWithTag("board").assertDoesNotExist()
 
         // Grace waits at 15 while Ada waits at 7; each pair then matches independently.
-        val graceJoin = client.matchmake(grace.playerToken, UUID.randomUUID().toString(), 15)
-            as ServiceReply.Game
+        val graceJoin = client.matchmake(
+            grace.playerToken,
+            UUID.randomUUID().toString(),
+            OnlineTarget.Fifteen
+        ) as ServiceReply.Game
         assertEquals(Snapshot.State.Waiting, graceJoin.game.state)
         assertEquals(15, graceJoin.game.match.target)
         val adaWaiting = lookup(client, ada)
@@ -172,13 +175,19 @@ class OnlineTargetServiceTest {
         assertEquals(7, adaWaiting.game.match.target)
         assertNotEquals(adaWaiting.game.match.id, graceJoin.game.match.id)
 
-        val amyJoin = client.matchmake(amy.playerToken, UUID.randomUUID().toString(), 7)
-            as ServiceReply.Game
+        val amyJoin = client.matchmake(
+            amy.playerToken,
+            UUID.randomUUID().toString(),
+            OnlineTarget.Seven
+        ) as ServiceReply.Game
         assertEquals(Snapshot.State.Playing, amyJoin.game.state)
         assertEquals(7, amyJoin.game.match.target)
         assertEquals(adaWaiting.game.match.id, amyJoin.game.match.id)
-        val bethJoin = client.matchmake(beth.playerToken, UUID.randomUUID().toString(), 15)
-            as ServiceReply.Game
+        val bethJoin = client.matchmake(
+            beth.playerToken,
+            UUID.randomUUID().toString(),
+            OnlineTarget.Fifteen
+        ) as ServiceReply.Game
         assertEquals(Snapshot.State.Playing, bethJoin.game.state)
         assertEquals(15, bethJoin.game.match.target)
         assertEquals(graceJoin.game.match.id, bethJoin.game.match.id)
@@ -210,8 +219,8 @@ class OnlineTargetServiceTest {
         val live = HttpsServiceTransport()
         val first = player(json, 4)
         val second = player(json, 5)
-        client.matchmake(first.playerToken, UUID.randomUUID().toString(), 1)
-        client.matchmake(second.playerToken, UUID.randomUUID().toString(), 1)
+        client.matchmake(first.playerToken, UUID.randomUUID().toString(), OnlineTarget.One)
+        client.matchmake(second.playerToken, UUID.randomUUID().toString(), OnlineTarget.One)
         val firstView = lookup(client, first)
         val white = if (firstView.seat == Side.White) first else second
         val black = if (firstView.seat == Side.White) second else first

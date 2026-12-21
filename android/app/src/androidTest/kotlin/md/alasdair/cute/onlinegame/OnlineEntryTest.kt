@@ -431,7 +431,7 @@ class OnlineEntryTest {
                     val sent = JSONObject(body!!)
                     val saved = requests.load()
                     assertEquals(saved?.requestId, sent.getString("joinId"))
-                    assertEquals(OnlineTarget.Three, saved?.target)
+                    assertEquals(OnlineTarget.Three, (saved as? PendingRequest.Join)?.target)
                     joinBodies += sent
                     HttpResponse(200, waitingJoin(3, "game-three"))
                 }
@@ -478,10 +478,9 @@ class OnlineEntryTest {
         signIns.save(signedInPlayer())
         val joinId = UUID.fromString("00000000-0000-4000-8000-000000000005").toString()
         requests.save(
-            PendingRequest(
+            PendingRequest.Join(
                 TEST_PLAYER_KEY,
                 "https://example.test",
-                PendingRequestKind.Join,
                 joinId,
                 OnlineTarget.Seven
             )
@@ -545,7 +544,7 @@ class OnlineEntryTest {
         rule.onNodeWithText("Waiting for an opponent").assertDoesNotExist()
         rule.onNodeWithText("Play").assertDoesNotExist()
         val saved = requests.load()
-        assertEquals(OnlineTarget.Seven, saved?.target)
+        assertEquals(OnlineTarget.Seven, (saved as? PendingRequest.Join)?.target)
 
         rule.onNodeWithText("Retry").performClick()
         await("Game destination")
@@ -652,10 +651,9 @@ class OnlineEntryTest {
         signIns.save(signedInPlayer())
         val cancelId = UUID.fromString("00000000-0000-4000-8000-000000000004").toString()
         requests.save(
-            PendingRequest(
+            PendingRequest.Cancel(
                 TEST_PLAYER_KEY,
                 "https://example.test",
-                PendingRequestKind.Cancel,
                 cancelId
             )
         )

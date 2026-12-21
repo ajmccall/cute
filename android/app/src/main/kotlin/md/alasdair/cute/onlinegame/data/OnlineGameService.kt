@@ -5,6 +5,7 @@ import md.alasdair.cute.onlinegame.CancelReply
 import md.alasdair.cute.onlinegame.NameReply
 import md.alasdair.cute.onlinegame.OnlineAction
 import md.alasdair.cute.onlinegame.OnlineServiceClient
+import md.alasdair.cute.onlinegame.OnlineTarget
 import md.alasdair.cute.onlinegame.ServiceReply
 import md.alasdair.cute.onlinegame.ServiceTransport
 import md.alasdair.cute.onlinegame.SessionReply
@@ -19,7 +20,12 @@ interface OnlineGameService {
 
     fun setName(baseUrl: String, playerToken: String, name: String): NameReply
 
-    fun matchmake(baseUrl: String, playerToken: String, joinId: String, target: Int): ServiceReply
+    fun matchmake(
+        baseUrl: String,
+        playerToken: String,
+        joinId: String,
+        target: OnlineTarget
+    ): ServiceReply
 
     fun cancelWaiting(baseUrl: String, playerToken: String, cancelId: String): CancelReply
 
@@ -45,7 +51,7 @@ class ClientOnlineGameService @Inject constructor(private val transport: Service
         baseUrl: String,
         playerToken: String,
         joinId: String,
-        target: Int
+        target: OnlineTarget
     ): ServiceReply = client(baseUrl).matchmake(playerToken, joinId, target)
 
     override fun cancelWaiting(

@@ -40,19 +40,30 @@ internal fun OnlineStatus.toEntryState(openName: Boolean = true): OnlineEntrySta
 }
 
 /**
- * Whether Online play offers the target choice and Play for this state (online-game#C59, C61):
- * only with no pending join or cancellation, and when the match is absent, over or gone.
+ * Whether a confirmed game leaves Play and the target choice available: the match is absent,
+ * over or gone (online-game#C59, C61).
  */
+internal fun SignedInGame.allowsFreshJoin(): Boolean = when (this) {
+    SignedInGame.None,
+    SignedInGame.Removed,
+    SignedInGame.Expired,
+    SignedInGame.Cancelled -> true
+    is SignedInGame.Active -> snapshot.state == Snapshot.State.MatchOver
+    SignedInGame.Checking,
+    SignedInGame.Unreachable -> false
+}
+
+/** Whether Online play offers the target choice and Play for this state (online-game#C59, C61). */
 internal val OnlineEntryState.SignedIn.canChooseTarget: Boolean
-    get() = pending == null &&
-        when (val game = game) {
-            SignedInGame.None,
-            SignedInGame.Removed,
-            SignedInGame.Expired,
-            SignedInGame.Cancelled -> true
-            is SignedInGame.Active -> game.snapshot.state == Snapshot.State.MatchOver
-            else -> false
-        }
+    get() = pending == null && game.allowsFreshJoin()
+
+/** Replaces the target selection when the choice is offered; only Play submits it (C59). */
+internal fun OnlineEntryState.selectTarget(target: OnlineTarget): OnlineEntryState =
+    if (this is OnlineEntryState.SignedIn && canChooseTarget) copy(target = target) else this
+
+/** The target Play submits, or null when Play is not offered (online-game#C59, C61). */
+internal val OnlineEntryState.targetToPlay: OnlineTarget?
+    get() = (this as? OnlineEntryState.SignedIn)?.takeIf { it.canChooseTarget }?.target
 
 /** A fresh choice starts with 15 selected (online-game#C59). */
 internal fun OnlineEntryState.withFreshTarget(): OnlineEntryState =

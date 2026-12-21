@@ -295,16 +295,9 @@ private fun signedIn(
         }
         null -> when (val game = state.game) {
             SignedInGame.Checking -> EntryShown(R.string.online_checking)
-            SignedInGame.None -> EntryShown(block = choice, primary = play)
-            SignedInGame.Removed ->
-                EntryShown(R.string.online_game_removed, block = choice, primary = play)
-            SignedInGame.Expired ->
-                EntryShown(R.string.online_expired, block = choice, primary = play)
-            SignedInGame.Cancelled ->
-                EntryShown(R.string.online_cancelled, block = choice, primary = play)
             SignedInGame.Unreachable ->
                 EntryShown(R.string.online_service_unreachable, primary = retry)
-            is SignedInGame.Active -> if (game.snapshot.state == Snapshot.State.MatchOver) {
+            is SignedInGame.Active -> if (state.canChooseTarget) {
                 EntryShown(
                     block = {
                         ResumeBlock(game)
@@ -325,6 +318,17 @@ private fun signedIn(
                     primary = { CuteButton(stringResource(R.string.online_resume), onResume) }
                 )
             }
+            SignedInGame.None, SignedInGame.Removed, SignedInGame.Expired,
+            SignedInGame.Cancelled -> EntryShown(
+                when (game) {
+                    SignedInGame.Removed -> R.string.online_game_removed
+                    SignedInGame.Expired -> R.string.online_expired
+                    SignedInGame.Cancelled -> R.string.online_cancelled
+                    else -> null
+                },
+                block = if (state.canChooseTarget) choice else null,
+                primary = if (state.canChooseTarget) play else null
+            )
         }
     }
 }
@@ -351,7 +355,7 @@ private fun TargetChoice(
         )
         Spacer(Modifier.height(CuteTheme.spacing.space2))
         Column(verticalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)) {
-            OnlineTarget.choices.forEach { target ->
+            OnlineTarget.entries.forEach { target ->
                 val chosen = target == selected
                 Box(
                     Modifier
@@ -387,6 +391,14 @@ private fun TargetChoice(
                 }
             }
         }
+    }
+}
+
+@Preview
+@Composable
+private fun TargetChoicePreview() {
+    CuteTheme {
+        TargetChoice(selected = OnlineTarget.Fifteen, onSelectTarget = {})
     }
 }
 

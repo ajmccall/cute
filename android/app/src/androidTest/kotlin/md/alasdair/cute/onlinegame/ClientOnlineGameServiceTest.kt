@@ -78,7 +78,7 @@ class ClientOnlineGameServiceTest {
                     "https://play.example",
                     "player-token",
                     "join-id",
-                    15
+                    OnlineTarget.Fifteen
                 ) as ServiceReply.Game
                 )
                 .game.state
@@ -128,7 +128,7 @@ class ClientOnlineGameServiceTest {
         assertEquals(
             ServiceReply.Error(409, "activeGame"),
             service(409, error("activeGame"))
-                .matchmake("https://play.example", "player-token", "join-id", 15)
+                .matchmake("https://play.example", "player-token", "join-id", OnlineTarget.Fifteen)
         )
         assertEquals(
             ServiceReply.Error(410, "gameExpired"),

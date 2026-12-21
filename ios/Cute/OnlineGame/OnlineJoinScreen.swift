@@ -128,7 +128,11 @@ struct OnlineJoinScreen: View {
     }
 
     private func join() async {
-        await access.join(target: target)
+        if let target, !access.hasSavedPendingJoin {
+            await access.join(target: target)
+        } else {
+            await access.retryJoin()
+        }
         if let game = access.signedInGame, game.id != previousMatchID {
             board = game
         }

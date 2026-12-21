@@ -108,7 +108,7 @@ class OnlineMatchServiceTest {
             val paired = client.matchmake(
                 peer.playerToken,
                 UUID.randomUUID().toString(),
-                15
+                OnlineTarget.Fifteen
             ) as ServiceReply.Game
             val initial = lookup(client, first)
             awaitTotals(initial.seat, you = "0", opponent = "0")
@@ -743,8 +743,8 @@ class OnlineMatchServiceTest {
         first: PlayerSignIn,
         second: PlayerSignIn
     ): Pair<PlayerSignIn, PlayerSignIn> {
-        client.matchmake(first.playerToken, UUID.randomUUID().toString(), 15)
-        client.matchmake(second.playerToken, UUID.randomUUID().toString(), 15)
+        client.matchmake(first.playerToken, UUID.randomUUID().toString(), OnlineTarget.Fifteen)
+        client.matchmake(second.playerToken, UUID.randomUUID().toString(), OnlineTarget.Fifteen)
         val firstSeat = lookup(client, first).seat
         return if (firstSeat == Side.White) first to second else second to first
     }

@@ -63,10 +63,9 @@ class OnlineGameDestinationTest {
     @Test
     fun `a destination opened after a pending join offers Resume without sending it`() = runTest {
         phone.signIns.saved = SIGN_IN
-        phone.requests.saved = PendingRequest(
+        phone.requests.saved = PendingRequest.Join(
             PLAYER_KEY,
             OnlinePhone.ADDRESS,
-            PendingRequestKind.Join,
             "00000000-0000-4000-8000-000000000003",
             OnlineTarget.Fifteen
         )
@@ -137,7 +136,7 @@ class OnlineGameDestinationTest {
         advanceUntilIdle()
 
         assertEquals(1, phone.service.matches.size)
-        assertEquals(7, phone.service.matches.single().target)
+        assertEquals(OnlineTarget.Seven, phone.service.matches.single().target)
         assertEquals(OnlineEntryState.Ready("game-2"), entry.uiState.value)
     }
 

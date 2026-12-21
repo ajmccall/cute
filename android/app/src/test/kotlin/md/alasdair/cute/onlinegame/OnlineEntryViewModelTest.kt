@@ -105,10 +105,9 @@ class OnlineEntryViewModelTest {
     @Test
     fun `a pending join waits for Resume, which sends it and opens the game`() = runTest {
         phone.signIns.saved = SIGN_IN
-        phone.requests.saved = PendingRequest(
+        phone.requests.saved = PendingRequest.Join(
             PLAYER_KEY,
             OnlinePhone.ADDRESS,
-            PendingRequestKind.Join,
             "00000000-0000-4000-8000-000000000001",
             OnlineTarget.Fifteen
         )
@@ -139,10 +138,9 @@ class OnlineEntryViewModelTest {
     fun `a pending cancellation Retry resolves the same request and opens a matched game`() =
         runTest {
             phone.signIns.saved = SIGN_IN
-            phone.requests.saved = PendingRequest(
+            phone.requests.saved = PendingRequest.Cancel(
                 PLAYER_KEY,
                 OnlinePhone.ADDRESS,
-                PendingRequestKind.Cancel,
                 "00000000-0000-4000-8000-000000000002"
             )
             phone.service.cancelAnswer = { CancelReply.Other(gameReply()) }
@@ -364,7 +362,7 @@ class OnlineEntryViewModelTest {
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
         phone.service.matchAnswer = {
-            assertEquals(7, it.target)
+            assertEquals(OnlineTarget.Seven, it.target)
             gameReply(state = Snapshot.State.Waiting, revision = 0, target = 7)
         }
         val entry = OnlineEntryViewModel(phone.launch())
@@ -374,7 +372,7 @@ class OnlineEntryViewModelTest {
         entry.matchmake()
         advanceUntilIdle()
 
-        assertEquals(listOf(7), phone.service.matches.map { it.target })
+        assertEquals(listOf(OnlineTarget.Seven), phone.service.matches.map { it.target })
         assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
     }
 
@@ -408,10 +406,9 @@ class OnlineEntryViewModelTest {
     fun `Resume replays the saved pending join and its target, ignoring the selection`() = runTest {
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> ServiceReply.NoGame }
-        phone.requests.saved = PendingRequest(
+        phone.requests.saved = PendingRequest.Join(
             PLAYER_KEY,
             OnlinePhone.ADDRESS,
-            PendingRequestKind.Join,
             "00000000-0000-4000-8000-000000000006",
             OnlineTarget.Three
         )
@@ -432,7 +429,7 @@ class OnlineEntryViewModelTest {
         entry.resume()
         advanceUntilIdle()
 
-        assertEquals(3, phone.service.matches.single().target)
+        assertEquals(OnlineTarget.Three, phone.service.matches.single().target)
         assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
     }
 
@@ -488,7 +485,7 @@ class OnlineEntryViewModelTest {
             entry.matchmake()
             advanceUntilIdle()
 
-            assertEquals(3, phone.service.matches.single().target)
+            assertEquals(OnlineTarget.Three, phone.service.matches.single().target)
             assertEquals(OnlineEntryState.Joined("game-2"), entry.uiState.value)
         }
 

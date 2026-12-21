@@ -83,10 +83,9 @@ class PlayerStorageBoundaryTest {
 
     @Test
     fun unreadablePendingRequestIsNotOverwrittenOrSent() = withStores { stores ->
-        val request = PendingRequest(
+        val request = PendingRequest.Join(
             PLAYER_KEY,
             "https://example.test",
-            PendingRequestKind.Join,
             UUID.randomUUID().toString(),
             OnlineTarget.Seven
         )

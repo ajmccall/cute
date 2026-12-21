@@ -121,10 +121,9 @@ class HomeOnlinePreservationTest {
         signIns.save(signedInPlayer())
         if (pendingJoin) {
             requests.save(
-                PendingRequest(
+                PendingRequest.Join(
                     TEST_PLAYER_KEY,
                     "https://example.test",
-                    PendingRequestKind.Join,
                     "00000000-0000-4000-8000-000000000001",
                     OnlineTarget.Fifteen
                 )

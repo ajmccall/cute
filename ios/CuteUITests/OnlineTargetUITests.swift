@@ -105,6 +105,16 @@ final class OnlineTargetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["target-15"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["target-15"].isSelected)
         XCTAssertFalse(app.buttons["target-1"].isSelected)
+
+        // Leaving Online play for Change name discards a changed selection too (online-game#C59).
+        app.buttons["target-3"].tap()
+        XCTAssertTrue(app.buttons["target-3"].isSelected)
+        app.buttons["Change name"].tap()
+        XCTAssertTrue(OutsideGame(app).headline("Change name").waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["target-15"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["target-15"].isSelected)
+        XCTAssertFalse(app.buttons["target-3"].isSelected)
         try app.performAccessibilityAudit()
     }
 

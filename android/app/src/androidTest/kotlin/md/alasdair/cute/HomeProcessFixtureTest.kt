@@ -12,7 +12,6 @@ import md.alasdair.cute.localgame.data.GameRecord
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.OnlineTarget
 import md.alasdair.cute.onlinegame.PendingRequest
-import md.alasdair.cute.onlinegame.PendingRequestKind
 import md.alasdair.cute.onlinegame.PlayerSignIn
 import md.alasdair.cute.onlinegame.SecurePendingRequestStore
 import md.alasdair.cute.onlinegame.SecurePlayerSignInStore
@@ -73,10 +72,9 @@ class HomeProcessFixtureTest {
                 PlayerSignIn("https://127.0.0.1:9", "fixture-player", "fixture-token", "Ada")
             )
             SecurePendingRequestStore(requestFile, OnlineStoreModule.PENDING_REQUEST_KEY).save(
-                PendingRequest(
+                PendingRequest.Join(
                     "fixture-player",
                     "https://127.0.0.1:9",
-                    PendingRequestKind.Join,
                     "00000000-0000-4000-8000-000000000001",
                     OnlineTarget.Fifteen
                 )

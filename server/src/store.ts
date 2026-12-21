@@ -93,7 +93,7 @@ export class Store {
       CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentMatch TEXT);
       CREATE TABLE matches (id TEXT PRIMARY KEY, firstWhitePlayer TEXT, firstBlackPlayer TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE matchmaking (matchId TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, target INTEGER NOT NULL, reason TEXT);
-      CREATE TABLE joins (player TEXT NOT NULL, joinId TEXT NOT NULL, matchId TEXT NOT NULL, target INTEGER NOT NULL, PRIMARY KEY(player, joinId));
+      CREATE TABLE joins (player TEXT NOT NULL, joinId TEXT NOT NULL, matchId TEXT NOT NULL, PRIMARY KEY(player, joinId));
       CREATE TABLE cancellations (player TEXT NOT NULL, cancelId TEXT NOT NULL, matchId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(player, cancelId));
       CREATE TABLE receipts (player TEXT NOT NULL, actionId TEXT NOT NULL, matchId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(player, actionId));
       CREATE TABLE exchanges (nonce TEXT PRIMARY KEY, subject TEXT NOT NULL, idTokenHash TEXT NOT NULL, response TEXT NOT NULL);
@@ -213,12 +213,12 @@ export class Store {
       const player = this.playerForToken(token);
       if (!player) return failure('invalidCredential');
       if (player.name === null) return failure('actionNotAllowed');
-      const receipt = this.db.prepare('SELECT matchId, target FROM joins WHERE player=? AND joinId=?').get(player.id, joinId) as
-        { matchId: string; target: number } | undefined;
+      const receipt = this.db.prepare('SELECT matchId FROM joins WHERE player=? AND joinId=?').get(player.id, joinId) as
+        { matchId: string } | undefined;
       if (receipt) {
         const row = this.getMatch(receipt.matchId)!;
         if (row.removed) return failure(this.removal(row.id));
-        if (receipt.target !== target) return failure('joinIdReused');
+        if (parse(row).match.target !== target) return failure('joinIdReused');
         const game = this.matchView(row, player);
         return { seat: game.seat, game };
       }
@@ -247,7 +247,7 @@ export class Store {
         this.db.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator,target) VALUES (?,?,?,?,?)')
           .run(id, this.now(), this.now() + 86400000, seat, target);
       }
-      this.db.prepare('INSERT INTO joins (player,joinId,matchId,target) VALUES (?,?,?,?)').run(player.id, joinId, game.match.id, target);
+      this.db.prepare('INSERT INTO joins (player,joinId,matchId) VALUES (?,?,?)').run(player.id, joinId, game.match.id);
       this.setCurrentMatch(player.id, game.match.id);
       return { seat, game: snapshot(game, seat) };
     });

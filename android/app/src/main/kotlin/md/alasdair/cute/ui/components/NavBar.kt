@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
 import md.alasdair.cute.R
 import md.alasdair.cute.ui.theme.CuteTheme
 
@@ -59,7 +59,7 @@ fun CuteTopAppBar(
             }
         },
         actions = actions,
-        expandedHeight = CuteTheme.sizes.navBar,
+        expandedHeight = topBarHeight(),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = colors.paper,
             scrolledContainerColor = colors.paper,
@@ -121,22 +121,37 @@ fun TopBarTitle(title: String, spoken: String? = null) {
 }
 
 /**
- * A destination's title in its top app bar: one line, read as the screen's heading. Like the
- * system bars it keeps its standard size at every font scale (design: Design values, Not
- * scaled), so the target stays whole at 200% text.
+ * The nav bar is at least its standard height, and tall enough for two title lines plus
+ * spacing at the Player's text size, so a wrapped title is never truncated (rule 5.4).
+ */
+@Composable
+private fun topBarHeight(): Dp {
+    val style = CuteTheme.type.button
+    val lineHeight = with(LocalDensity.current) {
+        val height = if (style.lineHeight.isSp) {
+            style.lineHeight
+        } else {
+            style.fontSize * style.lineHeight.value
+        }
+        height.toDp()
+    }
+    return maxOf(CuteTheme.sizes.navBar, lineHeight * 2 + CuteTheme.spacing.space2)
+}
+
+/**
+ * A destination's title in its top app bar, read as the screen's heading, in the bar's button
+ * style so it scales with the Player's text size (rule 5.4); it wraps onto a second line
+ * rather than truncating the target.
  */
 @Composable
 internal fun TopBarTitleText(title: String, spoken: String? = null) {
-    val base = CuteTheme.type.button
-    val fontScale = LocalDensity.current.fontScale
     Text(
         title,
         Modifier.testTag("title").semantics {
             heading()
             if (spoken != null) contentDescription = spoken
         },
-        style = base.copy(fontSize = (base.fontSize.value / fontScale).sp),
-        maxLines = 1,
+        maxLines = 2,
         overflow = TextOverflow.Ellipsis
     )
 }

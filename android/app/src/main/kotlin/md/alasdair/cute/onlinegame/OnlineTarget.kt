@@ -12,16 +12,10 @@ enum class OnlineTarget(val points: Int) {
     One(1);
 
     companion object {
-        /** The choices in their displayed order. */
-        val choices: List<OnlineTarget> = listOf(Fifteen, Seven, Three, One)
-
         /** The choice every fresh selection starts at. */
         val default: OnlineTarget = Fifteen
 
         /** The choice for a confirmed [points] target, or null when unsupported. */
-        fun of(points: Int): OnlineTarget? = choices.firstOrNull { it.points == points }
-
-        /** Whether [points] is one of the supported targets. */
-        fun supports(points: Int): Boolean = of(points) != null
+        fun of(points: Int): OnlineTarget? = entries.firstOrNull { it.points == points }
     }
 }

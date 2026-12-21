@@ -421,18 +421,33 @@ import Testing
         #expect(game.reply?.game.names.black == nil)
     }
 
-    @Test func aFreshJoinWithoutASelectedTargetSendsNothing() async {
+    @Test func aRetryWithoutASavedJoinSendsNothing() async {
         let store = InMemoryPlayerStore(signIn: signIn())
         let backend = FakeBackend()
         backend.lookupGame = nil
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
-        await access.join()
+        await access.retryJoin()
         #expect(backend.requests.contains { $0.path == "/v1/me/joins" } == false)
         #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
         if case .signedIn(let signed) = access.status, case .none = signed.game {} else {
-            Issue.record("No fresh search starts without a selected target")
+            Issue.record("No retry starts without a saved join")
         }
+    }
+
+    @Test func aFreshJoinNeverReplacesASavedPendingJoin() async throws {
+        let store = InMemoryPlayerStore(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = nil
+        backend.joinFails = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.join(target: .seven)
+        let saved = try #require(try store.pendingJoin(for: "ada-sub"))
+        let joins = backend.requests.filter { $0.path == "/v1/me/joins" }.count
+        await access.join(target: .fifteen)
+        #expect(backend.requests.filter { $0.path == "/v1/me/joins" }.count == joins)
+        #expect((try? store.pendingJoin(for: "ada-sub")) == saved)
     }
 
     @Test func aPendingJoinThatCannotBeSavedIsNotSent() async {
@@ -475,8 +490,7 @@ import Testing
         if case .signedIn(let signed) = relaunched.status, case .pendingJoin(.notSent) = signed.game {} else {
             Issue.record("Reopening keeps the unresolved join available to check")
         }
-        // A retry uses the saved target unchanged even if another choice is offered.
-        await relaunched.join(target: .fifteen)
+        await relaunched.retryJoin()
         let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
         #expect(joins.count == 2)
         #expect(joins.first?.body?["joinId"] as? String == joins.last?.body?["joinId"] as? String)
@@ -502,7 +516,7 @@ import Testing
         }
         let saved = try #require(try store.pendingJoin(for: "ada-sub"))
         #expect(saved.target == .seven)
-        await access.join(target: .three)
+        await access.retryJoin()
         let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
         #expect(joins.count == 2)
         #expect(joins.last?.body?["joinId"] as? String == saved.joinID)
@@ -525,7 +539,7 @@ import Testing
             Issue.record("An untranslatable reply leaves the join unresolved")
         }
         #expect((try? store.pendingJoin(for: "ada-sub"))?.target == .seven)
-        await access.join(target: .three)
+        await access.retryJoin()
         #expect(access.signedInGame?.reply?.game.match.target == 7)
         #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
     }
@@ -692,7 +706,7 @@ import Testing
         #expect(try store.pendingJoin(for: "ada-sub") == pending)
         backend.joinFails = false
         backend.joinOutcomes = [.reply(seat: "white", game: snapshot(id: "new-game", state: "waiting", names: ("Ada", nil), target: 7))]
-        await reopened.join(target: .fifteen)
+        await reopened.retryJoin()
         #expect(reopened.signedInGame?.reply?.game.id == "new-game")
         #expect(reopened.signedInGame?.reply?.game.match.target == 7)
         let requeues = backend.requests.filter { $0.path == "/v1/me/joins" }
