@@ -211,6 +211,23 @@ struct BoardRobot {
         expectEventually(expected, "legal destinations", file: file, line: line) { legalDestinations }
     }
 
+    /// The colour drawn at a point of an element, such as "#F1EEE6", in sRGB.
+    func expectColour(of element: XCUIElement, at point: CGVector = CGVector(dx: 0.5, dy: 0.5), _ expected: String, _ name: String,
+                      file: StaticString = #filePath, line: UInt = #line) {
+        expectEventually(expected, name, file: file, line: line) {
+            guard element.exists, let image = element.screenshot().image.cgImage else { return Self.missing }
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            // Core Graphics counts up from the bottom.
+            let size = CGSize(width: image.width, height: image.height)
+            context.draw(image, in: CGRect(origin: CGPoint(x: -(size.width * point.dx).rounded(.down),
+                                                           y: -(size.height * (1 - point.dy)).rounded(.down)), size: size))
+            return String(format: "#%02X%02X%02X", pixel[0], pixel[1], pixel[2])
+        }
+    }
+
     func expectLabel(of element: XCUIElement, _ expected: String, _ name: String,
                      file: StaticString = #filePath, line: UInt = #line) {
         expectEventually(expected, name, file: file, line: line) { element.exists ? element.label : Self.missing }

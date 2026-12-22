@@ -218,7 +218,8 @@ struct OnlineBoardScreen: View {
             position: position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
             checked: game.checkedKing, notConfirmed: game.unconfirmedMove,
-            locked: game.isBoardLocked || confirming,
+            // Dimmed behind the promotion choice too (design 2.6, 3.15).
+            locked: game.isBoardLocked || promotion != nil || confirming,
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
             promotion: promotion, interactive: !confirming,
