@@ -32,6 +32,39 @@ import Testing
         #expect(store.cancellationID == nil)
     }
 
+    /// Only Retry or reopening checks it (online-game, States, under the Connection table).
+    @Test func aPollLeavesAnUnresolvedCancellationAloneAndRetrySendsTheSameOne() async throws {
+        var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
+        var waiting = try #require(response["game"] as? [String: Any])
+        waiting["state"] = "waiting"
+        response["game"] = waiting
+        let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
+        await game.refresh()
+        transport.failActions = true
+        await game.cancelWaiting()
+        let saved = try #require(store.cancellationID)
+
+        // The service is reachable again.
+        transport.failActions = false
+        transport.body = Data(#"{"outcome":"cancelled"}"#.utf8)
+        await game.refresh(polling: true)
+        await game.refresh(polling: true)
+        #expect(transport.requests.filter { $0.httpMethod == "POST" }.count == 1, "A poll doesn't resend the cancellation")
+        #expect(store.cancellationID == saved)
+        #expect(game.connection == .disconnected, "The waiting screen still says it couldn't confirm, and offers Retry")
+        #expect(!game.cancelled)
+
+        await game.refresh() // Retry
+        let posts = transport.requests.filter { $0.httpMethod == "POST" }
+        #expect(posts.count == 2)
+        #expect(posts.first?.httpBody == posts.last?.httpBody)
+        #expect(game.cancelled)
+        #expect(game.connection == .unavailable)
+        #expect(store.cancellationID == nil)
+    }
+
     @Test(arguments: ["gameExpired", "gameRemoved"])
     func cancellationReceivesDefinitiveRemoval(code: String) async throws {
         var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
