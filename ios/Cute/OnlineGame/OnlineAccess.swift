@@ -506,11 +506,13 @@ import Security
 
     private func sendJoin(freshTarget: OnlineTarget?) async {
         guard case .signedIn(let signed) = status else { return }
+        // A join already saved is still saved when the record can't be read, so the next retry resolves it.
+        let storeFailure: PendingJoinStep = hasSavedPendingJoin ? .noAnswer : .couldNotSave
         let saved: OnlineSignIn?
         do {
             saved = try store.signIn()
         } catch {
-            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.couldNotSave), outage: false))
+            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(storeFailure), outage: false))
             return
         }
         guard let signIn = saved else {
@@ -538,7 +540,7 @@ import Security
                 try store.savePendingJoin(join)
             }
         } catch {
-            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.couldNotSave), outage: false))
+            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(storeFailure), outage: false))
             return
         }
         generation += 1
