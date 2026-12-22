@@ -565,14 +565,15 @@ test('offers and answers in one match leave another match untouched', async () =
 });
 
 test('racing draw actions settle on one outcome without repeating a move, offer or award', async () => {
-  const race = async (first: (m: DrawMatch, view: any) => ReturnType<typeof submit>, second: (m: DrawMatch, view: any) => ReturnType<typeof submit>, check: (m: DrawMatch, view: any, statuses: number[]) => Promise<void>) => {
+  const race = async (first: (m: DrawMatch, view: any) => ReturnType<typeof submit>, second: (m: DrawMatch, view: any) => ReturnType<typeof submit>, check: (m: DrawMatch, view: any, statuses: number[], firstSentFirst: boolean) => Promise<void>) => {
     for (const order of [[first, second], [second, first]]) {
       const m = await provision();
       try {
         const view = (await act(m, 'ada', { kind: 'offerDraw' })).game;
         const replies = await Promise.all(order.map(send => send(m, view)));
         const statuses = replies.map(({ reply }) => reply.statusCode);
-        await check(m, view, order[0] === first ? statuses : statuses.reverse());
+        const firstSentFirst = order[0] === first;
+        await check(m, view, firstSentFirst ? statuses : statuses.reverse(), firstSentFirst);
       } finally { await close(m); }
     }
   };
@@ -588,12 +589,11 @@ test('racing draw actions settle on one outcome without repeating a move, offer 
     assert.equal(final.fen, moved);
     assert.equal(final.pendingDraw, null);
   });
-  await race(move, accept, async (m, view, statuses) => {
-    assert.equal(statuses[1], 200, 'the accept always counts');
+  await race(move, accept, async (m, view, statuses, moveFirst) => {
+    assert.deepEqual(statuses, [moveFirst ? 200 : 409, 200], 'the accept always counts, and so does a move that goes first');
     const final = await read(m, 'ada');
     assert.equal(final.state, 'betweenGames');
-    assert.equal(final.fen, statuses[0] === 200 ? moved : view.fen);
-    if (statuses[0] !== 200) assert.equal(statuses[0], 409);
+    assert.equal(final.fen, moveFirst ? moved : view.fen);
     assert.deepEqual(final.match.scoreHalfPoints, { white: 1, black: 1 });
   });
   await race(accept, accept, async (m, _view, statuses) => {
