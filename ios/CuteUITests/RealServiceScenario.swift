@@ -31,6 +31,7 @@ struct ServicePlayer {
             let reason: String
             let awardHalfPoints: [String: Int]
         }
+        struct Clocks: Decodable, Equatable { let remainingMs: [String: Int]; let running: String? }
         let id: String
         let revision: Int
         let seat: String
@@ -42,6 +43,7 @@ struct ServicePlayer {
         let drawDeclined: Bool
         let pendingAutomatic: PendingAutomatic?
         let result: Result?
+        let clocks: Clocks
         let match: Match
     }
     private struct Envelope: Decodable { let game: Game }
@@ -56,7 +58,15 @@ struct ServicePlayer {
     }
 
     func act(_ kind: String, as player: ServicePlayer, fields: [String: String] = [:]) async throws -> Game {
-        let game = try await current(player)
+        try await request("v1/me/game/actions", as: player, body: action(kind, for: current(player), fields: fields))
+    }
+
+    /// The service's status for an action made for `game`, an earlier reply.
+    func status(of kind: String, as player: ServicePlayer, for game: Game, fields: [String: String] = [:]) async throws -> Int {
+        try await reply("v1/me/game/actions", as: player, body: action(kind, for: game, fields: fields)).status
+    }
+
+    private func action(_ kind: String, for game: Game, fields: [String: String]) -> [String: Any] {
         var body = fields as [String: Any]
         body["kind"] = kind
         body["actionId"] = UUID().uuidString
@@ -64,10 +74,16 @@ struct ServicePlayer {
         body["expectedRevision"] = game.revision
         // An answer names the offer it answers.
         if ["acceptDraw", "declineDraw"].contains(kind), body["offerId"] == nil { body["offerId"] = game.pendingDraw?.offerId }
-        return try await request("v1/me/game/actions", as: player, body: body)
+        return body
     }
 
     private func request(_ path: String, as player: ServicePlayer, body: [String: Any]? = nil) async throws -> Game {
+        let (data, status) = try await reply(path, as: player, body: body)
+        XCTAssertEqual(status, 200, "Peer request failed: \(path)")
+        return try JSONDecoder().decode(Envelope.self, from: data).game
+    }
+
+    private func reply(_ path: String, as player: ServicePlayer, body: [String: Any]?) async throws -> (data: Data, status: Int) {
         var request = URLRequest(url: endpoint.appending(path: path))
         request.setValue("Bearer \(player.token)", forHTTPHeaderField: "Authorization")
         if let body {
@@ -76,9 +92,7 @@ struct ServicePlayer {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let (data, response) = try await URLSession.shared.data(for: request)
-        let status = try XCTUnwrap((response as? HTTPURLResponse)?.statusCode)
-        XCTAssertEqual(status, 200, "Peer request failed: \(path)")
-        return try JSONDecoder().decode(Envelope.self, from: data).game
+        return (data, try XCTUnwrap((response as? HTTPURLResponse)?.statusCode))
     }
 }
 

@@ -49,7 +49,7 @@ final class OnlineDrawServiceUITests: XCTestCase {
         phone.capture("online-game-C52-C72-real-recipient-may-move", to: self)
         phone.reveal(decline)
         decline.tap()
-        phone.waitStatus("Your move.")
+        phone.waitStatus("Your move. Clocks start after your first move.")
         match.open(as: "White")
         phone.waitStatus("Black to move. Draw declined. You can offer again on your next turn.")
         phone.capture("online-game-C55-real-declined", to: self)
@@ -237,11 +237,7 @@ final class OnlineDrawServiceUITests: XCTestCase {
         phone.move("e2", "e4")
         phone.waitStatus("Black to move.")
         try await match.play("e7e5 g1f3 g8f6 f1c4 b8c6 d2d3 f8c5 b1c3")
-        let decision = try await match.current("White")
-        for side in ["White", "Black"] {
-            try await match.act("answerAutomatic", as: side, ["decisionId": try XCTUnwrap(decision.pendingAutomatic?.decisionId),
-                                                              "answer": "continue"])
-        }
+        try await match.continueAutomatic()
         phone.waitStatus("Black to move. Both continued.")
         try await match.act("offerDraw", as: "Black")
         phone.waitStatus("Black offered a draw. Black to move. Answer now, or wait for your move.")
@@ -467,7 +463,7 @@ final class OnlineDrawServiceUITests: XCTestCase {
 
 /// A match between the two test Players: the app as whichever Player holds the colour asked for, and the other through
 /// the public contract. The colours swap each game.
-@MainActor private final class ServiceMatch {
+@MainActor final class ServiceMatch {
     let phone: ServiceScenario
     var board: BoardRobot { phone.board }
     var app: XCUIApplication { phone.app }
@@ -476,11 +472,12 @@ final class OnlineDrawServiceUITests: XCTestCase {
     private let players: [ServicePlayer]
     private var sides: [String: ServicePlayer] = [:]
 
-    init(name: String) async throws {
+    /// `inputs` starts the environment variables that give the service, its proxy and the Players' tokens.
+    init(name: String, inputs: String = "CUTE_DRAW") async throws {
         let env = ProcessInfo.processInfo.environment
-        guard let endpoint = env["CUTE_DRAW_ENDPOINT"], let peerEndpoint = env["CUTE_DRAW_PEER_ENDPOINT"],
-              let ada = env["CUTE_DRAW_ADA"], let grace = env["CUTE_DRAW_GRACE"] else {
-            throw XCTSkip("Supply the isolated HTTPS draw service, its proxy and two confirmed test Players")
+        guard let endpoint = env["\(inputs)_ENDPOINT"], let peerEndpoint = env["\(inputs)_PEER_ENDPOINT"],
+              let ada = env["\(inputs)_ADA"], let grace = env["\(inputs)_GRACE"] else {
+            throw XCTSkip("Supply the isolated HTTPS service, its proxy and two confirmed test Players")
         }
         phone = ServiceScenario(endpoint: endpoint, name: name)
         proxy = try XCTUnwrap(URL(string: endpoint))
@@ -511,10 +508,22 @@ final class OnlineDrawServiceUITests: XCTestCase {
         phone.resume()
     }
 
+    /// Who holds this colour now.
+    func player(_ side: String) -> ServicePlayer { sides[side]! }
+
     func current(_ side: String) async throws -> ServicePeer.Game { try await peer.current(sides[side]!) }
 
     func act(_ kind: String, as side: String, _ fields: [String: String] = [:]) async throws {
         _ = try await peer.act(kind, as: sides[side]!, fields: fields)
+    }
+
+    /// Both Players answer the automatic double with Continue.
+    func continueAutomatic() async throws {
+        let game = try await current("White")
+        let decision = try XCTUnwrap(game.pendingAutomatic?.decisionId)
+        for side in ["White", "Black"] {
+            try await act("answerAutomatic", as: side, ["decisionId": decision, "answer": "continue"])
+        }
     }
 
     /// Plays moves such as "e2e4 e7e5" for the side to move, straight to the service.
@@ -528,11 +537,25 @@ final class OnlineDrawServiceUITests: XCTestCase {
     /// Has the proxy lose the reply to the app's next action of this kind and restart the service, or hold it for a
     /// few seconds on its way.
     func arm(_ what: String, _ kind: String) async throws {
+        try await tellProxy(["do": what, "kind": kind])
+    }
+
+    /// Has the proxy drop everything the app sends, as if the phone were offline, or forward it again.
+    func connect(_ connected: Bool) async throws {
+        try await tellProxy(["do": connected ? "online" : "offline"])
+    }
+
+    private func tellProxy(_ order: [String: String]) async throws {
         var request = URLRequest(url: proxy.appending(path: "proxy"))
         request.httpMethod = "POST"
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["do": what, "kind": kind])
+        request.httpBody = try JSONSerialization.data(withJSONObject: order)
         let (_, response) = try await URLSession.shared.data(for: request)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+    }
+
+    /// Sends an action made for `game`, an earlier reply, and returns the service's status for it.
+    func status(of kind: String, as side: String, for game: ServicePeer.Game, _ fields: [String: String] = [:]) async throws -> Int {
+        try await peer.status(of: kind, as: sides[side]!, for: game, fields: fields)
     }
 
     /// "{name} not ready, {name} not ready.", the opponent first.
