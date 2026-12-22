@@ -99,14 +99,16 @@ Keep tokens and raw requests out of evidence. Without those inputs the real-serv
 
 `OnlineDrawUITests` checks the draw offer before and after the offerer moves, both answers, each way of declining, the
 promotion choice, the automatic double that closes an offer, concession and a late answer; `OnlineResignUITests` checks
-the resignation's confirmation while a move, a double or an automatic double arrives behind it. Both use the shared
-contract fixtures. `OnlineDrawScreensUITests` captures each draw screen in the position of its image in
+the resignation's confirmation while a move, a draw offer, a double or an automatic double arrives behind it, or the
+connection is lost. Both use the shared contract fixtures.
+`OnlineDrawScreensUITests` captures each draw screen in the position of its image in
 `docs/design/system/assets/Screens/`, under the image's name, for comparing by eye. Run it on a phone at least 884 points
 tall, which keeps the band above the board as the images do, and on a 375 × 667 phone for 9.6.
 
 The opt-in `OnlineDrawServiceUITests` drives the real iOS app in both roles against an isolated local HTTPS service from
-the same worktree, one test for each scenario in `docs/scenarios.md`: `testRealServiceDrawOffersInBothRoles` (Online draw
-offer), `testRealServiceResignationOnEitherTurn` (Online resignation on either turn) and
+the same worktree, by the scenarios in `docs/scenarios.md`: `testRealServiceDrawOffersInBothRoles` and
+`testRealServiceDrawOffersAfterATakeAndAfterBothContinue` (Online draw offer), `testRealServiceResignationOnEitherTurn`
+(Online resignation on either turn) and
 `testRealServiceDrawInterruptionAndConcession` (Online draw interruption and concession). Before each one start the
 service on a fresh version 7 database and seed two confirmed Players named Ada and Grace. In front of it put a disposable
 TLS proxy that forwards every request, except that `POST /proxy` with `{"do": "lose" | "hold", "kind": <action kind>}`

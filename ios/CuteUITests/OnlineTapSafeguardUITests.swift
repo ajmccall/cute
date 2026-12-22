@@ -31,7 +31,7 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         // The double arrives a few checks of the game later, once a short phone has scrolled to its end.
         try board.launchOnline(BoardRobot.onlineGame(seat: "black"), action: taken,
                                poll: BoardRobot.onlineGame(seat: "black", Self.offeredByWhite),
-                               environment: ["CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS": screen.isShortPhone ? "6" : "2"])
+                               afterLookups: screen.isShortPhone ? 6 : 2)
         board.expectStatus("White to move.")
         if screen.isShortPhone { screen.scrollToEnd() }
         XCTAssertFalse(board.app.buttons["Take"].exists, "the finger goes down before the double arrives")

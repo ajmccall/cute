@@ -8,7 +8,7 @@ import Testing
     // MARK: Offering (online-game#C51)
 
     @Test func offeringSendsAtOnceAndLeavesTheOffererOnMoveOnTheSameBoard() async throws {
-        let (game, service, store) = try await open("lookup-playing")
+        let (game, service, store) = try await openFixture("lookup-playing")
         #expect(game.canOfferDraw)
         service.actionGame = try fixtureGame("draw-offered")
 
@@ -26,7 +26,7 @@ import Testing
 
     @Test func aDrawCannotBeOfferedOffTurnOrDuringEitherKindOfDouble() async throws {
         for name in ["draw-offer-moved", "draw-declined-by-double", "draw-closed-by-automatic"] {
-            let (game, _, store) = try await open(name)
+            let (game, _, store) = try await openFixture(name)
             #expect(!game.canOfferDraw, "\(name)")
             #expect(!game.actions.offerDraw, "\(name)")
             await game.offerDraw()
@@ -37,7 +37,7 @@ import Testing
     // MARK: Playing on (online-game#C72, C35, C36, C46)
 
     @Test func withTheirOfferOpenTheOffererMovesAndResignsButCannotDoubleOrOfferAgain() async throws {
-        let (game, service, store) = try await open("draw-offered")
+        let (game, service, store) = try await openFixture("draw-offered")
         #expect(game.actions == OnlineGame.GameActions(offerDraw: false, resign: true))
         #expect(!game.canOfferDouble)
         #expect(game.cube?.state == .held)
@@ -59,7 +59,7 @@ import Testing
     }
 
     @Test func beforeTheOffererMovesTheRecipientCanOnlyAnswer() async throws {
-        let (game, _, _) = try await open("draw-recipient-read")
+        let (game, _, _) = try await openFixture("draw-recipient-read")
         #expect(game.canAnswerDraw)
         #expect(!game.canMove)
         #expect(game.actions == OnlineGame.GameActions(offerDraw: false, resign: true))
@@ -68,7 +68,7 @@ import Testing
     }
 
     @Test func onTheirTurnTheRecipientCanAnswerMoveDoubleOrResignButNotOffer() async throws {
-        let (game, _, _) = try await open("draw-recipient-read-after-move")
+        let (game, _, _) = try await openFixture("draw-recipient-read-after-move")
         #expect(game.canAnswerDraw)
         #expect(game.canMove)
         #expect(game.canOfferDouble)
@@ -80,7 +80,7 @@ import Testing
     }
 
     @Test func theOffererCanDoubleAgainOnceTheOfferIsDeclined() async throws {
-        let (game, _, _) = try await open("draw-declined-by-move-offerer-read")
+        let (game, _, _) = try await openFixture("draw-declined-by-move-offerer-read")
         #expect(game.canOfferDouble)
         #expect(game.canOfferDraw, "On a later turn, they may also offer again")
     }
@@ -100,7 +100,7 @@ import Testing
     func theOfferersHeadlineIsTheTurnWithTheirOfferOrItsDeclineUnderIt(
         name: String, inCheck: Bool, headline: String, caption: String, line: String?
     ) async throws {
-        let (game, _, _) = try await open(name, ["inCheck": inCheck])
+        let (game, _, _) = try await openFixture(name, ["inCheck": inCheck])
         #expect(game.bandAbove.headline == headline)
         #expect(game.bandAbove.caption == caption)
         #expect(game.bandAbove.reason == line)
@@ -129,7 +129,7 @@ import Testing
     func theRecipientsHeadlineIsTheOfferWithTheTurnUnderItAndBothAnswersInTheAnswerRow(
         name: String, inCheck: Bool, caption: String, line: String, spoken: String
     ) async throws {
-        let (game, _, _) = try await open(name, ["inCheck": inCheck])
+        let (game, _, _) = try await openFixture(name, ["inCheck": inCheck])
         #expect(game.bandAbove.headline == "White offered a draw.")
         #expect(game.bandAbove.caption == caption)
         #expect(game.bandAbove.reason == line)
@@ -142,7 +142,7 @@ import Testing
     }
 
     @Test func acceptDrawNamesHalfTheCurrentStake() async throws {
-        let (game, _, _) = try await open("draw-recipient-read", ["stake": 4])
+        let (game, _, _) = try await openFixture("draw-recipient-read", ["stake": 4])
         guard case let .drawAnswers(accept, _) = game.answerRow else {
             Issue.record("Expected Accept draw and Decline draw, not \(game.answerRow)")
             return
@@ -151,7 +151,7 @@ import Testing
     }
 
     @Test func whileTheRecipientChoosesAPromotionCancelTakesTheAnswerRowAndTheAnswersReturn() async throws {
-        let (game, _, _) = try await open("draw-recipient-read-after-move", Self.blackPromotes)
+        let (game, _, _) = try await openFixture("draw-recipient-read-after-move", Self.blackPromotes)
         await game.tapSquare(Square("b2")!)
         await game.tapSquare(Square("a1")!)
         #expect(game.promotionTarget == Square("a1"))
@@ -172,7 +172,7 @@ import Testing
     }
 
     @Test func aDoubleAndThenATakeShowTheirOwnMessageBeforeDrawDeclinedComesBack() async throws {
-        let (game, service, _) = try await open("draw-declined-by-double-offerer-read")
+        let (game, service, _) = try await openFixture("draw-declined-by-double-offerer-read")
         #expect(game.bandAbove.headline == "Black doubles to 2.")
         #expect(game.bandAbove.caption == nil)
 
@@ -195,39 +195,105 @@ import Testing
         #expect(game.bandAbove.caption == nil, "Until they next move")
     }
 
-    @Test func theOpponentsOwnOfferTakesTheHeadlineOverDrawDeclined() async throws {
-        let (game, service, _) = try await open("draw-declined-offerer-read", [
-            "revision": 5, "drawDeclined": true,
-            "pendingDraw": ["offerId": "00000000-0000-4000-8000-000000000502", "offerer": "black", "responder": "white"],
-        ])
+    @Test func theOpponentsOwnOfferEndsDrawDeclined() async throws {
+        let (game, service, _) = try await openFixture("draw-declined-offerer-read")
+        #expect(game.bandAbove.caption == "Draw declined.")
+        service.game = try fixtureGame("draw-offered-by-black", ["seat": "white", "legalMoves": [[String: String]]()])
+        await game.refresh(polling: true)
         #expect(game.bandAbove.headline == "Black offered a draw.")
         #expect(game.bandAbove.caption == "Black to move")
         service.actionGame = try fixtureGame("draw-declined-before-move")
         await game.answerDraw(accept: false)
         #expect(game.bandAbove.headline == "Black to move")
-        #expect(game.bandAbove.caption == "Draw declined.", "White's own decline still stands until White moves")
+        #expect(game.bandAbove.caption == nil)
     }
 
-    @Test func aTakeAndAnEarlierAutomaticDoubleStayUnderTheOfferersOffer() async throws {
-        let bothContinued: [String: Any] = ["automaticOutcome": [
-            "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 1, "proposedStake": 2,
-            "choices": ["white": "continue", "black": "continue"], "outcome": "bothContinued"]]
-        let (game, service, _) = try await open("draw-offered", bothContinued.merging([
-            "revision": 1, "state": "awaitingDouble", "stake": 2, "pendingDraw": NSNull(),
-            "pendingDouble": ["offerer": "white", "responder": "black"]]) { $1 })
-        service.game = try fixtureGame("draw-offered", bothContinued.merging(["stake": 4, "nextDoubler": "black"]) { $1 })
-        await game.refresh(polling: true)
-        #expect(game.bandAbove.caption == "You offered a draw")
-        #expect(game.bandAbove.reason == "It stands until Black answers or moves.")
-        #expect(game.bandAbove.note == "Black took 4 · Both continued")
-        #expect(game.bandAbove.spoken == "Your move. You offered a draw. It stands until Black answers or moves. "
-            + "Black took 4. Both continued.")
+    @Test(arguments: [
+        ("white", "Your move", "Black took 2", "Your move", "Draw declined."),
+        ("black", "White to move", "You took 2", "White offered a draw.", nil),
+    ])
+    func aDrawOfferEndsATakesMessageForGood(
+        seat: String, turn: String, took: String, offered: String, afterDecline: String?
+    ) async throws {
+        let (game, service, _) = try await openFixture("draw-offered", Self.whiteDoubles.merging(["seat": seat]) { $1 })
+        for (after, headline, caption) in [
+            (["revision": 2, "pendingDraw": NSNull()] as [String: Any], turn, took),
+            (["revision": 3], offered, seat == "white" ? "You offered a draw" : "White to move"),
+            (["revision": 4, "pendingDraw": NSNull(), "drawDeclined": seat == "white"], turn, afterDecline),
+        ] as [([String: Any], String, String?)] {
+            service.game = try fixtureGame("draw-offered", Self.blackTook.merging(["seat": seat]) { $1 }.merging(after) { $1 })
+            await game.refresh(polling: true)
+            #expect(game.bandAbove.headline == headline)
+            #expect(game.bandAbove.caption == caption)
+        }
+    }
+
+    @Test func aTakeDoesntCarryIntoTheNextGame() async throws {
+        let (game, service, _) = try await openFixture("draw-offered", Self.whiteDoubles)
+        for (name, after, caption) in [
+            ("draw-offered", Self.blackTook.merging(["revision": 2, "pendingDraw": NSNull()]) { $1 }, "Black took 2"),
+            ("draw-closed-by-resignation", ["seat": "white", "revision": 3, "fen": Self.opening], nil),
+            ("next-game-started", ["seat": "white", "fen": Self.opening], nil),
+        ] as [(String, [String: Any], String?)] {
+            service.game = try fixtureGame(name, after)
+            await game.refresh(polling: true)
+            #expect(game.bandAbove.caption == caption, "\(name)")
+        }
+        #expect(game.bandAbove.headline == "Your move")
+    }
+
+    @Test(arguments: [
+        ("white", ["You offered a draw", "Draw declined.", "Both continued"]),
+        ("black", ["White to move", "Both continued", "Both continued"]),
+    ])
+    func bothContinuedGivesWayToADrawMessageAndReturnsAfterIt(seat: String, captions: [String]) async throws {
+        let continued = Self.bothContinued.merging(["seat": seat]) { $1 }
+        let (game, service, _) = try await openFixture("lookup-playing", continued)
+        #expect(game.bandAbove.caption == "Both continued")
+        // White offers, Black declines, and White moves.
+        for (after, caption) in zip([
+            try fixtureGame("draw-offered", continued),
+            try fixtureGame("draw-declined", continued.merging(["revision": 3, "drawDeclined": seat == "white"]) { $1 }),
+            try fixtureGame("move-accepted", continued.merging(["revision": 4]) { $1 }),
+        ], captions) {
+            service.game = after
+            await game.refresh(polling: true)
+            #expect(game.bandAbove.caption == caption)
+            #expect(game.bandAbove.note == nil)
+            #expect(game.bandAbove.spoken.contains("Both continued") == (caption == "Both continued"))
+        }
+    }
+
+    @Test(arguments: [
+        ("draw-recipient-read-after-move", "White offered a draw.", "Action not applied.\nYour move · Check",
+         "Or play on: a move or a double declines it.",
+         "White offered a draw. Action not applied. Your move. Check. Or play on: a move or a double declines it."),
+        ("draw-offered", "Action not applied.", "Check · You offered a draw", "It stands until Black answers or moves.",
+         "Action not applied. Check. You offered a draw. It stands until Black answers or moves."),
+        ("draw-declined-offerer-read", "Action not applied.", "Check · Draw declined.", "You can offer again on your next turn.",
+         "Action not applied. Check. Draw declined. You can offer again on your next turn."),
+        ("draw-declined-by-move-offerer-read", "Action not applied.", "Check · Draw declined.", nil,
+         "Action not applied. Check. Draw declined."),
+    ])
+    func aRejectedActionKeepsTheDrawMessage(
+        name: String, headline: String, caption: String, line: String?, spoken: String
+    ) async throws {
+        let (game, service, _) = try await openFixture(name, ["inCheck": true])
+        let answers = game.answerRow
+        service.rejecting = true
+        await game.resign(try #require(game.reply?.game))
+        #expect(game.actionRejected)
+        #expect(game.bandAbove.headline == headline)
+        #expect(game.bandAbove.caption == caption)
+        #expect(game.bandAbove.reason == line)
+        #expect(game.bandAbove.spoken == spoken)
+        #expect(game.answerRow == answers)
     }
 
     // MARK: Other ways an offer closes (online-game#C54, C73)
 
     @Test func aMoveThatTriggersAnAutomaticDoubleShowsOnlyTheDecision() async throws {
-        let (game, service, _) = try await open("draw-offered")
+        let (game, service, _) = try await openFixture("draw-offered")
         service.actionGame = try fixtureGame("draw-closed-by-automatic")
         await game.tapSquare(Square("g1")!)
         await game.tapSquare(Square("f3")!)
@@ -245,7 +311,7 @@ import Testing
         ("draw-closed-by-resignation", "White wins 1 point", "You resigned."),
     ])
     func aFinishedGameShowsItsOwnResultWithoutADrawMessage(name: String, headline: String, reason: String) async throws {
-        let (game, _, _) = try await open(name)
+        let (game, _, _) = try await openFixture(name)
         #expect(game.bandAbove.eyebrow == "Game over")
         #expect(game.bandAbove.headline == headline)
         #expect(game.bandAbove.caption == nil)
@@ -259,7 +325,7 @@ import Testing
     func anAnswerNamesItsOfferAndCountsThoughTheBoardRefreshedWithTheOfferersMove(
         accept: Bool, kind: String, outcome: String
     ) async throws {
-        let (game, service, store) = try await open("draw-recipient-read")
+        let (game, service, store) = try await openFixture("draw-recipient-read")
         service.holdingLookups = true
         let poll = Task { await game.refresh(polling: true) }
         await service.lookupArrived()
@@ -281,7 +347,7 @@ import Testing
     }
 
     @Test func acceptingAwardsHalfTheStakeToEachPlayer() async throws {
-        let (game, service, _) = try await open("draw-recipient-read-after-move")
+        let (game, service, _) = try await openFixture("draw-recipient-read-after-move")
         service.actionGame = try fixtureGame("draw-accepted")
         await game.answerDraw(accept: true)
         #expect(game.reply?.game.result == .draw(.agreement))
@@ -291,7 +357,7 @@ import Testing
     }
 
     @Test func anAnswerToAnOfferTheRefreshShowsClosedIsNotSentAndSaysSo() async throws {
-        let (game, service, store) = try await open("draw-recipient-read")
+        let (game, service, store) = try await openFixture("draw-recipient-read")
         service.holdingLookups = true
         let poll = Task { await game.refresh(polling: true) }
         await service.lookupArrived()
@@ -307,7 +373,7 @@ import Testing
     }
 
     @Test func anAnswerTheServiceFindsTooLateChangesNothingAndIsNotSentAgain() async throws {
-        let (game, service, store) = try await open("draw-recipient-read")
+        let (game, service, store) = try await openFixture("draw-recipient-read")
         service.rejecting = true
         service.game = try fixtureGame("draw-closed-by-automatic", ["seat": "black"])
         await game.answerDraw(accept: true)
@@ -321,7 +387,7 @@ import Testing
     // MARK: A decline while the offerer plays on (online-game#C55, C57)
 
     @Test func aDeclineKeepsThePieceTheOffererHasSelected() async throws {
-        let (game, service, store) = try await open("draw-offered")
+        let (game, service, store) = try await openFixture("draw-offered")
         await game.tapSquare(Square("g1")!)
         service.game = try Self.declinedBeforeMoving()
         await game.refresh(polling: true)
@@ -336,7 +402,7 @@ import Testing
     }
 
     @Test func aDeclineKeepsThePromotionTheOffererIsChoosing() async throws {
-        let (game, service, store) = try await open("draw-offered", Self.whitePromotes)
+        let (game, service, store) = try await openFixture("draw-offered", Self.whitePromotes)
         await game.tapSquare(Square("a7")!)
         await game.tapSquare(Square("a8")!)
         service.game = try Self.declinedBeforeMoving(Self.whitePromotes)
@@ -349,7 +415,7 @@ import Testing
     }
 
     @Test func aPieceChosenAsTheDeclineArrivesIsStillPlayed() async throws {
-        let (game, service, store) = try await open("draw-offered", Self.whitePromotes)
+        let (game, service, store) = try await openFixture("draw-offered", Self.whitePromotes)
         await game.tapSquare(Square("a7")!)
         await game.tapSquare(Square("a8")!)
         service.holdingLookups = true
@@ -366,7 +432,7 @@ import Testing
     }
 
     @Test func anAcceptedOfferEndsWhatTheOffererWasChoosing() async throws {
-        let (game, service, _) = try await open("draw-offered")
+        let (game, service, _) = try await openFixture("draw-offered")
         await game.tapSquare(Square("g1")!)
         service.game = try fixtureGame("draw-accepted", ["seat": "white"])
         await game.refresh(polling: true)
@@ -377,7 +443,7 @@ import Testing
     // MARK: Leaving and lost replies (online-game#C56, C57)
 
     @Test func leavingTheMatchWithAnOfferOpenConcedesWithoutAnAward() async throws {
-        let (game, service, store) = try await open("draw-recipient-read")
+        let (game, service, store) = try await openFixture("draw-recipient-read")
         service.actionGame = try fixtureGame("draw-concession")
         await game.leaveMatch(try #require(game.reply?.game))
         #expect(store.sent.last?.kind == "leaveMatch")
@@ -388,7 +454,7 @@ import Testing
 
     @Test(arguments: ["draw-offered", "draw-offer-moved", "draw-recipient-read", "draw-recipient-read-after-move"])
     func disconnectionAndReopeningLeaveTheOfferAsLastConfirmed(name: String) async throws {
-        let (game, service, store) = try await open(name)
+        let (game, service, store) = try await openFixture(name)
         let band = game.bandAbove
         service.failing = true
         await game.refresh(polling: true)
@@ -407,7 +473,7 @@ import Testing
     func aLostReplyIsShownAsUnconfirmedAndTheSameRequestIsRetriedOnReopening(
         kind: String, before: String, after: String
     ) async throws {
-        let (game, service, store) = try await open(before)
+        let (game, service, store) = try await openFixture(before)
         let confirmed = game.reply?.game
         service.failing = true
         switch kind {
@@ -434,14 +500,14 @@ import Testing
 
     // MARK: Announcements (online-game#C58)
 
-    @Test func aNewOfferIsAnnouncedOnceWithItsChoicesThenOnlyTheTurnIs() async throws {
-        let (game, service, _) = try await open("draw-recipient-read")
+    @Test func aNewOfferIsAnnouncedOnceWithItsChoicesThenOnlyTheTurnAndCheckAre() async throws {
+        let (game, service, _) = try await openFixture("draw-recipient-read", Self.bothContinued)
         #expect(game.prompt == nil, "A prompt would move focus from the board")
         let offer = try #require(game.offerAnnouncement(alreadyAnnounced: nil))
         #expect(offer.text == "White offered a draw. White to move. Accept draw: half a point each. "
             + "Decline draw: play on. A move or a double also declines it.")
 
-        service.game = try fixtureGame("draw-recipient-read-after-move", ["inCheck": true])
+        service.game = try fixtureGame("draw-recipient-read-after-move", Self.bothContinued.merging(["inCheck": true]) { $1 })
         await game.refresh(polling: true)
         #expect(game.offerAnnouncement(alreadyAnnounced: offer.offerId)?.text == "Your move. Check.")
         #expect(game.offerAnnouncement(alreadyAnnounced: "an-earlier-offer")?.text
@@ -450,24 +516,39 @@ import Testing
     }
 
     @Test func theOfferersOwnOfferIsNotAnnouncedAgainWhenTheTurnChanges() async throws {
-        let (game, service, _) = try await open("draw-offered")
+        let (game, service, _) = try await openFixture("draw-offered", Self.bothContinued)
         let offer = try #require(game.offerAnnouncement(alreadyAnnounced: nil))
         #expect(offer.text == "Your move. You offered a draw. It stands until Black answers or moves.")
-        service.actionGame = try fixtureGame("draw-offer-moved")
+        service.actionGame = try fixtureGame("draw-offer-moved", Self.bothContinued.merging(["inCheck": true]) { $1 })
         await game.tapSquare(Square("g1")!)
         await game.tapSquare(Square("f3")!)
-        #expect(game.offerAnnouncement(alreadyAnnounced: offer.offerId)?.text == "Black to move.")
+        #expect(game.offerAnnouncement(alreadyAnnounced: offer.offerId)?.text == "Black to move. Check.")
+    }
+
+    @Test(arguments: [
+        ("draw-recipient-read", "White to move.",
+         "White offered a draw. White to move. Accept draw: half a point each. Decline draw: play on. "
+            + "A move or a double also declines it."),
+        ("draw-offered", "Your move.", "Your move. You offered a draw. It stands until Black answers or moves."),
+    ])
+    func aRejectedActionIsSaidBeforeTheOfferOrTheTurn(name: String, turn: String, offer: String) async throws {
+        let (game, service, _) = try await openFixture(name)
+        let offerId = try #require(game.pendingDraw?.offerId)
+        service.rejecting = true
+        await game.resign(try #require(game.reply?.game))
+        #expect(game.offerAnnouncement(alreadyAnnounced: nil)?.text == "Action not applied. \(offer)")
+        #expect(game.offerAnnouncement(alreadyAnnounced: offerId)?.text == "Action not applied. \(turn)")
     }
 
     @Test func theOfferSaysNothingWhileTheBandShowsSomethingElse() async throws {
-        let (game, service, _) = try await open("draw-recipient-read-after-move", Self.blackPromotes)
+        let (game, service, _) = try await openFixture("draw-recipient-read-after-move", Self.blackPromotes)
         await game.tapSquare(Square("b2")!)
         await game.tapSquare(Square("a1")!)
         #expect(game.offerAnnouncement(alreadyAnnounced: nil) == nil, "Promote pawn")
         service.failing = true
         await game.refresh(polling: true)
         #expect(game.offerAnnouncement(alreadyAnnounced: nil) == nil, "Disconnected")
-        let (declined, _, _) = try await open("draw-declined-offerer-read")
+        let (declined, _, _) = try await openFixture("draw-declined-offerer-read")
         #expect(declined.offerAnnouncement(alreadyAnnounced: nil) == nil, "The band's own words are announced")
     }
 
@@ -477,6 +558,20 @@ import Testing
     private static func declinedBeforeMoving(_ overrides: [String: Any] = [:]) throws -> [String: Any] {
         try fixtureGame("draw-offered", overrides.merging(["revision": 3, "pendingDraw": NSNull(), "drawDeclined": true]) { $1 })
     }
+
+    private static let opening = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+    /// White's double waiting for Black, and the same game once Black has taken: `fixtureGame("draw-offered", …)`.
+    private static let whiteDoubles: [String: Any] = [
+        "revision": 1, "state": "awaitingDouble", "pendingDraw": NSNull(),
+        "pendingDouble": ["offerer": "white", "responder": "black"],
+    ]
+    private static let blackTook: [String: Any] = ["stake": 2, "nextDoubler": "black"]
+
+    /// The latest automatic double, which both Players continued.
+    private static let bothContinued: [String: Any] = ["automaticOutcome": [
+        "decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 1, "proposedStake": 2,
+        "choices": ["white": "continue", "black": "continue"], "outcome": "bothContinued"]]
 
     /// White, on move, with a pawn that promotes on a8.
     private static let whitePromotes: [String: Any] = [
@@ -490,27 +585,27 @@ import Testing
         "legalMoves": ["queen", "rook", "bishop", "knight"].map { ["from": "b2", "to": "a1", "promotion": $0] },
     ]
 
-    /// A board showing a contract fixture's game, current with the service, with the actions it saves recorded.
-    private func open(_ name: String, _ overrides: [String: Any] = [:]) async throws
-        -> (game: OnlineGame, service: ScreenTransport, store: DrawPendingStore) {
-        let service = ScreenTransport(game: try fixtureGame(name, overrides))
-        let store = DrawPendingStore()
-        return (try await reopen(service, store), service, store)
-    }
-
     /// A board showing this game, current with the service.
     private func board(_ game: [String: Any]) async throws -> OnlineGame {
         try await reopen(ScreenTransport(game: game), DrawPendingStore())
     }
+}
 
-    /// The match's board as a fresh launch opens it, from what the service and this phone's store hold.
-    private func reopen(_ service: ScreenTransport, _ store: DrawPendingStore) async throws -> OnlineGame {
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: service),
-                              matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat",
-                              pendingStore: store)
-        await game.refresh()
-        return game
-    }
+/// A board showing a contract fixture's game, current with the service, with the actions it saves recorded.
+@MainActor func openFixture(_ name: String, _ overrides: [String: Any] = [:]) async throws
+    -> (game: OnlineGame, service: ScreenTransport, store: DrawPendingStore) {
+    let service = ScreenTransport(game: try fixtureGame(name, overrides))
+    let store = DrawPendingStore()
+    return (try await reopen(service, store), service, store)
+}
+
+/// The match's board as a fresh launch opens it, from what the service and this phone's store hold.
+@MainActor private func reopen(_ service: ScreenTransport, _ store: DrawPendingStore) async throws -> OnlineGame {
+    let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: service),
+                          matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat",
+                          pendingStore: store)
+    await game.refresh()
+    return game
 }
 
 private final class DrawFixtureBundle: NSObject {}

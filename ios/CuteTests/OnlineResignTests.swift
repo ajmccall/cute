@@ -11,19 +11,19 @@ import Testing
         ("draw-recipient-read", "black"), ("draw-recipient-read-after-move", "black"),
     ])
     func resignIsLiveOnEitherTurnAndWithADrawOfferOpen(name: String, seat: String) async throws {
-        let (game, _, _) = try await open(name, ["seat": seat])
+        let (game, _, _) = try await openFixture(name, ["seat": seat])
         #expect(game.canResign)
     }
 
     @Test(arguments: ["draw-declined-by-double", "draw-declined-by-double-offerer-read", "draw-closed-by-automatic",
                       "draw-accepted", "draw-concession"])
     func resignPausesWhileADoubleWaitsAndOnceTheGameHasEnded(name: String) async throws {
-        let (game, _, _) = try await open(name)
+        let (game, _, _) = try await openFixture(name)
         #expect(!game.canResign)
     }
 
     @Test func resigningOnTheOpponentsTurnFinishesTheGameWithoutAMove() async throws {
-        let (game, service, store) = try await open("lookup-playing", ["seat": "black", "legalMoves": [[String: String]]()])
+        let (game, service, store) = try await openFixture("lookup-playing", ["seat": "black", "legalMoves": [[String: String]]()])
         service.actionGame = try fixtureGame("resign-on-opponents-turn")
         await game.resign(try #require(game.reply?.game))
         #expect(store.sent.last?.kind == "resign")
@@ -39,7 +39,7 @@ import Testing
         ("draw-offered-by-black", "draw-declined"),
     ])
     func aMoveAnOfferOrAnAnswerThatArrivesWhileConfirmingDoesntStopTheResignation(before: String, after: String) async throws {
-        let (game, service, store) = try await open(before, ["seat": "black"])
+        let (game, service, store) = try await openFixture(before, ["seat": "black"])
         let asked = try #require(game.reply?.game)
         service.game = try fixtureGame(after, ["seat": "black", "revision": asked.revision + 1])
         await game.refresh(polling: true)
@@ -55,7 +55,7 @@ import Testing
 
     @Test(arguments: ["draw-declined-by-double", "draw-closed-by-automatic", "draw-accepted"])
     func aDoubleAnAutomaticDoubleOrTheEndThatArrivesFirstLeavesNothingResigned(after: String) async throws {
-        let (game, service, store) = try await open("draw-offered")
+        let (game, service, store) = try await openFixture("draw-offered")
         let asked = try #require(game.reply?.game)
         service.game = try fixtureGame(after, ["seat": "white"])
         await game.refresh(polling: true)
@@ -65,23 +65,12 @@ import Testing
     }
 
     @Test func aResignationTheServiceFindsTooLateChangesNothing() async throws {
-        let (game, service, store) = try await open("draw-offer-moved")
+        let (game, service, store) = try await openFixture("draw-offer-moved")
         service.rejecting = true
         service.game = try fixtureGame("draw-declined-by-double-offerer-read")
         await game.resign(try #require(game.reply?.game))
         #expect(game.reply?.game.state == .awaitingDouble)
         #expect(game.bandAbove.caption == "Action not applied.")
         #expect(store.pending == nil)
-    }
-
-    private func open(_ name: String, _ overrides: [String: Any] = [:]) async throws
-        -> (game: OnlineGame, service: ScreenTransport, store: DrawPendingStore) {
-        let service = ScreenTransport(game: try fixtureGame(name, overrides))
-        let store = DrawPendingStore()
-        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: service),
-                              matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat",
-                              pendingStore: store)
-        await game.refresh()
-        return (game, service, store)
     }
 }
