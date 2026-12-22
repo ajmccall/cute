@@ -190,6 +190,79 @@ final class OnlineDrawServiceUITests: XCTestCase {
         phone.capture("online-game-C73-real-checkmate-with-an-offer-open", to: self)
     }
 
+    /// The draw offers that follow a take and both choosing Continue: one message shows at a time, on either phone.
+    @MainActor func testRealServiceDrawOffersAfterATakeAndAfterBothContinue() async throws {
+        let match = try await ServiceMatch(name: "real-draw-messages")
+        let phone = match.phone, board = match.board, app = match.app
+        let offerDraw = app.buttons["Offer draw"], decline = app.buttons["Decline draw"]
+
+        // Game 1: Black takes, and White offers a draw on the same turn.
+        match.open(as: "Black")
+        phone.waitStatus("White to move.")
+        try await match.act("offerDouble", as: "White")
+        phone.waitStatus("White doubles to 2.")
+        phone.reveal(app.buttons["Take"])
+        app.buttons["Take"].tap()
+        phone.waitStatus("White to move. You took 2.")
+        try await match.act("offerDraw", as: "White")
+        phone.waitStatus("White offered a draw. White to move. Answer now, or wait for your move.")
+        phone.capture("online-game-C10-real-take-then-offer-recipient", to: self)
+        phone.reveal(decline)
+        decline.tap()
+        phone.waitStatus("White to move.")
+        phone.capture("online-game-C10-real-take-then-offer-then-decline-recipient", to: self)
+        try await match.act("resign", as: "White")
+        phone.waitStatus(containing: "Game over. You win 2 points.")
+
+        // Game 2: the same from White's phone. The take doesn't come back with the decline.
+        try await match.nextGame()
+        match.open(as: "White")
+        phone.waitStatus("Your move.")
+        board.doubleTapCube()
+        phone.waitStatus("Waiting for Black. You doubled to 2.")
+        try await match.act("take", as: "Black")
+        phone.waitStatus("Your move. Black took 2.")
+        phone.capture("online-game-C10-real-take-offerer", to: self)
+        phone.reveal(offerDraw)
+        offerDraw.tap()
+        phone.waitStatus("Your move. You offered a draw. It stands until Black answers or moves.")
+        phone.capture("online-game-C10-real-take-then-offer-offerer", to: self)
+        try await match.act("declineDraw", as: "Black")
+        phone.waitStatus("Your move. Draw declined. You can offer again on your next turn.")
+        phone.capture("online-game-C10-C55-real-take-then-offer-then-decline-offerer", to: self)
+        XCTAssertEqual(board.announcements.filter { $0.contains("took") },
+                       ["White to move. You took 2.", "Your move. Black took 2."])
+
+        // Both then continue an automatic double: that message gives way to each offer, and returns after it.
+        phone.move("e2", "e4")
+        phone.waitStatus("Black to move.")
+        try await match.play("e7e5 g1f3 g8f6 f1c4 b8c6 d2d3 f8c5 b1c3")
+        let decision = try await match.current("White")
+        for side in ["White", "Black"] {
+            try await match.act("answerAutomatic", as: side, ["decisionId": try XCTUnwrap(decision.pendingAutomatic?.decisionId),
+                                                              "answer": "continue"])
+        }
+        phone.waitStatus("Black to move. Both continued.")
+        try await match.act("offerDraw", as: "Black")
+        phone.waitStatus("Black offered a draw. Black to move. Answer now, or wait for your move.")
+        phone.capture("online-game-C24-real-both-continued-then-offer-recipient", to: self)
+        try await match.play("d7d6")
+        phone.waitStatus("Black offered a draw. Your move. Or play on: a move or a double declines it.")
+        phone.reveal(decline)
+        decline.tap()
+        phone.waitStatus("Your move. Both continued.")
+        phone.capture("online-game-C24-real-both-continued-returns", to: self)
+        phone.reveal(offerDraw)
+        offerDraw.tap()
+        phone.waitStatus("Your move. You offered a draw. It stands until Black answers or moves.")
+        phone.capture("online-game-C24-real-both-continued-then-offer-offerer", to: self)
+        try await match.act("declineDraw", as: "Black")
+        phone.waitStatus("Your move. Draw declined. You can offer again on your next turn.")
+        phone.capture("online-game-C24-C55-real-both-continued-then-offer-then-decline", to: self)
+        phone.move("a2", "a3")
+        phone.waitStatus("Black to move. Both continued.")
+    }
+
     // MARK: Online resignation on either turn
 
     @MainActor func testRealServiceResignationOnEitherTurn() async throws {

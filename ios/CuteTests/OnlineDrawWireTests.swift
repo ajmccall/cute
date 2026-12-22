@@ -68,7 +68,6 @@ import Testing
     }
 
     @Test(arguments: [
-        (["state": "\"awaitingDraw\""], "The game has no state of its own for a draw offer"),
         (["pendingDraw": #"{"offerId": "", "offerer": "white", "responder": "black"}"#], "An answer names its offer"),
         (["pendingDraw": #"{"offerer": "white", "responder": "black"}"#], "An answer names its offer"),
         (["pendingDraw": #"{"offerId": "offer-1", "offerer": "red", "responder": "black"}"#], "An unknown colour"),

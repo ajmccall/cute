@@ -64,11 +64,23 @@ extension OnlineGame {
         if promotionTarget != nil {
             return Band(headline: BoardText.promotionHeadline, reason: OnlineDrawContent.promotionLine(drawMessage)).content
         }
-        var band = stateBand(reply)
-        if actionRejected {
-            band = band.noting(OnlineBoardText.rejectedAction, replacingTurn: reply.game.state == .playing)
+        let band = stateBand(reply)
+        return (actionRejected ? notingRejection(over: band, state: reply.game.state) : band).content
+    }
+
+    /// "Action not applied." is the headline over a turn, with only your own draw message still under it. Over what
+    /// comes to you or a result it is a line of its own under that headline, and the rest stays (online-game#C38, C52).
+    private func notingRejection(over band: Band, state: OnlineSnapshot.State) -> Band {
+        var band = band
+        switch drawMessage {
+        case .offered, .declined:
+            band.headline = OnlineBoardText.rejectedAction
+        case nil where state == .playing:
+            band = Band(headline: OnlineBoardText.rejectedAction)
+        case .toAnswer, nil:
+            band.captions.insert([OnlineBoardText.rejectedAction], at: 0)
         }
-        return band.content
+        return band
     }
 
     /// The confirmed game's status, as Resume shows it beside your colour: the board's own headline from this phone's
@@ -99,15 +111,6 @@ extension OnlineGame {
                                     caption: captions.isEmpty ? nil
                                         : captions.map { $0.joined(separator: " · ") }.joined(separator: "\n"),
                                     reason: reason, note: note?.shown, spoken: BoardText.sentences(spoken))
-        }
-
-        /// A notice, such as "Action not applied.": the headline over a turn, and otherwise a line of its own under
-        /// the state's own headline, over its captions, reason line and readiness, which all stay.
-        func noting(_ notice: String, replacingTurn: Bool) -> Band {
-            if replacingTurn { return Band(headline: notice) }
-            var band = self
-            band.captions.insert([notice], at: 0)
-            return band
         }
     }
 
@@ -147,26 +150,27 @@ extension OnlineGame {
             }
             return Band(headline: BoardText.doubles(offerer: offer.offerer, to: game.stake * 2))
         }
-        return turnBand(game, draw: drawMessage)
+        return playingBand(game)
     }
 
-    /// The band while play goes on: whose turn it is, with Check and a take or both continuing as captions under it; or
-    /// the draw message, if there is one, with a take or both continuing under an offer of your own.
-    private func turnBand(_ game: OnlineSnapshot, draw: DrawMessage?) -> Band {
-        let seat = game.seat
-        let sideToMove = game.position?.sideToMove ?? seat
-        let turn = sideToMove == seat ? OnlineBoardText.yourMove : BoardText.toMove(sideToMove)
-        let check = game.inCheck == true ? BoardText.check : nil
+    /// The band while play goes on: the draw message, if there is one, and otherwise whose turn it is, with Check and
+    /// a take or both continuing as captions under it. One message shows at a time (online-game#C10, C24).
+    private func playingBand(_ game: OnlineSnapshot) -> Band {
+        let turn = Self.turn(in: game)
+        if let drawMessage {
+            let message = OnlineDrawContent.band(drawMessage, turn: turn.headline, check: turn.check)
+            return Band(headline: message.headline, captions: [message.caption], reason: message.line)
+        }
+        let tookCaption = took.map { OnlineBoardText.took($0.taker, stake: $0.stake, seat: game.seat) }
         let bothContinued = game.automaticOutcome?.outcome == .bothContinued ? OnlineBoardText.automaticBothContinued : nil
-        let tookCaption: String? = took.map { OnlineBoardText.took($0.taker, stake: $0.stake, seat: seat) }
-        let others = [tookCaption, bothContinued].compactMap { $0 }
-        guard let draw else { return Band(headline: turn, captions: ([check].compactMap { $0 } + others).map { [$0] }) }
-        let message = OnlineDrawContent.band(draw, turn: turn, check: check)
-        var band = Band(headline: message.headline, captions: [message.caption], reason: message.line)
-        // The recipient's headline is the offer, not the turn those captions belong to.
-        if case .toAnswer = draw { return band }
-        if !others.isEmpty { band.note = (others.joined(separator: " · "), others) }
-        return band
+        return Band(headline: turn.headline, captions: [turn.check, tookCaption, bothContinued].compactMap { $0 }.map { [$0] })
+    }
+
+    /// Whose turn it is, as this phone says it, and Check while the side to move is in check.
+    private static func turn(in game: OnlineSnapshot) -> (headline: String, check: String?) {
+        let sideToMove = game.position?.sideToMove ?? game.seat
+        return (sideToMove == game.seat ? OnlineBoardText.yourMove : BoardText.toMove(sideToMove),
+                game.inCheck == true ? BoardText.check : nil)
     }
 
     /// Both Players' readiness between games by captured name, the opponent first, as the strips are top to bottom:
@@ -188,13 +192,13 @@ extension OnlineGame {
     /// (local-game#C30 via online-game#C40): the connection's last confirmed position over its two-line headline; an
     /// answered automatic double with its reason line; a result with its reason and both Players' readiness, by this
     /// match's captured names, with a rejected action's notice too, and waiting for your opponent over it; a
-    /// conceded match; a turn in check with its other captions; and a draw offer in check, from either side.
+    /// conceded match; a turn in check with its other captions; and a draw offer in check, your own, and your
+    /// opponent's with a rejected action's notice too.
     var reservedBands: [BandAboveContent] {
         let names = reply?.game.names ?? OnlineSnapshot.CapturedNames(white: nil, black: nil)
         let seat = reply?.seat ?? .white
         let readiness = Self.readiness(names: names, seat: seat) { _ in false }
         let turn = BoardText.toMove(.white)
-        let others = [BoardText.took(.white, stake: 64), OnlineBoardText.automaticBothContinued]
         let yourOffer = OnlineDrawContent.band(.offered(responder: .white, moved: true), turn: turn, check: BoardText.check)
         let theirOffer = OnlineDrawContent.band(.toAnswer(offerer: .white, yourTurn: true), turn: turn, check: BoardText.check)
         return [
@@ -209,10 +213,11 @@ extension OnlineGame {
                  captions: [[OnlineBoardText.rejectedAction]],
                  reason: OnlineBoardText.reason(.win(.white, .automaticDouble), seat: .black), note: readiness),
             Band(headline: OnlineBoardText.matchResult(.concession(winner: .white), seat: .black)),
-            Band(headline: turn, captions: ([BoardText.check] + others).map { [$0] }),
-            Band(headline: yourOffer.headline, captions: [yourOffer.caption], reason: yourOffer.line,
-                 note: (others.joined(separator: " · "), others)),
-            Band(headline: theirOffer.headline, captions: [theirOffer.caption], reason: theirOffer.line),
+            Band(headline: turn, captions: [[BoardText.check], [BoardText.took(.white, stake: 64)],
+                                            [OnlineBoardText.automaticBothContinued]]),
+            Band(headline: yourOffer.headline, captions: [yourOffer.caption], reason: yourOffer.line),
+            Band(headline: theirOffer.headline, captions: [[OnlineBoardText.rejectedAction], theirOffer.caption],
+                 reason: theirOffer.line),
         ].map(\.content)
     }
 
@@ -301,17 +306,21 @@ extension OnlineGame {
     }
 
     /// What is announced while the band above shows an open draw offer, without moving focus from the board
-    /// (online-game#C58): a new offer once, with its choices for its recipient, and after that only the turn, as it
-    /// changes under the offer. Nil while the band shows anything else.
+    /// (online-game#C58): a new offer in full once, with its choices for its recipient, and after that only the turn
+    /// and any check, as they change under the offer, each after a rejected action's notice. Nil while the band shows
+    /// anything else.
     func offerAnnouncement(alreadyAnnounced: String?) -> (offerId: String, text: String)? {
-        guard connection == .current, promotionTarget == nil, !actionRejected,
-              let game = reply?.game, let offer = game.pendingDraw else { return nil }
-        let turn = turnBand(game, draw: nil)
-        if offer.offerId == alreadyAnnounced { return (offer.offerId, turn.content.spoken) }
-        guard offer.responder == game.seat else { return (offer.offerId, bandAbove.spoken) }
-        return (offer.offerId, OnlineDrawContent.announcement(
-            offerer: offer.offerer, turn: turn.headline, check: game.inCheck == true ? BoardText.check : nil,
-            stake: game.stake))
+        guard connection == .current, promotionTarget == nil, let game = reply?.game, let offer = game.pendingDraw
+        else { return nil }
+        let turn = Self.turn(in: game)
+        let text = if offer.offerId == alreadyAnnounced {
+            BoardText.sentences([turn.headline, turn.check].compactMap { $0 })
+        } else if offer.responder == game.seat {
+            OnlineDrawContent.announcement(offerer: offer.offerer, turn: turn.headline, check: turn.check, stake: game.stake)
+        } else {
+            playingBand(game).content.spoken
+        }
+        return (offer.offerId, actionRejected ? "\(OnlineBoardText.rejectedAction) \(text)" : text)
     }
 
     /// The board shows as locked, and accepts no moves, while either kind of doubling decision waits. A draw offer

@@ -1,8 +1,7 @@
 import Foundation
 
-/// How an online draw offer reads on the board (design 3.5 to 3.15): the one place its messages, its answers and its
-/// announcement are composed. The rules, which say when each shows, are `OnlineGame.drawMessage`'s and
-/// `OnlineGame.answerRow`'s, so a redesign of these screens changes only this file.
+/// How an online draw offer reads on the board (design 3.5 to 3.15): the words of its messages, its answers and a new
+/// offer's announcement. `OnlineGame` says when each shows, what a rejected action adds to it and what is announced.
 enum OnlineDrawContent {
     /// The band above for a draw message (online-game#C52, C55): the headline, the caption's parts, shown with a dot
     /// between, and the line under it. `turn` is the turn's own headline, and `check` is Check while the side to move

@@ -14,7 +14,7 @@ struct OnlineBoardScreen: View {
     /// The game shown when Leave match was tapped in More, whose confirmation opens once More has closed.
     @State private var leaveAfterMore: OnlineSnapshot?
     @State private var showingMore = false
-    /// The last draw offer announced on this board, so that it is announced once (online-game#C58).
+    /// The last draw offer announced since this board opened, so that it is announced in full once (online-game#C58).
     @State private var announcedOffer: String?
     @AccessibilityFocusState private var moreFocused: Bool
     @AccessibilityFocusState private var headlineFocused: Bool
@@ -58,10 +58,10 @@ struct OnlineBoardScreen: View {
             }
         }
         .namedOnBack("Online play")
-        // A double, an automatic double or the end of the game closes Resign's confirmation without resigning; a move,
-        // a draw offer or its answer leaves it open (online-game#C46).
-        .onChange(of: game.reply?.game.state) { _, state in
-            if state != .playing { confirmingResignation = nil }
+        // A double, an automatic double, the end of the game or losing the connection closes Resign's confirmation
+        // without resigning; a move, a draw offer or its answer leaves it open (online-game#C38, C46).
+        .onChange(of: game.canResign) { _, canResign in
+            if !canResign { confirmingResignation = nil }
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }

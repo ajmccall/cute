@@ -21,7 +21,8 @@ extension UITestHarness {
         static let rejectActionsKey = "CUTE_UITEST_ONLINE_REJECT_ACTIONS"
         /// With `rejectActionsKey`: the confirmed lookup reply after a rejection.
         static let afterRejectReplyKey = "CUTE_UITEST_ONLINE_AFTER_REJECT_REPLY"
-        /// With `replyKey`: the game's state from the third lookup onwards.
+        /// With `replyKey`: the game's state from the third lookup onwards, or "offline" when those lookups fail as if
+        /// offline.
         static let pollReplyKey = "CUTE_UITEST_ONLINE_POLL_REPLY"
         /// With `pollReplyKey`, a number: how many lookups answer with `replyKey` first, two by default.
         static let pollAfterLookupsKey = "CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS"
@@ -282,6 +283,9 @@ final class OnlineUITestTransport: OnlineTransport {
         }
         lookupCount += 1
         let pollAfter = environment[UITestHarness.Online.pollAfterLookupsKey].flatMap { Int($0) } ?? 2
+        if lookupCount > pollAfter, environment[UITestHarness.Online.pollReplyKey] == "offline" {
+            return response(request, status: 503, body: Data(#"{"error":"tryLater"}"#.utf8))
+        }
         if lookupCount > pollAfter, let poll = environment[UITestHarness.Online.pollReplyKey],
            let object = try? JSONSerialization.jsonObject(with: Data(poll.utf8)) as? [String: Any],
            let snapshot = Self.snapshot(from: object) {

@@ -101,6 +101,7 @@ struct ServicePlayer {
         if app.state != .notRunning { app.terminate() }
         app.launchArguments = largest ? StackedLayoutUITests.largestText : []
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "\(name)-\(scenario)-\(player.name).json",
+                                 "CUTE_UITEST_ANNOUNCEMENTS_FILE": board.announcementsFile,
                                  "CUTE_UITEST_ONLINE_ACCOUNT": "\(name)-\(scenario)-\(player.name)",
                                  "CUTE_UITEST_ONLINE_ENDPOINT": endpoint,
                                  "CUTE_UITEST_SERVICE_PLAYER_TOKEN": player.token,

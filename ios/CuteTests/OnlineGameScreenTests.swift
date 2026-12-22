@@ -778,23 +778,27 @@ import Testing
         #expect(isReserved(waiting), "Waiting for your opponent")
         let conceded = try await board(try matchOver([:], winner: "black", concession: true))
         #expect(isReserved(conceded), "A conceded match")
-        // Your turn after Black took your double, in check, with your draw offer open and after both continued.
+        // Your turn after Black took your double, in check and after both continued.
         let (turn, service) = try await boardAndService(seat: "white", Self.offered)
         service.game = try screenSnapshot(seat: "white", [
-            "revision": 2, "stake": 8, "nextDoubler": "black", "inCheck": true, "offerDrawAvailable": false,
-            "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"],
+            "revision": 2, "stake": 8, "nextDoubler": "black", "inCheck": true,
             "automaticOutcome": ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 4,
                                  "proposedStake": 8, "choices": ["white": "continue", "black": "continue"],
                                  "outcome": "bothContinued"],
         ])
         await turn.refresh(polling: true)
-        #expect(turn.bandAbove.caption == "Check · You offered a draw")
-        #expect(turn.bandAbove.note == "Black took 8 · Both continued")
-        #expect(isReserved(turn), "A draw offer with all of a turn's other captions")
-        let toAnswer = try await board(seat: "black", [
+        #expect(turn.bandAbove.caption == "Check\nBlack took 8\nBoth continued")
+        #expect(isReserved(turn), "A turn with all its captions")
+        let offered = try await board([
             "inCheck": true, "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"]])
-        #expect(toAnswer.bandAbove.caption == "White to move · Check")
-        #expect(isReserved(toAnswer), "A draw offer to answer")
+        #expect(offered.bandAbove.caption == "Check · You offered a draw")
+        #expect(isReserved(offered), "Your own draw offer")
+        let (toAnswer, refusing) = try await boardAndService(seat: "black", [
+            "inCheck": true, "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"]])
+        refusing.rejecting = true
+        await toAnswer.answerDraw(accept: true)
+        #expect(toAnswer.bandAbove.caption == "Action not applied.\nWhite to move · Check")
+        #expect(isReserved(toAnswer), "A draw offer to answer, with a rejected action")
         // A rejected action between games: while you're ready, only Leave match can be sent, and whatever made it
         // stale ends the wait, so the notice never shows over Waiting for your opponent.
         let (rejected, rejecting) = try await boardAndService()

@@ -31,12 +31,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private var unresolvedMove: Square?
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
-    /// The take this phone saw commit, shown under the turn headline until the next move. Like Pass-and-play's, it
-    /// is kept only in memory: the service's game doesn't say who last took.
+    /// The take this phone saw commit, shown under the turn headline until the next move or draw offer. Like
+    /// Pass-and-play's, it is kept only in memory: the service's game doesn't say who last took.
     private(set) var took: (taker: PieceColor, stake: Int)?
 
     /// `previous` is this phone's earlier copy of the same match, read again on return to Online play: the new copy
-    /// keeps the take it saw, until the next move (online-game#C10).
+    /// keeps the take it saw, until the next move or draw offer (online-game#C10).
     init(service: OnlineService, matchID: String, playerToken: String, pendingStore: any OnlinePendingStore,
          initialReply: OnlineGameReply? = nil, previous: OnlineGame? = nil, hasUnresolvedAction: Bool = false,
          onInvalidCredential: (@MainActor () -> Void)? = nil,
@@ -50,7 +50,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
         self.onRemoved = onRemoved
         if let initialReply { try? accept(initialReply) }
         if let previous, previous.id == matchID, let earlier = previous.reply?.game, let now = reply?.game {
-            // As if the earlier copy had read this reply: its take stays until the position changes.
+            // As if the earlier copy had read this reply.
             took = previous.took
             noteTake(from: earlier, to: now)
         }
@@ -118,7 +118,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     /// The draw message to show, from the service's confirmed state (online-game#C52, C55, C73). A double to answer and
-    /// an automatic double show their own message instead, and so does a take while its message lasts.
+    /// an automatic double show their own message instead, and so does a take after the decline while its message lasts.
     var drawMessage: DrawMessage? {
         guard let game = reply?.game, game.state == .playing else { return nil }
         if let offer = game.pendingDraw {
@@ -173,18 +173,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
         await submitDisplayedAction("offerDraw", game: game)
     }
 
+    /// The answer is to its offer, so the offerer moving meanwhile doesn't invalidate it (online-game#C57).
     func answerDraw(accept: Bool) async {
         guard canAnswerDraw, let game = reply?.game, let offer = pendingDraw else { return }
         var action = makeAction(accept ? "acceptDraw" : "declineDraw", game: game)
         action.offerId = offer.offerId
-        await waitForRefresh()
-        guard connection == .current else { return }
-        // The answer is to its offer, so the offerer moving meanwhile doesn't invalidate it (online-game#C57).
-        guard canAnswerDraw, pendingDraw?.offerId == offer.offerId else {
-            actionRejected = true
-            return
-        }
-        await submitAction(action)
+        await submitAction(action, ifStill: { pendingDraw?.offerId == offer.offerId })
     }
 
     func startNextGame() async {
@@ -217,16 +211,22 @@ enum OnlineAutomaticAnswer: String, Sendable {
                      kind: kind, from: nil, to: nil, promotion: nil)
     }
 
+    /// These game actions are tied to the displayed revision.
     private func submitDisplayedAction(_ kind: String, game: OnlineSnapshot) async {
+        await submitAction(makeAction(kind, game: game), ifStill: {
+            reply?.game.revision == game.revision && reply?.game.id == game.id
+        })
+    }
+
+    /// If a poll overtook the tap, report a rejected action instead of applying it to a different board.
+    private func submitAction(_ action: OnlineAction, ifStill stands: () -> Bool) async {
         await waitForRefresh()
-        // If a poll overtook the tap, report a rejected action instead of applying it to a different board. These
-        // game actions are tied to the displayed revision.
         guard connection == .current else { return }
-        guard reply?.game.revision == game.revision, reply?.game.id == game.id else {
+        guard stands() else {
             actionRejected = true
             return
         }
-        await submitAction(makeAction(kind, game: game))
+        await submitAction(action)
     }
 
     var destinations: Set<Square> {
@@ -525,10 +525,13 @@ enum OnlineAutomaticAnswer: String, Sendable {
             && previous.position == next.position && previous.legalMoves == next.legalMoves
     }
 
-    /// A pending offer answered with the stake doubled is a take; a changed position is a move, which ends it.
+    /// A pending double answered with the stake doubled is a take. The next game, a draw offer or a move, which
+    /// changes the position, ends it (online-game#C10).
     private func noteTake(from previous: OnlineSnapshot?, to next: OnlineSnapshot) {
-        if let previous, let offer = previous.pendingDouble, next.state == .playing, next.pendingDouble == nil,
-           next.stake == previous.stake * 2 {
+        if previous?.id != next.id || next.pendingDraw != nil {
+            took = nil
+        } else if let previous, let offer = previous.pendingDouble, next.state == .playing, next.pendingDouble == nil,
+                  next.stake == previous.stake * 2 {
             took = (offer.responder, next.stake)
         } else if previous?.position != next.position {
             took = nil
