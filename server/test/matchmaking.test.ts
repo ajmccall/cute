@@ -592,6 +592,24 @@ test('a waiting creator cannot cancel after matching and another Player cannot c
   } finally { await app.close(); cleanup(); }
 });
 
+test('repeating a cancellation answered matched returns 410 once that match is removed', async () => {
+  const { db, cleanup } = isolated('cute-cancel-then-removed-');
+  const google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const a = await namedPlayer(app, google, 'Ada', { sub: 'cancel-removed-a' });
+    const b = await namedPlayer(app, google, 'Grace', { sub: 'cancel-removed-b' });
+    const waiting = await joinGame(app, a.token);
+    await joinGame(app, b.token);
+    const cancelId = randomUUID();
+    assert.equal((await cancel(app, a.token, cancelId)).json().outcome, 'matched');
+    resetMatch(db, waiting.body.game.match.id);
+    const retry = await cancel(app, a.token, cancelId);
+    assert.equal(retry.statusCode, 410);
+    assert.deepEqual(retry.json(), { error: 'gameRemoved' });
+  } finally { await app.close(); cleanup(); }
+});
+
 test('a Player has at most one current match; joining while active is rejected and joining after concession leaves the opponent board intact', async () => {
   const { db, cleanup } = isolated('cute-active-');
   const google = createTestGoogle();
@@ -645,6 +663,21 @@ test('confirmed absence returns 200 null, operator removal returns 410 gameRemov
     assert.equal(again.status, 200);
     assert.notEqual(again.body.game.id, waiting.body.game.id);
     void b;
+  } finally { await app.close(); cleanup(); }
+});
+
+test('repeating a join with another target returns 410, not joinIdReused, once its match is removed', async () => {
+  const { db, cleanup } = isolated('cute-join-then-removed-');
+  const google = createTestGoogle();
+  const app = createServer(db, Date.now, undefined, google.verifier);
+  try {
+    const a = await namedPlayer(app, google, 'Ada', { sub: 'join-removed-a' });
+    const joinId = randomUUID();
+    const joined = await joinWithTarget(app, a.token, 7, joinId);
+    resetMatch(db, joined.json().game.match.id);
+    const changed = await joinWithTarget(app, a.token, 15, joinId);
+    assert.equal(changed.statusCode, 410);
+    assert.deepEqual(changed.json(), { error: 'gameRemoved' });
   } finally { await app.close(); cleanup(); }
 });
 
