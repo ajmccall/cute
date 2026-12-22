@@ -466,6 +466,53 @@ import Testing
         #expect((try? store.pendingJoin(for: "ada-sub")) == nil)
     }
 
+    /// Play reads the record for the sign-in, for a join already saved and again as it saves the new one.
+    @Test(arguments: [1, 2, 3])
+    func aJoinThatCouldNotBeSavedIsSentAsANewOneOnRetry(failingRead: Int) async throws {
+        let storage = InMemoryPlayerStorage()
+        let store = OnlinePlayerStore.inMemory(signIn: signIn(), storage: storage)
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        storage.failingRead = failingRead
+        await access.join(target: .seven)
+        #expect(backend.requests.contains { $0.path == "/v1/me/joins" } == false)
+        #expect(!access.hasSavedPendingJoin, "Retry sends a new join")
+
+        await access.join(target: .seven)
+        let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
+        #expect(joins.count == 1)
+        #expect(joins.first?.body?["target"] as? Int == 7)
+        #expect(access.signedInGame != nil)
+    }
+
+    /// Retry reads the record for the sign-in, then for the saved join.
+    @Test(arguments: [1, 2])
+    func aSavedJoinThatCannotBeReadDuringOneRetryIsSentByTheNext(failingRead: Int) async throws {
+        let storage = InMemoryPlayerStorage()
+        let store = OnlinePlayerStore.inMemory(signIn: signIn(), storage: storage)
+        let backend = FakeBackend()
+        backend.joinFails = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        await access.join(target: .seven)
+        let saved = try #require(try store.pendingJoin(for: "ada-sub"))
+
+        storage.failingRead = failingRead
+        await access.retryJoin()
+        #expect(backend.requests.filter { $0.path == "/v1/me/joins" }.count == 1)
+        #expect(access.hasSavedPendingJoin, "Retry still resolves the saved join")
+
+        backend.joinFails = false
+        backend.joinOutcomes = [.reply(seat: "white", game: snapshot(state: "waiting", names: ("Ada", nil), target: 7))]
+        await access.retryJoin()
+        let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
+        #expect(joins.count == 2)
+        #expect(joins.last?.body?["joinId"] as? String == saved.joinID)
+        #expect(joins.last?.body?["target"] as? Int == 7)
+        #expect(access.signedInGame?.reply?.game.match.target == 7)
+    }
+
     @Test func aLostJoinReplyStaysPendingAndReopenRetriesTheSameRequestAndTarget() async throws {
         let store = OnlinePlayerStore.inMemory(signIn: signIn())
         let backend = FakeBackend()
@@ -1077,8 +1124,14 @@ private extension OnlineAccess.GameState {
     private var saved: OnlinePlayerRecord?
     var unreadable = false
     var savingAJoinFails = false
+    /// The one read that fails from here: 1 is the next.
+    var failingRead: Int?
 
     func read() throws -> OnlinePlayerRecord? {
+        if let left = failingRead {
+            failingRead = left > 1 ? left - 1 : nil
+            if left == 1 { throw Failure() }
+        }
         if unreadable { throw Failure() }
         return saved
     }
