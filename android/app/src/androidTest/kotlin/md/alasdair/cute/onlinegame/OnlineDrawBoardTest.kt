@@ -8,6 +8,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -125,9 +127,7 @@ class OnlineDrawBoardTest {
         val service = Service("draw-recipient-read")
         val model = show(service)
         board.awaitStatus(WHITE_OFFERS)
-        captions().assertContentDescriptionEquals(
-            "White to move. Answer now, or wait for your move."
-        )
+        readApart().assertContentDescriptionEquals("Answer now, or wait for your move.")
         assertCanAnswer()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
         board.assertCubeAction("Offer double", present = false)
@@ -135,8 +135,11 @@ class OnlineDrawBoardTest {
         service.reads("draw-recipient-read-after-move")
         refresh(model)
         board.assertSquare("f3", "f3, White knight")
-        board.status().assertContentDescriptionEquals(WHITE_OFFERED_AND_MOVED)
-        captions().assertContentDescriptionEquals(YOUR_TURN)
+        awaitHeadline("White offered a draw.")
+        board.status().assertContentDescriptionEquals("Your move.")
+        readApart().assertContentDescriptionEquals(
+            "White offered a draw. Or play on: a move or a double declines it."
+        )
         assertCanAnswer()
         rule.onNodeWithTag("square-e7").assertIsEnabled()
         board.assertCubeAction("Offer double", present = true)
@@ -178,7 +181,7 @@ class OnlineDrawBoardTest {
         assertEquals("declineDraw", body.getString("kind"))
         assertEquals(FIXTURE_OFFER_ID, body.getString("offerId"))
         board.awaitStatus("Your move.")
-        captions().assertDoesNotExist()
+        readApart().assertDoesNotExist()
         rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
         action("Offer draw").assertIsEnabled()
     }
@@ -242,8 +245,9 @@ class OnlineDrawBoardTest {
         assertEquals("f3", body.getString("to"))
         assertEquals(false, body.has("offerId"))
         rule.onNodeWithTag("confirmation").assertDoesNotExist()
-        board.awaitStatus(
-            "Black to move. You offered a draw. If Black moves instead, that declines it."
+        board.awaitStatus("Black to move.")
+        readApart().assertContentDescriptionEquals(
+            "You offered a draw. If Black moves instead, that declines it."
         )
         board.assertSquare("f3", "f3, White knight")
         action("Draw offered").assertIsNotEnabled()
@@ -327,11 +331,12 @@ class OnlineDrawBoardTest {
     }
 
     /**
-     * An offer is announced once, with its choices, as it arrives, and only the turn when that
-     * changes under it; neither takes focus from the board (online-game#C58).
+     * An offer is announced in full once, with its choices, as it arrives on an open board. While
+     * it stays open only the turn and any check are, and neither takes focus from the board
+     * (online-game#C58).
      */
     @Test
-    fun anOfferIsAnnouncedOnceAndLeavesFocusWhereItIs() {
+    fun anOfferIsAnnouncedInFullOnceThenOnlyTheTurnAndAnyCheck() {
         val before = response("draw-recipient-read")
         before.getJSONObject("game").put("revision", 1).put("pendingDraw", JSONObject.NULL)
         val service = Service("draw-recipient-read")
@@ -340,41 +345,79 @@ class OnlineDrawBoardTest {
         board.awaitStatus("White to move.")
 
         service.reads("draw-recipient-read")
-        val arrival = announcedDuring {
-            refresh(model)
-            board.awaitStatus(WHITE_OFFERS)
-        }
-        assertEquals(listOf(WHITE_OFFERS), arrival)
+        assertEquals(listOf(WHITE_OFFERS), announcedDuring { refresh(model) })
         board.status().assertIsNotFocused()
 
-        service.reads("draw-recipient-read-after-move")
-        val turn = announcedDuring {
-            refresh(model)
-            rule.waitUntil(BoardHarness.TIMEOUT) {
-                rule.onAllNodes(hasTestTag("status-captions") and hasContentDescription(YOUR_TURN))
-                    .fetchSemanticsNodes().isNotEmpty()
+        service.reads(response("draw-recipient-read-after-move").withBlackInCheck())
+        assertEquals(listOf("Your move. Check."), announcedDuring { refresh(model) })
+        // The offer is still there to read, after the turn.
+        readApart().assertContentDescriptionEquals(
+            "White offered a draw. Or play on: a move or a double declines it."
+        )
+        board.status().assertIsNotFocused()
+
+        // Coming back to it from anything else says no more than that.
+        assertEquals(
+            listOf(COULD_NOT_CONFIRM, "Your move. Check."),
+            announcedDuring { loseThenFind(service, model) }
+        )
+    }
+
+    /** The offerer hears their own offer in the same way, before and after they move (C58). */
+    @Test
+    fun yourOwnOfferIsAnnouncedInFullOnceThenOnlyTheTurnAndAnyCheck() {
+        val service = Service("draw-offered")
+        service.answers(response("draw-offer-moved").withBlackInCheck())
+        val model = showToAScreenReader(service) { opening ->
+            assertEquals(listOf(YOU_OFFERED), announcedDuring(opening))
+        }
+
+        val moved = announcedDuring {
+            board.tap("g1", "f3")
+            awaitHeadline("Black to move")
+        }
+        // The status of an action still being checked can come first (C38).
+        assertEquals(listOf("Black to move. Check."), moved - "Checking your action…")
+        board.status().assertIsNotFocused()
+        readApart().assertContentDescriptionEquals(
+            "You offered a draw. If Black moves instead, that declines it."
+        )
+
+        service.reads(response("draw-offer-moved").withBlackInCheck())
+        assertEquals(
+            listOf(COULD_NOT_CONFIRM, "Black to move. Check."),
+            announcedDuring { loseThenFind(service, model) }
+        )
+    }
+
+    /** Each time the board opens on an open offer, it is announced in full again (C58). */
+    @Test
+    fun anOpenOfferIsAnnouncedInFullEachTimeTheBoardOpens() {
+        for ((read, inFull) in listOf(
+            "draw-recipient-read-after-move" to WHITE_OFFERED_AND_MOVED,
+            "draw-offer-moved" to YOU_OFFERED_AND_MOVED
+        )) {
+            repeat(2) {
+                showToAScreenReader(Service(read)) { opening ->
+                    assertEquals(listOf(inFull), announcedDuring(opening))
+                }
             }
         }
-        assertEquals(listOf(YOUR_TURN), turn)
-        board.status().assertContentDescriptionEquals(WHITE_OFFERED_AND_MOVED)
-        board.status().assertIsNotFocused()
+    }
 
-        // Coming back to it from anything else says only the turn.
-        val back = announcedDuring {
-            service.fails = true
-            refresh(model)
-            awaitHeadline("Couldn’t confirm the latest game state.")
-            service.fails = false
-            refresh(model)
-            board.awaitStatus(WHITE_OFFERED_AND_MOVED)
-        }
-        assertEquals(
-            listOf(
-                "Last confirmed position. Couldn’t confirm the latest game state.",
-                YOUR_TURN
-            ),
-            back
-        )
+    /** Loses the connection and finds the game again as it was. */
+    private fun loseThenFind(service: Service, model: OnlineGameViewModel) {
+        service.fails = true
+        refresh(model)
+        awaitHeadline("Couldn’t confirm the latest game state.")
+        service.fails = false
+        refresh(model)
+    }
+
+    /** This reply with Black, on move, in check from White's rook. */
+    private fun JSONObject.withBlackInCheck(): JSONObject = apply {
+        getJSONObject("game").put("fen", "4k3/8/8/8/8/8/8/4R1K1 b - - 1 1")
+            .put("inCheck", true).put("legalMoves", JSONArray())
     }
 
     /** A rejected action is still said, over an offer already announced (C38). */
@@ -391,16 +434,19 @@ class OnlineDrawBoardTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
         }
-        assertEquals("Action not applied. $YOUR_TURN", said.last())
+        assertEquals("Your move. Action not applied.", said.last())
         assertEquals(emptyList<String>(), said.filter { "offered a draw" in it })
     }
 
     /**
-     * Opens the game over [service] with a screen reader on before the game is first shown, so
-     * every change after that is told against what came before.
+     * Opens the board over [service] with a screen reader on before the game is first shown, so
+     * every change after that is told against what came before. [open] runs what shows the game.
      */
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun showToAScreenReader(service: Service): OnlineGameViewModel {
+    private fun showToAScreenReader(
+        service: Service,
+        open: (() -> Unit) -> Unit = { it() }
+    ): OnlineGameViewModel {
         // Connecting it switches the device's accessibility on.
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         service.fails = true
@@ -408,8 +454,10 @@ class OnlineDrawBoardTest {
         automation.waitForIdle(IDLE_MILLIS, BoardHarness.TIMEOUT)
         val root = checkNotNull(rule.onRoot().fetchSemanticsNode().root)
         rule.runOnUiThread { root.forceAccessibilityForTesting(true) }
-        service.fails = false
-        refresh(model)
+        open {
+            service.fails = false
+            refresh(model)
+        }
         return model
     }
 
@@ -595,6 +643,105 @@ class OnlineDrawBoardTest {
         }
     }
 
+    /**
+     * The answers to an offer stay where they are behind either confirmation, paused, and come
+     * back when it closes; the offer isn't announced again (online-game#C36, C58).
+     */
+    @Test
+    fun theAnswersPauseInPlaceBehindAConfirmation() {
+        val service = Service("draw-recipient-read-after-move")
+        showToAScreenReader(service)
+        board.awaitStatus(WHITE_OFFERED_AND_MOVED)
+
+        val asks = mapOf(
+            "Resign as Black?" to { action("Resign").performClick() },
+            "Leave this match?" to { leaveMatchFromMore() }
+        )
+        for ((question, ask) in asks) {
+            val said = announcedDuring {
+                ask()
+                rule.onNodeWithText(question).assertExists()
+                answer("Accept draw").assertIsNotEnabled()
+                answer("Decline draw").assertIsNotEnabled()
+                board.keepPlaying()
+                assertCanAnswer()
+            }
+            assertEquals(question, emptyList<String>(), said)
+        }
+        assertEquals(0, service.sent.size)
+    }
+
+    /** "Both continued" gives way to each draw message on both phones, then returns (C24). */
+    @Test
+    fun bothContinuedGivesWayToAnOfferAndToADecline() {
+        val offerer = listOf(
+            "draw-offered" to listOf(
+                "Your move",
+                "YOU OFFERED A DRAW",
+                "It stands until Black answers or moves."
+            ),
+            "draw-offer-moved" to listOf(
+                "Black to move",
+                "YOU OFFERED A DRAW",
+                "If Black moves instead, that declines it."
+            ),
+            "draw-declined-offerer-read" to listOf(
+                "Black to move",
+                "DRAW DECLINED.",
+                "You can offer again on your next turn."
+            ),
+            "move-accepted" to listOf("Black to move", "BOTH CONTINUED")
+        )
+        val recipient = listOf(
+            "draw-recipient-read" to listOf(
+                "White offered a draw.",
+                "WHITE TO MOVE",
+                "Answer now, or wait for your move."
+            ),
+            "draw-recipient-read-after-move" to listOf(
+                "White offered a draw.",
+                "YOUR MOVE",
+                "Or play on: a move or a double declines it."
+            ),
+            "draw-declined" to listOf("Your move", "BOTH CONTINUED")
+        )
+        for (phone in listOf(offerer, recipient)) {
+            val replies = phone.mapIndexed { index, (name, shown) ->
+                response(name).withBothContinued(revision = index + 1L) to shown
+            }
+            val service = Service("draw-offered")
+            service.reads(replies.first().first)
+            val model = show(service)
+            for ((reply, shown) in replies) {
+                service.reads(reply)
+                rule.waitUntil(BoardHarness.TIMEOUT) {
+                    refresh(model)
+                    bandShown() == shown
+                }
+            }
+        }
+    }
+
+    /** Everything the band above shows, from the top; not what only measures its height. */
+    private fun bandShown(): List<String> = rule.onAllNodes(
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) and
+            (hasAnyAncestor(hasTestTag("status")) or hasAnyAncestor(hasTestTag("status-apart"))),
+        useUnmergedTree = true
+    ).fetchSemanticsNodes()
+        .filter { it.layoutInfo.isPlaced }
+        .sortedBy { it.positionInRoot.y }
+        .flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } }
+
+    private fun JSONObject.withBothContinued(revision: Long): JSONObject = apply {
+        getJSONObject("game").put("revision", revision).put(
+            "automaticOutcome",
+            JSONObject().put("decisionId", "decision").put("currentStake", 1)
+                .put("proposedStake", 2)
+                .put("choices", JSONObject().put("white", "continue").put("black", "continue"))
+                .put("outcome", "bothContinued")
+        )
+    }
+
     /** Leaving the backgrounded app and coming back keeps the offer open. */
     @Test
     fun backgroundAndReturnKeepTheOpenOffer() {
@@ -603,7 +750,7 @@ class OnlineDrawBoardTest {
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        board.awaitStatus(WHITE_OFFERS)
+        awaitHeadline("White offered a draw.")
         assertCanAnswer()
     }
 
@@ -668,8 +815,8 @@ class OnlineDrawBoardTest {
         rule.waitForIdle()
     }
 
-    /** The captions under a draw offer to answer, which are read and announced by themselves. */
-    private fun captions() = rule.onNodeWithTag("status-captions")
+    /** The line under an open draw offer, read apart from the heading. */
+    private fun readApart() = rule.onNodeWithTag("status-apart")
 
     private fun action(label: String) =
         rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("actions")))
@@ -702,16 +849,8 @@ class OnlineDrawBoardTest {
             .bufferedReader().use { it.readText() }
 
     private companion object {
-        /** The offer as Black's phone announces it, before White moves and after (C58). */
-        const val WHITE_OFFERS = "White offered a draw. White to move. " +
-            "Accept draw: half a point each. Decline draw: play on. " +
-            "A move or a double also declines it."
-        const val WHITE_OFFERED_AND_MOVED = "White offered a draw. Your move. " +
-            "Accept draw: half a point each. Decline draw: play on. " +
-            "A move or a double also declines it."
-        const val YOU_OFFERED =
-            "Your move. You offered a draw. It stands until Black answers or moves."
-        const val YOUR_TURN = "Your move. Or play on: a move or a double declines it."
+        const val COULD_NOT_CONFIRM =
+            "Last confirmed position. Couldn’t confirm the latest game state."
         const val IDLE_MILLIS = 500L
     }
 }

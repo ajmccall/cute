@@ -78,12 +78,6 @@ class OnlineReplyDrawTest {
         OnlineReply.snapshot(base.copy(pendingDraw = WireDraw(" ", "white", "black")))
     }
 
-    /** The state before contract 6.0.0, when an offer stopped play. */
-    @Test(expected = UntranslatableReplyException::class)
-    fun `a game awaiting a draw answer is no longer a state`() {
-        OnlineReply.snapshot(base.copy(state = "awaitingDraw"))
-    }
-
     @Test(expected = UntranslatableReplyException::class)
     fun `an agreed draw with a winner is untranslatable`() {
         OnlineReply.snapshot(

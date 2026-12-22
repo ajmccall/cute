@@ -9,7 +9,6 @@ import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.MainDispatcherRule
 import md.alasdair.cute.localgame.data.Captures
 import org.junit.Assert.assertEquals
@@ -305,7 +304,5 @@ class OnlineDrawOffersTest {
     private companion object {
         const val REVISION = 7L
         val OFFER = PendingDraw("offer-1", offerer = Side.White, responder = Side.Black)
-        val AFTER_E4 =
-            positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
     }
 }

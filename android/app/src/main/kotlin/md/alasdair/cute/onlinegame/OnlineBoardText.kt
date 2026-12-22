@@ -20,9 +20,18 @@ import md.alasdair.cute.game.sideName
  * Interface text).
  */
 
-/** The band above for [above] on [seat]'s phone, as shown and as read. */
+/**
+ * The band above for [above] on [seat]'s phone, as shown and as read. A draw offer's hint is read
+ * apart, with the offer itself once it has been announced in full, [offerAnnounced], as the
+ * heading then reads the turn alone (online-game#C58).
+ */
 @Composable
-internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
+internal fun onlineAboveText(
+    above: OnlineAbove,
+    seat: Side,
+    offerAnnounced: Boolean = false
+): BandAboveText {
+    val offered = above.headline is OnlineHeadline.DrawOffered
     val opponent = sideName(seat.opponent)
     val captions = mutableListOf<Spoken>()
     val underReason = mutableListOf<Spoken>()
@@ -37,6 +46,8 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
             is OnlineLine.Caption -> captions += onlineCaptionText(line)
         }
     }
+    val headline = onlineHeadlineText(above.headline)
+    val hint = reason?.spoken.orEmpty()
     return BandAboveText(
         eyebrow = when (above.eyebrow) {
             OnlineEyebrow.LastConfirmed -> stringResource(R.string.online_last_confirmed)
@@ -45,23 +56,27 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
             null -> null
         },
         signal = false,
-        headline = onlineHeadlineText(above.headline),
+        headline = headline,
         captions = captions,
         reason = reason,
         underReason = underReason,
-        // Under a draw offer that is the turn, which changes while the offer stays.
-        underApart = above.headline is OnlineHeadline.DrawOffered
+        apart = when {
+            offered && offerAnnounced -> "${headline.spoken} $hint"
+            offered -> hint
+            offerAnnounced && above.withoutOffer() != null ->
+                "${stringResource(R.string.online_you_offered_draw)}. $hint"
+            else -> null
+        }
     )
 }
 
 /**
- * How a draw offer to answer is announced, once (`drawOfferedAnnouncement`): the [band] with the
- * turn as it stands, then each of the [answers], then what else declines it.
+ * How a draw offer to answer is announced in full (`drawOfferedAnnouncement`): the [offer] with
+ * the turn as it stands, then each of the [answers], then what else declines it.
  */
 @Composable
-internal fun drawOfferedText(band: BandAboveText, answers: List<Answer>): String =
-    promptText(band.spokenToCaptions, answers) + " " +
-        stringResource(R.string.online_draw_also_declines)
+internal fun drawOfferedText(offer: String, answers: List<Answer>): String =
+    promptText(offer, answers) + " " + stringResource(R.string.online_draw_also_declines)
 
 /** The line under a draw message's caption, naming the [opponent] by colour. */
 @Composable
@@ -200,30 +215,34 @@ internal fun onlineTagText(tag: StripTag) = stringResource(
 
 /**
  * The tallest things the band above ever holds on [seat]'s phone, at this width and text size:
- * each draw message with the turn in check after a take, a double, an automatic double before
- * and after answering, the longest results, between games with both Players' readiness by the
- * [names] captured for this match, each prompt and result with a rejected action said under it,
- * and the connection and action headlines.
+ * each draw message with the turn in check, the turn in check after a take and an automatic
+ * double, a double, an automatic double before and after answering, the longest results, between
+ * games with both Players' readiness by the [names] captured for this match, each prompt and
+ * result with a rejected action said under it, and the connection and action headlines.
  */
 @Composable
 internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveText> {
     val readiness = OnlineLine.Readiness(
         listOf(seat.opponent, seat).map { PlayerReady(names.of(it), ready = false) }
     )
-    val drawMessages = listOf(
-        DrawNotice.Offered(Side.Black),
-        DrawNotice.YouOffered,
-        DrawNotice.Declined(canOfferAgain = false)
-    ).flatMap { notice ->
-        listOf(OnlineHeadline.YourMove, OnlineHeadline.ToMove(Side.Black))
-            .map { turn -> drawAbove(notice, turn, check = true) }
-    }.map {
-        it.copy(
-            lines = listOf(OnlineLine.Rejected) + it.lines +
-                listOf(OnlineLine.Took(Side.Black, 64), OnlineLine.BothContinued)
-        )
-    }
+    val drawMessages = listOf(OnlineHeadline.YourMove, OnlineHeadline.ToMove(Side.Black))
+        .flatMap { turn ->
+            val offered = drawAbove(DrawNotice.Offered(Side.Black), turn, check = true)
+            listOf(
+                offered.copy(lines = listOf(OnlineLine.Rejected) + offered.lines),
+                drawAbove(DrawNotice.YouOffered, turn, check = true),
+                drawAbove(DrawNotice.Declined(canOfferAgain = false), turn, check = true)
+            )
+        }
     val templates = drawMessages + listOf(
+        OnlineAbove(
+            headline = OnlineHeadline.ToMove(Side.Black),
+            lines = listOf(
+                OnlineLine.Check,
+                OnlineLine.Took(Side.Black, 64),
+                OnlineLine.BothContinued
+            )
+        ),
         OnlineAbove(
             headline = OnlineHeadline.Doubles(Side.Black, 64),
             lines = listOf(OnlineLine.Rejected)

@@ -54,15 +54,14 @@ data class OnlineBoardView(
     val opponentTotal: Int = 0
 ) {
     /**
-     * This screen while the resign confirmation is open: the game actions, the cube, the answers
-     * and the board pause, as they do while a decision waits; the same as [of] with confirming.
+     * This screen while a confirmation is open: the game actions, the cube, the answers and the
+     * board pause where they are.
      */
     fun whileConfirming(): OnlineBoardView = copy(
         cube = if (cube.state == CubeState.Live) cube.copy(state = CubeState.Held) else cube,
         cubeAnswers = false,
         resignLive = false,
         offerDrawLive = false,
-        answers = null,
         answersLive = false,
         canMove = false,
         locked = true
@@ -70,36 +69,27 @@ data class OnlineBoardView(
 
     companion object {
         /**
-         * The screen for [state] with a [promotion] pending on that square, or while the resign
-         * confirmation is open, [confirming]; null without a confirmed position and Seat to
-         * show. Either one pauses the game actions and the cube, as a decision does.
+         * The screen for [state], or null without a confirmed position and Seat to show. A
+         * [promotion] pending on that square pauses the game actions and the cube, as a decision
+         * does.
          */
-        fun of(
-            state: OnlineGameState,
-            promotion: Square? = null,
-            confirming: Boolean = false
-        ): OnlineBoardView? {
+        fun of(state: OnlineGameState, promotion: Square? = null): OnlineBoardView? {
             val game = state.game ?: return null
             val seat = state.seat ?: return null
             val position = game.position ?: return null
-            val current = state.connection == Connection.Current && !confirming
+            val current = state.connection == Connection.Current
             val playing = game.state == Snapshot.State.Playing
             // Whose move it is is said only over a current board: a cached one is not
             // presented as current (online-game, Checking or retry status).
-            val turnShown = playing && state.connection == Connection.Current
+            val turnShown = playing && current
             // Play goes on: current, nothing waits for an answer, and no promotion choice open.
             val playingNow = current && playing && promotion == null
             val yourMoveNow = playingNow && position.sideToMove == seat
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
-            val mayDouble = yourMoveNow &&
-                !game.atMaximumStake &&
-                game.pendingDraw?.offerer != seat &&
-                (game.nextDoubler == null || game.nextDoubler == seat)
             val answers = answersOf(game, seat, state.connection, promotion)
-                .takeUnless { confirming }
             return OnlineBoardView(
                 above = aboveOf(state, game, seat, promotion),
-                cube = game.cubeView(seat, mayDouble),
+                cube = game.cubeView(seat, mayDouble = playingNow && game.mayDouble(seat)),
                 cubeAnswers = current && offer?.responder == seat,
                 yourTag = when {
                     state.connection == Connection.Disconnected -> StripTag.Paused
@@ -121,8 +111,7 @@ data class OnlineBoardView(
                 canMove = yourMoveNow,
                 locked = offer != null ||
                     game.state == Snapshot.State.AwaitingAutomatic ||
-                    promotion != null ||
-                    confirming,
+                    promotion != null,
                 check = game.checkedKing(),
                 unconfirmed = state.unconfirmedMove?.let { setOf(it.to) }.orEmpty(),
                 yourTotal = game.match.score.halvesOf(seat),
@@ -145,7 +134,7 @@ data class OnlineBoardView(
                 game.state == Snapshot.State.BetweenGames ->
                     OnlineAnswers.BetweenGames(nextGame = game.match.ready?.of(seat) == false)
                 game.state == Snapshot.State.Playing &&
-                    game.pendingDraw?.responder == seat -> OnlineAnswers.Draw(game.stake)
+                    game.drawOfferTo(seat) != null -> OnlineAnswers.Draw(game.stake)
                 game.state == Snapshot.State.AwaitingDouble &&
                     game.pendingDouble?.responder == seat ->
                     OnlineAnswers.Double(game.stake, game.awardEndsMatch(seat.opponent))
@@ -177,7 +166,7 @@ data class OnlineBoardView(
                     OnlineAbove(lastConfirmed, OnlineHeadline.Checking)
                 rejected &&
                     game.state == Snapshot.State.Playing &&
-                    game.pendingDraw?.responder != seat ->
+                    game.drawOfferTo(seat) == null ->
                     OnlineAbove(
                         headline = OnlineHeadline.Rejected,
                         lines = game.aboveFor(seat, state).lines
@@ -186,8 +175,7 @@ data class OnlineBoardView(
                 promotion != null -> OnlineAbove(
                     headline = OnlineHeadline.PromotePawn,
                     lines = listOfNotNull(
-                        DrawHint.PromotionDeclines
-                            .takeIf { game.pendingDraw?.responder == seat }
+                        DrawHint.PromotionDeclines.takeIf { game.drawOfferTo(seat) != null }
                     )
                 )
                 rejected -> game.aboveFor(seat, state).let { above ->
@@ -275,13 +263,11 @@ data class OnlineBoardView(
                         OnlineHeadline.ToMove(position.sideToMove)
                     }
                     val check = inCheck == true
-                    val above = drawNotice(seat, took)?.let { drawAbove(it, turn, check) }
-                        ?: OnlineAbove(
-                            headline = turn,
-                            lines = listOfNotNull(OnlineLine.Check.takeIf { check })
-                        )
-                    above.copy(
-                        lines = above.lines + listOfNotNull(
+                    // A draw message shows alone (online-game#C10, C24).
+                    drawNotice(seat, took)?.let { drawAbove(it, turn, check) } ?: OnlineAbove(
+                        headline = turn,
+                        lines = listOfNotNull(
+                            OnlineLine.Check.takeIf { check },
                             when {
                                 took == null -> null
                                 took.taker == seat -> OnlineLine.YouTook(took.stake)
@@ -298,19 +284,14 @@ data class OnlineBoardView(
         }
 
         /**
-         * What a draw offer has to say on [seat]'s phone during play: an open offer first, then
-         * your own declined one, which waits while the message of a take lasts
-         * (online-game#C52, C55).
+         * What a draw offer has to say on [seat]'s phone during play: an open offer, or your own
+         * declined one, which waits while the message of a take lasts (online-game#C52, C55).
          */
-        private fun Snapshot.drawNotice(seat: Side, took: Took?): DrawNotice? {
-            val offer = pendingDraw
-            return when {
-                offer?.responder == seat -> DrawNotice.Offered(offer.offerer)
-                offer != null -> DrawNotice.YouOffered
-                drawDeclined && took == null ->
-                    DrawNotice.Declined(canOfferAgain = offerDrawAvailable)
-                else -> null
-            }
+        private fun Snapshot.drawNotice(seat: Side, took: Took?): DrawNotice? = when {
+            drawOfferTo(seat) != null -> DrawNotice.Offered(seat.opponent)
+            pendingDraw != null -> DrawNotice.YouOffered
+            drawDeclined && took == null -> DrawNotice.Declined(canOfferAgain = offerDrawAvailable)
+            else -> null
         }
 
         /**

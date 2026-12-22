@@ -174,16 +174,17 @@ class OnlineGameLargeTextTest {
         assertDrawOfferShown("BLACK TO MOVE", "Answer now, or wait for your move.")
 
         show(theyOfferedDrawThenChecked())
-        rule.onNodeWithTag("status-captions").assertContentDescriptionEquals(
-            "Your move. Check. Or play on: a move or a double declines it."
+        board.awaitStatus("Your move. Check.")
+        rule.onNodeWithTag("status-apart").assertContentDescriptionEquals(
+            "Black offered a draw. Or play on: a move or a double declines it."
         )
         assertDrawOfferShown("YOUR MOVE · CHECK", "Or play on: a move or a double declines it.")
     }
 
     private fun assertDrawOfferShown(caption: String, hint: String) {
-        assertWhollyShown("Black offered a draw.", within = hasAnyAncestor(hasTestTag("status")))
         // Captions are shown in capitals.
-        assertWhollyShown(caption, hint, within = hasAnyAncestor(hasTestTag("status-captions")))
+        assertStatusShown("Black offered a draw.", caption)
+        assertWhollyShown(hint, within = hasAnyAncestor(hasTestTag("status-apart")))
         assertWhollyShown(
             "Accept draw",
             "Draw: ½ point each",
@@ -209,13 +210,14 @@ class OnlineGameLargeTextTest {
         assertWhollyShown("Draw offered")
 
         show(youOfferedDrawThenChecked())
-        board.awaitStatus(
-            "Black to move. Check. You offered a draw. If Black moves instead, that declines it."
+        board.awaitStatus("Black to move. Check.")
+        rule.onNodeWithTag("status-apart").assertContentDescriptionEquals(
+            "You offered a draw. If Black moves instead, that declines it."
         )
-        assertStatusShown(
-            "Black to move",
-            "CHECK · YOU OFFERED A DRAW",
-            "If Black moves instead, that declines it."
+        assertStatusShown("Black to move", "CHECK · YOU OFFERED A DRAW")
+        assertWhollyShown(
+            "If Black moves instead, that declines it.",
+            within = hasAnyAncestor(hasTestTag("status-apart"))
         )
 
         show(drawDeclined())
