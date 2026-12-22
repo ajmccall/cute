@@ -8,7 +8,7 @@ import { get } from 'node:https';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { createServer } from '../src/server.js';
-import type { Target } from '../src/store.js';
+import type { Target } from '../src/match.js';
 import { createTestGoogle } from './google.js';
 import { certificate, request } from './https.js';
 
