@@ -338,6 +338,14 @@ import Testing
         #expect(game.resumeStatus == status)
     }
 
+    /// The other Player's offer is on the board, but Resume still says that your Clock is running.
+    @Test func resumeSaysYourClockIsRunningWithTheOtherPlayersOfferOpen() async throws {
+        let game = try await openFixture("clock-black-running", ["pendingDraw": [
+            "offerId": "00000000-0000-4000-8000-000000000501", "offerer": "white", "responder": "black"], "seat": "black"], clock: time).game
+        #expect(game.bandAbove.headline == "White offered a draw.")
+        #expect(game.resumeStatus == "Your move, and your clock is running.")
+    }
+
     // MARK: One minute left (online-game#C71)
 
     @Test func yourOwnRunningClockReaching100IsSaidOnceAGame() async throws {

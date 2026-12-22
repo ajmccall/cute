@@ -91,14 +91,13 @@ extension OnlineGame {
     }
 
     /// The confirmed game's status, as Resume shows it beside your colour: the board's own headline from this phone's
-    /// point of view, whatever the connection, or Waiting for an opponent. Your move also says when your Clock is
-    /// running (online-game#C67).
+    /// point of view, whatever the connection, or Waiting for an opponent. While your Clock runs it says so instead,
+    /// also with a draw offer open (online-game#C67).
     var resumeStatus: String? {
         guard let reply else { return nil }
         if reply.game.state == .waiting { return OnlineBoardText.waitingForAnOpponent }
         guard reply.game.position != nil else { return nil }
-        let headline = stateBand(reply).headline
-        return headline == OnlineBoardText.yourMove && clocks.running == reply.seat ? OnlineBoardText.yourMoveClockRunning : headline
+        return clocks.running == reply.seat ? OnlineBoardText.yourMoveClockRunning : stateBand(reply).headline
     }
 
     /// The band above's lines, read in order.
