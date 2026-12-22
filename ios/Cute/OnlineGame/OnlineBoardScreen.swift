@@ -65,6 +65,14 @@ struct OnlineBoardScreen: View {
         .onChange(of: game.canResign) { _, canResign in
             if !canResign { confirmingResignation = nil }
         }
+        // Losing the connection or the end of the match closes Leave match's without leaving, or stops it opening once
+        // More has closed (online-game#C38).
+        .onChange(of: game.canLeaveMatch) { _, canLeaveMatch in
+            if !canLeaveMatch {
+                leavingMatch = nil
+                leaveAfterMore = nil
+            }
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await game.refreshWhileVisible()

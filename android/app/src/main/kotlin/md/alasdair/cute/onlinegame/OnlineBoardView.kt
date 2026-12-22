@@ -337,7 +337,11 @@ data class OnlineBoardView(
                         CubeState.Held
                     )
                 state == Snapshot.State.AwaitingDouble ->
-                    CubeView(stake * 2, CubePlace.Centre, CubeState.Offered)
+                    CubeView(
+                        stake * 2,
+                        CubePlace.Centre,
+                        if (pendingDouble?.offerer == seat) CubeState.Waiting else CubeState.Offered
+                    )
                 else -> CubeView(
                     stake,
                     nextDoubler?.let { CubePlace.Owned(it) } ?: CubePlace.Free(seat),

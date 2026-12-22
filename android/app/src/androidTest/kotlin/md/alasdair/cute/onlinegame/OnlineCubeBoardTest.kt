@@ -3,6 +3,7 @@ package md.alasdair.cute.onlinegame
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -25,13 +27,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.Collections
+import kotlin.math.roundToInt
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.BoardHarness
+import md.alasdair.cute.ui.theme.CuteColors
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -149,6 +154,34 @@ class OnlineCubeBoardTest {
         rule.onNodeWithText("Resign").assertIsNotEnabled()
         assertBelow("Take", "actions")
         assertBelow("Decline", "actions")
+    }
+
+    @Test
+    fun theOfferedCubeLiesFlatForThePlayerWhoDoubled() {
+        show(offered(playing(Side.White)))
+        board.awaitStatus("Waiting for Black. You doubled to 2.")
+
+        assertFalse("raised", offeredCubeIsRaised())
+    }
+
+    @Test
+    fun theOfferedCubeStandsOnItsRaisedEdgeForThePlayerAnswering() {
+        show(offered(playing(Side.Black)))
+        awaitHeadline("White doubles to 2.")
+
+        assertTrue("raised", offeredCubeIsRaised())
+    }
+
+    /** Whether the cube in the centre stands on its 3 dp ink edge, under its 3 dp paper halo. */
+    private fun offeredCubeIsRaised(): Boolean {
+        val pixels = rule.onNodeWithTag("board").captureToImage().toPixelMap()
+        val cube = bounds("cube").translate(-bounds("board").topLeft)
+        val below = { dp: Float ->
+            val y = cube.bottom + dp * rule.density.density
+            pixels[cube.center.x.roundToInt(), y.roundToInt()]
+        }
+        assertEquals("the halo", CuteColors().paper, below(1.5f))
+        return below(4.5f) == CuteColors().ink
     }
 
     @Test
