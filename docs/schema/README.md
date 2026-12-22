@@ -6,7 +6,7 @@ Chess Up to 11 (codename Cute) pairs chess with a doubling cube. Two people can 
 
 - [Home](home.md): choose Pass-and-play or Online play on launch, without replacing either saved game; the app's name, launch, one fixed theme and native Back.
 - [Local game](local-game.md): play and resume a pass-and-play match to 15 points, game by game, and raise each game's point stake by handling the doubling cube, seeing each player's captures and material advantage; the game screen both modes share, with More and About.
-- [Online game](online-game.md): sign in with Google, choose a Player name, and join or resume an untimed match to 15, 7, 3 or 1 point on two phones using the same Wi‑Fi, with voluntary and private automatic doubles and colours swapping between games.
+- [Online game](online-game.md): sign in with Google, choose a Player name, and join or resume a match to 15, 7, 3 or 1 point on two phones using the same Wi‑Fi, with 10 minutes on each Player's Clock every game, voluntary and private automatic doubles and colours swapping between games.
 
 ## Navigation
 
