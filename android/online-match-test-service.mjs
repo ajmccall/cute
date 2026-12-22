@@ -14,11 +14,19 @@ const tls = {
   cert: readFileSync(join(dir, 'cert.pem')),
 };
 const google = createTestGoogle();
-const service = createServer(join(dir, 'match.sqlite'), Date.now, tls, google.verifier);
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => service.close());
-const baseUrl = await service.listen({ host: '127.0.0.1', port: 0 });
+// The second service gives each Player a short Clock, so a check can let one run out.
+const CLOCK_SECONDS = 12;
+const services = [
+  createServer(join(dir, 'match.sqlite'), Date.now, tls, google.verifier),
+  createServer(join(dir, 'clock.sqlite'), Date.now, tls, google.verifier, CLOCK_SECONDS * 1000),
+];
+const close = () => Promise.all(services.map(service => service.close()));
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, close);
+const [baseUrl, clockUrl] = await Promise.all(
+  services.map(service => service.listen({ host: '127.0.0.1', port: 0 })),
+);
 
-function send(method, path, body, token) {
+function send(baseUrl, method, path, body, token) {
   return new Promise((resolve, reject) => {
     const request = https.request(baseUrl + path, {
       method,
@@ -40,14 +48,14 @@ function send(method, path, body, token) {
   });
 }
 
-async function createPlayer(name) {
+async function createPlayer(baseUrl, name) {
   const playerKey = randomUUID();
   const nonce = randomUUID();
   const idToken = google.sign(nonce, { sub: playerKey, given_name: name });
-  const session = await send('POST', '/v1/sessions', { idToken, nonce });
+  const session = await send(baseUrl, 'POST', '/v1/sessions', { idToken, nonce });
   assert.equal(session.status, 200, 'Test sign-in failed');
   const playerToken = session.body.playerToken;
-  const chosen = await send('PUT', '/v1/me/name', { name }, playerToken);
+  const chosen = await send(baseUrl, 'PUT', '/v1/me/name', { name }, playerToken);
   assert.equal(chosen.status, 200, 'Test name setup failed');
   return { playerKey, playerToken, name };
 }
@@ -60,13 +68,18 @@ try {
     'Omar', 'Pia', 'Quin', 'Rosa', 'Sam', 'Tess', 'Uma', 'Vic',
     'Wes', 'Xena', 'Yara', 'Zoe', 'Abel', 'Bo', 'Cleo', 'Dara',
     'Enzo', 'Faye', 'Gus', 'Hana', 'Ivo', 'Joy', 'Kit', 'Liv',
-    'Max', 'Nell'
+    'Max', 'Nell', 'Ola', 'Per', 'Rex', 'Sia'
   ];
-  const players = [];
-  for (const name of names) players.push(await createPlayer(name));
-  writeFileSync(join(dir, 'players.json'), JSON.stringify({ baseUrl, players }), { mode: 0o600 });
-  writeFileSync(join(dir, 'port'), new URL(baseUrl).port);
+  const createPlayers = async url => {
+    const players = [];
+    for (const name of names) players.push(await createPlayer(url, name));
+    return players;
+  };
+  const shortClock = { baseUrl: clockUrl, players: await createPlayers(clockUrl) };
+  const all = { baseUrl, players: await createPlayers(baseUrl), shortClock };
+  writeFileSync(join(dir, 'players.json'), JSON.stringify(all), { mode: 0o600 });
+  writeFileSync(join(dir, 'ports'), [baseUrl, clockUrl].map(url => new URL(url).port).join(' '));
 } catch (error) {
-  await service.close();
+  await close();
   throw error;
 }

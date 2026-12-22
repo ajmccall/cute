@@ -42,6 +42,10 @@ internal fun onlineAboveText(
                 reason = plain(stringResource(R.string.automatic_only_one, points(line.stake)))
             is OnlineLine.Reason -> reason = plain(onlineReasonText(line, opponent))
             is DrawHint -> reason = plain(drawHintText(line, opponent))
+            OnlineLine.YourClockRuns ->
+                reason = plain(stringResource(R.string.online_offline_clock))
+            OnlineLine.ResultOnReconnecting ->
+                reason = plain(stringResource(R.string.online_offline_zero))
             is OnlineLine.Readiness -> underReason += readinessText(line, seat)
             is OnlineLine.Caption -> captions += onlineCaptionText(line)
         }
@@ -98,6 +102,8 @@ private fun onlineCaptionText(line: OnlineLine.Caption): Spoken = when (line) {
     is OnlineLine.YouTook -> plain(stringResource(R.string.online_you_took, line.stake))
     is OnlineLine.Took -> plain(stringResource(R.string.took, sideName(line.side), line.stake))
     OnlineLine.BothContinued -> plain(stringResource(R.string.online_both_continued))
+    OnlineLine.ClocksStartAfterYourMove ->
+        plain(stringResource(R.string.online_first_move))
     is OnlineLine.Turn -> onlineHeadlineText(line.headline)
     OnlineLine.YouOfferedDraw -> plain(stringResource(R.string.online_you_offered_draw))
     OnlineLine.DrawDeclined -> plain(stringResource(R.string.online_draw_declined))
@@ -191,6 +197,11 @@ private fun onlineReasonText(line: OnlineLine.Reason, opponent: String): String 
         } else {
             stringResource(R.string.online_you_continued, opponent)
         }
+        EndReason.OutOfTime -> if (line.byYou) {
+            stringResource(R.string.online_you_ran_out_of_time)
+        } else {
+            stringResource(R.string.ended_out_of_time, opponent)
+        }
         EndReason.BothStopped -> stringResource(R.string.ended_both_stopped)
     }
 
@@ -202,23 +213,13 @@ private fun onlineChoiceName(answer: AutomaticAnswer) = stringResource(
     }
 )
 
-/** A strip's tag, as shown and read. */
-@Composable
-internal fun onlineTagText(tag: StripTag) = stringResource(
-    when (tag) {
-        StripTag.YourMove -> R.string.your_move
-        StripTag.ToMove -> R.string.to_move
-        StripTag.NotConfirmed -> R.string.online_not_confirmed
-        StripTag.Paused -> R.string.online_paused
-    }
-)
-
 /**
  * The tallest things the band above ever holds on [seat]'s phone, at this width and text size:
  * each draw message with the turn in check, the turn in check after a take and an automatic
  * double, a double, an automatic double before and after answering, the longest results, between
  * games with both Players' readiness by the [names] captured for this match, each prompt and
- * result with a rejected action said under it, and the connection and action headlines.
+ * result with a rejected action said under it, the first move's caption, and the connection and
+ * action headlines.
  */
 @Composable
 internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveText> {
@@ -296,7 +297,15 @@ internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveT
                 readiness
             )
         ),
-        OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
+        OnlineAbove(
+            OnlineEyebrow.LastConfirmed,
+            OnlineHeadline.Disconnected,
+            listOf(OnlineLine.ResultOnReconnecting)
+        ),
+        OnlineAbove(
+            headline = OnlineHeadline.YourMove,
+            lines = listOf(OnlineLine.ClocksStartAfterYourMove)
+        ),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
         OnlineAbove(
             headline = OnlineHeadline.PromotePawn,

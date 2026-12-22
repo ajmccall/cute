@@ -69,7 +69,7 @@ import Security
     private(set) var status: Status = .checkingSignIn
     private(set) var nameError: NameError?
     private(set) var savingName = false
-    private let store: any OnlinePlayerStore
+    private let store: OnlinePlayerStore
     private let transport: any OnlineTransport
     private let address: any OnlineServerAddress
     private let google: any GoogleSignInProvider
@@ -78,7 +78,7 @@ import Security
     private var pendingExchange: PendingExchange?
     private var renameReturn: SignedIn?
 
-    init(store: any OnlinePlayerStore, transport: any OnlineTransport,
+    init(store: OnlinePlayerStore, transport: any OnlineTransport,
          address: any OnlineServerAddress, google: any GoogleSignInProvider) {
         self.store = store
         self.transport = transport

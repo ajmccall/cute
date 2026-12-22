@@ -17,7 +17,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -232,6 +234,36 @@ class OnlineGameLargeTextTest {
         show(drawDeclinedInCheck())
         board.awaitStatus("Your move. Check. Draw declined.")
         assertStatusShown("Your move", "CHECK · DRAW DECLINED.")
+    }
+
+    /**
+     * Each Clock is at the right of its strip's second line, wholly shown, and Not confirmed is
+     * left out when it doesn't fit beside yours, as the headline says it (C38, C71).
+     */
+    @Test
+    fun c71_eachClockIsWhollyShownOnItsStripsSecondLine() {
+        launch(yourMove(), SHORT_PHONE)
+        for (side in Side.entries) {
+            val clock = rule.onNodeWithTag("clock-${side.name}")
+            val strip = bounds(strip(side))
+            val bounds = bounds(clock)
+            assertEquals("at the right", strip.right, bounds.right, 1f)
+            assertEquals("on the second line", strip.bottom, bounds.bottom, 1f)
+            assertEquals("the second line's height", px(40f), bounds.height, 1f)
+            assertEquals("as wide as 10:00 needs", px(103f), bounds.width, px(2f))
+            clock.assertTextEquals("10:00")
+        }
+        val before = place()
+
+        show(yourMove().copy(connection = Connection.ActionPending))
+        board.awaitStatus("Checking your action…")
+        val placed = SemanticsMatcher("placed") { it.layoutInfo.isPlaced }
+        rule.onNode(
+            hasContentDescription("Not confirmed") and
+                hasAnyAncestor(hasTestTag("strip-White")) and
+                placed
+        ).assertDoesNotExist()
+        assertEquals("nothing moves", before, place())
     }
 
     private fun assertStatusShown(vararg texts: String) =

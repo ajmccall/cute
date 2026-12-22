@@ -145,6 +145,7 @@ internal fun reasonText(line: BandLine.Reason, game: GameRecord): Spoken {
         EndReason.OpponentStopped ->
             stringResource(R.string.ended_one_stopped, sideName(loser.opponent), sideName(loser))
         EndReason.BothStopped -> stringResource(R.string.ended_both_stopped)
+        EndReason.OutOfTime -> stringResource(R.string.ended_out_of_time, sideName(loser))
     }
     val reaches = line.reaches ?: return plain(ended)
     val total = bareTotal(reaches.halves)

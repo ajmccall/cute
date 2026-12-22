@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
@@ -395,6 +396,8 @@ class OnlineGameViewModel @AssistedInject constructor(
             if (state.value.actionRejected) {
                 val at = rejectedAt
                 when {
+                    // It came too late, so the loss on time says it (online-game#C69).
+                    reply.game.result?.reason == EndReason.OutOfTime -> rejected(false)
                     at == null -> rejectedAt = reply.game.revision
                     reply.game.revision > at -> rejected(false)
                 }

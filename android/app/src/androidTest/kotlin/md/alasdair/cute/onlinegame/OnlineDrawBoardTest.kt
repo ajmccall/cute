@@ -1,13 +1,10 @@
 package md.alasdair.cute.onlinegame
 
-import android.view.View
-import android.view.accessibility.AccessibilityEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -24,7 +21,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -180,7 +176,8 @@ class OnlineDrawBoardTest {
         val body = service.awaitSent()
         assertEquals("declineDraw", body.getString("kind"))
         assertEquals(FIXTURE_OFFER_ID, body.getString("offerId"))
-        board.awaitStatus("Your move.")
+        // Black's first move, so its caption takes the offer's place (C65).
+        board.awaitStatus("Your move. Clocks start after your first move.")
         readApart().assertDoesNotExist()
         rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
         action("Offer draw").assertIsEnabled()
@@ -442,48 +439,20 @@ class OnlineDrawBoardTest {
      * Opens the board over [service] with a screen reader on before the game is first shown, so
      * every change after that is told against what came before. [open] runs what shows the game.
      */
-    @OptIn(ExperimentalComposeUiApi::class)
     private fun showToAScreenReader(
         service: Service,
         open: (() -> Unit) -> Unit = { it() }
     ): OnlineGameViewModel {
         // Connecting it switches the device's accessibility on.
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        connectScreenReader()
         service.fails = true
         val model = show(service)
-        automation.waitForIdle(IDLE_MILLIS, BoardHarness.TIMEOUT)
-        val root = checkNotNull(rule.onRoot().fetchSemanticsNode().root)
-        rule.runOnUiThread { root.forceAccessibilityForTesting(true) }
+        rule.turnOnScreenReader()
         open {
             service.fails = false
             refresh(model)
         }
         return model
-    }
-
-    /**
-     * What a screen reader is told to say while [change] happens: the words of each live region
-     * that a change is reported for, once for each time they change.
-     */
-    private fun announcedDuring(change: () -> Unit): List<String> {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        automation.waitForIdle(IDLE_MILLIS, BoardHarness.TIMEOUT)
-        val said = CopyOnWriteArrayList<String>()
-        automation.setOnAccessibilityEventListener { event ->
-            val source = event.source
-                .takeIf { event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED }
-            if (source != null && source.liveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE) {
-                val words = source.contentDescription?.toString()
-                if (words != null && words != said.lastOrNull()) said += words
-            }
-        }
-        try {
-            change()
-            automation.waitForIdle(IDLE_MILLIS, BoardHarness.TIMEOUT)
-        } finally {
-            automation.setOnAccessibilityEventListener(null)
-        }
-        return said.toList()
     }
 
     /** An agreed draw awards half the stake to each, between games (online-game#C54). */
@@ -851,6 +820,5 @@ class OnlineDrawBoardTest {
     private companion object {
         const val COULD_NOT_CONFIRM =
             "Last confirmed position. Couldn’t confirm the latest game state."
-        const val IDLE_MILLIS = 500L
     }
 }
