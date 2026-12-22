@@ -3,6 +3,8 @@ import Foundation
 /// A strip's name as shown, and as screen readers read it.
 nonisolated struct StripName: Equatable, Sendable {
     let text: String
+    /// The opponent's name without their colour, shown where both don't fit on one line (online-game#C32).
+    var alone: String?
     let spoken: String
 }
 
@@ -369,10 +371,10 @@ extension OnlineGame {
                             label: OnlineBoardText.clockSpoken(on: side, seat: game.seat, seconds: seconds))
     }
 
-    /// The tag on a side's strip: Not confirmed on yours while your action is unconfirmed (online-game#C38). The Clocks
-    /// say whose turn it is.
+    /// The tag on a side's strip: Not confirmed on yours while an action you sent is unconfirmed, offline too
+    /// (online-game#C38). The Clocks say whose turn it is.
     func tag(on side: PieceColor) -> String? {
-        connection == .unconfirmed && side == reply?.seat ? OnlineBoardText.notConfirmedTag : nil
+        hasUnresolvedAction && side == reply?.seat ? OnlineBoardText.notConfirmedTag : nil
     }
 
     /// Your strip is You, read "You, {side}"; the opponent's carries their captured name and colour. Each is read with
@@ -389,7 +391,7 @@ extension OnlineGame {
             return StripName(text: colour, spoken: String(localized: "\(colour), \(total)"))
         }
         let identity = OnlineBoardText.opponentIdentity(name: name, side: side)
-        return StripName(text: identity, spoken: String(localized: "\(identity), \(total)"))
+        return StripName(text: identity, alone: name, spoken: String(localized: "\(identity), \(total)"))
     }
 
     /// The match total of the Player on this side, after the name on their strip, without units: "9", "4½", "½".

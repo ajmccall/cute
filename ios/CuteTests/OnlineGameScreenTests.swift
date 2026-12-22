@@ -39,7 +39,7 @@ import Testing
     @Test func yourStripIsYouAndTheOpponentsCarriesTheirCapturedName() async throws {
         let game = try await board(seat: "black")
         #expect(game.stripName(.black) == StripName(text: "You", spoken: "You, Black, 0 points"))
-        #expect(game.stripName(.white) == StripName(text: "Ada is White", spoken: "Ada is White, 0 points"))
+        #expect(game.stripName(.white) == StripName(text: "Ada is White", alone: "Ada", spoken: "Ada is White, 0 points"))
     }
 
     // MARK: Match score (online-game#C42)
@@ -523,7 +523,8 @@ import Testing
         #expect(game.connection == .disconnected)
         #expect(game.unconfirmedMove == Square("e4")!, "The move is still unresolved, so still marked")
         #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
-        #expect(game.tag(on: .white) == nil, "The headline says it, and the Clock isn't paused")
+        #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
+        #expect(game.tag(on: .black) == nil)
 
         service.failing = false
         service.holdingActions = true
@@ -557,7 +558,8 @@ import Testing
         #expect(service.actionsReceived == sent, "A poll doesn't resend the saved move")
         #expect(game.connection == .disconnected)
         #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
-        #expect(game.tag(on: .white) == nil, "The headline says it, and the Clock isn't paused")
+        #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
+        #expect(game.tag(on: .black) == nil)
         #expect(game.answerRow == .retry)
         #expect(game.unconfirmedMove == Square("e4")!)
         #expect(game.reply?.game.position?[Square("e4")!] == nil, "Never shown as played")
@@ -633,6 +635,23 @@ import Testing
         service.releaseLookup()
         await check.value
         #expect(game.bandAbove.headline == "Your move")
+    }
+
+    @Test func offlineYourStripIsTaggedOnlyWhileAnActionYouSentIsUnconfirmed() async throws {
+        let (game, service) = try await boardAndService(seat: "black", Self.offered)
+        service.failing = true
+        await game.refresh(polling: true)
+        #expect(game.connection == .disconnected)
+        #expect(game.tag(on: .black) == nil, "Nothing was sent")
+
+        service.failing = false
+        await game.refresh(polling: true)
+        service.failing = true
+        await game.answerDouble(take: true)
+        #expect(game.connection == .disconnected)
+        #expect(game.tag(on: .black) == "Not confirmed", "Taking the double was sent")
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.bandAbove.spoken == "Last confirmed position. Couldn’t confirm the latest game state.")
     }
 
     @Test func aDoubleWaitingForConfirmationMarksNoSquare() async throws {
