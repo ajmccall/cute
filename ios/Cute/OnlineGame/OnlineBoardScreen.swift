@@ -50,6 +50,9 @@ struct OnlineBoardScreen: View {
                         .accessibilityLabel(game.titleSpoken)
                         .accessibilityIdentifier("matchTitle")
                         .fixedSize()
+                        // At the standard text size a 390-point-wide phone is 2 points short of the bar's own gaps round
+                        // "Match to 15", and the system then drops Back's name (home#C12). The title is drawn as wide.
+                        .padding(.horizontal, -2)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     ConnectionChip(connection: game.connection)
