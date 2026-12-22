@@ -377,6 +377,8 @@ final class OnlineBoardUITests: XCTestCase {
         board.expectValue(of: "a7", "Selected")
         board.expectSquare("a7", "a7, White pawn")
         board.square("a8").tap()
+        board.expectStatus("Promote pawn.")
+        board.square("e4").tap()
         board.app.buttons["Knight"].tap()
         board.expectStatus("Black to move.")
         board.expectSquare("a8", "a8, White knight")
