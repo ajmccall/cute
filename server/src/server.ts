@@ -144,7 +144,7 @@ function play(g: State, seat: Color, a: Action): ErrorCode | undefined {
     if (g.pendingDraw) declineOffer(g);
     g.state = 'awaitingDouble'; g.pendingDouble = { offerer: seat, responder: other };
   } else if (g.state === 'playing' && seat === turn && a.kind === 'offerDraw' && !g.pendingDraw && !g.drawOfferUsed) {
-    g.drawOfferUsed = true; g.drawDeclined[seat] = false; g.pendingDraw = { offerId: randomUUID(), offerer: seat, responder: other };
+    g.drawOfferUsed = true; g.drawDeclined = { white: false, black: false }; g.pendingDraw = { offerId: randomUUID(), offerer: seat, responder: other };
   } else if (g.state === 'awaitingAutomatic' && a.kind === 'answerAutomatic') {
     const decision = g.pendingAutomatic!;
     if (decision.answers[seat]) return 'actionNotAllowed';

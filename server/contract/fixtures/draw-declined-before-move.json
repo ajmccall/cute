@@ -1,5 +1,5 @@
 {
-  "description": "White declines before Black moves. White’s own earlier offer was declined and White has not moved since, so White’s drawDeclined is still true.",
+  "description": "White declines before Black moves. White’s own earlier offer was declined and White has not moved since, but Black’s new offer ended that message, so White’s drawDeclined is false.",
   "request": {
     "method": "POST",
     "path": "/v1/me/game/actions",
@@ -34,7 +34,7 @@
       "result": null,
       "legalMoves": [],
       "offerDrawAvailable": false,
-      "drawDeclined": true,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {

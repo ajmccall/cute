@@ -17,7 +17,7 @@ Play goes on while a draw offer is open, so `state` stays `playing`. These snaps
 
 - **`pendingDraw`** is the open offer, `{ offerId, offerer, responder }`, or `null`. Both Players see the same one, before and after the offerer moves. Compare `offerer` with `seat` to tell whose offer it is.
 - **`offerDrawAvailable`** is `true` only when the requesting Player may submit `offerDraw` now: on move in `playing`, with no offer open from either Player, and none made yet this turn. It says nothing about whether an offer was declined.
-- **`drawDeclined`** is `true` only for the Player whose own latest offer was declined, however it was declined. It stays `true` until that Player next moves or offers again, including through a double and a take. An automatic decision, the end of the game or `leaveMatch` makes it `false`. It can be `true` while the opponent’s own offer or double is open; the schema says which message to show. Both Players’ can be `true` at once.
+- **`drawDeclined`** is `true` only for the Player whose own latest offer was declined, however it was declined. It stays `true` until that Player next moves or either Player makes a new offer, including through a double and a take. An automatic decision, the end of the game or `leaveMatch` also makes it `false`. A new offer makes it `false` for both Players, so it is never `true` while an offer is open, or for both Players at once. It can be `true` while a double waits for an answer; the schema says which message to show.
 
 `legalMoves` is the same with or without an open offer: the seat on move has its moves and the other seat has none.
 

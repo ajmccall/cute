@@ -1,5 +1,5 @@
 {
-  "description": "White learns that its offer was declined from drawDeclined, which stays true until White next moves.",
+  "description": "White learns that its offer was declined from drawDeclined, which stays true until White next moves or either Player makes a new offer.",
   "request": {
     "method": "GET",
     "path": "/v1/me/game",

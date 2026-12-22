@@ -1,5 +1,5 @@
 {
-  "description": "White has a double to answer, and its offer was declined. drawDeclined stays true through the double and a take, until White next moves.",
+  "description": "White has a double to answer, and its offer was declined. drawDeclined stays true through the double and a take, until White next moves or either Player makes a new offer.",
   "request": {
     "method": "GET",
     "path": "/v1/me/game",
