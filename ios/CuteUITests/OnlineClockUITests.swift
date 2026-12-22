@@ -163,9 +163,12 @@ final class OnlineClockUITests: XCTestCase {
         try board.launchOnline(Self.game(Self.afterNf3, white: 365, black: 523, running: "black"))
         board.expectStatus("Your move.")
         let screen = StackedScreen(board)
-        screen.expectBoardOnTheFirstScreen(onlineAtTheLargestText: true)
+        screen.expectBoardOnTheFirstScreen()
         board.attachScreenshot(named: "7.1-your-move", to: self)
         let place = board.boardFrame, size = board.clock("white").frame.size
+        // "Ada is White" doesn't fit on one line, so the strip shows Ada, and is still read in full (online-game#C32).
+        XCTAssertEqual(board.strip("white").frame.height, board.strip("black").frame.height, accuracy: 1)
+        XCTAssertEqual(board.strip("white").label, "Ada is White, 0 points")
         try board.auditAccessibility()
 
         var crowded = try Self.inAMatch(Self.game(Self.later, white: 600, black: 523, running: "black", [
@@ -230,6 +233,104 @@ final class OnlineClockUITests: XCTestCase {
             XCTAssertLessThanOrEqual(lead.frame.maxX, clocks[0].minX, name)
             XCTAssertEqual(["white", "black"].map { board.clock($0).frame }, clocks, "\(name): a Clock moved")
             XCTAssertEqual(board.boardFrame, place, "\(name): the board moved")
+        }
+    }
+
+    // MARK: The opponent's name beside the captures (online-game#C32)
+
+    /// The opponent's strip with nothing captured, then up to every piece captured, with a two-digit lead and the cube: the
+    /// name gives way first, then the captures do, and neither the board nor a Clock moves.
+    @MainActor func testTheOpponentsNameThenTheirCapturesGiveWayAndNothingMoves() throws {
+        let all = ["queen", "rook", "rook", "bishop", "bishop", "knight", "knight"] + Array(repeating: "pawn", count: 8)
+        // The longest names the rules allow, in letters as wide as the strip's and wider, and a short one.
+        let names = [("short", "Koa"), ("long", "Bartholomew Fitzroy-"), ("one-long-word", "Wilhelminaconstantia"),
+                     ("wide", "春夏秋冬東西南北山川草木花鳥風月日星空海")]
+        for size in ["L", "XXXL"] {
+            for (kind, name) in names {
+                let board = BoardRobot()
+                board.app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
+                func open(_ fen: String, _ captures: [String: [String]]) throws {
+                    var game = try Self.game(fen, white: 600, black: 523, running: "black", [
+                        "captures": captures, "names": ["white": name, "black": "Grace"], "nextDoubler": "white"])
+                    var match = try XCTUnwrap(game["match"] as? [String: Any])
+                    match["scoreHalfPoints"] = ["white": 29, "black": 27]
+                    game["match"] = match
+                    try board.launchOnline(game)
+                    board.expectStatus("Your move.")
+                    StackedScreen(board).scrollToTop()
+                    XCTAssertEqual(board.strip("white").label, "\(name) is White, 14 and a half points")
+                }
+                try open(Self.afterNf3, ["white": [], "black": []])
+                let place = board.boardFrame, clocks = ["white", "black"].map { board.clock($0).frame }
+                let alone = board.strip("white").frame
+                var states = [("all", "6k1/8/8/8/8/8/PP3PPP/R2Q2K1 b - - 0 40", all)]
+                if size == "L" {
+                    states += [("one", Self.afterNf3, ["pawn"]),
+                               ("some", "3r2k1/pp2bppp/2p2n2/8/2BP4/2P2N2/PP1N2PP/R2QR1K1 b - - 3 15", Array(all.prefix(5)))]
+                }
+                for (state, fen, taken) in states {
+                    try open(fen, ["white": taken, "black": ["pawn"]])
+                    let what = "\(kind) name, \(state) captured, \(size)"
+                    board.attachScreenshot(named: "opponent-name-\(kind)-\(state)-\(size)", to: self)
+                    XCTAssertEqual(board.boardFrame, place, "\(what): the board moved")
+                    XCTAssertEqual(["white", "black"].map { board.clock($0).frame }, clocks, "\(what): a Clock moved")
+                    let captures = board.app.descendants(matching: .any)["captures-row-white"], lead = board.app.staticTexts["advantage"]
+                    if state == "one" {
+                        XCTAssertTrue(captures.exists, "\(what): the name fits beside it on two lines")
+                    } else {
+                        XCTAssertEqual(captures.exists, lead.exists, "\(what): the pieces and the lead go together")
+                    }
+                    if captures.exists {
+                        XCTAssertGreaterThanOrEqual(captures.frame.minX, board.strip("white").frame.maxX, what)
+                        XCTAssertLessThanOrEqual(captures.frame.maxX, clocks[0].minX, what)
+                    }
+                    if kind == "short" {
+                        XCTAssertTrue(captures.exists, what)
+                        XCTAssertEqual(board.strip("white").frame.height, alone.height, accuracy: 0.5, "\(what): one line")
+                    }
+                    if kind == "wide", state == "all" { XCTAssertFalse(captures.exists, "\(what): the name would need a third line") }
+                }
+            }
+        }
+    }
+
+    /// A short name keeps its captures, on your strip and the opponent's: the pieces overlap more to make room, and none
+    /// runs under the lead or the Clock, also at the widest a strip gets.
+    @MainActor func testOnACrowdedStripThePiecesStayClearOfTheLeadAndTheClock() throws {
+        let eleven = ["queen", "rook", "bishop", "bishop", "knight", "knight"] + Array(repeating: "pawn", count: 5)
+        let fifteen = ["queen", "rook", "rook", "bishop", "bishop", "knight", "knight"] + Array(repeating: "pawn", count: 8)
+        for (side, strip) in [("black", "your-strip"), ("white", "short-opponent-name")] {
+            for (name, size, half, captured, lead, fen) in [
+                ("\(strip)-crowded", "L", 29, eleven, 17,
+                 side == "white" ? "3r2k1/pp2bppp/2p2n2/8/2BP4/2P2N2/PP1N2PP/R2QR1K1 b - - 3 25"
+                                 : "r2qr1k1/pp1n2pp/2p2n2/2bp4/8/2P2N2/PP2BPPP/3R2K1 b - - 3 25"),
+                ("\(strip)-widest", "L", 79, fifteen, 39,
+                 side == "white" ? "6k1/8/8/8/8/8/PPPPPPPP/RNBQKBNR b - - 0 40" : "rnbqkbnr/pppppppp/8/8/8/8/8/6K1 b - - 0 40"),
+                ("\(strip)-widest-xxxl", "XXXL", 79, fifteen, 39,
+                 side == "white" ? "6k1/8/8/8/8/8/PPPPPPPP/RNBQKBNR b - - 0 40" : "rnbqkbnr/pppppppp/8/8/8/8/8/6K1 b - - 0 40"),
+            ] {
+                let board = BoardRobot()
+                board.app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
+                var game = try Self.game(fen, white: 600, black: 600, running: "black", [
+                    "captures": ["white": side == "white" ? captured : ["pawn"], "black": side == "black" ? captured : ["pawn"]],
+                    "names": ["white": "Koa", "black": "Grace"], "nextDoubler": side])
+                var match = try XCTUnwrap(game["match"] as? [String: Any])
+                match["scoreHalfPoints"] = ["white": half, "black": half]
+                game["match"] = match
+                try board.launchOnline(game)
+                board.expectStatus("Your move.")
+                board.expectAdvantage("\(side.capitalized) ahead by \(lead) in material")
+                StackedScreen(board).scrollToTop()
+                board.attachScreenshot(named: name, to: self)
+                let pieces = board.app.staticTexts["captures-\(side)"].frame, advantage = board.app.staticTexts["advantage"].frame
+                // One piece is 16 across: in less than that the last would run on past the row.
+                XCTAssertGreaterThanOrEqual(pieces.width, 16, name)
+                XCTAssertGreaterThanOrEqual(pieces.minX, board.strip(side).frame.maxX, name)
+                XCTAssertLessThanOrEqual(pieces.maxX, advantage.minX, name)
+                XCTAssertLessThanOrEqual(advantage.maxX, board.clock(side).frame.minX, name)
+                XCTAssertLessThanOrEqual(board.clock(side).frame.maxX, board.cube.frame.minX, name)
+                XCTAssertLessThanOrEqual(board.strip(side).frame.height, board.clock(side).frame.height + 1, "\(name): the name on one line")
+            }
         }
     }
 

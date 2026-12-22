@@ -39,7 +39,7 @@ import Testing
     @Test func yourStripIsYouAndTheOpponentsCarriesTheirCapturedName() async throws {
         let game = try await board(seat: "black")
         #expect(game.stripName(.black) == StripName(text: "You", spoken: "You, Black, 0 points"))
-        #expect(game.stripName(.white) == StripName(text: "Ada is White", spoken: "Ada is White, 0 points"))
+        #expect(game.stripName(.white) == StripName(text: "Ada is White", alone: "Ada", spoken: "Ada is White, 0 points"))
     }
 
     // MARK: Match score (online-game#C42)

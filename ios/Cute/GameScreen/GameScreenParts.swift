@@ -145,7 +145,7 @@ struct Ledger: View {
 
 /// One colour's strip at its edge of the board (components/PlayerStrip): its colour square and name, its captures with
 /// any material lead, its tag, and at the end the cube's place, kept free when the cube is elsewhere. A name too long
-/// for the strip's line wraps, and is never cut short. At accessibility text sizes, where one line can't hold them, the
+/// for the strip's line wraps, and is never cut short; online the opponent's gives up their colour first. At accessibility text sizes, where one line can't hold them, the
 /// captures and the tag share a second line under the name, which keeps the height of the tallest it can hold, so the
 /// strip's height never changes in a game (local-game#C35). Online the Clock ends that line, and where the text is too
 /// large for the captures to fit there as well, they always have a line of their own.
@@ -177,7 +177,8 @@ struct PlayerStrip: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: Theme.space1) {
                     HStack(spacing: Theme.space2) {
-                        colourAndName
+                        colourSquare
+                        nameOnItsOwn
                         Spacer(minLength: 0)
                         cubePlace(Theme.cubeStripLargeText)
                     }
@@ -196,11 +197,17 @@ struct PlayerStrip: View {
                 .padding(.vertical, Theme.space1)
             } else {
                 HStack(spacing: Theme.space2) {
-                    colourAndName
+                    colourSquare
                     if let clock {
-                        capturesAndTag
+                        if let alone = name.alone {
+                            nameAndCaptures(alone)
+                        } else {
+                            nameAndTotal(name.text, onOneLine: true)
+                            capturesAndTag
+                        }
                         ClockView(side: side, clock: clock)
                     } else {
+                        nameAndTotal(name.text)
                         CapturesRow(side: side, captures: captures, lead: lead)
                         Spacer(minLength: 0)
                         if let tag {
@@ -217,17 +224,20 @@ struct PlayerStrip: View {
         .accessibilityElement(children: .contain)
     }
 
-    @ViewBuilder private var colourAndName: some View {
+    private var colourSquare: some View {
         Rectangle().fill(side == .white ? Theme.white : Theme.ink)
             .frame(width: 10, height: 10)
             .overlay(Rectangle().strokeBorder(Theme.ink, lineWidth: Theme.ruleStrong))
             .accessibilityHidden(true)
-        // The name, and online the total after it, are one element, read as the name's spoken label: outside the
-        // capitals the name is drawn in, with the total and its units.
+    }
+
+    /// The name, and online the total after it, as one element, read as the name's spoken label: outside the capitals the
+    /// name is drawn in, with the total and its units.
+    private func nameAndTotal(_ text: String, onOneLine: Bool = false) -> some View {
         HStack(spacing: Theme.space2) {
-            Text(name.text)
+            Text(text)
                 .typeStyle(.label)
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize(horizontal: onOneLine, vertical: true)
             if let score, !dynamicTypeSize.isAccessibilitySize {
                 Theme.ink.frame(width: Theme.rule, height: 20)
                 // Named, so an audit can find it again to check it scrolled clear of the bar.
@@ -238,6 +248,51 @@ struct PlayerStrip: View {
         .accessibilityLabel(name.spoken)
         .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier("strip-\(side.rawValue)")
+    }
+
+    /// The name with no captures beside it. The opponent's is shown without their colour where both don't fit on one line
+    /// (online-game#C32), and a name still too long wraps.
+    @ViewBuilder private var nameOnItsOwn: some View {
+        if let alone = name.alone {
+            ViewThatFits(in: .horizontal) {
+                nameAndTotal(name.text, onOneLine: true)
+                nameAndTotal(alone)
+            }
+        } else {
+            nameAndTotal(name.text)
+        }
+    }
+
+    /// The opponent's name and captures on the strip's one line (online-game#C32): the name with their colour, then the
+    /// name alone, with the captured pieces overlapping more to make room, then the name on two lines. Where it would need
+    /// more than two, the captures are hidden, as yours are beside Not confirmed.
+    private func nameAndCaptures(_ alone: String) -> some View {
+        let captures = CapturesRow(side: side, captures: captures, lead: lead)
+        return ZStack(alignment: .leading) {
+            nameOnItsOwn.hidden().accessibilityHidden(true)
+            // As tall as two lines of the name.
+            Text(verbatim: "\(alone)\n\(alone)").typeStyle(.label).lineLimit(2).hidden().accessibilityHidden(true)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .leading) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: Theme.space2) {
+                            nameAndTotal(name.text, onOneLine: true)
+                            captures
+                        }
+                        HStack(spacing: Theme.space2) {
+                            nameAndTotal(alone, onOneLine: true)
+                            CapturesRow(side: side, captures: self.captures, lead: lead, overlapsToFit: true)
+                        }
+                        ViewThatFits(in: .vertical) {
+                            HStack(spacing: Theme.space2) {
+                                nameAndTotal(alone)
+                                captures.fixedSize()
+                            }
+                            nameOnItsOwn
+                        }
+                    }
+                }
+        }
     }
 
     /// The captures and lead, and the tag at the end of the line, which has the width it needs first: the captured
