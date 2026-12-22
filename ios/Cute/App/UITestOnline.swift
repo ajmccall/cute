@@ -100,8 +100,8 @@ extension UITestHarness {
         }
 
         func makeStore() -> OnlinePlayerStore {
-            let record = KeychainOnlinePlayerRecord(account: environment[Self.accountKey] ?? "online-playtest")
-            let store = OnlinePlayerStore(storage: record)
+            let storage = KeychainOnlinePlayerStorage(account: environment[Self.accountKey] ?? "online-playtest")
+            let store = OnlinePlayerStore(storage: storage)
             if let endpoint, (try? store.signIn()) == nil {
                 if let token = environment[Self.servicePlayerTokenKey], let name = environment[Self.servicePlayerNameKey] {
                     try? store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: token, playerKey: name, name: name))
@@ -111,7 +111,7 @@ extension UITestHarness {
                                                        name: environment[Self.seedNameKey] ?? "Ada"))
                 }
             }
-            return environment[Self.joinSaveFailKey] == "1" ? OnlinePlayerStore(storage: OnlineUIJoinSaveFailingRecord(wrapped: record)) : store
+            return environment[Self.joinSaveFailKey] == "1" ? OnlinePlayerStore(storage: OnlineUIJoinSaveFailingStorage(wrapped: storage)) : store
         }
 
         func makeTransport() -> any OnlineTransport {
@@ -439,9 +439,9 @@ final class OnlineUITestTransport: OnlineTransport {
     }
 }
 
-/// The phone's own record, except that a new Pending join cannot be saved.
-private struct OnlineUIJoinSaveFailingRecord: OnlinePlayerRecordStorage {
-    let wrapped: KeychainOnlinePlayerRecord
+/// The phone's own storage, except that a new Pending join cannot be saved.
+private struct OnlineUIJoinSaveFailingStorage: OnlinePlayerRecordStorage {
+    let wrapped: KeychainOnlinePlayerStorage
     private struct Failure: Error {}
 
     func read() throws -> OnlinePlayerRecord? { try wrapped.read() }

@@ -97,15 +97,15 @@ import Testing
     }
 
     @Test func anUnreadableSignInOffersRetryWithoutDiscardingTheRecord() async {
-        let record = InMemoryPlayerRecord()
-        let store = OnlinePlayerStore.inMemory(signIn: signIn(), record: record)
-        record.unreadable = true
+        let storage = InMemoryPlayerStorage()
+        let store = OnlinePlayerStore.inMemory(signIn: signIn(), storage: storage)
+        storage.unreadable = true
         let backend = FakeBackend()
         backend.lookupGame = snapshot()
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
         #expect(access.signedOutNotice == .unreadable)
-        record.unreadable = false
+        storage.unreadable = false
         let kept = try? store.signIn()
         #expect(kept != nil, "The unreadable record is not discarded")
         await access.open()
@@ -452,9 +452,9 @@ import Testing
     }
 
     @Test func aPendingJoinThatCannotBeSavedIsNotSent() async {
-        let record = InMemoryPlayerRecord()
-        let store = OnlinePlayerStore.inMemory(signIn: signIn(), record: record)
-        record.savingAJoinFails = true
+        let storage = InMemoryPlayerStorage()
+        let store = OnlinePlayerStore.inMemory(signIn: signIn(), storage: storage)
+        storage.savingAJoinFails = true
         let backend = FakeBackend()
         let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
         await access.open()
@@ -640,9 +640,9 @@ import Testing
 
     @Test func aLostReadinessReplyIsReplayedAfterReopeningOnTheSwappedBoard() async throws {
         let account = "online-ready-\(UUID().uuidString)"
-        let record = KeychainOnlinePlayerRecord(account: account)
-        let store = OnlinePlayerStore(storage: record)
-        defer { try? record.removeForTesting() }
+        let storage = KeychainOnlinePlayerStorage(account: account)
+        let store = OnlinePlayerStore(storage: storage)
+        defer { try? storage.removeForTesting() }
         try store.saveSignIn(signIn())
         let backend = FakeBackend()
         backend.lookupGame = try matchFixture("lookup-between-games")
@@ -664,7 +664,7 @@ import Testing
         backend.lookupGame = swapped
         backend.actionFails = false
         backend.acceptedAction = (15, swapped)
-        let reopened = OnlineAccess(store: OnlinePlayerStore(storage: KeychainOnlinePlayerRecord(account: account)), transport: backend,
+        let reopened = OnlineAccess(store: OnlinePlayerStore(storage: KeychainOnlinePlayerStorage(account: account)), transport: backend,
                                     address: TestAddress(), google: StubGoogle())
         await reopened.open()
         let newBoard = try #require(reopened.signedInGame)
@@ -1071,7 +1071,7 @@ private extension OnlineAccess.GameState {
 }
 
 /// The saved record in memory, with injectable failures.
-@MainActor private final class InMemoryPlayerRecord: OnlinePlayerRecordStorage {
+@MainActor private final class InMemoryPlayerStorage: OnlinePlayerRecordStorage {
     struct Failure: Error {}
     private var saved: OnlinePlayerRecord?
     var unreadable = false
@@ -1089,8 +1089,8 @@ private extension OnlineAccess.GameState {
 }
 
 private extension OnlinePlayerStore {
-    @MainActor static func inMemory(signIn: OnlineSignIn? = nil, record: InMemoryPlayerRecord = InMemoryPlayerRecord()) -> OnlinePlayerStore {
-        let store = OnlinePlayerStore(storage: record)
+    @MainActor static func inMemory(signIn: OnlineSignIn? = nil, storage: InMemoryPlayerStorage = InMemoryPlayerStorage()) -> OnlinePlayerStore {
+        let store = OnlinePlayerStore(storage: storage)
         if let signIn { try! store.saveSignIn(signIn) }
         return store
     }

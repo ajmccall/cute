@@ -33,7 +33,7 @@ struct OnlinePlayerRecord: Codable {
         let cancelID: String
     }
 
-    var signIn: OnlineSignIn?
+    fileprivate var signIn: OnlineSignIn?
     var pendingJoin: OnlinePendingJoin?
     fileprivate var pendingAction: Action?
     fileprivate var pendingCancellation: Cancellation?
@@ -45,7 +45,7 @@ protocol OnlinePlayerRecordStorage {
     func write(_ record: OnlinePlayerRecord) throws
 }
 
-/// What a game may save for its own unresolved request. A scoped view of `OnlinePlayerStore` provides this.
+/// What a match may save for its own unresolved request. A scoped view of `OnlinePlayerStore` provides this.
 protocol OnlinePendingStore {
     func load() throws -> OnlineAction?
     func save(_ action: OnlineAction) throws
@@ -72,9 +72,11 @@ private struct PlayerScopedPendingStore: OnlinePendingStore {
 struct OnlinePlayerStore {
     /// `anotherIsSaved`: a different request is still unresolved, and saving over it would lose it.
     enum Refusal: Error { case notSignedIn, notSaved, anotherIsSaved }
-    let storage: any OnlinePlayerRecordStorage
+    private let storage: any OnlinePlayerRecordStorage
 
-    /// A game's view of this store, limited to its own Player and game.
+    init(storage: any OnlinePlayerRecordStorage) { self.storage = storage }
+
+    /// A match's view of this store, limited to its own Player and match.
     func pendingStore(playerKey: String, matchID: String) -> any OnlinePendingStore {
         PlayerScopedPendingStore(store: self, playerKey: playerKey, matchID: matchID)
     }
@@ -95,12 +97,10 @@ struct OnlinePlayerStore {
 
     /// Confirms the Player's name and clears any first-time name suggestion.
     func updateName(_ name: String, for playerKey: String) throws {
-        guard var record = try storage.read(), record.signIn?.playerKey == playerKey else {
-            throw Refusal.notSaved
+        try updateSignedIn(as: playerKey) { record in
+            record.signIn?.name = name
+            record.signIn?.suggestedName = nil
         }
-        record.signIn?.name = name
-        record.signIn?.suggestedName = nil
-        try storage.write(record)
     }
 
     /// Clears the saved sign-in. Pending requests stay scoped to their Player.
@@ -194,7 +194,7 @@ struct OnlinePlayerStore {
         }
     }
 
-    /// Clears any pending action or cancellation for this Player, whichever game it belonged to.
+    /// Clears any pending action or cancellation for this Player, whichever match it belonged to.
     func clearPendingGameRequests(for playerKey: String) throws {
         guard var record = try storage.read() else { return }
         if record.pendingAction?.playerKey == playerKey { record.pendingAction = nil }
@@ -218,7 +218,7 @@ struct OnlinePlayerStore {
 }
 
 /// One device-only Keychain item holds the record, separate from the local match.
-struct KeychainOnlinePlayerRecord: OnlinePlayerRecordStorage {
+struct KeychainOnlinePlayerStorage: OnlinePlayerRecordStorage {
     struct StoreError: Error { let status: OSStatus }
     private let account: String
 
