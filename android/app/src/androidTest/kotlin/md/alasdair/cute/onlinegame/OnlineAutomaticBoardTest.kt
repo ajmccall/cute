@@ -1,12 +1,14 @@
 package md.alasdair.cute.onlinegame
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -21,10 +23,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import md.alasdair.cute.localgame.BoardHarness
+import md.alasdair.cute.ui.theme.CuteColors
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -287,6 +291,50 @@ class OnlineAutomaticBoardTest {
         )
         rule.onNodeWithText("Continue").assertDoesNotExist()
         rule.onNodeWithText("Stop").assertDoesNotExist()
+    }
+
+    @Test
+    fun theSignalSquareIsBesideYourPrivateChoiceBeforeAndAfterYouAnswerButNotOnAnOldBoard() {
+        val answered = automatic()
+        answered.getJSONObject("game").put("revision", 13)
+        answered.getJSONObject("game").getJSONObject("pendingAutomatic")
+            .put("yourAnswer", "continue")
+        val latest = AtomicReference(automatic().toString())
+        val model = show(ServiceTransport { _, _, _, _ -> HttpResponse(200, latest.get()) })
+        awaitHeadline("Automatic double")
+        assertSignalSquare(shown = true)
+
+        latest.set(answered.toString())
+        rule.runOnIdle { model.retry() }
+        awaitHeadline("Waiting for Black")
+        assertSignalSquare(shown = true)
+
+        latest.set(automatic().toString())
+        rule.runOnIdle { model.retry() }
+        awaitHeadline("Couldn’t confirm the latest game state.")
+        assertSignalSquare(shown = false)
+    }
+
+    /**
+     * The band above starts with the design's signal square, 10 dp with its ink border, or has
+     * none of its colour at all.
+     */
+    private fun assertSignalSquare(shown: Boolean) {
+        val pixels = board.status().captureToImage().toPixelMap()
+        val signal = CuteColors().signal
+        val columns = (0 until pixels.width)
+            .filter { x -> (0 until pixels.height).any { y -> pixels[x, y] == signal } }
+        val rows = (0 until pixels.height)
+            .filter { y -> (0 until pixels.width).any { x -> pixels[x, y] == signal } }
+        if (!shown) {
+            assertEquals("signal colour", emptyList<Int>(), columns)
+            return
+        }
+        // Inside the 1.5 dp border, give or take a pixel.
+        val inside = 7 * rule.density.density
+        assertEquals("the square's width", inside, columns.size.toFloat(), 2f)
+        assertEquals("the square's height", inside, rows.size.toFloat(), 2f)
+        assertTrue("first in the band", columns.last() < 10 * rule.density.density)
     }
 
     /** Waits, at most five seconds, for the band above's headline to read [text]. */
