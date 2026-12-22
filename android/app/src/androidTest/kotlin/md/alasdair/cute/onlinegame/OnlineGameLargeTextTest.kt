@@ -255,7 +255,7 @@ class OnlineGameLargeTextTest {
         }
         val before = place()
 
-        show(yourMove().copy(connection = Connection.ActionPending))
+        show(yourMove().copy(connection = Connection.ActionPending, actionUnconfirmed = true))
         board.awaitStatus("Checking your action…")
         val placed = SemanticsMatcher("placed") { it.layoutInfo.isPlaced }
         rule.onNode(

@@ -96,7 +96,7 @@ data class OnlineBoardView(
                 above = aboveOf(state, game, seat, promotion, ranOut),
                 cube = game.cubeView(seat, mayDouble = playingNow && game.mayDouble(seat)),
                 cubeAnswers = current && offer?.responder == seat,
-                notConfirmed = state.connection == Connection.ActionPending,
+                notConfirmed = state.actionUnconfirmed,
                 yourClock = game.clockLook(seat, ranOut),
                 opponentClock = game.clockLook(seat.opponent, ranOut),
                 resignLive = playingNow,

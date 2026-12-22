@@ -39,6 +39,8 @@ class OnlineActionOutcomeTest {
             advanceUntilIdle()
 
             assertEquals(E2_E4, game.uiState.value.unconfirmedMove)
+            assertTrue(game.uiState.value.actionUnconfirmed)
+            assertEquals(Connection.Disconnected, game.uiState.value.connection)
             assertEquals(Position.Opening, game.uiState.value.game?.position)
 
             phone.service.actAnswer = { playing(AFTER_E4) }
@@ -46,6 +48,7 @@ class OnlineActionOutcomeTest {
             advanceUntilIdle()
 
             assertNull(game.uiState.value.unconfirmedMove)
+            assertFalse(game.uiState.value.actionUnconfirmed)
             assertEquals(AFTER_E4, game.uiState.value.game?.position)
         }
 
@@ -70,6 +73,7 @@ class OnlineActionOutcomeTest {
             assertTrue(game.uiState.value.actionRejected)
             assertEquals(Connection.Current, game.uiState.value.connection)
             assertNull(game.uiState.value.unconfirmedMove)
+            assertFalse(game.uiState.value.actionUnconfirmed)
 
             game.refresh()
             advanceUntilIdle()
@@ -80,6 +84,20 @@ class OnlineActionOutcomeTest {
             advanceUntilIdle()
             assertFalse("gone once the game moves on", game.uiState.value.actionRejected)
         }
+
+    /** Resigning moves no piece, so only the strip can say that it waits (online-game#C38). */
+    @Test
+    fun `any action sent is unconfirmed until the service answers, offline too`() = runTest {
+        val game = open(playing(Position.Opening))
+        phone.service.actAnswer = { ServiceReply.Uncertain }
+
+        game.resign()
+        advanceUntilIdle()
+
+        assertTrue(game.uiState.value.actionUnconfirmed)
+        assertNull(game.uiState.value.unconfirmedMove)
+        assertEquals(Connection.Disconnected, game.uiState.value.connection)
+    }
 
     private suspend fun TestScope.open(reply: ServiceReply.Game): OnlineGameViewModel {
         phone.signIns.saved = SIGN_IN

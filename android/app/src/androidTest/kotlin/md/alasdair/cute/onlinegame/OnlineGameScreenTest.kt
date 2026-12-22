@@ -405,6 +405,7 @@ class OnlineGameScreenTest {
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
+                actionUnconfirmed = true,
                 unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
             )
         )
@@ -606,6 +607,7 @@ class OnlineGameScreenTest {
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
+                actionUnconfirmed = true,
                 unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
             )
         )

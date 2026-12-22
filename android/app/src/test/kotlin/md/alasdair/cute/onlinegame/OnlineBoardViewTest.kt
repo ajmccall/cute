@@ -996,6 +996,29 @@ class OnlineBoardViewTest {
         assertNull(view.answers)
     }
 
+    /** Disconnected with an action already sent, only the strip and the square say more (C38). */
+    @Test
+    fun `while disconnected an unconfirmed action keeps Not confirmed and its square's mark`() {
+        val offline = state(snapshot(), Side.White, Connection.Disconnected)
+        val waiting = checkNotNull(
+            OnlineBoardView.of(
+                offline.copy(
+                    actionUnconfirmed = true,
+                    unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
+                )
+            )
+        )
+
+        assertTrue(waiting.notConfirmed)
+        assertEquals(setOf(Square.of("e4")), waiting.unconfirmed)
+        val nothingSent = checkNotNull(OnlineBoardView.of(offline))
+        assertFalse(nothingSent.notConfirmed)
+        assertEquals(nothingSent.above, waiting.above)
+        assertEquals(OnlineAnswers.Retry, waiting.answers)
+        assertFalse(waiting.canMove)
+        assertFalse(waiting.resignLive)
+    }
+
     @Test
     fun `while disconnected the last confirmed position is labelled, with Retry`() {
         val view = viewOf(snapshot(), Side.White, Connection.Disconnected)
@@ -1109,7 +1132,12 @@ class OnlineBoardViewTest {
     ): OnlineBoardView = checkNotNull(OnlineBoardView.of(state(game, seat, connection), promotion))
 
     private fun state(game: Snapshot, seat: Side, connection: Connection = Connection.Current) =
-        OnlineGameState(game = game, seat = seat, connection = connection)
+        OnlineGameState(
+            game = game,
+            seat = seat,
+            connection = connection,
+            actionUnconfirmed = connection == Connection.ActionPending
+        )
 
     private fun offered(stake: Int = 1) = snapshot(
         state = Snapshot.State.AwaitingDouble,
