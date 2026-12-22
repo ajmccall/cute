@@ -91,6 +91,20 @@ class OnlineBoardViewTest {
     }
 
     @Test
+    fun `an offer lies flat for the player answering while they can't answer it`() {
+        val waiting = CubeView(2, CubePlace.Centre, CubeState.Waiting)
+
+        for (connection in listOf(
+            Connection.Disconnected,
+            Connection.ActionPending,
+            Connection.Checking
+        )) {
+            assertEquals(waiting, viewOf(offered(), Side.Black, connection).cube)
+        }
+        assertEquals(waiting, viewOf(offered(), Side.Black).whileConfirming().cube)
+    }
+
+    @Test
     fun `an automatic decision rings the cube where it sits`() {
         val automatic = snapshot(
             state = Snapshot.State.AwaitingAutomatic,

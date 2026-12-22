@@ -172,6 +172,22 @@ class OnlineCubeBoardTest {
         assertTrue("raised", offeredCubeIsRaised())
     }
 
+    @Test
+    fun theOfferedCubeLiesFlatWhileOfflineAndIsRaisedAgainOnReconnecting() {
+        val model = show(offered(playing(Side.Black)))
+        awaitHeadline("White doubles to 2.")
+
+        failing = true
+        rule.runOnIdle { model.retry() }
+        awaitHeadline("Couldn’t confirm the latest game state.")
+        assertFalse("raised offline", offeredCubeIsRaised())
+
+        failing = false
+        rule.runOnIdle { model.retry() }
+        awaitHeadline("White doubles to 2.")
+        assertTrue("raised", offeredCubeIsRaised())
+    }
+
     /** Whether the cube in the centre stands on its 3 dp ink edge, under its 3 dp paper halo. */
     private fun offeredCubeIsRaised(): Boolean {
         val pixels = rule.onNodeWithTag("board").captureToImage().toPixelMap()

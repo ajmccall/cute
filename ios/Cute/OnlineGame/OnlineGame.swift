@@ -561,7 +561,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     /// A tap on a square: one of the selection's legal destinations moves there; any other square selects or clears.
+    /// While a promotion piece is being chosen the board waits: only a piece or Cancel ends the choice.
     func tapSquare(_ square: Square) async {
+        guard promotionChoices.isEmpty else { return }
         if destinations.contains(square) {
             await move(to: square)
         } else {

@@ -576,6 +576,39 @@ import Testing
         #expect(store.savedActions.first?.promotion == "knight")
     }
 
+    /// An empty square, the other pawn that can promote on b8, and the pawn and square being chosen for.
+    @Test(arguments: ["e4", "c7", "a7", "b8"])
+    func aTapOnTheBoardChangesNothingWhileAPromotionPieceIsChosen(tapped: String) async throws {
+        var reply = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
+        var snapshot = try #require(reply["game"] as? [String: Any])
+        snapshot["fen"] = "1n2k3/P1P5/8/8/8/8/8/4K3 w - - 0 1"
+        snapshot["legalMoves"] = ["a7", "c7"].flatMap { from in
+            ["queen", "rook", "bishop", "knight"].map { ["from": from, "to": "b8", "promotion": $0] }
+        }
+        reply["game"] = snapshot
+        let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: reply))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
+        await game.refresh()
+        await game.tapSquare(Square("a7")!)
+        await game.tapSquare(Square("b8")!)
+
+        await game.tapSquare(Square(tapped)!)
+        #expect(game.promotionTarget == Square("b8"))
+        #expect(game.selection == Square("a7"))
+        game.cancelPromotion()
+        #expect(game.selection == Square("a7"))
+        #expect(game.destinations == [Square("b8")!])
+
+        await game.tapSquare(Square("b8")!)
+        await game.tapSquare(Square(tapped)!)
+        transport.body = try fixtureResponse("move-accepted")
+        await game.choosePromotion(.knight)
+        #expect(store.savedActions.map(\.from) == ["a7"])
+        #expect(store.savedActions.map(\.to) == ["b8"])
+        #expect(store.savedActions.map(\.promotion) == ["knight"])
+    }
+
     @Test func staleMoveIsNotRetriedAgainstANewerRevision() async throws {
         let transport = OnlineGameTestTransport(body: try playingReply())
         let store = PendingTestStore()

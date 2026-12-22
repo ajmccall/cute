@@ -59,14 +59,22 @@ data class OnlineBoardView(
      * This screen while a confirmation is open: the game actions, the cube, the answers and the
      * board pause where they are.
      */
-    fun whileConfirming(): OnlineBoardView = copy(
-        cube = if (cube.state == CubeState.Live) cube.copy(state = CubeState.Held) else cube,
-        cubeAnswers = false,
+    fun whileConfirming(): OnlineBoardView = withCubePaused().copy(
         resignLive = false,
         offerDrawLive = false,
         answersLive = false,
         canMove = false,
         locked = true
+    )
+
+    /** This screen with the cube lying flat where it is, doing nothing (online-game#C35). */
+    private fun withCubePaused(): OnlineBoardView = copy(
+        cube = when (cube.state) {
+            CubeState.Live -> cube.copy(state = CubeState.Held)
+            CubeState.Offered -> cube.copy(state = CubeState.Waiting)
+            else -> cube
+        },
+        cubeAnswers = false
     )
 
     companion object {
@@ -115,7 +123,7 @@ data class OnlineBoardView(
                 unconfirmed = state.unconfirmedMove?.let { setOf(it.to) }.orEmpty(),
                 yourTotal = game.match.score.halvesOf(seat),
                 opponentTotal = game.match.score.halvesOf(seat.opponent)
-            )
+            ).let { if (current) it else it.withCubePaused() }
         }
 
         private fun answersOf(
