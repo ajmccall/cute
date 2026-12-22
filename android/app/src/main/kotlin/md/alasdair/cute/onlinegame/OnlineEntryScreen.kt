@@ -109,23 +109,30 @@ fun OnlineNameRoute(onDone: () -> Unit, viewModel: OnlineNameViewModel = hiltVie
     OnlineNameScreen(state, viewModel::updateName, viewModel::save, viewModel::retry)
 }
 
+/**
+ * The Player's Online game, or Online play in its place once the Game is gone. [gameViewModel] is
+ * the Game's own model for its match.
+ */
 @Composable
 fun OnlineGameRoute(
     onHome: () -> Unit,
+    onChangeName: () -> Unit,
     onPlayAgain: () -> Unit = {},
     viewModel: OnlineGameSeatViewModel = hiltViewModel(),
+    gameViewModel: @Composable (matchId: String) -> OnlineGameViewModel = { matchId ->
+        hiltViewModel<OnlineGameViewModel, OnlineGameViewModel.Factory>(
+            key = matchId,
+            creationCallback = { factory -> factory.create(matchId) }
+        )
+    },
     onSignedOut: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val matchId = (state as? OnlineEntryState.Ready)?.matchId
     if (matchId != null) {
-        val game = hiltViewModel<OnlineGameViewModel, OnlineGameViewModel.Factory>(
-            key = matchId,
-            creationCallback = { factory -> factory.create(matchId) }
-        )
         OnlineGameScreen(
-            game,
+            gameViewModel(matchId),
             onCancel = viewModel::cancelWaiting,
             onPlayAgain = onPlayAgain,
             onHome = onHome
@@ -141,6 +148,7 @@ fun OnlineGameRoute(
             onRetry = viewModel::retry,
             onJoin = viewModel::matchmake,
             onSelectTarget = viewModel::selectTarget,
+            onChangeName = onChangeName,
             onSignOut = viewModel::signOut
         )
     }

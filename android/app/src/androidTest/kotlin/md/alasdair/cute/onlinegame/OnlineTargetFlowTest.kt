@@ -1,20 +1,21 @@
 package md.alasdair.cute.onlinegame
 
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.atomic.AtomicReference
@@ -59,51 +60,51 @@ class OnlineTargetFlowTest {
                 CuteNavigation(
                     local = {},
                     online = { resume, chooseName, up ->
-                        val entry = remember { OnlineEntryViewModel(repository) }
-                        OnlineEntryRoute(resume, chooseName, entry, up)
+                        OnlineEntryRoute(
+                            resume,
+                            chooseName,
+                            viewModel { OnlineEntryViewModel(repository) },
+                            up
+                        )
                     },
-                    name = {},
-                    game = { backToEntry, _ ->
-                        val destination = remember { OnlineGameSeatViewModel(repository) }
-                        val state by destination.uiState.collectAsStateWithLifecycle()
-                        val matchId = (state as? OnlineEntryState.Ready)?.matchId
-                        if (matchId != null) {
-                            val model =
-                                remember(matchId) { OnlineGameViewModel(matchId, repository) }
-                            OnlineGameScreen(
-                                model,
-                                onHome = {},
-                                onCancel = destination::cancelWaiting,
-                                onPlayAgain = backToEntry
-                            )
-                        } else {
-                            OnlineEntryScreen(
-                                state = state,
-                                onSignIn = { destination.signIn() },
-                                onResume = destination::retry,
-                                onRetry = destination::retry,
-                                onJoin = destination::matchmake,
-                                onSelectTarget = destination::selectTarget,
-                                onSignOut = destination::signOut
-                            )
-                        }
+                    name = { done ->
+                        OnlineNameRoute(done, viewModel { OnlineNameViewModel(repository) })
+                    },
+                    game = { backToEntry, chooseName, _ ->
+                        OnlineGameRoute(
+                            onHome = {},
+                            onChangeName = chooseName,
+                            onPlayAgain = backToEntry,
+                            viewModel = viewModel { OnlineGameSeatViewModel(repository) },
+                            gameViewModel = { matchId ->
+                                viewModel(key = matchId) {
+                                    OnlineGameViewModel(matchId, repository)
+                                }
+                            },
+                            onSignedOut = backToEntry
+                        )
                     }
                 )
             }
         }
     }
 
+    private fun tap(text: String) = rule.onNodeWithText(text).performScrollTo().performClick()
+
+    private fun waitingAtSeven(): JSONObject =
+        fixtureResponse("join-seven-waiting").also { response ->
+            val game = response.getJSONObject("game")
+            game.put("id", "new-game").put("seat", "white").put("state", "waiting")
+            game.getJSONObject("match").put("id", "new-match")
+            game.getJSONObject("names").put("white", "Ada").put("black", JSONObject.NULL)
+        }
+
     @Test
     fun playAgainReturnsToAFresh15PointChoiceWithoutJoiningAndResumeIgnoresTheSelection() {
         val matchOver = fixtureResponse("lookup-match-over").also { response ->
             response.getJSONObject("game").getJSONObject("match").put("target", 3)
         }
-        val waitingAtSeven = fixtureResponse("join-seven-waiting").also { response ->
-            response.getJSONObject("game").put("id", "new-game")
-                .put("seat", "white")
-                .put("state", "waiting")
-                .getJSONObject("names").put("white", "Ada").put("black", JSONObject.NULL)
-        }
+        val waitingAtSeven = waitingAtSeven()
         val lookup = AtomicReference(matchOver)
         val joinBodies = mutableListOf<JSONObject>()
         val transport = ServiceTransport { method, url, _, body ->
@@ -157,5 +158,78 @@ class OnlineTargetFlowTest {
         rule.onAllNodes(hasText("White", substring = true)).assertCountEquals(0)
         rule.onAllNodes(hasText("Black", substring = true)).assertCountEquals(0)
         rule.onNodeWithTag("board").assertDoesNotExist()
+    }
+
+    /** Online play stands in for a match that goes while it is open, and works as it always does. */
+    @Test
+    fun changeNameAndPlayWorkAfterTheMatchIsRemovedWhileItIsOpen() {
+        val gone = "This match is no longer available."
+        val lookup = AtomicReference(HttpResponse(200, "${fixtureResponse("lookup-waiting")}"))
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") -> lookup.get()
+                method == "PUT" && url.endsWith("/v1/me/name") ->
+                    HttpResponse(200, """{"player":{"name":"Grace"},"game":null}""")
+                method == "POST" && url.endsWith("/v1/me/joins") ->
+                    HttpResponse(200, "${waitingAtSeven()}").also(lookup::set)
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        screen(onlinePlayerRepository(transport = transport))
+        openWaitingMatch()
+
+        lookup.set(HttpResponse(410, """{"error":"gameRemoved"}"""))
+        await(gone)
+
+        // Back leaves the name as it was, and returns to Online play.
+        tap("Change name")
+        await("Save name")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        await(gone)
+        rule.onNodeWithText("Save name").assertDoesNotExist()
+
+        // So does saving a new one.
+        tap("Change name")
+        await("Save name")
+        val field = rule.onNode(hasSetTextAction())
+        field.assertTextContains("Ada")
+        field.performTextReplacement("Grace")
+        rule.onNodeWithText("Save name").performClick()
+        await(gone)
+        rule.onNodeWithText("Save name").assertDoesNotExist()
+
+        tap("7 points")
+        tap("Play")
+        await("Waiting for an opponent")
+        rule.onNodeWithTag("title").assertTextEquals("Match to 7")
+    }
+
+    @Test
+    fun signOutWorksAfterAWaitIsCancelled() {
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, "${fixtureResponse("lookup-waiting")}")
+                method == "POST" && url.endsWith("/v1/me/cancel-waiting") ->
+                    HttpResponse(200, """{"outcome":"cancelled"}""")
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        screen(onlinePlayerRepository(transport = transport))
+        openWaitingMatch()
+
+        tap("Cancel waiting")
+        await("Your waiting game was cancelled.")
+        tap("Sign out")
+
+        await("Sign in with Google")
+        rule.onNodeWithText("Play").assertDoesNotExist()
+    }
+
+    private fun openWaitingMatch() {
+        rule.onNodeWithText("Online play").performClick()
+        await("Resume online match")
+        rule.onNodeWithText("Resume online match").performClick()
+        await("Waiting for an opponent")
     }
 }

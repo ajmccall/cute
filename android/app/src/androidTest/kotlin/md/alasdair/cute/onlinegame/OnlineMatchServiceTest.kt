@@ -996,7 +996,7 @@ private fun MatchTestNavigation(repository: OnlinePlayerRepository) {
             OnlineEntryRoute(resume, chooseName, entry, up)
         },
         name = {},
-        game = { backToEntry, _ ->
+        game = { backToEntry, _, _ ->
             val destination = remember { OnlineGameSeatViewModel(repository) }
             val state by destination.uiState.collectAsStateWithLifecycle()
             val matchId = (state as? OnlineEntryState.Ready)?.matchId
