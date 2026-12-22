@@ -238,7 +238,7 @@ extension StackedLayoutUITests {
         board.expectStatus("Your choice is private. Automatic double. If only one of you continues, they win 1 point.")
 
         let screen = StackedScreen(board)
-        screen.expectBoardOnTheFirstScreen()
+        screen.expectBoardOnTheFirstScreen(onlineAtTheLargestText: true)
         screen.expectActionsUnderTheBottomStrip(["Resign", "More"], fullWidthColumn: true)
         XCTAssertFalse(board.resign.isEnabled)
         XCTAssertTrue(board.moreButton.isEnabled)
@@ -268,7 +268,7 @@ extension StackedLayoutUITests {
             try XCTSkipUnless(screen.isShortPhone, "needs a 375 × 667 phone, such as the iPhone SE")
         }
         board.expectStatus("White to move.", file: file, line: line)
-        screen.expectBoardOnTheFirstScreen(file: file, line: line)
+        screen.expectBoardOnTheFirstScreen(onlineAtTheLargestText: fullWidthColumn, file: file, line: line)
         screen.expectActionsUnderTheBottomStrip(["Resign", "More"], fullWidthColumn: fullWidthColumn,
                                                 file: file, line: line)
         screen.expectBandAboveUnder(lastAction: "More", answers: [], file: file, line: line)
@@ -286,7 +286,7 @@ extension StackedLayoutUITests {
         XCTAssertEqual(board.moreButton.frame, more, "More moved", file: file, line: line)
         XCTAssertFalse(board.resign.isEnabled, file: file, line: line)
         XCTAssertTrue(board.moreButton.isEnabled, file: file, line: line)
-        screen.expectBoardOnTheFirstScreen(file: file, line: line)
+        screen.expectBoardOnTheFirstScreen(onlineAtTheLargestText: fullWidthColumn, file: file, line: line)
         XCTAssertTrue(board.cubeIsInTheMiddleOfTheBoard, file: file, line: line)
         XCTAssertTrue(screen.firstScreen.contains(board.cube.frame), file: file, line: line)
         XCTAssertFalse(screen.firstScreen.contains(board.app.buttons["Take"].frame), "Take on the first screen",
@@ -352,9 +352,17 @@ struct StackedScreen {
         }
     }
 
-    /// The whole board, at the screen's full width, lies on the first screen.
-    func expectBoardOnTheFirstScreen(file: StaticString = #filePath, line: UInt = #line) {
+    /// The whole board, at the screen's full width, lies on the first screen. The exception is a short phone at the
+    /// largest text size online, where the opponent's captures have a line of their own above the board: there the first
+    /// screen holds the board to well past its centre, where an offered cube lands.
+    func expectBoardOnTheFirstScreen(onlineAtTheLargestText: Bool = false,
+                                     file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(boardFrame.width, window.width, accuracy: 0.5, "full width", file: file, line: line)
+        if onlineAtTheLargestText && isShortPhone {
+            let shown = firstScreen.intersection(boardFrame).height / boardFrame.height
+            XCTAssertGreaterThan(shown, 0.8, "board \(boardFrame) on \(firstScreen)", file: file, line: line)
+            return
+        }
         XCTAssertTrue(firstScreen.contains(boardFrame), "board \(boardFrame) on \(firstScreen)", file: file, line: line)
     }
 

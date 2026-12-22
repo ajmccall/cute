@@ -115,7 +115,7 @@ final class OnlineDrawScreensUITests: XCTestCase {
         try board.launchOnline(Self.game(Self.checked, ["inCheck": true, "pendingDraw": Self.offer(by: "white")]))
         board.expectStatus("White offered a draw. Your move. Check. Or play on: a move or a double declines it.")
         let screen = StackedScreen(board)
-        screen.expectBoardOnTheFirstScreen()
+        screen.expectBoardOnTheFirstScreen(onlineAtTheLargestText: fullWidthColumn)
         screen.expectActionsUnderTheBottomStrip(["Offer draw", "Resign", "More"], fullWidthColumn: fullWidthColumn)
         screen.expectBandAboveUnder(lastAction: "More", answers: ["Accept draw", "Decline draw"], fullWidthColumn: fullWidthColumn)
         XCTAssertFalse(board.app.buttons["Offer draw"].isEnabled)

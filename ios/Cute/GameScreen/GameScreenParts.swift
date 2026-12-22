@@ -147,7 +147,8 @@ struct Ledger: View {
 /// any material lead, its tag, and at the end the cube's place, kept free when the cube is elsewhere. A name too long
 /// for the strip's line wraps, and is never cut short. At accessibility text sizes, where one line can't hold them, the
 /// captures and the tag share a second line under the name, which keeps the height of the tallest it can hold, so the
-/// strip's height never changes in a game (local-game#C35).
+/// strip's height never changes in a game (local-game#C35). Online the Clock ends that line, and where the text is too
+/// large for the captures to fit there as well, they always have a line of their own.
 struct PlayerStrip: View {
     let side: PieceColor
     /// The name shown, and as screen readers read it: the colour in Pass-and-play; online, You or the opponent's
@@ -161,8 +162,8 @@ struct PlayerStrip: View {
     /// The tag, such as To move, when this strip has one.
     let tag: String?
     var tagIdentifier = "toMove"
-    /// Every tag this strip can show in its mode: at accessibility text sizes, its tag's line keeps the tallest's height.
-    var reservingTags: [String] = []
+    /// In Pass-and-play, the tag this strip can show: at accessibility text sizes, its tag's line keeps the tag's height.
+    var reservingTag: String?
     /// Online, this Player's Clock. Only its own view reads it, so that a second passing redraws nothing else.
     var clock: (() -> ClockContent?)?
     /// The cube, when it sits on this strip.
@@ -184,12 +185,10 @@ struct PlayerStrip: View {
                         clockLine(clock)
                     } else {
                         ZStack(alignment: .leading) {
-                            // The line keeps the height of the largest lead beside the tallest tag the strip can show.
-                            ForEach(reservingTags.isEmpty ? [nil] : reservingTags.map(Optional.some), id: \.self) { tag in
-                                secondLine(lead: Text(verbatim: "+39").typeStyle(.number), tag: tag.map(tagLabel))
-                            }
-                            .hidden()
-                            .accessibilityHidden(true)
+                            // The line keeps the height of the largest lead beside the tag the strip can show.
+                            secondLine(lead: largestLead, tag: reservingTag.map(tagLabel))
+                                .hidden()
+                                .accessibilityHidden(true)
                             secondLine(lead: CapturesRow(side: side, captures: captures, lead: lead), tag: tag.map(tagView))
                         }
                     }
@@ -199,7 +198,7 @@ struct PlayerStrip: View {
                 HStack(spacing: Theme.space2) {
                     colourAndName
                     if let clock {
-                        capturesOrTag
+                        capturesAndTag
                         ClockView(side: side, clock: clock)
                     } else {
                         CapturesRow(side: side, captures: captures, lead: lead)
@@ -255,7 +254,7 @@ struct PlayerStrip: View {
 
     /// Between the name and the Clock: the captures, then the tag. The captures are hidden while they don't both fit
     /// (online-game#C38).
-    @ViewBuilder private var capturesOrTag: some View {
+    @ViewBuilder private var capturesAndTag: some View {
         let captures = CapturesRow(side: side, captures: captures, lead: lead)
         if let tag {
             ViewThatFits(in: .horizontal) {
@@ -275,29 +274,66 @@ struct PlayerStrip: View {
         }
     }
 
-    /// Online, the second line at accessibility text sizes: the match total, the captures and the tag, then the Clock,
-    /// which is always there and gives the line its height. The total starts it, so a long name keeps the first line's
-    /// width (online-game#C32). The tag is left out while it doesn't fit, because the headline says it (online-game#C38),
-    /// and the numbers beside the Clock grow no further than fits with them.
+    /// Keeps the place of the largest lead.
+    private var largestLead: some View {
+        Text(verbatim: "+39").typeStyle(.number).hidden().accessibilityHidden(true)
+    }
+
+    /// Online, what is under the name at accessibility text sizes: the match total, the captures and the tag, then the
+    /// Clock, which is always there. The total starts it, so a long name keeps the first line's width (online-game#C32).
+    /// Where a long total and a large lead don't both fit beside the Clock, the captures have a line of their own under
+    /// the total. It is there from the start, so that a capture never moves the board (local-game#C30).
     private func clockLine(_ clock: @escaping () -> ClockContent?) -> some View {
-        let lead = HStack(spacing: Theme.space2) {
-            if let score {
-                Text(verbatim: score).typeStyle(.number).fixedSize().accessibilityHidden(true)
-                    .accessibilityIdentifier("score-\(side.rawValue)")
-                Theme.ink.frame(width: Theme.rule, height: 20).accessibilityHidden(true)
-            }
-            CapturesRow(side: side, captures: captures, lead: lead, overlapsToFit: true)
-        }
-        return HStack(spacing: Theme.space2) {
+        let captures = CapturesRow(side: side, captures: captures, lead: lead, overlapsToFit: true)
+        return HStack(alignment: .top, spacing: Theme.space2) {
             ViewThatFits(in: .horizontal) {
+                // The tag is left out while it doesn't fit, because the headline says it (online-game#C38).
                 if let tag {
-                    secondLine(lead: lead, tag: tagView(tag))
+                    oneLine(captures, tag: tagView(tag))
                 }
-                secondLine(lead: lead, tag: nil as EmptyView?)
-                secondLine(lead: lead, tag: nil as EmptyView?).dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                oneLine(captures, tag: nil as EmptyView?)
+                VStack(alignment: .leading, spacing: Theme.space1) {
+                    if let score {
+                        total(score)
+                    }
+                    ZStack(alignment: .leading) {
+                        largestLead
+                        captures
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             ClockView(side: side, clock: clock)
         }
+    }
+
+    /// The match total, the captures and the tag on one line, at least as wide as a long total and the largest lead make
+    /// it, so that whether it fits doesn't change with them.
+    private func oneLine(_ captures: some View, tag: (some View)?) -> some View {
+        func line(_ score: String?, _ captures: some View) -> some View {
+            HStack(spacing: Theme.space2) {
+                if let score {
+                    total(score)
+                    Theme.ink.frame(width: Theme.rule, height: 20).accessibilityHidden(true)
+                }
+                captures
+            }
+        }
+        return ZStack(alignment: .leading) {
+            line(score.map { _ in "39½" }, HStack(spacing: Theme.space1) {
+                Color.clear.frame(width: Theme.capturePiece, height: Theme.capturePiece)
+                largestLead
+            })
+            .hidden()
+            .accessibilityHidden(true)
+            secondLine(lead: line(score, captures), tag: tag)
+        }
+    }
+
+    /// The match total under the name. Screen readers hear it in the name.
+    private func total(_ score: String) -> some View {
+        Text(verbatim: score).typeStyle(.number).fixedSize().accessibilityHidden(true)
+            .accessibilityIdentifier("score-\(side.rawValue)")
     }
 
     private func tagLabel(_ tag: String) -> some View {

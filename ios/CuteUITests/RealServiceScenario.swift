@@ -204,3 +204,131 @@ struct ServicePlayer {
 
     static func side(_ seat: String) -> String { seat == "white" ? "White" : "Black" }
 }
+
+/// A match between the two test Players: the app as whichever Player holds the colour asked for, and the other through
+/// the public contract. The colours swap each game.
+@MainActor final class ServiceMatch {
+    let phone: ServiceScenario
+    var board: BoardRobot { phone.board }
+    var app: XCUIApplication { phone.app }
+    private let peer: ServicePeer
+    private let proxy: URL
+    private let players: [ServicePlayer]
+    private var sides: [String: ServicePlayer] = [:]
+
+    /// `inputs` starts the environment variables that give the service, its proxy and the Players' tokens.
+    init(name: String, inputs: String = "CUTE_DRAW") async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let endpoint = env["\(inputs)_ENDPOINT"], let peerEndpoint = env["\(inputs)_PEER_ENDPOINT"],
+              let ada = env["\(inputs)_ADA"], let grace = env["\(inputs)_GRACE"] else {
+            throw XCTSkip("Supply the isolated HTTPS service, its proxy and two confirmed test Players")
+        }
+        phone = ServiceScenario(endpoint: endpoint, name: name)
+        proxy = try XCTUnwrap(URL(string: endpoint))
+        peer = ServicePeer(endpoint: try XCTUnwrap(URL(string: peerEndpoint)))
+        players = [ServicePlayer(name: "Ada", token: ada), ServicePlayer(name: "Grace", token: grace)]
+        try await join()
+    }
+
+    /// Both Players join a fresh match.
+    func join() async throws {
+        _ = try await peer.join(players[0])
+        let second = try await peer.join(players[1])
+        sides = second.seat == "white" ? ["White": players[1], "Black": players[0]] : ["White": players[0], "Black": players[1]]
+    }
+
+    /// Both Players choose Next game, and swap colours.
+    func nextGame() async throws {
+        for player in players { _ = try await peer.act("nextGame", as: player) }
+        sides = ["White": sides["Black"]!, "Black": sides["White"]!]
+        let game = try await current("White")
+        XCTAssertEqual(game.seat, "white")
+        XCTAssertEqual(game.state, "playing")
+    }
+
+    /// Opens the app's board as this colour's Player.
+    func open(as side: String, largest: Bool = false) {
+        phone.launch(as: sides[side]!, largest: largest)
+        phone.resume()
+    }
+
+    /// Who holds this colour now.
+    func player(_ side: String) -> ServicePlayer { sides[side]! }
+
+    func current(_ side: String) async throws -> ServicePeer.Game { try await peer.current(sides[side]!) }
+
+    func act(_ kind: String, as side: String, _ fields: [String: String] = [:]) async throws {
+        _ = try await peer.act(kind, as: sides[side]!, fields: fields)
+    }
+
+    /// Both Players answer the automatic double with Continue.
+    func continueAutomatic() async throws {
+        let game = try await current("White")
+        let decision = try XCTUnwrap(game.pendingAutomatic?.decisionId)
+        for side in ["White", "Black"] {
+            try await act("answerAutomatic", as: side, ["decisionId": decision, "answer": "continue"])
+        }
+    }
+
+    /// Plays moves such as "e2e4 e7e5" for the side to move, straight to the service.
+    func play(_ moves: String) async throws {
+        for move in moves.split(separator: " ") {
+            let side = try await current("White").fen?.contains(" w ") == true ? "White" : "Black"
+            try await act("move", as: side, ["from": String(move.prefix(2)), "to": String(move.suffix(2))])
+        }
+    }
+
+    /// Has the proxy lose the reply to the app's next action of this kind and restart the service, or hold it for a
+    /// few seconds on its way.
+    func arm(_ what: String, _ kind: String) async throws {
+        try await tellProxy(["do": what, "kind": kind])
+    }
+
+    /// Has the proxy drop everything the app sends, as if the phone were offline, or forward it again.
+    func connect(_ connected: Bool) async throws {
+        try await tellProxy(["do": connected ? "online" : "offline"])
+    }
+
+    private func tellProxy(_ order: [String: String]) async throws {
+        var request = URLRequest(url: proxy.appending(path: "proxy"))
+        request.httpMethod = "POST"
+        request.httpBody = try JSONSerialization.data(withJSONObject: order)
+        let (_, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+    }
+
+    /// Sends an action made for `game`, an earlier reply, and returns the service's status for it.
+    func status(of kind: String, as side: String, for game: ServicePeer.Game, _ fields: [String: String] = [:]) async throws -> Int {
+        try await peer.status(of: kind, as: sides[side]!, for: game, fields: fields)
+    }
+
+    /// "{name} not ready, {name} not ready.", the opponent first.
+    func readiness(first side: String) -> String {
+        "\(sides[side]!.name) not ready, \(sides[side == "White" ? "Black" : "White"]!.name) not ready."
+    }
+
+    func expectRevision(_ expected: Int, _ what: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let game = try await current("White")
+        XCTAssertEqual(game.revision, expected, what, file: file, line: line)
+    }
+
+    func expectState(_ expected: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let game = try await current("White")
+        XCTAssertEqual(game.state, expected, file: file, line: line)
+    }
+
+    func expectScore(white: Int, black: Int, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let game = try await current("White")
+        XCTAssertEqual(game.match.scoreHalfPoints, ["white": white, "black": black], file: file, line: line)
+    }
+
+    func expectConcession(by side: String, score: [String: Int], file: StaticString = #filePath, line: UInt = #line) async throws {
+        let game = try await current(side)
+        XCTAssertEqual(game.state, "matchOver", file: file, line: line)
+        XCTAssertNil(game.result, "No award for an unfinished game", file: file, line: line)
+        XCTAssertNil(game.pendingDraw, file: file, line: line)
+        XCTAssertEqual(game.match.result?.reason, "concession", file: file, line: line)
+        XCTAssertEqual(game.match.result?.winner, side == "White" ? "black" : "white", file: file, line: line)
+        XCTAssertEqual(game.match.scoreHalfPoints, score, file: file, line: line)
+    }
+}

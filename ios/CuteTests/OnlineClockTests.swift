@@ -346,6 +346,22 @@ import Testing
         #expect(game.resumeStatus == "Your move, and your clock is running.")
     }
 
+    /// At 0:00 nothing runs by this phone's count, so Resume has the board's own headline until the service says more.
+    @Test func resumeStopsSayingYourClockIsRunningAt000() async throws {
+        for (offer, status) in [(NSNull() as Any, "Your move"),
+                                (["offerId": "00000000-0000-4000-8000-000000000501", "offerer": "white", "responder": "black"],
+                                 "White offered a draw.")] {
+            let game = try await openFixture("clock-black-running", Self.times(white: 600_000, black: 2_000, running: "black").merging([
+                "seat": "black", "pendingDraw": offer]) { $1 }, clock: time).game
+            let counting = Task { await game.clocks.countDown(onBoard: false) }
+            defer { counting.cancel() }
+            await advance(.seconds(1))
+            #expect(game.resumeStatus == "Your move, and your clock is running.")
+            await advance(.seconds(1))
+            #expect(game.resumeStatus == status)
+        }
+    }
+
     // MARK: One minute left (online-game#C71)
 
     @Test func yourOwnRunningClockReaching100IsSaidOnceAGame() async throws {
@@ -372,6 +388,7 @@ import Testing
     }
 
     @Test(arguments: [
+        ("clock-draw-offer-open", 60_000, 600_000, "white", "Already at 1:00 when the board opens"),
         ("clock-draw-offer-open", 45_000, 600_000, "white", "Already below 1:00 when the board opens"),
         ("clock-black-running", 600_000, 61_000, "black", "The opponent's Clock"),
         ("clock-stopped-by-double", 600_000, 60_000, nil, "A stopped Clock"),
@@ -383,6 +400,43 @@ import Testing
         await advance(.seconds(1))
         await advance(.seconds(1))
         #expect(game.lowTimeAnnouncement == nil, Comment(rawValue: why))
+    }
+
+    /// The count is behind the service's, so the next reply can take it past 1:00 without showing 1:00 itself.
+    @Test(arguments: ["white", nil] as [String?])
+    func aReplyThatTakesYourOwnClockPast100SaysSo(runningBefore: String?) async throws {
+        let (game, service, _) = try await openFixture(
+            "clock-draw-offer-open", Self.times(white: 60_500, black: 600_000, running: runningBefore), clock: time)
+        let counting = Task { await game.clocks.countDown() }
+        await settle()
+        #expect(game.clock(on: .white)?.time == "1:01")
+        #expect(game.lowTimeAnnouncement == nil)
+        counting.cancel()
+
+        service.game = try fixtureGame("clock-draw-offer-open", Self.times(white: 58_600, black: 600_000, running: "white"))
+        await game.refresh(polling: true)
+        let countingAgain = Task { await game.clocks.countDown() }
+        defer { countingAgain.cancel() }
+        await settle()
+        #expect(game.clock(on: .white)?.time == "0:59")
+        #expect(game.lowTimeAnnouncement?.text == "1 minute left on your clock.")
+    }
+
+    @Test func aBoardOpenedAgainBelow100SaysNothing() async throws {
+        let (game, _, _) = try await openFixture("clock-draw-offer-open", Self.times(white: 65_000, black: 600_000, running: "white"),
+                                                 clock: time)
+        let firstVisit = Task { await game.clocks.countDown() }
+        await advance(.seconds(1))
+        firstVisit.cancel()
+        let onResume = Task { await game.clocks.countDown(onBoard: false) }
+        await advance(.seconds(9))
+        #expect(game.lowTimeAnnouncement == nil)
+        onResume.cancel()
+        let secondVisit = Task { await game.clocks.countDown() }
+        defer { secondVisit.cancel() }
+        await advance(.seconds(1))
+        #expect(game.clock(on: .white)?.time == "0:54")
+        #expect(game.lowTimeAnnouncement == nil)
     }
 
     // MARK: Helpers
