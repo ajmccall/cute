@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as pathJoin } from 'node:path';
 import { createServer } from '../src/server.js';
-import type { Target } from '../src/store.js';
+import type { Target } from '../src/match.js';
 import { createTestGoogle } from '../test-support/google.js';
 import { auth, join as joinGame, namedPlayer, playableGame, signIn } from '../test-support/players.js';
 
