@@ -153,7 +153,7 @@ class HomeOnlinePreservationTest {
                         val model = remember { OnlineNameViewModel(repository) }
                         OnlineNameRoute(done, model)
                     },
-                    game = { _, _ ->
+                    game = { _, _, _ ->
                         val destination = remember { OnlineGameSeatViewModel(repository) }
                         val state by destination.uiState.collectAsStateWithLifecycle()
                         val matchId = (state as? OnlineEntryState.Ready)?.matchId
