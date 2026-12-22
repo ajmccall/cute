@@ -96,21 +96,19 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertFalse(app.textFields["Invite"].exists)
     }
 
-    // MARK: Headline and tags (online-game#C39)
+    // MARK: Headline, with Clocks in place of turn tags (online-game#C39)
 
-    @MainActor func testTheHeadlineAndTagNameTheSideToMoveWithYourMoveOnYourTurn() throws {
+    @MainActor func testTheHeadlineNamesTheSideToMoveWithClocksInPlaceOfTags() throws {
         let board = BoardRobot()
         let moved = try BoardRobot.onlineGame(["revision": 2, "fen": Self.afterE4, "legalMoves": [[String: String]]()])
         try board.launchOnline(BoardRobot.onlineGame(), action: moved)
         board.expectStatus("Your move.")
-        board.expectLabel(of: board.tag("white"), "Your move", "your tag")
-        XCTAssertFalse(board.tag("black").exists)
+        board.expectClocksAndNoTag()
         board.attachScreenshot(named: "2.1-your-move", to: self)
         try board.auditAccessibility()
         board.tap("e2", "e4")
         board.expectStatus("Black to move.")
-        board.expectLabel(of: board.tag("black"), "To move", "the opponent's tag")
-        XCTAssertFalse(board.tag("white").exists)
+        board.expectClocksAndNoTag()
         board.attachScreenshot(named: "2.3-opponents-move", to: self)
         try board.auditAccessibility()
     }
@@ -122,7 +120,7 @@ final class OnlineBoardUITests: XCTestCase {
         ]))
         board.expectStatus("White to move. Check.")
         board.expectValue(of: "e1", "In check")
-        board.expectLabel(of: board.tag("white"), "To move", "the opponent's tag")
+        board.expectClocksAndNoTag()
         // Your seat at the bottom, the opponent's colour at the top.
         XCTAssertTrue(board.isAtBottom("Black"))
         board.attachScreenshot(named: "11.7-check", to: self)
