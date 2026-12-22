@@ -383,6 +383,49 @@ final class OnlineBoardUITests: XCTestCase {
         try board.auditAccessibility()
     }
 
+    /// Design 2.6 and 3.15: the board takes the dim wash behind the choice, and the choices don't.
+    /// The images round a dimmed light square down to #F3F0E9; iOS rounds the same wash to #F3F0EA.
+    @MainActor func testTheBoardIsDimmedOnlyWhileAPromotionPieceIsChosen() throws {
+        func promotions(_ from: String, _ to: String) -> [[String: String]] {
+            ["queen", "rook", "bishop", "knight"].map { ["from": from, "to": to, "promotion": $0] }
+        }
+        for (name, promoting, promoted, pawn, target) in [
+            ("no offer open",
+             try BoardRobot.onlineGame(["fen": "4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "legalMoves": promotions("a7", "a8")]),
+             try BoardRobot.onlineGame(["revision": 2, "fen": "N3k3/8/8/8/8/8/8/4K3 b - - 0 1", "legalMoves": [[String: String]]()]),
+             "a7", "a8"),
+            ("a draw offer open",
+             try BoardRobot.onlineFixtureGame("draw-recipient-read-after-move", [
+                "fen": "4k3/8/8/8/8/8/1p6/N3K3 b - - 0 1", "inCheck": false, "legalMoves": promotions("b2", "a1")]),
+             try BoardRobot.onlineFixtureGame("draw-declined-by-move", [
+                "fen": "4k3/8/8/8/8/8/8/n3K3 w - - 0 2", "legalMoves": [[String: String]]()]),
+             "b2", "a1"),
+        ] {
+            let board = BoardRobot()
+            try board.launchOnline(promoting, actions: ["move": promoted])
+            let knight = board.app.descendants(matching: .any)["promotion"].buttons["Knight"]
+            func expectBoard(light: String, dark: String, _ state: String, line: UInt = #line) {
+                board.expectColour(of: board.square("e4"), light, "\(name), \(state): a light square", line: line)
+                board.expectColour(of: board.square("d4"), dark, "\(name), \(state): a dark square", line: line)
+            }
+            expectBoard(light: "#F1EEE6", dark: "#CFCABD", "before")
+
+            board.tap(pawn, target)
+            XCTAssertTrue(knight.waitForExistence(timeout: BoardRobot.settleTimeout), name)
+            expectBoard(light: "#F3F0EA", dark: "#DBD7CD", "choosing")
+            board.expectColour(of: knight, at: CGVector(dx: 0.03, dy: 0.5), "#FFFFFF", "\(name): the choice")
+            board.app.buttons["Cancel: keep the pawn on \(pawn)"].tap()
+            expectBoard(light: "#F1EEE6", dark: "#CFCABD", "cancelled")
+
+            board.tap(target)
+            XCTAssertTrue(knight.waitForExistence(timeout: BoardRobot.settleTimeout), name)
+            expectBoard(light: "#F3F0EA", dark: "#DBD7CD", "choosing again")
+            knight.tap()
+            XCTAssertTrue(knight.waitForNonExistence(timeout: BoardRobot.settleTimeout), name)
+            expectBoard(light: "#F1EEE6", dark: "#CFCABD", "chosen")
+        }
+    }
+
     // MARK: Captures, refresh and moves
 
     @MainActor func testFinishedDrawShowsNamesAwardAndNoGameActions() throws {
