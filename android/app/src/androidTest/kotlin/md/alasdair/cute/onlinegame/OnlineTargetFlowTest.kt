@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -181,12 +182,14 @@ class OnlineTargetFlowTest {
         lookup.set(HttpResponse(410, """{"error":"gameRemoved"}"""))
         await(gone)
 
-        // Back leaves the name as it was, and returns to Online play.
+        // Back leaves the name as it was and returns to Online play, with a fresh target choice.
+        tap("7 points")
         tap("Change name")
         await("Save name")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         await(gone)
         rule.onNodeWithText("Save name").assertDoesNotExist()
+        rule.onNodeWithText("15 points").assertIsSelected()
 
         // So does saving a new one.
         tap("Change name")
@@ -218,6 +221,9 @@ class OnlineTargetFlowTest {
         screen(onlinePlayerRepository(transport = transport))
         openWaitingMatch()
 
+        // Paused until the match is current.
+        val cancel = hasText("Cancel waiting") and isEnabled()
+        rule.waitUntil(10_000) { rule.onAllNodes(cancel).fetchSemanticsNodes().isNotEmpty() }
         tap("Cancel waiting")
         await("Your waiting game was cancelled.")
         tap("Sign out")

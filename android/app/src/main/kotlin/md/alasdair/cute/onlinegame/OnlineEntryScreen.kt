@@ -110,8 +110,8 @@ fun OnlineNameRoute(onDone: () -> Unit, viewModel: OnlineNameViewModel = hiltVie
 }
 
 /**
- * The Player's Online game, or Online play in its place once the Game is gone. [gameViewModel] is
- * the Game's own model for its match.
+ * The Player's Online match, or Online play in its place when there is no match to show.
+ * [gameViewModel] is the match's own view model.
  */
 @Composable
 fun OnlineGameRoute(
@@ -148,7 +148,11 @@ fun OnlineGameRoute(
             onRetry = viewModel::retry,
             onJoin = viewModel::matchmake,
             onSelectTarget = viewModel::selectTarget,
-            onChangeName = onChangeName,
+            onChangeName = {
+                // Leaving before Play discards the choice (C59).
+                viewModel.selectTarget(OnlineTarget.default)
+                onChangeName()
+            },
             onSignOut = viewModel::signOut
         )
     }
