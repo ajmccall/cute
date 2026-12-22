@@ -59,7 +59,7 @@ internal fun onlineAboveText(
             OnlineEyebrow.GameOver -> stringResource(R.string.game_over)
             null -> null
         },
-        signal = false,
+        signal = above.eyebrow == OnlineEyebrow.ChoiceIsPrivate,
         headline = headline,
         captions = captions,
         reason = reason,

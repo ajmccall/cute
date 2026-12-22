@@ -24,7 +24,11 @@ sealed interface CubePlace {
     data class Final(val side: Side, val winner: Side?) : CubePlace
 }
 
-enum class CubeState { Held, Live, Offered, Automatic }
+/**
+ * How the cube stands: [Offered] waits for this phone's answer, and [Waiting] is the same offer on
+ * the phone of the online player who made it, who can't use the cube until it is answered.
+ */
+enum class CubeState { Held, Live, Offered, Waiting, Automatic }
 
 /** The strip the cube sits on, or null while it is in the centre. */
 val CubePlace.strip: Side? get() = when (this) {
