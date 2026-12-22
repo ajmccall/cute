@@ -6,6 +6,8 @@ nonisolated enum GameResult: Equatable, Sendable {
 
 nonisolated enum WinReason: String, Codable, Sendable {
     case checkmate, resignation, doubleDeclined, automaticDouble
+    /// The loser's Clock reached zero, in an online game only.
+    case outOfTime
 }
 
 nonisolated enum DrawReason: String, Codable, Sendable {

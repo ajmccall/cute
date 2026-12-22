@@ -645,7 +645,7 @@ private final class OnlineGameTestTransport: OnlineTransport {
     }
 }
 /// Virtual time: a sleeper wakes only when a test advances the clock past its deadline, or is cancelled.
-private nonisolated final class TestClock: Clock {
+nonisolated final class TestClock: Clock {
     nonisolated struct Instant: InstantProtocol {
         let offset: Duration
         func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }

@@ -3,7 +3,8 @@ import XCTest
 /// The online board, driven as a player does through the real screens, with a scripted service whose replies are the
 /// contract's snapshots (server/contract/fixtures).
 extension BoardRobot {
-    /// The contract's playing snapshot as one seat reads it, with fields replaced.
+    /// The contract's playing snapshot as one seat reads it, with fields replaced. As the service has it, the Clock of
+    /// the side to move runs once Black has moved, while play goes on.
     static func onlineGame(seat: String = "white", _ overrides: [String: Any] = [:]) throws -> [String: Any] {
         let url = try XCTUnwrap(Bundle(for: OnlineFixtureBundle.self).url(forResource: "lookup-playing", withExtension: "json"))
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -11,7 +12,16 @@ extension BoardRobot {
         var game = try XCTUnwrap(response["game"] as? [String: Any])
         game["seat"] = seat
         for (key, value) in overrides { game[key] = value }
+        if overrides["clocks"] == nil, let fen = game["fen"] as? String {
+            let runs = game["state"] as? String == "playing" && !fen.hasPrefix("rnbqkbnr/pppppppp/")
+            game["clocks"] = clocks(white: 600_000, black: 600_000, running: runs ? (fen.contains(" w ") ? "white" : "black") : nil)
+        }
         return game
+    }
+
+    /// The Clocks as a snapshot carries them, in milliseconds.
+    static func clocks(white: Int, black: Int, running: String?) -> [String: Any] {
+        ["remainingMs": ["white": white, "black": black], "running": running.map { $0 as Any } ?? NSNull()]
     }
 
     /// A contract fixture's game, as its lookup or action reply carries it.
@@ -46,9 +56,22 @@ extension BoardRobot {
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: Self.settleTimeout), "the online board")
     }
 
-    /// The tag on a colour's strip, such as Your move.
+    /// The tag on a colour's strip: Not confirmed, or none.
     func tag(_ color: String) -> XCUIElement {
         app.staticTexts["tag-\(color.lowercased())"]
+    }
+
+    /// The Clock on a colour's strip.
+    func clock(_ color: String) -> XCUIElement {
+        app.staticTexts["clock-\(color.lowercased())"]
+    }
+
+    /// Both strips show a Clock and neither has a tag: the Clocks say whose turn it is (online-game#C39).
+    func expectClocksAndNoTag(file: StaticString = #filePath, line: UInt = #line) {
+        for side in ["white", "black"] {
+            XCTAssertTrue(clock(side).exists, "\(side)'s Clock", file: file, line: line)
+            XCTAssertFalse(tag(side).exists, "\(side)'s tag", file: file, line: line)
+        }
     }
 
     var resign: XCUIElement { app.buttons["Resign"] }

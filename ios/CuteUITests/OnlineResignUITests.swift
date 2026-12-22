@@ -19,10 +19,10 @@ final class OnlineResignUITests: XCTestCase {
         XCTAssertEqual(board.confirmation.staticTexts["consequence"].label, "White wins 1 point and the game.")
         try board.auditAccessibility()
         board.attachScreenshot(named: "online-game-C46-confirm-on-the-opponents-turn", to: self)
-        expectConfirmationOpen(on: board, afterStatusBecomes: "Your move.")
+        expectConfirmationOpen(on: board, afterStatusBecomes: "Your move. Clocks start after your first move.")
         // Cancelling changes nothing.
         board.keepPlaying()
-        board.expectStatus("Your move.")
+        board.expectStatus("Your move. Clocks start after your first move.")
         board.expectSquare("e4", "e4, White pawn")
 
         askToResign(board)
