@@ -320,10 +320,10 @@ struct PlayerStrip: View {
             }
         }
         return ZStack(alignment: .leading) {
-            line(score.map { _ in "39½" }, HStack(spacing: Theme.space1) {
+            secondLine(lead: line(score.map { _ in "39½" }, HStack(spacing: Theme.space1) {
                 Color.clear.frame(width: Theme.capturePiece, height: Theme.capturePiece)
                 largestLead
-            })
+            }), tag: nil as EmptyView?)
             .hidden()
             .accessibilityHidden(true)
             secondLine(lead: line(score, captures), tag: tag)
