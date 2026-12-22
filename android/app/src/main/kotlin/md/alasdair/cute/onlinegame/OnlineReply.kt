@@ -33,8 +33,9 @@ data class Snapshot(
     /** This Seat may submit a draw offer now. */
     val offerDrawAvailable: Boolean = false,
     /**
-     * This Seat's own latest draw offer was declined and it hasn't moved since. It stays true
-     * through a double and a take, so the screen decides which message shows (online-game#C55).
+     * This Seat's own latest draw offer was declined, and since then it hasn't moved and neither
+     * Player has offered another. It stays true through a double and a take, so the screen
+     * decides which message shows (online-game#C55).
      */
     val drawDeclined: Boolean = false,
     /** How the Game ended, once it has. It comes with [award]. */
@@ -59,6 +60,16 @@ data class Snapshot(
 
     /** Once a Game is played for the highest stake, neither side can offer a double. */
     val atMaximumStake: Boolean get() = stake >= MAX_STAKE
+
+    /** Whether [seat] may double now (online-game#C35, C72). */
+    fun mayDouble(seat: Side): Boolean = state == State.Playing &&
+        position?.sideToMove == seat &&
+        !atMaximumStake &&
+        (nextDoubler == null || nextDoubler == seat) &&
+        pendingDraw?.offerer != seat
+
+    /** The open draw offer for [seat] to answer, if there is one. */
+    fun drawOfferTo(seat: Side): PendingDraw? = pendingDraw?.takeIf { it.responder == seat }
 
     val canLeaveMatch: Boolean get() = when (state) {
         State.Playing, State.AwaitingDouble, State.AwaitingAutomatic, State.BetweenGames -> true

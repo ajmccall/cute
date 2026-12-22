@@ -142,16 +142,21 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     BackHandler(enabled = confirming != null) { closeConfirmation() }
     val confirmOpen = confirming != null && canConfirm
     val view = if (confirmOpen) unconfirmed.whileConfirming() else unconfirmed
-    val above = onlineAboveText(view.above, seat)
-    // A draw offer is announced once, even while its answers pause behind a confirmation, then
-    // only what changes under it; and focus stays on the board, as play goes on (C58).
-    val offerText = unconfirmed.answers.takeIf { view.above.headline is OnlineHeadline.DrawOffered }
-        ?.let { decisionAnswers(it, actions) }
-        ?.let { drawOfferedText(above, it) }
-    val announcingOffer = announcesOffer(game.pendingDraw?.offerId, offerText)
-    val prompt = offerText
-        ?: decisionAnswers(view.answers.takeUnless { it is OnlineAnswers.Draw }, actions)
-            ?.let { promptText(above.spoken, it) }
+    // An open draw offer is announced in full once, then only the turn and any check (C58).
+    val turnBesideOffer = view.above.withoutOffer()?.let { onlineAboveText(it, seat).spoken }
+    val offerAnnounced =
+        announcedBefore(game.pendingDraw?.offerId, view.above, says = turnBesideOffer != null)
+    val above = onlineAboveText(view.above, seat, offerAnnounced)
+    val offered = view.above.headline is OnlineHeadline.DrawOffered
+    val prompt = turnBesideOffer.takeIf { offerAnnounced }
+        ?: decisionAnswers(view.answers.takeIf { it !is OnlineAnswers.Draw || offered }, actions)
+            ?.let {
+                if (offered) {
+                    drawOfferedText("${above.headline.spoken} $turnBesideOffer", it)
+                } else {
+                    promptText(above.spoken, it)
+                }
+            }
     val targets = remember { CubeTargets() }
     val controls = cubeControls(
         view.cube,
@@ -185,9 +190,9 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         above = GameBandAbove(
             above,
             prompt,
-            promptOf = view.above.takeIf { offerText == null },
-            templates = onlineAboveTemplates(seat, game.names),
-            announced = offerText == null || announcingOffer
+            // A draw offer leaves focus on the board, as play goes on.
+            promptOf = view.above.takeIf { turnBesideOffer == null },
+            templates = onlineAboveTemplates(seat, game.names)
         ),
         below = GameBandBelow(
             template = { OnlineBandBelowTemplate() },
@@ -297,25 +302,15 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
 }
 
 /**
- * Whether the draw offer [offerId] is still being announced as [text]: from when it first shows
- * until the turn changes under it or something else takes its place, and never again after that.
- * The [text] is null while it isn't the headline.
+ * Whether the open draw offer [offerId] was announced by a band before [above] since the board
+ * opened, given whether this one [says] it.
  */
 @Composable
-private fun announcesOffer(offerId: String?, text: String?): Boolean {
-    val offer = remember(offerId) { AnnouncedOffer() }
-    val first = offer.text ?: text
-    SideEffect {
-        offer.text = first
-        if (text != first) offer.over = true
-    }
-    return !offer.over && text == first
-}
-
-/** What was announced of one draw offer, and whether that is over. */
-private class AnnouncedOffer {
-    var text: String? = null
-    var over = false
+private fun announcedBefore(offerId: String?, above: OnlineAbove, says: Boolean): Boolean {
+    var said by remember(offerId) { mutableStateOf(false) }
+    val before = remember(offerId, above) { said }
+    SideEffect { if (says) said = true }
+    return before
 }
 
 /** The Leave match confirmation (`confirmLeaveMatch`). */

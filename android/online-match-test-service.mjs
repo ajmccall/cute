@@ -59,7 +59,8 @@ try {
     'Gina', 'Hugo', 'Iris', 'Jack', 'Kai', 'Lena', 'Milo', 'Nora',
     'Omar', 'Pia', 'Quin', 'Rosa', 'Sam', 'Tess', 'Uma', 'Vic',
     'Wes', 'Xena', 'Yara', 'Zoe', 'Abel', 'Bo', 'Cleo', 'Dara',
-    'Enzo', 'Faye', 'Gus', 'Hana', 'Ivo', 'Joy'
+    'Enzo', 'Faye', 'Gus', 'Hana', 'Ivo', 'Joy', 'Kit', 'Liv',
+    'Max', 'Nell'
   ];
   const players = [];
   for (const name of names) players.push(await createPlayer(name));

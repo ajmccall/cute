@@ -8,6 +8,7 @@ import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.positionFromFen
+import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.ShortPhoneTest
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
@@ -94,6 +95,18 @@ internal object OnlineScreenStates {
             AutomaticOutcome.Outcome.BothContinued
         )
     )
+
+    /** Both continued earlier; now Black took White's double while White is in check. */
+    fun tookInCheckAfterBothContinued() = inCheck().let {
+        it.copy(
+            game = it.game?.copy(
+                stake = 4,
+                nextDoubler = Side.Black,
+                automaticOutcome = bothContinued().game?.automaticOutcome
+            ),
+            took = Took(Side.Black, 4)
+        )
+    }
 
     fun stopped() = game(
         state = Snapshot.State.BetweenGames,

@@ -9,7 +9,6 @@ import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.MainDispatcherRule
 import md.alasdair.cute.localgame.data.Captures
 import org.junit.Assert.assertEquals
@@ -106,7 +105,5 @@ class OnlineActionOutcomeTest {
 
     private companion object {
         val E2_E4 = Move(Square.of("e2"), Square.of("e4"))
-        val AFTER_E4 =
-            positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
     }
 }

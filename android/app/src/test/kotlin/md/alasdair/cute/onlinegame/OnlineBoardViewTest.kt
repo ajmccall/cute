@@ -6,7 +6,6 @@ import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
-import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.game.CubePlace
 import md.alasdair.cute.game.CubeState
 import md.alasdair.cute.game.CubeView
@@ -40,7 +39,7 @@ class OnlineBoardViewTest {
 
     @Test
     fun `after a take both phones show the cube on the taker's strip, live only for the taker`() {
-        val taken = snapshot(position = BLACK_TO_MOVE, stake = 2, nextDoubler = Side.Black)
+        val taken = snapshot(position = AFTER_E4, stake = 2, nextDoubler = Side.Black)
 
         assertEquals(
             CubeView(2, CubePlace.Owned(Side.Black), CubeState.Live),
@@ -118,7 +117,7 @@ class OnlineBoardViewTest {
             OnlineAbove(headline = OnlineHeadline.ToMove(Side.White)),
             aboveOf(snapshot(), Side.Black)
         )
-        val check = snapshot(position = BLACK_TO_MOVE, inCheck = true)
+        val check = snapshot(position = AFTER_E4, inCheck = true)
         assertEquals(
             OnlineAbove(headline = OnlineHeadline.YourMove, lines = listOf(OnlineLine.Check)),
             aboveOf(check, Side.Black)
@@ -220,10 +219,6 @@ class OnlineBoardViewTest {
         assertFalse(viewOf(snapshot().copy(offerDrawAvailable = false), Side.White).offerDrawLive)
         assertFalse(viewOf(mayOffer, Side.White, Connection.Checking).offerDrawLive)
         assertFalse(viewOf(mayOffer, Side.White, promotion = Square.of("e8")).offerDrawLive)
-        assertFalse(
-            checkNotNull(OnlineBoardView.of(state(mayOffer, Side.White), confirming = true))
-                .offerDrawLive
-        )
         assertFalse(viewOf(offered().copy(offerDrawAvailable = true), Side.White).offerDrawLive)
     }
 
@@ -237,7 +232,7 @@ class OnlineBoardViewTest {
         for (seat in Side.entries) {
             assertTrue(viewOf(snapshot(), seat).resignLive)
             assertTrue(viewOf(whiteOfferedDraw(), seat).resignLive)
-            assertTrue(viewOf(whiteOfferedDraw(position = BLACK_TO_MOVE), seat).resignLive)
+            assertTrue(viewOf(whiteOfferedDraw(position = AFTER_E4), seat).resignLive)
             for (waiting in listOf(offered(), automatic, finished(resigned))) {
                 assertFalse("${waiting.state} $seat", viewOf(waiting, seat).resignLive)
             }
@@ -408,7 +403,7 @@ class OnlineBoardViewTest {
     @Test
     fun `the recipient sees the offer and the turn on one caption, and answers on either turn`() {
         val before = whiteOfferedDraw(stake = 4)
-        val after = whiteOfferedDraw(position = BLACK_TO_MOVE, inCheck = true, stake = 4)
+        val after = whiteOfferedDraw(position = AFTER_E4, inCheck = true, stake = 4)
 
         assertEquals(
             OnlineAbove(
@@ -463,38 +458,56 @@ class OnlineBoardViewTest {
                     DrawHint.MoveDeclines
                 )
             ),
-            aboveOf(whiteOfferedDraw(position = BLACK_TO_MOVE, inCheck = true), Side.White)
+            aboveOf(whiteOfferedDraw(position = AFTER_E4, inCheck = true), Side.White)
         )
     }
 
-    /** Until the next move the take is still said, after the draw caption (online-game#C10). */
+    /** One message at a time: a draw message shows instead (online-game#C24). */
     @Test
-    fun `an offer made straight after a take keeps the take's caption on both phones`() {
-        val offered = whiteOfferedDraw(stake = 2).copy(nextDoubler = Side.Black)
-        val lines = { seat: Side ->
-            checkNotNull(
-                OnlineBoardView.of(state(offered, seat).copy(took = Took(Side.Black, 2)))
-            ).above.lines
+    fun `Both continued gives way to an open offer and to a decline, then returns`() {
+        val bothContinued = AutomaticOutcome(
+            2,
+            AutomaticAnswer.Continue,
+            AutomaticAnswer.Continue,
+            AutomaticOutcome.Outcome.BothContinued
+        )
+        val lines = { game: Snapshot, seat: Side ->
+            aboveOf(game.copy(automaticOutcome = bothContinued), seat).lines
         }
 
         assertEquals(
             listOf(
                 OnlineLine.DrawCaption(listOf(OnlineLine.YouOfferedDraw)),
-                DrawHint.StandsUntilAnswer,
-                OnlineLine.Took(Side.Black, 2)
+                DrawHint.StandsUntilAnswer
             ),
-            lines(Side.White)
+            lines(whiteOfferedDraw(stake = 2), Side.White)
         )
         assertEquals(
             listOf(
                 OnlineLine.DrawCaption(
                     listOf(OnlineLine.Turn(OnlineHeadline.ToMove(Side.White)))
                 ),
-                DrawHint.AnswerOrWait,
-                OnlineLine.YouTook(2)
+                DrawHint.AnswerOrWait
             ),
-            lines(Side.Black)
+            lines(whiteOfferedDraw(stake = 2), Side.Black)
         )
+
+        val declined = snapshot(stake = 2).copy(offerDrawAvailable = false)
+        assertEquals(
+            listOf(
+                OnlineLine.DrawCaption(listOf(OnlineLine.DrawDeclined)),
+                DrawHint.OfferAgainNextTurn
+            ),
+            lines(declined.copy(drawDeclined = true), Side.White)
+        )
+        assertEquals(listOf(OnlineLine.BothContinued), lines(declined, Side.Black))
+        // Once the offerer has moved, on both phones.
+        for (seat in Side.entries) {
+            assertEquals(
+                listOf(OnlineLine.BothContinued),
+                lines(snapshot(position = AFTER_E4, stake = 2), seat)
+            )
+        }
     }
 
     /** Play goes on, but the offerer can't double (online-game#C35, C36, C46, C72). */
@@ -502,7 +515,7 @@ class OnlineBoardViewTest {
     fun `under an open draw offer the seat on move plays on, and its offerer can't double`() {
         val onMove = mapOf(
             Side.White to whiteOfferedDraw(),
-            Side.Black to whiteOfferedDraw(position = BLACK_TO_MOVE)
+            Side.Black to whiteOfferedDraw(position = AFTER_E4)
         )
         for ((seat, offered) in onMove) {
             val mover = viewOf(offered, seat)
@@ -525,7 +538,7 @@ class OnlineBoardViewTest {
 
     @Test
     fun `choosing a promotion takes the answer row from the draw offer until it is cancelled`() {
-        val offered = whiteOfferedDraw(position = BLACK_TO_MOVE)
+        val offered = whiteOfferedDraw(position = AFTER_E4)
         val choosing = viewOf(offered, Side.Black, promotion = Square.of("a2"))
 
         assertEquals(OnlineAnswers.CancelPromotion(Square.of("a2")), choosing.answers)
@@ -552,7 +565,7 @@ class OnlineBoardViewTest {
     @Test
     fun `after a decline the offerer sees that under the turn, with Check first`() {
         val beforeMoving = snapshot().copy(drawDeclined = true, offerDrawAvailable = false)
-        val afterMoving = snapshot(position = BLACK_TO_MOVE, inCheck = true)
+        val afterMoving = snapshot(position = AFTER_E4, inCheck = true)
             .copy(drawDeclined = true, offerDrawAvailable = false)
         val nextTurn = snapshot(inCheck = true)
             .copy(drawDeclined = true, offerDrawAvailable = true)
@@ -601,7 +614,7 @@ class OnlineBoardViewTest {
             aboveOf(doubled, Side.Black)
         )
 
-        val taken = snapshot(position = BLACK_TO_MOVE, stake = 2, nextDoubler = Side.White)
+        val taken = snapshot(position = AFTER_E4, stake = 2, nextDoubler = Side.White)
             .copy(drawDeclined = true, offerDrawAvailable = false)
         assertEquals(
             OnlineAbove(
@@ -623,7 +636,7 @@ class OnlineBoardViewTest {
         val automatic = snapshot(
             state = Snapshot.State.AwaitingAutomatic,
             pendingAutomatic = PendingAutomatic("decision", 1, 2, null)
-        )
+        ).copy(drawDeclined = true)
         for (seat in Side.entries) {
             assertEquals(
                 OnlineAbove(
@@ -634,13 +647,6 @@ class OnlineBoardViewTest {
                 aboveOf(automatic, seat)
             )
         }
-    }
-
-    @Test
-    fun `an opponent's open offer shows before your own declined one`() {
-        val offered = whiteOfferedDraw().copy(drawDeclined = true)
-
-        assertEquals(OnlineHeadline.DrawOffered(Side.White), aboveOf(offered, Side.Black).headline)
     }
 
     /** Neither a rejection nor the draw message hides the other (online-game#C38, C52, C55). */
@@ -898,41 +904,29 @@ class OnlineBoardViewTest {
     }
 
     @Test
-    fun `while the resign confirmation is open the game actions, the cube and the board wait`() {
-        val view = checkNotNull(
-            OnlineBoardView.of(state(snapshot(), Side.White), confirming = true)
-        )
+    fun `while a confirmation is open the game actions, the cube and the board wait`() {
+        val view = viewOf(snapshot(), Side.White).whileConfirming()
 
         assertFalse(view.resignLive)
+        assertFalse(view.offerDrawLive)
         assertFalse(view.canMove)
         assertTrue(view.locked)
         assertEquals(CubeState.Held, view.cube.state)
         assertNull(view.answers)
     }
 
+    /** They pause where they are, as the game actions do (online-game#C36). */
     @Test
-    fun `the screen while confirming is the open screen with everything paused`() {
-        val games = listOf(
-            snapshot(),
-            snapshot(position = BLACK_TO_MOVE, stake = 2, nextDoubler = Side.Black),
-            offered(stake = 4),
-            whiteOfferedDraw(position = BLACK_TO_MOVE),
-            finished(GameResult(Side.White, EndReason.Resignation)),
-            snapshot(
-                state = Snapshot.State.AwaitingAutomatic,
-                pendingAutomatic = PendingAutomatic("decision", 2, 4, null)
-            )
-        )
-        for (game in games) {
-            for (seat in Side.entries) {
-                for (connection in listOf(Connection.Current, Connection.Disconnected)) {
-                    val state = state(game, seat, connection)
-                    assertEquals(
-                        OnlineBoardView.of(state, confirming = true),
-                        OnlineBoardView.of(state)?.whileConfirming()
-                    )
-                }
-            }
+    fun `while a confirmation is open the answers to a draw offer stay, paused`() {
+        for (position in listOf(Position.Opening, AFTER_E4)) {
+            val open = viewOf(whiteOfferedDraw(position), Side.Black)
+            assertTrue(open.answersLive)
+
+            val confirming = open.whileConfirming()
+
+            assertEquals(OnlineAnswers.Draw(1), confirming.answers)
+            assertFalse(confirming.answersLive)
+            assertEquals(open.above, confirming.above)
         }
     }
 
@@ -1031,8 +1025,5 @@ class OnlineBoardViewTest {
         /** Between games with no names captured, before either Player's Next game. */
         val NEITHER_READY =
             OnlineLine.Readiness(listOf(PlayerReady(null, false), PlayerReady(null, false)))
-
-        val BLACK_TO_MOVE =
-            positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
     }
 }

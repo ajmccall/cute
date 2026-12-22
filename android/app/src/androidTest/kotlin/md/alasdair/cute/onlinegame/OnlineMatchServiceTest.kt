@@ -259,10 +259,9 @@ class OnlineMatchServiceTest {
 
         on(black)
         awaitStatus(WHITE_OFFERS)
-        awaitCaptions("White to move. Answer now, or wait for your move.")
         play(client, white, "e2", "e4")
-        awaitCaptions("Your move. Or play on: a move or a double declines it.")
-        awaitStatus(WHITE_OFFERED_AND_MOVED)
+        awaitStatus("Your move.")
+        assertReadApart("White offered a draw. Or play on: a move or a double declines it.")
         answer("Decline draw").assertIsEnabled()
 
         on(white)
@@ -328,7 +327,8 @@ class OnlineMatchServiceTest {
         assertEquals(Snapshot.State.Playing, lookup(client, black).game.state)
         tapSquare("g1")
         tapSquare("f3")
-        awaitStatus(YOU_OFFERED_AND_MOVED)
+        awaitStatus("Black to move.")
+        assertReadApart("You offered a draw. If Black moves instead, that declines it.")
 
         act(client, black, "offerDouble")
         awaitStatus("Black doubles to 2.", substring = true)
@@ -340,6 +340,47 @@ class OnlineMatchServiceTest {
         tapSquare("b1")
         tapSquare("c3")
         awaitStatus("Black to move.")
+    }
+
+    /** The take gives way to the offer, and doesn't come back after a decline (C10, C55). */
+    @Test
+    fun anOfferStraightAfterATakeEndsTheTakesMessage() = drawMatch(38) {
+        on(white)
+        awaitStatus("Your move.")
+        act(client, white, "offerDouble")
+        awaitStatus("Waiting for Black. You doubled to 2.")
+        act(client, black, "take")
+        awaitStatus("Your move. Black took 2.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED)
+        act(client, black, "declineDraw")
+        awaitStatus("Your move. Draw declined. You can offer again on your next turn.")
+    }
+
+    /** "Both continued" gives way to an offer and a decline on both phones, then returns (C24). */
+    @Test
+    fun anOfferAfterBothContinueReplacesThatWhileADrawMessageShows() = drawMatch(40) {
+        playMoves("$BEFORE_AUTOMATIC c1g5")
+        for (player in listOf(white, black)) {
+            on(player)
+            tapAnswer("Continue")
+        }
+        awaitStatus("Your move. Both continued.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED.replace("Black", "White"))
+
+        on(white)
+        awaitStatus(
+            WHITE_OFFERS.replace("White", "Black").replace("half a point", "1 point")
+        )
+        tapAnswer("Decline draw")
+        awaitStatus("Black to move. Both continued.")
+
+        on(black)
+        awaitStatus("Your move. Draw declined. You can offer again on your next turn.")
+        tapSquare("a7")
+        tapSquare("a6")
+        awaitStatus("White to move. Both continued.")
     }
 
     @Test
@@ -420,7 +461,6 @@ class OnlineMatchServiceTest {
         play(client, white, "f1", "b5")
         on(black)
         awaitStatus(WHITE_OFFERED_AND_MOVED.replace("Your move.", "Your move. Check."))
-        awaitCaptions("Your move. Check. Or play on: a move or a double declines it.")
         tapSquare("c7")
         tapSquare("c6")
         awaitStatus("White to move.")
@@ -446,7 +486,8 @@ class OnlineMatchServiceTest {
         awaitStatus("Promote pawn. Choosing a piece declines the draw.")
         rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
         tapAnswer("Cancel: keep the pawn on b2")
-        awaitStatus(WHITE_OFFERED_AND_MOVED)
+        awaitStatus("Your move.")
+        assertReadApart("White offered a draw. Or play on: a move or a double declines it.")
         answer("Accept draw").assertIsEnabled()
 
         tapSquare("b2")
@@ -596,7 +637,7 @@ class OnlineMatchServiceTest {
             tapSquare("e4")
             await("Retry")
             tapAnswer("Retry")
-            awaitStatus(YOU_OFFERED_AND_MOVED)
+            awaitStatus("Black to move.")
             transport.assertRetriedExactly()
             val moved = lookup(client, white).game
             assertEquals(offered.revision + 1, moved.revision)
@@ -705,22 +746,6 @@ class OnlineMatchServiceTest {
     }
 
     private companion object {
-        /** What Black's phone says to answer White's offer, at a stake of one. */
-        const val WHITE_OFFERS = "White offered a draw. White to move. " +
-            "Accept draw: half a point each. Decline draw: play on. " +
-            "A move or a double also declines it."
-
-        /** The same once White has moved. */
-        const val WHITE_OFFERED_AND_MOVED = "White offered a draw. Your move. " +
-            "Accept draw: half a point each. Decline draw: play on. " +
-            "A move or a double also declines it."
-
-        /** What White's phone says of its own open offer, before it moves and after. */
-        const val YOU_OFFERED =
-            "Your move. You offered a draw. It stands until Black answers or moves."
-        const val YOU_OFFERED_AND_MOVED =
-            "Black to move. You offered a draw. If Black moves instead, that declines it."
-
         /** Moves after which White's bishop to g5 triggers the Opening milestone. */
         const val BEFORE_AUTOMATIC =
             "g1f3 g8f6 b1c3 b8c6 e2e4 e7e5 f1c4 d7d6 d2d3 h7h6"
@@ -830,11 +855,9 @@ class OnlineMatchServiceTest {
         ).assertExists()
     }
 
-    /** Waits for the captions under a draw offer to answer to read [spoken]. */
-    private fun awaitCaptions(spoken: String) = rule.waitUntil(15_000) {
-        rule.onAllNodes(hasTestTag("status-captions") and hasContentDescription(spoken))
-            .fetchSemanticsNodes().isNotEmpty()
-    }
+    /** The line under an open draw offer, read apart from the heading, says [spoken]. */
+    private fun assertReadApart(spoken: String) =
+        rule.onNodeWithTag("status-apart").assertContentDescriptionEquals(spoken)
 
     /** Nothing on this phone says a draw offer or a declined one. */
     private fun assertNoDrawSaid() {
