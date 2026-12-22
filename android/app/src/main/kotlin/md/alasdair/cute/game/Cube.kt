@@ -30,8 +30,8 @@ import md.alasdair.cute.ui.theme.CuteTheme
  * The doubling cube as drawn (design: Cube): a square of [size] filled with its [stake]'s heat,
  * the stake as its numeral, and six ticks that fill one per double, so the stake reads without
  * colour. Its [state] reads without colour too: held is flat, live stands on a raised ink edge,
- * offered has a dashed border inside a paper halo, raised to answer and flat while its offerer is
- * waiting, and an automatic double adds a second ring.
+ * offered has a dashed border inside a paper halo, raised while this phone can answer it and flat
+ * while it can't, and an automatic double adds a second ring.
  * It draws no semantics: the caller names it.
  */
 @Composable
