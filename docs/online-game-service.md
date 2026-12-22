@@ -43,7 +43,7 @@ Every route that returns a board uses the same seat-specific `game` shape. `game
 | `result` | `null`, or `{ "winner": <colour or null for a draw>, "reason": <reason>, "awardHalfPoints": { "white": <integer>, "black": <integer> } }`. Reasons are `checkmate`, `stalemate`, `insufficientMaterial`, `resignation`, `doubleDeclined`, `opponentStopped`, `bothStopped`, and `agreedDraw`. One half-point unit is ½ point. This is the game award, not the match score. An unfinished game has no result even if the match was conceded. |
 | `legalMoves` | Array of `{ "from": "e2", "to": "e4" }` or `{ "from": "a7", "to": "a8", "promotion": "queen" }`. Only list moves for the requesting seat when it has the turn in `playing`, with or without an open draw offer; otherwise `[]`. Promotion options are separate moves. |
 | `offerDrawAvailable` | Boolean for the requesting seat: `true` only in `playing` on that seat’s turn, with no draw offer open from either seat and none made yet this turn. |
-| `drawDeclined` | Boolean for the requesting seat: `true` when its own latest draw offer was declined, by an answer, a move or a double, until it next moves or offers again. An automatic decision, the end of the game or `leaveMatch` makes it `false`. |
+| `drawDeclined` | Boolean for the requesting seat: `true` when its own latest draw offer was declined, by an answer, a move or a double, until it next moves or either seat makes a new offer. An automatic decision, the end of the game or `leaveMatch` also makes it `false`. |
 | `pendingAutomatic` | The live automatic decision while `awaitingAutomatic`, otherwise `null`: `{ "decisionId", "currentStake", "proposedStake", "yourAnswer" }`. `yourAnswer` is the requesting seat's committed answer, never the opponent's. |
 | `automaticOutcome` | Latest resolved automatic decision, or `null`: `{ "decisionId", "currentStake", "proposedStake", "choices": { "white", "black" }, "outcome" }`, where outcome is `bothContinued`, `whiteContinued`, `blackContinued` or `bothStopped`. |
 | `names` | `{ "white": <string or null>, "black": <string or null> }`, the names captured when each occupied Seat was taken. An open Seat is `null`; a waiting snapshot exposes only the requesting Player's already occupied Seat and never reveals a prospective opponent. A rename does not change captured names, and names follow their Players when the colours swap. |
@@ -139,7 +139,7 @@ The stored game keeps four things about draws:
 
 - `pendingDraw`, with a fresh `offerId` for each offer;
 - whether the seat on move has offered this turn, reset by every completed move;
-- `drawDeclined` for each seat. Both can be true at once: a Player whose offer was declined after they moved can then decline the opponent’s offer before moving again;
+- `drawDeclined` for each seat. A new offer clears both, so at most one is true, and neither while an offer is open;
 - `drawDeclinedAt`, the revision committed by the latest `declineDraw`. It is never sent.
 
 `acceptDraw` and `declineDraw` are matched by `offerId` instead of `expectedRevision`, as `answerAutomatic` is by `decisionId`. An answer sent before the offerer moved still counts, and one to a closed offer gets `409 staleRevision` and cannot reach a later offer. The action receipt includes the `offerId`.

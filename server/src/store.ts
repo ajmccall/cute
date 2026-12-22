@@ -28,7 +28,7 @@ export type State = {
   // Play goes on while a draw offer is open. An answer names offerId, not a revision.
   pendingDraw: { offerId: string; offerer: Color; responder: Color } | null;
   drawOfferUsed: boolean;
-  // Whose own draw offer was declined, until that seat next moves. Both can be true at once.
+  // Whose own draw offer was declined, until that seat next moves or either seat makes a new offer. Never both.
   drawDeclined: Record<Color, boolean>;
   // The revision a declineDraw answer committed: a move sent just before it is not out of date.
   drawDeclinedAt: number | null;

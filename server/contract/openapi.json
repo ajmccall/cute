@@ -975,7 +975,7 @@
           },
           "drawDeclined": {
             "type": "boolean",
-            "description": "True only for the Player whose own latest draw offer was declined, by an answer, a move or a double, until that Player next moves or offers again. It stays true through a double and a take. An automatic decision, the end of the game or leaveMatch makes it false. Always false for the Player who declined, unless an offer of their own was also declined."
+            "description": "True only for the Player whose own latest draw offer was declined, by an answer, a move or a double, until that Player next moves or either Player makes a new offer. It stays true through a double and a take. An automatic decision, the end of the game or leaveMatch also makes it false. Always false for the Player who declined, and for both Players while a draw offer is open."
           },
           "pendingAutomatic": {
             "description": "The live automatic decision while state is awaitingAutomatic, otherwise null. yourAnswer is the requesting seat’s committed answer, never the opponent’s.",

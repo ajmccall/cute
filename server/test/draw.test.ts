@@ -200,20 +200,29 @@ test('Decline draw after the offerer\u2019s move, even from the older view, keep
   } finally { await close(m); }
 });
 
-test('both Players can have a declined offer at once, and offering again replaces the offerer\u2019s own message', async () => {
+test('a new draw offer by either Player ends an earlier declined message for both', async () => {
   const m = await provision();
   try {
     const first = await act(m, 'ada', { kind: 'offerDraw' });
     await act(m, 'ada', moveBody('e2e4'));
     await act(m, 'grace', answerBody('declineDraw', first.game));
+    assert.equal((await read(m, 'ada')).drawDeclined, true);
+
     const second = await act(m, 'grace', { kind: 'offerDraw' });
-    await act(m, 'ada', answerBody('declineDraw', second.game));
-    assert.equal((await read(m, 'ada')).drawDeclined, true);
-    assert.equal((await read(m, 'grace')).drawDeclined, true);
+    assert.equal(second.game.drawDeclined, false);
+    assert.equal((await read(m, 'ada')).drawDeclined, false, 'the opponent\u2019s offer replaces the message');
+    const declined = await act(m, 'ada', answerBody('declineDraw', second.game));
+    assert.equal(declined.game.drawDeclined, false, 'the earlier message does not come back');
+    assert.equal((await read(m, 'grace')).drawDeclined, true, 'only the latest offer\u2019s own offerer is told');
+
     await act(m, 'grace', moveBody('e7e5'));
+    const third = await act(m, 'ada', { kind: 'offerDraw' });
+    await act(m, 'ada', moveBody('g1f3'));
+    await act(m, 'grace', moveBody('b8c6'));
     assert.equal((await read(m, 'ada')).drawDeclined, true);
-    assert.equal((await read(m, 'grace')).drawDeclined, false);
-    assert.equal((await act(m, 'ada', { kind: 'offerDraw' })).game.drawDeclined, false, 'the open offer is the news now');
+    const again = await act(m, 'ada', { kind: 'offerDraw' });
+    assert.notEqual(again.game.pendingDraw.offerId, third.game.pendingDraw.offerId);
+    assert.equal(again.game.drawDeclined, false, 'so does the offerer\u2019s own new offer');
   } finally { await close(m); }
 });
 
@@ -556,14 +565,15 @@ test('offers and answers in one match leave another match untouched', async () =
 });
 
 test('racing draw actions settle on one outcome without repeating a move, offer or award', async () => {
-  const race = async (first: (m: DrawMatch, view: any) => ReturnType<typeof submit>, second: (m: DrawMatch, view: any) => ReturnType<typeof submit>, check: (m: DrawMatch, view: any, statuses: number[]) => Promise<void>) => {
+  const race = async (first: (m: DrawMatch, view: any) => ReturnType<typeof submit>, second: (m: DrawMatch, view: any) => ReturnType<typeof submit>, check: (m: DrawMatch, view: any, statuses: number[], firstSentFirst: boolean) => Promise<void>) => {
     for (const order of [[first, second], [second, first]]) {
       const m = await provision();
       try {
         const view = (await act(m, 'ada', { kind: 'offerDraw' })).game;
         const replies = await Promise.all(order.map(send => send(m, view)));
         const statuses = replies.map(({ reply }) => reply.statusCode);
-        await check(m, view, order[0] === first ? statuses : statuses.reverse());
+        const firstSentFirst = order[0] === first;
+        await check(m, view, firstSentFirst ? statuses : statuses.reverse(), firstSentFirst);
       } finally { await close(m); }
     }
   };
@@ -579,12 +589,11 @@ test('racing draw actions settle on one outcome without repeating a move, offer 
     assert.equal(final.fen, moved);
     assert.equal(final.pendingDraw, null);
   });
-  await race(move, accept, async (m, view, statuses) => {
-    assert.equal(statuses[1], 200, 'the accept always counts');
+  await race(move, accept, async (m, view, statuses, moveFirst) => {
+    assert.deepEqual(statuses, [moveFirst ? 200 : 409, 200], 'the accept always counts, and so does a move that goes first');
     const final = await read(m, 'ada');
     assert.equal(final.state, 'betweenGames');
-    assert.equal(final.fen, statuses[0] === 200 ? moved : view.fen);
-    if (statuses[0] !== 200) assert.equal(statuses[0], 409);
+    assert.equal(final.fen, moveFirst ? moved : view.fen);
     assert.deepEqual(final.match.scoreHalfPoints, { white: 1, black: 1 });
   });
   await race(accept, accept, async (m, _view, statuses) => {
