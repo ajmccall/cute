@@ -35,6 +35,19 @@ final class OnlineOutsideGameUITests: XCTestCase {
         attach("home-C12-waiting-back-named-Online-play")
         OutsideGame(waiting).back.tap()
         XCTAssertTrue(waiting.buttons["Resume online match"].waitForExistence(timeout: 10))
+
+        let board = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing")])])
+        board.buttons["Resume online match"].tap()
+        XCTAssertTrue(board.buttons["square-e2"].waitForExistence(timeout: 10))
+        XCTAssertTrue(OutsideGame(board).back.wait(for: \.frame.height, toEqual: 44, timeout: 10), "the bar has settled")
+        try expectBackNamedOnlinePlay(board)
+        let title = board.navigationBars.staticTexts["matchTitle"], chip = board.descendants(matching: .any)["connectionChip"]
+        XCTAssertEqual(title.label, "Match to 15 points", "the widest title")
+        XCTAssertLessThan(OutsideGame(board).back.frame.maxX, title.frame.minX, "the title is clear of Back")
+        XCTAssertLessThan(title.frame.maxX, chip.frame.minX, "and of the connection chip")
+        attach("home-C12-board-back-named-Online-play")
+        OutsideGame(board).back.tap()
+        XCTAssertTrue(board.buttons["Resume online match"].waitForExistence(timeout: 10))
     }
 
     @MainActor private func expectBackNamedOnlinePlay(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
