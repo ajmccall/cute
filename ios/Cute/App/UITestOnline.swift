@@ -99,8 +99,9 @@ extension UITestHarness {
                 || environment[Self.lookupFailKey] == "1" || environment[Self.lookupFailOnceKey] == "1"
         }
 
-        func makeStore() -> any OnlinePlayerStore {
-            let store = KeychainOnlinePlayerStore(account: environment[Self.accountKey] ?? "online-playtest")
+        func makeStore() -> OnlinePlayerStore {
+            let record = KeychainOnlinePlayerRecord(account: environment[Self.accountKey] ?? "online-playtest")
+            let store = OnlinePlayerStore(storage: record)
             if let endpoint, (try? store.signIn()) == nil {
                 if let token = environment[Self.servicePlayerTokenKey], let name = environment[Self.servicePlayerNameKey] {
                     try? store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: token, playerKey: name, name: name))
@@ -110,7 +111,7 @@ extension UITestHarness {
                                                        name: environment[Self.seedNameKey] ?? "Ada"))
                 }
             }
-            return environment[Self.joinSaveFailKey] == "1" ? OnlineUIJoinSaveFailingStore(wrapped: store) : store
+            return environment[Self.joinSaveFailKey] == "1" ? OnlinePlayerStore(storage: OnlineUIJoinSaveFailingRecord(wrapped: record)) : store
         }
 
         func makeTransport() -> any OnlineTransport {
@@ -438,32 +439,15 @@ final class OnlineUITestTransport: OnlineTransport {
     }
 }
 
-/// The phone's own record, except that a Pending join cannot be saved.
-private struct OnlineUIJoinSaveFailingStore: OnlinePlayerStore {
-    let wrapped: KeychainOnlinePlayerStore
+/// The phone's own record, except that a new Pending join cannot be saved.
+private struct OnlineUIJoinSaveFailingRecord: OnlinePlayerRecordStorage {
+    let wrapped: KeychainOnlinePlayerRecord
     private struct Failure: Error {}
 
-    func savePendingJoin(_ join: OnlinePendingJoin) throws { throw Failure() }
-    func signIn() throws -> OnlineSignIn? { try wrapped.signIn() }
-    func saveSignIn(_ signIn: OnlineSignIn) throws { try wrapped.saveSignIn(signIn) }
-    func updateName(_ name: String, for playerKey: String) throws { try wrapped.updateName(name, for: playerKey) }
-    func clearSignIn() throws { try wrapped.clearSignIn() }
-    func pendingJoin(for playerKey: String) throws -> OnlinePendingJoin? { try wrapped.pendingJoin(for: playerKey) }
-    func clearPendingJoin(for playerKey: String, joinID: String) throws { try wrapped.clearPendingJoin(for: playerKey, joinID: joinID) }
-    func pendingAction(for playerKey: String, matchID: String) throws -> OnlineAction? { try wrapped.pendingAction(for: playerKey, matchID: matchID) }
-    func savePendingAction(_ action: OnlineAction, for playerKey: String, matchID: String) throws {
-        try wrapped.savePendingAction(action, for: playerKey, matchID: matchID)
-    }
-    func clearPendingAction(for playerKey: String, matchID: String, actionID: String) throws { try wrapped.clearPendingAction(for: playerKey, matchID: matchID, actionID: actionID) }
-    func pendingCancellation(for playerKey: String, matchID: String) throws -> String? { try wrapped.pendingCancellation(for: playerKey, matchID: matchID) }
-    func savePendingCancellation(_ id: String, for playerKey: String, matchID: String) throws {
-        try wrapped.savePendingCancellation(id, for: playerKey, matchID: matchID)
-    }
-    func clearPendingCancellation(for playerKey: String, matchID: String) throws {
-        try wrapped.clearPendingCancellation(for: playerKey, matchID: matchID)
-    }
-    func clearPendingGameRequests(for playerKey: String) throws {
-        try wrapped.clearPendingGameRequests(for: playerKey)
+    func read() throws -> OnlinePlayerRecord? { try wrapped.read() }
+    func write(_ record: OnlinePlayerRecord) throws {
+        if let join = record.pendingJoin, try join != read()?.pendingJoin { throw Failure() }
+        try wrapped.write(record)
     }
 }
 #endif

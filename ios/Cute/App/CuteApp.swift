@@ -30,7 +30,7 @@ struct CuteApp: App {
             google: harness.makeGoogleSignIn()))
         #else
         _online = State(initialValue: OnlineAccess(
-            store: KeychainOnlinePlayerStore(),
+            store: OnlinePlayerStore(storage: KeychainOnlinePlayerRecord()),
             transport: URLSessionOnlineTransport(),
             address: ConfiguredOnlineServerAddress(),
             google: SystemGoogleSignInProvider()))

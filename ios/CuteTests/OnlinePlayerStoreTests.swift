@@ -10,11 +10,12 @@ import Testing
 
     @Test func signInSurvivesReopeningAndSignOutClearsOnlyTheSignIn() throws {
         let account = uniqueAccount()
-        let store = KeychainOnlinePlayerStore(account: account)
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: account)
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         let signIn = OnlineSignIn(endpoint: endpoint, playerToken: "player-token", playerKey: "google-sub", name: "Ada")
         try store.saveSignIn(signIn)
-        let reopened = KeychainOnlinePlayerStore(account: account)
+        let reopened = OnlinePlayerStore(storage: KeychainOnlinePlayerRecord(account: account))
         #expect(try reopened.signIn() == signIn)
         try reopened.updateName("Ada Lovelace", for: "google-sub")
         #expect(try reopened.signIn()?.name == "Ada Lovelace")
@@ -27,12 +28,13 @@ import Testing
 
     @Test func aFirstTimeNameSuggestionSurvivesReopeningAndClearsOnceTheNameIsSaved() throws {
         let account = uniqueAccount()
-        let store = KeychainOnlinePlayerStore(account: account)
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: account)
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         let unnamed = OnlineSignIn(endpoint: endpoint, playerToken: "player-token", playerKey: "google-sub",
                                    name: nil, suggestedName: "Ada")
         try store.saveSignIn(unnamed)
-        #expect(try KeychainOnlinePlayerStore(account: account).signIn() == unnamed)
+        #expect(try OnlinePlayerStore(storage: KeychainOnlinePlayerRecord(account: account)).signIn() == unnamed)
         #expect(try store.signIn()?.suggestedName == "Ada")
         try store.updateName("Ada", for: "google-sub")
         let confirmed = try #require(try store.signIn())
@@ -41,8 +43,9 @@ import Testing
     }
 
     @Test func aDifferentPlayersSignInClearsTheOldPlayersPendingRequests() throws {
-        let store = KeychainOnlinePlayerStore(account: uniqueAccount())
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         let ada = OnlineSignIn(endpoint: endpoint, playerToken: "ada-token", playerKey: "ada-sub", name: "Ada")
         try store.saveSignIn(ada)
         try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: UUID().uuidString, target: .one))
@@ -62,8 +65,9 @@ import Testing
     }
 
     @Test func theSamePlayersNewestSignInKeepsTheirPendingJoin() throws {
-        let store = KeychainOnlinePlayerStore(account: uniqueAccount())
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "old-token", playerKey: "ada-sub", name: "Ada"))
         let join = OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: UUID().uuidString, target: .one)
         try store.savePendingJoin(join)
@@ -73,8 +77,9 @@ import Testing
     }
 
     @Test func pendingJoinIsSavedOnceAndClearedOnlyByItsOwnID() throws {
-        let store = KeychainOnlinePlayerStore(account: uniqueAccount())
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
         let join = OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1", target: .three)
         try store.savePendingJoin(join)
@@ -87,8 +92,9 @@ import Testing
     }
 
     @Test func pendingJoinCannotBeSavedWithoutThatPlayersSignIn() throws {
-        let store = KeychainOnlinePlayerStore(account: uniqueAccount())
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         #expect(throws: (any Error).self) {
             try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1", target: .three))
         }
@@ -96,8 +102,9 @@ import Testing
     }
 
     @Test func pendingActionAndCancellationAreScopedToPlayerAndMatch() throws {
-        let store = KeychainOnlinePlayerStore(account: uniqueAccount())
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
         let action = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 3, kind: "move", from: "e2", to: "e4", promotion: nil)
         try store.savePendingAction(action, for: "ada-sub", matchID: "match-1")
@@ -121,8 +128,9 @@ import Testing
     }
 
     @Test func aNewMatchsRequestReplacesTheOldMatchsPendingRequest() throws {
-        let store = KeychainOnlinePlayerStore(account: uniqueAccount())
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
         let oldAction = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil)
         try store.savePendingAction(oldAction, for: "ada-sub", matchID: "match-1")
@@ -139,9 +147,58 @@ import Testing
         #expect(try store.pendingAction(for: "ada-sub", matchID: "match-3") == nil)
     }
 
+    @Test func anActionAndACancellationForOneMatchAreNeverBothSaved() throws {
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
+        try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
+        let action = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil)
+        try store.savePendingAction(action, for: "ada-sub", matchID: "match-1")
+        #expect(throws: (any Error).self) { try store.savePendingCancellation("cancel-1", for: "ada-sub", matchID: "match-1") }
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1") == action)
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "match-1") == nil)
+
+        try store.clearPendingGameRequests(for: "ada-sub")
+        try store.savePendingCancellation("cancel-1", for: "ada-sub", matchID: "match-1")
+        #expect(throws: (any Error).self) { try store.savePendingAction(action, for: "ada-sub", matchID: "match-1") }
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "match-1") == "cancel-1")
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1") == nil)
+    }
+
+    /// The JSON is what the app saved before the rules and the Keychain were separated (#250).
+    @Test func aRecordSavedByAnEarlierBuildStillLoads() throws {
+        let withAction = #"""
+        {"signIn": {"playerKey": "ada-sub", "endpoint": "https://example.test:8443", "name": "Ada", "playerToken": "player-token"},
+         "pendingJoin": {"playerKey": "ada-sub", "endpoint": "https://example.test:8443", "target": 7, "joinID": "join-1"},
+         "pendingAction": {"playerKey": "ada-sub", "action": {"to": "e8", "gameId": "game-1", "from": "e7", "promotion": "queen", "kind": "move", "actionId": "action-1", "expectedRevision": 3}, "matchID": "match-1"}}
+        """#
+        let withCancellation = #"""
+        {"signIn": {"suggestedName": "Ada", "playerKey": "ada-sub", "endpoint": "https://example.test:8443", "playerToken": "player-token"},
+         "pendingJoin": {"joinID": "join-1", "playerKey": "ada-sub", "endpoint": "https://example.test:8443", "target": 7},
+         "pendingCancellation": {"matchID": "match-1", "cancelID": "cancel-1", "playerKey": "ada-sub"}}
+        """#
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
+        let address = try #require(URL(string: "https://example.test:8443"))
+        let join = OnlinePendingJoin(playerKey: "ada-sub", endpoint: address, joinID: "join-1", target: .seven)
+
+        try record.write(JSONDecoder().decode(OnlinePlayerRecord.self, from: Data(withAction.utf8)))
+        #expect(try store.signIn() == OnlineSignIn(endpoint: address, playerToken: "player-token", playerKey: "ada-sub", name: "Ada"))
+        #expect(try store.pendingJoin(for: "ada-sub") == join)
+        #expect(try store.pendingAction(for: "ada-sub", matchID: "match-1") == OnlineAction(
+            actionId: "action-1", gameId: "game-1", expectedRevision: 3, kind: "move", from: "e7", to: "e8", promotion: "queen"))
+
+        try record.write(JSONDecoder().decode(OnlinePlayerRecord.self, from: Data(withCancellation.utf8)))
+        #expect(try store.signIn() == OnlineSignIn(endpoint: address, playerToken: "player-token", playerKey: "ada-sub", name: nil, suggestedName: "Ada"))
+        #expect(try store.pendingJoin(for: "ada-sub") == join)
+        #expect(try store.pendingCancellation(for: "ada-sub", matchID: "match-1") == "cancel-1")
+    }
+
     @Test func clearingGameRequestsLeavesAnotherPlayersRequestAlone() throws {
-        let store = KeychainOnlinePlayerStore(account: uniqueAccount())
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
         try store.savePendingJoin(OnlinePendingJoin(playerKey: "ada-sub", endpoint: endpoint, joinID: "join-1", target: .three))
         try store.savePendingAction(OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 1, kind: "resign", from: nil, to: nil, promotion: nil), for: "ada-sub", matchID: "match-1")
@@ -151,8 +208,9 @@ import Testing
     }
 
     @Test func scopedPendingStoreKeepsAMatchsRequestsUnderItsOwnPlayer() throws {
-        let store = KeychainOnlinePlayerStore(account: uniqueAccount())
-        defer { try? store.removeForTesting() }
+        let record = KeychainOnlinePlayerRecord(account: uniqueAccount())
+        let store = OnlinePlayerStore(storage: record)
+        defer { try? record.removeForTesting() }
         try store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: "token", playerKey: "ada-sub", name: "Ada"))
         let scoped = store.pendingStore(playerKey: "ada-sub", matchID: "match-1")
         let action = OnlineAction(actionId: UUID().uuidString, gameId: "game-1", expectedRevision: 0, kind: "resign", from: nil, to: nil, promotion: nil)
