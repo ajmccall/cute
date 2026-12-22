@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -132,14 +133,15 @@ internal fun rememberOnlineClockState(
 
 /**
  * [side]'s Clock on their strip (design: Clock), as [state] counts it down. Yours also tells
- * screen readers that it has reached 1:00 (`lowTime`). [large] is its size at the largest text
- * sizes, on the strip's second line.
+ * screen readers that it has reached 1:00 (`lowTime`), and the band's [newLine] when that alone
+ * is new. [large] is its size at the largest text sizes, on the strip's second line.
  */
 @Composable
 internal fun OnlineClock(
     state: OnlineClockState,
     side: Side,
     look: ClockLook,
+    newLine: String?,
     large: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -153,7 +155,10 @@ internal fun OnlineClock(
             modifier = Modifier.testTag("clock-${side.name}")
         )
         if (side == state.seat) {
-            Notice(stringResource(R.string.clock_low_time).takeIf { state.reachedLowTime })
+            Column {
+                Notice(stringResource(R.string.clock_low_time).takeIf { state.reachedLowTime })
+                Notice(newLine)
+            }
         }
     }
 }

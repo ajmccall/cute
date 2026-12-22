@@ -124,6 +124,12 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     // as the board pauses until the service decides (online-game#C69).
     val clocks = rememberOnlineClockState(game.clocks, seat, game.id)
     val ranOut = clocks.ranOut
+    // Zero reached offline changes the band's last line alone, so that alone is announced
+    // (online-game#C38).
+    val offline = state.connection == Connection.Disconnected
+    val ranOutBefore = remember(game.id, offline) { ranOut }
+    val newLine = stringResource(R.string.online_offline_zero)
+        .takeIf { offline && ranOut && !ranOutBefore }
     val choosing = listOf(game.id, position, game.state, current, ranOut)
     var selection by remember(choosing) { mutableStateOf<Square?>(null) }
     var promotion by remember(choosing) { mutableStateOf<List<Move>>(emptyList()) }
@@ -195,7 +201,8 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
             prompt,
             // A draw offer leaves focus on the board, as play goes on.
             promptOf = view.above.takeIf { turnBesideOffer == null },
-            templates = onlineAboveTemplates(seat, game.names)
+            templates = onlineAboveTemplates(seat, game.names),
+            quiet = newLine != null
         ),
         below = GameBandBelow(
             template = { OnlineBandBelowTemplate() },
@@ -235,6 +242,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                         clocks,
                         side,
                         if (yours) view.yourClock else view.opponentClock,
+                        newLine,
                         large = twoLines
                     )
                 }

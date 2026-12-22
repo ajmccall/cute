@@ -196,6 +196,41 @@ class OnlineClockTest {
         board.awaitStatus("$OFFLINE $RESULT_LATER")
     }
 
+    /** The status is announced once: at zero its last line alone is new (online-game#C38). */
+    @Test
+    fun c38_c67_atZeroOffline_onlyTheNewLineIsAnnounced() {
+        connectScreenReader()
+        val yours = yourMove().withClocks(whiteRunning(left = 3.seconds))
+        launch(yours)
+        rule.turnOnScreenReader()
+
+        assertEquals(
+            listOf("$OFFLINE Your clock is still running."),
+            announcedDuring { show(yours.copy(connection = Connection.Disconnected)) }
+        )
+        assertEquals(emptyList<String>(), announcedDuring { pass(2.seconds) })
+        assertEquals(listOf(RESULT_LATER), announcedDuring { pass(1.seconds) })
+        assertTrue("read whole on focus", "$OFFLINE $RESULT_LATER" in wordsOnScreen())
+
+        // Their Clock has no line until then.
+        val theirs = theirMove().withClocks(blackRunning(left = 3.seconds))
+            .let { it.copy(game = it.game?.copy(id = "next-game")) }
+        show(theirs)
+        assertEquals(
+            listOf(OFFLINE),
+            announcedDuring { show(theirs.copy(connection = Connection.Disconnected)) }
+        )
+        assertEquals(listOf(RESULT_LATER), announcedDuring { pass(3.seconds) })
+        assertTrue("read whole on focus", "$OFFLINE $RESULT_LATER" in wordsOnScreen())
+
+        // Going offline at zero, the line is part of the status.
+        show(theirs)
+        assertEquals(
+            listOf("$OFFLINE $RESULT_LATER"),
+            announcedDuring { show(theirs.copy(connection = Connection.Disconnected)) }
+        )
+    }
+
     /** Your captures give way to Not confirmed only while both can't fit (online-game#C38). */
     @Test
     fun c38_notConfirmedSitsLeftOfYourClock_andCapturesThatDontFitBesideItHide() {
