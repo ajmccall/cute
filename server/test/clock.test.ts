@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join as pathJoin } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createServer } from '../src/server.js';
-import type { Color, Target } from '../src/store.js';
+import type { Color, Target } from '../src/match.js';
 import { createTestGoogle } from '../test-support/google.js';
 import { auth, playableGame } from '../test-support/players.js';
 

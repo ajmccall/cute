@@ -227,3 +227,16 @@ test('concurrent reads, discarded reply, retry and restart preserve readiness; p
     ...row, gameId: next.id, white: row.black, black: row.white, status: 'whiteToMove',
   }]);
 });
+
+test('a Match whose running Clock is spent keeps its last status here until one of its Players\u2019 phones asks, and then stays finished', async t => {
+  const s = await service(t);
+  const { white, black, game } = await s.pair();
+  const opened = await s.act(white, game, 'move', { from: 'e2', to: 'e4' });
+  await s.act(black, opened, 'move', { from: 'e7', to: 'e5' });
+  s.advance(600_000);
+  assert.equal((await s.openMatches())[0].status, 'whiteToMove', 'reading the list commits nothing');
+  assert.equal((await s.play('me/game', black)).game.result.reason, 'outOfTime');
+  const [match] = await s.openMatches();
+  assert.equal(match.status, 'betweenGames');
+  assert.deepEqual([match.white.points, match.black.points], [0, 1]);
+});

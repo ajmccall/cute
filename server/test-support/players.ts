@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { TestGoogle } from './google.js';
-import type { Color, Target } from '../src/store.js';
+import type { Color, Target } from '../src/match.js';
 
 export type SignedIn = { token: string; sub: string; name: string | null; suggestedName: string | null; game: any };
 
