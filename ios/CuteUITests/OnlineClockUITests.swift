@@ -151,7 +151,7 @@ final class OnlineClockUITests: XCTestCase {
         try board.launchOnline(Self.game(Self.afterNf3, white: 365, black: 523, running: "black"))
         board.expectStatus("Your move.")
         let screen = StackedScreen(board)
-        screen.expectBoardOnTheFirstScreen()
+        screen.expectBoardOnTheFirstScreen(onlineAtTheLargestText: true)
         board.attachScreenshot(named: "7.1-your-move", to: self)
         let place = board.boardFrame, size = board.clock("white").frame.size
         try board.auditAccessibility()
@@ -184,6 +184,43 @@ final class OnlineClockUITests: XCTestCase {
         expectWhole("Not confirmed")
     }
 
+    /// The numbers keep growing with the text at every accessibility size (iOS rule 5.1), however crowded the strip is, and
+    /// neither they nor the first captures move the board or a Clock (local-game#C30).
+    @MainActor func testACrowdedStripsNumbersGrowWithTheTextAndMoveNothing() throws {
+        // White is a queen and a rook up.
+        let ahead = "3r2k1/pp2bppp/2p2n2/8/2BP4/2P2N2/PP1N2PP/R2QR1K1 b - - 3 15"
+        for (name, size) in [("AX1", "M"), ("AX2", "L"), ("AX3", "XL"), ("AX4", "XXL"), ("AX5", "XXXL")] {
+            let board = BoardRobot()
+            board.app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibility\(size)"]
+            try board.launchOnline(Self.game(Self.afterNf3, white: 600, black: 523, running: "black"))
+            board.expectStatus("Your move.")
+            StackedScreen(board).scrollToTop()
+            let place = board.boardFrame, clocks = ["white", "black"].map { board.clock($0).frame }
+            let lead = board.app.staticTexts["advantage"]
+
+            // First alone on its strip, then beside a total and a half and 11 captured pieces.
+            try board.launchOnline(Self.game(ahead, white: 600, black: 523, running: "black"))
+            board.expectStatus("Your move.")
+            StackedScreen(board).scrollToTop()
+            let whole = lead.frame.size
+            var crowded = try Self.game(ahead, white: 600, black: 523, running: "black", ["captures": [
+                "white": ["pawn", "pawn", "pawn", "pawn", "pawn", "knight", "knight", "bishop", "bishop", "rook", "queen"],
+                "black": ["pawn", "pawn", "bishop"]]])
+            var match = try XCTUnwrap(crowded["match"] as? [String: Any])
+            match["scoreHalfPoints"] = ["white": 29, "black": 27]
+            crowded["match"] = match
+            try board.launchOnline(crowded)
+            board.expectStatus("Your move.")
+            StackedScreen(board).scrollToTop()
+            board.attachScreenshot(named: "crowded-strips-\(name)", to: self)
+            XCTAssertEqual(lead.frame.width, whole.width, accuracy: 0.5, "\(name): the lead's text")
+            XCTAssertEqual(lead.frame.height, whole.height, accuracy: 0.5, "\(name): the lead's text")
+            XCTAssertLessThanOrEqual(lead.frame.maxX, clocks[0].minX, name)
+            XCTAssertEqual(["white", "black"].map { board.clock($0).frame }, clocks, "\(name): a Clock moved")
+            XCTAssertEqual(board.boardFrame, place, "\(name): the board moved")
+        }
+    }
+
     // MARK: Not confirmed beside the captures (online-game#C38)
 
     @MainActor func testCapturesThatDontFitBesideNotConfirmedAreHiddenUntilItGoes() throws {
@@ -204,6 +241,7 @@ final class OnlineClockUITests: XCTestCase {
             XCTAssertEqual(board.tag("black").frame.maxX, clock.minX - 8, accuracy: 1)
             XCTAssertTrue(board.app.staticTexts["captures-white"].exists)
             board.attachScreenshot(named: "12.5-not-confirmed-with-\(black.count)-captures", to: self)
+            try board.auditAccessibility()
             board.expectStatus("Your move.")
             XCTAssertTrue(few.exists)
         }
@@ -253,6 +291,7 @@ final class OnlineClockUITests: XCTestCase {
         XCTAssertNotEqual(board.square("b8").value as? String, "Selected")
         board.expectStatus("White offered a draw. Your move. Or play on: a move or a double declines it.")
         board.attachScreenshot(named: "online-game-C69-zero-while-connected", to: self)
+        try board.auditAccessibility()
         board.moreButton.tap()
         XCTAssertTrue(board.app.buttons["Leave match"].waitForExistence(timeout: 5))
         XCTAssertTrue(board.app.buttons["Leave match"].isEnabled)
