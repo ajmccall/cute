@@ -1,10 +1,11 @@
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { Chess, type Square } from 'chess.js';
 import { randomUUID } from 'node:crypto';
-import { Store, freshGame, matchColor, opposite, pieces, targets, type GameResult, type Answer, type AutomaticOutcome, type Color, type ErrorCode, type State, type Target } from './store.js';
+import { Store, clearDraw, finishGame, freshGame, matchColor, opposite, pieces, targets, type Answer, type AutomaticOutcome, type Color, type ErrorCode, type State, type Target } from './store.js';
 import { operatorServer } from './operator.js';
 import { responses } from './schemas.js';
 import { spendMilestone } from './milestones.js';
+import { tenMinutes } from './clocks.js';
 import { InvalidGoogleCredential, type GoogleVerifier } from './google.js';
 
 type Action = { actionId: string; gameId: string; expectedRevision: number; kind: string; from?: string; to?: string; promotion?: string; decisionId?: string; answer?: string; offerId?: string };
@@ -33,29 +34,6 @@ const canonical = (a: Action) => JSON.stringify({ actionId: a.actionId, gameId: 
 function declineOffer(g: State): void {
   g.drawDeclined[g.pendingDraw!.offerer] = true;
   g.pendingDraw = null;
-}
-// An ending or an automatic decision closes the offer and is shown on its own, without a draw message.
-function clearDraw(g: State): void {
-  g.pendingDraw = null;
-  g.drawDeclined = { white: false, black: false };
-}
-function finishGame(g: State, winner: Color | null, reason: GameResult['reason']): void {
-  const awardHalfPoints = winner === null ? { white: g.stake, black: g.stake } : {
-    white: winner === 'white' ? g.stake * 2 : 0,
-    black: winner === 'black' ? g.stake * 2 : 0,
-  };
-  g.result = { winner, reason, awardHalfPoints };
-  clearDraw(g);
-  const score = g.match.scoreHalfPoints;
-  score[matchColor(g, 'white')] += awardHalfPoints.white;
-  score[matchColor(g, 'black')] += awardHalfPoints.black;
-  if (Math.max(score.white, score.black) >= g.match.target * 2) {
-    g.state = 'matchOver';
-    g.match.result = { winner: score.white === score.black ? null : score.white > score.black ? 'white' : 'black', reason: 'targetReached' };
-  } else {
-    g.state = 'betweenGames';
-    g.match.ready = { white: false, black: false };
-  }
 }
 // Both slots filled: commit both choices with twice the stake, the sole continuing seat's old stake, or the both-stop draw.
 function resolveAutomatic(g: State, answers: Record<Color, Answer>): void {
@@ -88,7 +66,7 @@ const unconfiguredGoogleVerifier: GoogleVerifier = { async verify() { throw new 
 const send = (reply: FastifyReply, outcome: object) => reply.code('error' in outcome ? statuses[outcome.error as ErrorCode] : 200).send(outcome);
 const bearer = (authorization: string | undefined) => /^Bearer ([A-Za-z0-9_-]+)$/.exec(authorization ?? '')?.[1] ?? '';
 
-function play(g: State, seat: Color, a: Action): ErrorCode | undefined {
+function play(g: State, seat: Color, a: Action, clockMs: number): ErrorCode | undefined {
   if (g.id !== a.gameId) return 'staleRevision';
   // An answer is bound to its own decision: a live decision accepts a stale revision, and any other decision id is rejected.
   if (a.kind === 'answerAutomatic') {
@@ -116,12 +94,14 @@ function play(g: State, seat: Color, a: Action): ErrorCode | undefined {
     if (ready[opposite(member)]) {
       g.match.swapped = !g.match.swapped;
       g.match.ready = null;
-      Object.assign(g, freshGame(), { state: 'playing' });
+      Object.assign(g, freshGame(clockMs), { state: 'playing' });
     } else ready[member] = true;
     return;
   } else if (g.revision !== a.expectedRevision) {
-    const onlyDeclinedSince = g.revision === g.drawDeclinedAt && a.expectedRevision === g.revision - 1;
-    if (a.kind !== 'move' || !onlyDeclinedSince) return 'staleRevision';
+    const onlyDeclinedSince = a.kind === 'move' && g.revision === g.drawDeclinedAt && a.expectedRevision === g.revision - 1;
+    // Leave match concedes whatever the Clocks show, so a loss on time doesn't make it out of date while the match goes on.
+    const leavesAfterTime = a.kind === 'leaveMatch' && g.state === 'betweenGames' && g.result?.reason === 'outOfTime';
+    if (!onlyDeclinedSince && !leavesAfterTime) return 'staleRevision';
   }
   if (a.kind === 'leaveMatch') {
     if (g.state === 'waiting' || g.state === 'matchOver') return 'actionNotAllowed';
@@ -155,8 +135,8 @@ function play(g: State, seat: Color, a: Action): ErrorCode | undefined {
   } else return 'actionNotAllowed';
 }
 
-export function createServer(path = ':memory:', now: () => number = Date.now, tls?: { key: Buffer; cert: Buffer }, google?: GoogleVerifier) {
-  const store = new Store(path, now);
+export function createServer(path = ':memory:', now: () => number = Date.now, tls?: { key: Buffer; cert: Buffer }, google?: GoogleVerifier, clockMs = tenMinutes) {
+  const store = new Store(path, now, clockMs);
   const verifier = google ?? unconfiguredGoogleVerifier;
   const options = { logger: false, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } };
   const app: FastifyInstance = tls ? Fastify({ ...options, https: tls }) as unknown as FastifyInstance : Fastify(options);
@@ -187,7 +167,7 @@ export function createServer(path = ':memory:', now: () => number = Date.now, tl
   app.get('/v1/me/game', { schema: { response: responses('GameLookup', [200, 400, 401, 410, 422]) } }, async (request, reply) =>
     send(reply, store.lookup(bearer(request.headers.authorization))));
   app.post<{ Body: Action }>('/v1/me/game/actions', { schema: { body: actionSchema, response: responses('AcceptedAction', [200, 400, 401, 409, 410, 422]) } }, async (request, reply) =>
-    send(reply, store.act(bearer(request.headers.authorization), request.body.actionId, canonical(request.body), (game, seat) => play(game, seat, request.body))));
+    send(reply, store.act(bearer(request.headers.authorization), request.body.actionId, canonical(request.body), (game, seat) => play(game, seat, request.body, clockMs))));
   app.post<{ Body: { joinId: string; target: Target } }>('/v1/me/joins', { schema: { body: joinBody, response: responses('SeatGame', [200, 400, 401, 409, 410, 422]) } }, async (request, reply) =>
     send(reply, store.join(bearer(request.headers.authorization), request.body.joinId, request.body.target)));
   app.post<{ Body: { cancelId: string } }>('/v1/me/cancel-waiting', { schema: { body: cancelBody, response: responses('Cancellation', [200, 400, 401, 410, 422]) } }, async (request, reply) =>

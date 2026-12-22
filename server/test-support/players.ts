@@ -39,7 +39,7 @@ export async function playableGame(app: FastifyInstance, google: TestGoogle, nam
     if (first.body.seat === 'black') {
       const second = await join(app, white.token, randomUUID(), target);
       if (second.status !== 200) throw new Error(`join failed: ${second.status} ${JSON.stringify(second.body)}`);
-      return { white, black, game: second.body.game, revision: second.body.game.revision };
+      return { white, black, game: second.body.game, revision: second.body.game.revision, joinIds: { white: second.joinId, black: first.joinId } };
     }
     const cancelled = await app.inject({ method: 'POST', url: '/v1/me/cancel-waiting', headers: auth(black.token), payload: { cancelId: randomUUID() } });
     if (cancelled.statusCode !== 200 || cancelled.json().outcome !== 'cancelled') throw new Error(`cancel failed: ${cancelled.statusCode} ${cancelled.body}`);

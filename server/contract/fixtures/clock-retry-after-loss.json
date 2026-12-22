@@ -1,0 +1,74 @@
+{
+  "description": "White never got the reply to clock-black-running and retries it after the loss on time. The original revision comes back with the finished game.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000442",
+      "expectedRevision": 3,
+      "kind": "move",
+      "from": "g1",
+      "to": "f3"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "acceptedRevision": 4,
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 7,
+      "seat": "white",
+      "state": "betweenGames",
+      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 2,
+      "nextDoubler": "white",
+      "pendingDouble": null,
+      "pendingDraw": null,
+      "result": {
+        "winner": "white",
+        "reason": "outOfTime",
+        "awardHalfPoints": {
+          "white": 4,
+          "black": 0
+        }
+      },
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "drawDeclined": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 587655,
+          "black": 0
+        },
+        "running": null
+      },
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 4,
+          "black": 0
+        },
+        "ready": {
+          "white": false,
+          "black": false
+        },
+        "result": null
+      }
+    }
+  }
+}

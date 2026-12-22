@@ -117,6 +117,13 @@
       "drawDeclined": true,
       "pendingAutomatic": null,
       "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 600000,
+          "black": 600000
+        },
+        "running": "white"
+      },
       "names": {
         "white": "Ada",
         "black": "Grace"
