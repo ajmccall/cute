@@ -137,6 +137,7 @@ private func reply(seat: String = "white", _ changes: [String: String] = [:]) th
         "captures": #"{"white": [], "black": []}"#, "stake": "1", "nextDoubler": "null", "pendingDouble": "null",
         "pendingDraw": "null", "offerDrawAvailable": "true", "drawDeclined": "false", "result": "null",
         "legalMoves": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
+        "clocks": #"{"remainingMs": {"white": 600000, "black": 600000}, "running": null}"#,
         "names": #"{"white": "Ada", "black": "Grace"}"#,
         "match": #"{"id":"match-1","target":15,"scoreHalfPoints":{"white":0,"black":0},"ready":null,"result":null}"#,
     ]

@@ -685,9 +685,6 @@
     "Offline": {
       "extractionState": "manual"
     },
-    "Paused": {
-      "extractionState": "manual"
-    },
     "Waiting for %@": {
       "extractionState": "manual"
     },
@@ -830,6 +827,45 @@
       "extractionState": "manual"
     },
     "Match to %@": {
+      "extractionState": "manual"
+    },
+    "%@ ran out of time.": {
+      "extractionState": "manual"
+    },
+    "You ran out of time.": {
+      "extractionState": "manual"
+    },
+    "1 minute": {
+      "extractionState": "manual"
+    },
+    "%lld minutes": {
+      "extractionState": "manual"
+    },
+    "1 second": {
+      "extractionState": "manual"
+    },
+    "%lld seconds": {
+      "extractionState": "manual"
+    },
+    "Your clock, %@ left": {
+      "extractionState": "manual"
+    },
+    "%@'s clock, %@ left": {
+      "extractionState": "manual"
+    },
+    "Clocks start after your first move": {
+      "extractionState": "manual"
+    },
+    "Your clock is still running.": {
+      "extractionState": "manual"
+    },
+    "The result comes when you reconnect.": {
+      "extractionState": "manual"
+    },
+    "Your move, and your clock is running.": {
+      "extractionState": "manual"
+    },
+    "1 minute left on your clock.": {
       "extractionState": "manual"
     }
   },

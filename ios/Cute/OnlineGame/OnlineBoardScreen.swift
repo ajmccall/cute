@@ -16,6 +16,8 @@ struct OnlineBoardScreen: View {
     @State private var showingMore = false
     /// The last draw offer announced since this board opened, so that it is announced in full once (online-game#C58).
     @State private var announcedOffer: String?
+    /// The band's last change was announced while disconnected, so only its Clock line can be news (online-game#C38).
+    @State private var announcedOffline = false
     @AccessibilityFocusState private var moreFocused: Bool
     @AccessibilityFocusState private var headlineFocused: Bool
     @State private var cubeArena = CubeArena()
@@ -112,8 +114,7 @@ struct OnlineBoardScreen: View {
             } strip: { side in
                 PlayerStrip(side: side, name: game.stripName(side), score: game.stripScore(side), captures: reply.game.captures,
                             lead: MaterialLead(in: position), tag: game.tag(on: side),
-                            tagIdentifier: "tag-\(side.rawValue)",
-                            reservingTags: OnlineGame.tags(on: side, seat: reply.seat),
+                            tagIdentifier: "tag-\(side.rawValue)", clock: { game.clock(on: side) },
                             cube: shownCube.flatMap { $0.place == .strip(side) ? $0 : nil }, performCube: performCube)
             } board: { width in
                 board(position: position, seat: reply.seat)
@@ -133,7 +134,12 @@ struct OnlineBoardScreen: View {
                 answerRow
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .background(ClockCountdown(clocks: game.clocks))
+            .announcing(game.lowTimeAnnouncement?.text, once: game.lowTimeAnnouncement?.gameID)
             .announcingBand(game.bandAbove.spoken, prompt: { game.prompt }, withoutFocus: {
+                let stillOffline = announcedOffline && game.connection == .disconnected
+                announcedOffline = game.connection == .disconnected
+                if stillOffline { return game.bandAbove.reason }
                 guard let offer = game.offerAnnouncement(alreadyAnnounced: announcedOffer) else { return nil }
                 announcedOffer = offer.offerId
                 return offer.text
@@ -343,5 +349,15 @@ struct OnlineBoardScreen: View {
                     .buttonStyle(.secondaryAction)
             }
         }
+    }
+}
+
+/// Counts the running Clock down while the board is open, again from each reply. A view of its own, so that a reply with
+/// only newer times doesn't redraw the board.
+private struct ClockCountdown: View {
+    let clocks: OnlineClocks
+
+    var body: some View {
+        Color.clear.task(id: clocks.readAt) { await clocks.countDown() }
     }
 }

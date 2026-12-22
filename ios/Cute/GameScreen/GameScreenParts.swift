@@ -163,6 +163,8 @@ struct PlayerStrip: View {
     var tagIdentifier = "toMove"
     /// Every tag this strip can show in its mode: at accessibility text sizes, its tag's line keeps the tallest's height.
     var reservingTags: [String] = []
+    /// Online, this Player's Clock. Only its own view reads it, so that a second passing redraws nothing else.
+    var clock: (() -> ClockContent?)?
     /// The cube, when it sits on this strip.
     let cube: CubeDisplay?
     /// Does what the cube asks; true when it was done.
@@ -178,33 +180,33 @@ struct PlayerStrip: View {
                         Spacer(minLength: 0)
                         cubePlace(Theme.cubeStripLargeText)
                     }
-                    ZStack(alignment: .leading) {
-                        // The line keeps the height of the largest lead beside the tallest tag the strip can show.
-                        ForEach(reservingTags.isEmpty ? [nil] : reservingTags.map(Optional.some), id: \.self) { tag in
-                            secondLine(lead: Text(verbatim: "+39").typeStyle(.number), tag: tag.map(tagLabel))
-                        }
-                        .hidden()
-                        .accessibilityHidden(true)
-                        // The total starts the second line, so a long name keeps the first line's width to wrap onto
-                        // its second line only (online-game#C32).
-                        secondLine(lead: HStack(spacing: Theme.space2) {
-                            if let score {
-                                Text(verbatim: score).typeStyle(.number).fixedSize().accessibilityHidden(true)
-                                    .accessibilityIdentifier("score-\(side.rawValue)")
-                                Theme.ink.frame(width: Theme.rule, height: 20).accessibilityHidden(true)
+                    if let clock {
+                        clockLine(clock)
+                    } else {
+                        ZStack(alignment: .leading) {
+                            // The line keeps the height of the largest lead beside the tallest tag the strip can show.
+                            ForEach(reservingTags.isEmpty ? [nil] : reservingTags.map(Optional.some), id: \.self) { tag in
+                                secondLine(lead: Text(verbatim: "+39").typeStyle(.number), tag: tag.map(tagLabel))
                             }
-                            CapturesRow(side: side, captures: captures, lead: lead)
-                        }, tag: tag.map(tagView))
+                            .hidden()
+                            .accessibilityHidden(true)
+                            secondLine(lead: CapturesRow(side: side, captures: captures, lead: lead), tag: tag.map(tagView))
+                        }
                     }
                 }
                 .padding(.vertical, Theme.space1)
             } else {
                 HStack(spacing: Theme.space2) {
                     colourAndName
-                    CapturesRow(side: side, captures: captures, lead: lead)
-                    Spacer(minLength: 0)
-                    if let tag {
-                        tagView(tag)
+                    if let clock {
+                        capturesOrTag
+                        ClockView(side: side, clock: clock)
+                    } else {
+                        CapturesRow(side: side, captures: captures, lead: lead)
+                        Spacer(minLength: 0)
+                        if let tag {
+                            tagView(tag)
+                        }
                     }
                     cubePlace(Theme.cubeStrip)
                 }
@@ -251,6 +253,53 @@ struct PlayerStrip: View {
         }
     }
 
+    /// Between the name and the Clock: the captures, then the tag. The captures are hidden while they don't both fit
+    /// (online-game#C38).
+    @ViewBuilder private var capturesOrTag: some View {
+        let captures = CapturesRow(side: side, captures: captures, lead: lead)
+        if let tag {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    captures
+                    Spacer(minLength: Theme.space2)
+                    tagView(tag)
+                }
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    tagView(tag)
+                }
+            }
+        } else {
+            captures
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Online, the second line at accessibility text sizes: the match total, the captures and the tag, then the Clock,
+    /// which is always there and gives the line its height. The total starts it, so a long name keeps the first line's
+    /// width (online-game#C32). The tag is left out while it doesn't fit, because the headline says it (online-game#C38),
+    /// and the numbers beside the Clock grow no further than fits with them.
+    private func clockLine(_ clock: @escaping () -> ClockContent?) -> some View {
+        let lead = HStack(spacing: Theme.space2) {
+            if let score {
+                Text(verbatim: score).typeStyle(.number).fixedSize().accessibilityHidden(true)
+                    .accessibilityIdentifier("score-\(side.rawValue)")
+                Theme.ink.frame(width: Theme.rule, height: 20).accessibilityHidden(true)
+            }
+            CapturesRow(side: side, captures: captures, lead: lead, overlapsToFit: true)
+        }
+        return HStack(spacing: Theme.space2) {
+            ViewThatFits(in: .horizontal) {
+                if let tag {
+                    secondLine(lead: lead, tag: tagView(tag))
+                }
+                secondLine(lead: lead, tag: nil as EmptyView?)
+                secondLine(lead: lead, tag: nil as EmptyView?).dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            }
+            ClockView(side: side, clock: clock)
+        }
+    }
+
     private func tagLabel(_ tag: String) -> some View {
         Text(tag)
             .typeStyle(.label)
@@ -280,6 +329,39 @@ struct PlayerStrip: View {
     }
 }
 
+/// A Player's Clock on their strip, online only (components/Clock): filled while it runs, outlined while it is their turn
+/// and it is stopped, and otherwise plain. As wide as the widest time, so nothing moves as it counts down. Screen readers
+/// read it as text when it is focused, and it isn't announced as it changes (online-game#C71).
+private struct ClockView: View {
+    let side: PieceColor
+    let clock: () -> ClockContent?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if let clock = clock() {
+            let border = dynamicTypeSize.isAccessibilitySize ? Theme.clockBorderLargeText : Theme.ruleStrong
+            ZStack(alignment: .trailing) {
+                Text(verbatim: "10:00").hidden()
+                Text(verbatim: clock.time)
+            }
+            .typeStyle(.number)
+            .foregroundStyle(clock.look == .filled ? Theme.onInk : Theme.ink)
+            .padding(.horizontal, 5 + border)
+            .frame(minHeight: Theme.clockHeight)
+            // Paper on the strip's paper: a clear one would leave screen readers a frame around the digits only.
+            .background(clock.look == .filled ? Theme.ink : Theme.paper)
+            .overlay {
+                if clock.look == .outlined { Rectangle().strokeBorder(Theme.ink, lineWidth: border) }
+            }
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: clock.label))
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityIdentifier("clock-\(side.rawValue)")
+        }
+    }
+}
+
 /// A colour's captures as piece icons grouped by kind, the same kind overlapping, with +N after them when this colour
 /// leads in material (components/Captures). Screen readers hear the captures in words, by kind and count, and the lead
 /// by colour and amount, never in points.
@@ -287,6 +369,8 @@ struct CapturesRow: View {
     let side: PieceColor
     let captures: Captures
     let lead: MaterialLead?
+    /// Counts as fitting wherever its pieces fit overlapped as far as they go, for a `ViewThatFits` around it.
+    var overlapsToFit = false
 
     var body: some View {
         let groups = captures.groups(by: side)
@@ -303,7 +387,7 @@ struct CapturesRow: View {
                     }
                 }
             }
-            .frame(minWidth: 1, minHeight: size)
+            .frame(minWidth: 1, idealWidth: overlapsToFit ? size : nil, minHeight: size)
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isStaticText)
             .accessibilityLabel(BoardText.captures(captures, by: side))
