@@ -148,6 +148,44 @@ final class OnlineMatchUITests: XCTestCase {
         board.closeMore()
     }
 
+    /// Offline, game actions pause (online-game#C38), so confirming then would do nothing.
+    @MainActor func testLosingTheConnectionClosesTheLeaveMatchConfirmationWithoutLeaving() throws {
+        let board = BoardRobot()
+        try board.launchOnline(BoardRobot.onlineGame(), afterLookups: 5,
+                               environment: ["CUTE_UITEST_ONLINE_POLL_REPLY": "offline"])
+        board.expectStatus("Your move.")
+        askToLeaveMatch(board)
+        board.expectStatus("Your move.")
+        XCTAssertTrue(board.confirmation.waitForNonExistence(timeout: 30))
+        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        XCTAssertTrue(board.app.buttons["Retry"].exists)
+        board.attachScreenshot(named: "online-game-C38-offline-closes-the-leave-match-confirmation", to: self)
+    }
+
+    @MainActor func testAMoveADrawOfferOrItsAnswerLeavesTheLeaveMatchConfirmationOpen() throws {
+        let waiting = try BoardRobot.onlineGame(seat: "black", ["legalMoves": [[String: String]]()])
+        for (before, arriving, status) in [
+            (waiting,
+             try BoardRobot.onlineFixtureGame("move-accepted", ["seat": "black", "legalMoves": [["from": "e7", "to": "e5"]]]),
+             "Your move."),
+            (waiting,
+             try BoardRobot.onlineFixtureGame("draw-recipient-read"),
+             "White offered a draw. White to move. Answer now, or wait for your move."),
+            (try BoardRobot.onlineFixtureGame("draw-offered-by-black"),
+             try BoardRobot.onlineFixtureGame("draw-offered-by-black", ["revision": 6, "pendingDraw": NSNull(), "drawDeclined": true]),
+             "Your move. Draw declined. You can offer again on your next turn."),
+        ] {
+            let board = BoardRobot()
+            try board.launchOnline(before, poll: arriving, afterLookups: 5)
+            askToLeaveMatch(board)
+            XCTAssertNotEqual(board.app.staticTexts["status"].label, status, "It arrives behind the confirmation")
+            let arrived = board.app.staticTexts.matching(NSPredicate(format: "identifier == 'status' AND label == %@", status))
+            XCTAssertTrue(arrived.firstMatch.waitForExistence(timeout: 30), status)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(board.confirmation.exists, "\(status) left the confirmation open")
+        }
+    }
+
     @MainActor func testLargestTextPlayAgainReturnsToTargetChoiceWithoutJoining() throws {
         var waiting = try BoardRobot.onlineFixtureGame("join-waiting")
         waiting["id"] = UUID().uuidString
@@ -345,6 +383,17 @@ final class OnlineMatchUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Opens More and taps Leave match, which asks first over the board.
+    @MainActor private func askToLeaveMatch(_ board: BoardRobot, file: StaticString = #filePath, line: UInt = #line) {
+        board.reveal([board.moreButton], file: file, line: line)
+        board.moreButton.tap()
+        let leave = board.app.buttons["Leave match"]
+        XCTAssertTrue(leave.waitForExistence(timeout: BoardRobot.settleTimeout), file: file, line: line)
+        leave.tap()
+        XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout), file: file, line: line)
+        XCTAssertTrue(board.confirmation.staticTexts["Leave this match?"].exists, file: file, line: line)
+    }
 
     static func accepted(_ game: [String: Any]) -> [String: Any] {
         ["seat": game["seat"] as? String ?? "white", "acceptedRevision": game["revision"] ?? 0, "game": game]
