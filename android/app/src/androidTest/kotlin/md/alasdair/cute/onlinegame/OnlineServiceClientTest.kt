@@ -2,6 +2,9 @@ package md.alasdair.cute.onlinegame
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
@@ -572,6 +575,57 @@ class OnlineServiceClientTest {
             client.move("player-token", OnlineAction("id", 0, "e2", "e4", gameId = FIXTURE_GAME_ID))
         )
     }
+
+    /** Both Clocks, and which one runs, counted from the reply's arrival, not the request. */
+    @Test
+    fun everyReplyGivesBothClocksCountedFromItsArrival() {
+        for ((name, expected) in mapOf(
+            "clock-none-running" to Triple(600_000, 600_000, null),
+            "clock-white-running" to Triple(600_000, 600_000, Side.White),
+            "clock-black-running" to Triple(587_655, 600_000, Side.Black),
+            "clock-stopped-by-double" to Triple(587_655, 590_000, null),
+            "clock-running-after-take" to Triple(587_655, 590_000, Side.Black),
+            "clock-draw-offer-open" to Triple(590_000, 600_000, Side.White),
+            "clock-lost-by-white" to Triple(0, 600_000, null)
+        )) {
+            val (white, black, running) = expected
+            val time = TestTimeSource()
+            val fixture = FixtureTransport(fixture(name))
+            val slow = ServiceTransport { method, url, credential, body ->
+                fixture.request(method, url, credential, body).also { time += 3.seconds }
+            }
+
+            val clocks = gameIn(OnlineServiceClient("https://example.test", slow, time)).clocks
+
+            assertEquals(name, running, clocks.running)
+            assertEquals(name, white.milliseconds, clocks.left(Side.White))
+            assertEquals(name, black.milliseconds, clocks.left(Side.Black))
+            time += 2.seconds
+            for ((side, given) in listOf(Side.White to white, Side.Black to black)) {
+                val left = if (side == running) given - 2_000 else given
+                assertEquals("$name later", left.milliseconds, clocks.left(side))
+            }
+        }
+    }
+
+    @Test
+    fun aLossOnTimeIsTheOtherSeatsWinWithTheStakesAward() {
+        for ((name, winner, award) in listOf(
+            Triple("clock-lost-by-white", Side.Black, MatchScore(0, 2)),
+            Triple("clock-lost-by-black", Side.White, MatchScore(4, 0)),
+            Triple("clock-retry-after-loss", Side.White, MatchScore(4, 0)),
+            Triple("clock-leave-after-loss", Side.White, MatchScore(4, 0))
+        )) {
+            val client =
+                OnlineServiceClient("https://example.test", FixtureTransport(fixture(name)))
+            val game = gameIn(client)
+            assertEquals(name, GameResult(winner, EndReason.OutOfTime), game.result)
+            assertEquals(name, award, game.award)
+        }
+    }
+
+    private fun gameIn(client: OnlineServiceClient) =
+        (client.lookup("player-token") as ServiceReply.Game).game
 
     @Test
     fun aReplyThatCannotBeTranslatedIsAnsweredAsUncertain() {

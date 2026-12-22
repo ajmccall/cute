@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -93,14 +94,16 @@ internal fun GameColumn(
 /**
  * A player strip (design: PlayerStrip): [side]'s colour, its [name], online the player's match
  * [score] after it behind a rule, the pieces it has [captures]d and its material [advantage]
- * when it leads, the [tag] when it has one, and the cube's place, whose last 40 belong to the
- * cube, empty or not. Screen readers hear the name as [nameSpoken], which says the score too.
+ * when it leads, the [tag] when it has one, online the player's [clock], and the cube's place,
+ * whose last 40 belong to the cube, empty or not. Screen readers hear the name as [nameSpoken],
+ * which says the score too.
  * A [longName], such as an online opponent's, wraps onto the strip's next line rather than
- * being cut short; otherwise the captures give way first. In [twoLines], at the largest text
- * sizes, the score, the captures and the tag go on a second line, kept whether or not they're
- * shown, so the first capture or a tag can't move the board or the game actions (design:
- * Largest text sizes), and a long name has the first line's width to wrap in, within two lines
- * (online-game#C32).
+ * being cut short; otherwise the captures give way first, and beside a [clock] they hide while
+ * they and the tag don't both fit (online-game#C38). In [twoLines], at the largest text
+ * sizes, the score, the captures, the tag and the clock go on a second line, kept whether or
+ * not they're shown, so the first capture or a tag can't move the board or the game actions
+ * (design: Largest text sizes), and a long name has the first line's width to wrap in, within
+ * two lines (online-game#C32). A tag that doesn't fit there beside the clock is left out.
  */
 @Composable
 internal fun GameStrip(
@@ -114,7 +117,8 @@ internal fun GameStrip(
     nameSpoken: String = name,
     longName: Boolean = false,
     twoLines: Boolean = false,
-    score: String? = null
+    score: String? = null,
+    clock: (@Composable () -> Unit)? = null
 ) {
     val colors = CuteTheme.colors
     val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
@@ -160,6 +164,8 @@ internal fun GameStrip(
             cube?.invoke(CuteTheme.sizes.cubeStrip)
         }
     }
+    // Beside a clock, captures that don't fit with the tag wait until it goes.
+    val besideTag = if (clock != null && tag != null) Modifier.wholeOrHidden() else Modifier
     val strip = modifier
         .fillMaxWidth()
         .padding(horizontal = CuteTheme.spacing.space3)
@@ -184,9 +190,21 @@ internal fun GameStrip(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = gap
                 ) {
-                    scoreText()
-                    captured(Modifier.weight(1f), Modifier.weight(1f, fill = false))
-                    tag?.let { StripTag(it) }
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = gap
+                    ) {
+                        scoreText()
+                        captured(
+                            Modifier.weight(1f).then(besideTag),
+                            Modifier.weight(1f, fill = false)
+                        )
+                        tag?.let {
+                            StripTag(it, if (clock == null) Modifier else Modifier.wholeOrHidden())
+                        }
+                    }
+                    clock?.invoke()
                 }
             }
         }
@@ -206,12 +224,25 @@ internal fun GameStrip(
             nameText(if (longName) Modifier.weight(1f, fill = false) else Modifier)
             scoreText()
             captured(
-                if (longName) Modifier else Modifier.weight(1f),
+                if (longName) Modifier else Modifier.weight(1f).then(besideTag),
                 if (longName) Modifier else Modifier.weight(1f, fill = false)
             )
         }
         tag?.let { StripTag(it) }
+        clock?.invoke()
         cubePlace()
+    }
+}
+
+/** Shows what this holds at its whole width, or, when there isn't room for that, nothing. */
+private fun Modifier.wholeOrHidden() = layout { measurable, constraints ->
+    val placeable = measurable.measure(Constraints(maxHeight = constraints.maxHeight))
+    if (placeable.width > constraints.maxWidth) {
+        layout(constraints.minWidth, constraints.minHeight) {}
+    } else {
+        layout(maxOf(placeable.width, constraints.minWidth), placeable.height) {
+            placeable.placeRelative(0, 0)
+        }
     }
 }
 
@@ -241,11 +272,11 @@ private const val TAG_TEMPLATE = "M"
 
 /** A strip's tag, such as To move (design: PlayerStrip, tag). */
 @Composable
-private fun StripTag(text: String) {
+private fun StripTag(text: String, modifier: Modifier = Modifier) {
     val colors = CuteTheme.colors
     CapsLabel(
         text,
-        Modifier.background(colors.ink).padding(horizontal = 7.dp, vertical = 3.dp),
+        modifier.background(colors.ink).padding(horizontal = 7.dp, vertical = 3.dp),
         color = colors.onInk
     )
 }

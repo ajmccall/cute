@@ -1,0 +1,307 @@
+package md.alasdair.cute.onlinegame
+
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
+import md.alasdair.cute.chess.PieceType
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.localgame.BoardHarness
+import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.withClocks
+import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
+import md.alasdair.cute.ui.theme.CuteTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Each Player's Clock on the online board, from White's phone (online-game#C64 to C71; design:
+ * Clock), counted down by a time source this test controls.
+ */
+class OnlineClockTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val board = BoardHarness(rule)
+    private val time = TestTimeSource()
+    private var state by mutableStateOf(OnlineGameState())
+
+    @Before fun checkAccessibility() = board.enableAccessibilityChecks()
+
+    @After fun cleanUp() = board.cleanUp()
+
+    @Test
+    fun c64_eachClockIsOnItsOwnPlayersStrip_leftOfTheCubesPlace_inTheDesignsSize() {
+        launch(yourMove().withClocks(Clocks.Full))
+
+        for (side in Side.entries) {
+            clock(side).assertTextEquals("10:00")
+            val strip = bounds(rule.onNodeWithTag("strip-${side.name}"))
+            val clock = bounds(clock(side))
+            assertEquals("width", px(65f), clock.width, px(1f))
+            assertEquals("height", px(28f), clock.height, px(1f))
+            // The cube's place of 40 ends the strip, with 8 before it.
+            assertEquals("left of the cube", strip.right - px(40f + 8f), clock.right, 1f)
+            assertEquals("in the strip's middle", strip.center.y, clock.center.y, 1f)
+        }
+    }
+
+    @Test
+    fun c67_c71_theRunningClockCountsDownOnceASecond_andEachIsReadAsText() {
+        launch(yourMove().withClocks(whiteRunning(left = 522.seconds)))
+        clock(Side.White).assertTextEquals("8:42")
+            .assertContentDescriptionEquals("Your clock, 8 minutes 42 seconds left")
+
+        pass(1.seconds)
+        clock(Side.White).assertTextEquals("8:41")
+        pass(40.seconds)
+        clock(Side.White).assertTextEquals("8:01")
+            .assertContentDescriptionEquals("Your clock, 8 minutes 1 second left")
+        pass(61.seconds)
+        clock(Side.White).assertTextEquals("7:00")
+            .assertContentDescriptionEquals("Your clock, 7 minutes left")
+
+        clock(Side.Black).assertTextEquals("1:09")
+            .assertContentDescriptionEquals("Black's clock, 1 minute 9 seconds left")
+        // Read on focus, never announced as it ticks.
+        clock(Side.White).assert(notALiveRegion())
+        clock(Side.Black).assert(notALiveRegion())
+    }
+
+    /** The phone waits for the service at zero, whoever's Clock it is (online-game#C69). */
+    @Test
+    fun c69_atZeroTheClockStopsAndTheBoardTheGameActionsAndTheChosenPiecePause() {
+        launch(yourMove().withClocks(whiteRunning(left = 2.seconds)))
+        board.square("e2").performClick()
+        board.square("e2").assert(hasStateDescription("Selected"))
+
+        pass(2.seconds)
+
+        clock(Side.White).assertTextEquals("0:00")
+            .assertContentDescriptionEquals("Your clock, 0 seconds left")
+        board.square("e2").assertIsNotEnabled().assert(!hasStateDescription("Selected"))
+        for (action in listOf("Offer draw", "Resign")) action(action).assertIsNotEnabled()
+        action("More").assertIsEnabled()
+        board.status().assertTextEquals("Your move")
+        pass(5.seconds)
+        clock(Side.White).assertTextEquals("0:00")
+    }
+
+    @Test
+    fun c69_atZeroOnTheirClock_theDrawAnswersPause() {
+        launch(theyOfferedDraw().withClocks(blackRunning(left = 1.seconds)))
+        rule.onNode(hasText("Accept draw", substring = true)).assertIsEnabled()
+
+        pass(1.seconds)
+
+        clock(Side.Black).assertTextEquals("0:00")
+        for (answer in listOf("Accept draw", "Decline draw")) {
+            rule.onNode(hasText(answer, substring = true)).assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun c67_offlineTheRunningClockCountsOn_andAtZeroTheResultComesOnReconnecting() {
+        val offline = yourMove().withClocks(whiteRunning(left = 3.seconds))
+            .copy(connection = Connection.Disconnected)
+        launch(offline)
+        board.awaitStatus(
+            "Last confirmed position. Couldn’t confirm the latest game state. " +
+                "Your clock is still running."
+        )
+
+        pass(3.seconds)
+
+        clock(Side.White).assertTextEquals("0:00")
+        board.awaitStatus(
+            "Last confirmed position. Couldn’t confirm the latest game state. " +
+                "The result comes when you reconnect."
+        )
+    }
+
+    /** Your captures give way to Not confirmed only while both can't fit (online-game#C38). */
+    @Test
+    fun c38_notConfirmedSitsLeftOfYourClock_andCapturesThatDontFitBesideItHide() {
+        val moved = yourMove().withClocks(whiteRunning(left = 9.minutes))
+        launch(moved, PHONE)
+        val clock = bounds(clock(Side.White))
+        captures().assertIsDisplayed()
+
+        show(moved.copy(connection = Connection.ActionPending))
+        val tag = bounds(notConfirmed())
+        assertTrue("the tag is left of the Clock", tag.right <= clock.left)
+        assertTrue("one capture fits", bounds(captures()).right <= tag.left)
+
+        val many = moved.copy(
+            game = moved.game?.copy(
+                captures = Captures(white = List(6) { PieceType.Pawn }, black = emptyList())
+            )
+        )
+        show(many.copy(connection = Connection.ActionPending))
+        captures().assertIsNotDisplayed()
+        notConfirmed().assertIsDisplayed()
+        assertEquals("the Clock never moves", clock, bounds(clock(Side.White)))
+
+        show(many)
+        captures().assertIsDisplayed()
+        notConfirmed().assertDoesNotExist()
+        assertEquals("the Clock never moves", clock, bounds(clock(Side.White)))
+    }
+
+    @Test
+    fun c71_oneMinuteLeftIsAnnouncedOnceAGame_onlyForYourOwnRunningClock() {
+        connectScreenReader()
+        launch(yourMove().withClocks(whiteRunning(left = 62.seconds)))
+        rule.turnOnScreenReader()
+
+        assertEquals(emptyList<String>(), announcedDuring { pass(1.seconds) })
+        assertEquals(listOf(ONE_MINUTE), announcedDuring { pass(1.seconds) })
+        assertEquals(emptyList<String>(), announcedDuring { pass(20.seconds) })
+        // A reply that puts the Clock back over a minute doesn't say it again.
+        show(yourMove().withClocks(whiteRunning(left = 61.seconds)))
+        assertEquals(emptyList<String>(), announcedDuring { pass(3.seconds) })
+
+        // The next game says it again.
+        val next = yourMove().withClocks(whiteRunning(left = 61.seconds))
+        show(next.copy(game = next.game?.copy(id = "next-game")))
+        assertEquals(listOf(ONE_MINUTE), announcedDuring { pass(1.seconds) })
+    }
+
+    @Test
+    fun c71_theirMinuteIsNotAnnounced_norIsYoursOnOpeningTheBoardBelowIt() {
+        connectScreenReader()
+        launch(theirMove().withClocks(blackRunning(left = 61.seconds)))
+        rule.turnOnScreenReader()
+        assertEquals(emptyList<String>(), announcedDuring { pass(3.seconds) })
+
+        val below = yourMove().withClocks(whiteRunning(left = 59.seconds))
+        assertEquals(
+            emptyList<String>(),
+            announcedDuring {
+                show(below.copy(game = below.game?.copy(id = "opened-late")))
+                pass(3.seconds)
+            }.filter { it == ONE_MINUTE }
+        )
+    }
+
+    /** TalkBack, resting on the running Clock, repeats every change that is reported to it. */
+    @Test
+    fun c71_aTickIsNotReportedAsAChange_andAScreenReaderReadsTheTimeAsItIsNow() {
+        connectScreenReader()
+        launch(yourMove().withClocks(whiteRunning(left = 522.seconds)))
+        rule.turnOnScreenReader()
+
+        val reported = changesReportedDuring({ "clock," in "${it.contentDescription}" }) {
+            repeat(3) { pass(1.seconds) }
+        }
+
+        assertEquals(emptyList<String>(), reported)
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+        assertEquals(
+            listOf(
+                "Black's clock, 1 minute 9 seconds left",
+                "Your clock, 8 minutes 39 seconds left"
+            ),
+            wordsOf(screen).filter { "clock," in it }
+        )
+    }
+
+    private fun launch(initial: OnlineGameState, viewport: DpSize? = null) {
+        state = initial
+        rule.setContent {
+            CuteTheme {
+                Box(
+                    if (viewport == null) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier.requiredSize(viewport)
+                    }
+                ) { OnlineBoardScreen(state, OnlineActions(onHome = {})) }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun show(next: OnlineGameState) {
+        rule.runOnUiThread { state = next }
+        rule.waitForIdle()
+    }
+
+    /** Lets [duration] pass, on the Clocks' time and on the delays that wait for it. */
+    private fun pass(duration: Duration) {
+        time += duration
+        rule.mainClock.advanceTimeBy(duration.inWholeMilliseconds)
+        rule.waitForIdle()
+    }
+
+    private fun whiteRunning(left: Duration) =
+        Clocks(left, 69.seconds, Clocks.Counting(Side.White, time.markNow()))
+
+    private fun blackRunning(left: Duration) =
+        Clocks(9.minutes, left, Clocks.Counting(Side.Black, time.markNow()))
+
+    private fun clock(side: Side) = rule.onNodeWithTag("clock-${side.name}")
+
+    private fun captures() = rule.onNodeWithTag("captures-White")
+
+    private fun notConfirmed() = rule.onNode(
+        hasContentDescription("Not confirmed") and hasAnyAncestor(hasTestTag("strip-White"))
+    )
+
+    private fun action(label: String) =
+        rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("actions")))
+
+    /** What a screen reader finds to read in [item] and all that it holds, in order. */
+    private fun wordsOf(item: AccessibilityNodeInfo): List<String> =
+        listOfNotNull(item.contentDescription?.toString()) +
+            (0 until item.childCount).mapNotNull { item.getChild(it) }.flatMap { wordsOf(it) }
+
+    private fun notALiveRegion() = SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion)
+
+    private fun bounds(node: SemanticsNodeInteraction): Rect = node.fetchSemanticsNode().let {
+        Rect(it.positionInRoot, it.size.toSize())
+    }
+
+    private fun px(dp: Float) = with(rule.density) { dp.dp.toPx() }
+
+    private companion object {
+        const val ONE_MINUTE = "1 minute left on your clock."
+        val PHONE = DpSize(390.dp, 844.dp)
+    }
+}

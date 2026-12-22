@@ -12,17 +12,19 @@ import md.alasdair.cute.localgame.data.MatchScore
 
 /**
  * What the online game screen says on this phone (online-game, Screens and surfaces): the band
- * above the board, the tag on each strip, the cube's place and state, whether Resign is live in
- * the actions row, and what the answer row holds. Your Seat is always the bottom strip. The
- * screen words these; nothing here is text.
+ * above the board, how each strip's Clock looks, the cube's place and state, whether Resign is
+ * live in the actions row, and what the answer row holds. Your Seat is always the bottom strip.
+ * The screen words these; nothing here is text.
  */
 data class OnlineBoardView(
     val above: OnlineAbove,
     val cube: CubeView,
     /** Whether the cube in the centre answers the offer: only the responder's, while current. */
     val cubeAnswers: Boolean,
-    val yourTag: StripTag?,
-    val opponentTag: StripTag?,
+    /** Whether your strip says Not confirmed, its one tag (`tags`). */
+    val notConfirmed: Boolean,
+    val yourClock: ClockLook,
+    val opponentClock: ClockLook,
     /**
      * Whether Resign acts now: on either player's turn while nothing waits, whether or not a
      * draw offer is open (online-game#C46); otherwise it pauses in place.
@@ -71,42 +73,39 @@ data class OnlineBoardView(
         /**
          * The screen for [state], or null without a confirmed position and Seat to show. A
          * [promotion] pending on that square pauses the game actions and the cube, as a decision
-         * does.
+         * does, and so does a running Clock at zero, [ranOut], until the service decides
+         * (online-game#C69).
          */
-        fun of(state: OnlineGameState, promotion: Square? = null): OnlineBoardView? {
+        fun of(
+            state: OnlineGameState,
+            promotion: Square? = null,
+            ranOut: Boolean = state.game?.clocks?.ranOut == true
+        ): OnlineBoardView? {
             val game = state.game ?: return null
             val seat = state.seat ?: return null
             val position = game.position ?: return null
             val current = state.connection == Connection.Current
             val playing = game.state == Snapshot.State.Playing
-            // Whose move it is is said only over a current board: a cached one is not
-            // presented as current (online-game, Checking or retry status).
-            val turnShown = playing && current
-            // Play goes on: current, nothing waits for an answer, and no promotion choice open.
-            val playingNow = current && playing && promotion == null
+            // Play goes on: current, nothing waits for an answer, no promotion choice open and
+            // time left on the running Clock.
+            val playingNow = current && playing && promotion == null && !ranOut
             val yourMoveNow = playingNow && position.sideToMove == seat
             val offer = game.pendingDouble?.takeIf { game.state == Snapshot.State.AwaitingDouble }
             val answers = answersOf(game, seat, state.connection, promotion)
             return OnlineBoardView(
-                above = aboveOf(state, game, seat, promotion),
+                above = aboveOf(state, game, seat, promotion, ranOut),
                 cube = game.cubeView(seat, mayDouble = playingNow && game.mayDouble(seat)),
                 cubeAnswers = current && offer?.responder == seat,
-                yourTag = when {
-                    state.connection == Connection.Disconnected -> StripTag.Paused
-                    state.connection == Connection.ActionPending -> StripTag.NotConfirmed
-                    turnShown && position.sideToMove == seat -> StripTag.YourMove
-                    else -> null
-                },
-                opponentTag = StripTag.ToMove.takeIf {
-                    turnShown && position.sideToMove == seat.opponent
-                },
+                notConfirmed = state.connection == Connection.ActionPending,
+                yourClock = game.clockLook(seat, ranOut),
+                opponentClock = game.clockLook(seat.opponent, ranOut),
                 resignLive = playingNow,
                 offerDrawLive = yourMoveNow && game.offerDrawAvailable,
                 drawOfferOpen = playing && game.pendingDraw?.offerer == seat,
                 answers = answers,
                 answersLive = when (answers) {
                     OnlineAnswers.Retry, is OnlineAnswers.CancelPromotion -> true
-                    else -> current
+                    else -> current && !ranOut
                 },
                 canMove = yourMoveNow,
                 locked = offer != null ||
@@ -148,7 +147,8 @@ data class OnlineBoardView(
             state: OnlineGameState,
             game: Snapshot,
             seat: Side,
-            promotion: Square?
+            promotion: Square?,
+            ranOut: Boolean
         ): OnlineAbove {
             val lastConfirmed = OnlineEyebrow.LastConfirmed
             // A rejected action is said over the position as it was, once the refresh after it
@@ -159,7 +159,17 @@ data class OnlineBoardView(
             val rejected = state.actionRejected
             return when {
                 state.connection == Connection.Disconnected ->
-                    OnlineAbove(lastConfirmed, OnlineHeadline.Disconnected)
+                    OnlineAbove(
+                        lastConfirmed,
+                        OnlineHeadline.Disconnected,
+                        listOfNotNull(
+                            when {
+                                ranOut -> OnlineLine.ResultOnReconnecting
+                                game.clocks.running == seat -> OnlineLine.YourClockRuns
+                                else -> null
+                            }
+                        )
+                    )
                 state.connection == Connection.ActionPending ->
                     OnlineAbove(headline = OnlineHeadline.CheckingAction)
                 state.connection == Connection.Checking ->
@@ -277,7 +287,16 @@ data class OnlineBoardView(
                                 automaticOutcome?.outcome ==
                                     AutomaticOutcome.Outcome.BothContinued
                             }
-                        )
+                        ).ifEmpty {
+                            // Black's first move, once White has made theirs (online-game#C65).
+                            listOfNotNull(
+                                OnlineLine.ClocksStartAfterYourMove.takeIf {
+                                    turn == OnlineHeadline.YourMove &&
+                                        seat == Side.Black &&
+                                        position.fullmoveNumber == 1
+                                }
+                            )
+                        }
                     )
                 }
             }
@@ -329,6 +348,17 @@ data class OnlineBoardView(
                     }
                 )
             }
+        }
+
+        /**
+         * How [side]'s Clock looks: marked while the game is under way and [side] is to move,
+         * filled while it runs and outlined while it doesn't, whether or not this board is
+         * current; otherwise plain (online-game#C64, C66).
+         */
+        private fun Snapshot.clockLook(side: Side, ranOut: Boolean): ClockLook = when {
+            finished || position?.sideToMove != side -> ClockLook.Plain
+            clocks.running == side && !ranOut -> ClockLook.Filled
+            else -> ClockLook.Outlined
         }
 
         /** Whether a game of the match has finished and its board shows the result. */
@@ -481,6 +511,15 @@ sealed interface OnlineLine {
     /** `automaticBothContinued`. */
     data object BothContinued : Caption
 
+    /** `firstMove`: under the turn on Black's first move, unless another caption shows. */
+    data object ClocksStartAfterYourMove : Caption
+
+    /** `offlineClock`: the line under the headline while your own Clock runs. */
+    data object YourClockRuns : OnlineLine
+
+    /** `offlineZero`: the line under the headline once the running Clock is at zero. */
+    data object ResultOnReconnecting : OnlineLine
+
     /** `automaticOwnChoice`: your own confirmed [answer]. */
     data class YouChose(val answer: AutomaticAnswer) : Caption
 
@@ -497,8 +536,17 @@ sealed interface OnlineLine {
 /** Whether the Player captured as [name] is [ready] for the next game. */
 data class PlayerReady(val name: String?, val ready: Boolean)
 
-/** The tag on a strip (`tags`). */
-enum class StripTag { YourMove, ToMove, NotConfirmed, Paused }
+/** How a Clock marks whose turn it is (design: Clock). */
+enum class ClockLook {
+    /** Its Player is to move, and it runs. */
+    Filled,
+
+    /** Its Player is to move, and it is stopped. */
+    Outlined,
+
+    /** Its Player isn't to move, or the game is over. */
+    Plain
+}
 
 /** What the answer row holds: everything that comes to you (online-game#C36). */
 sealed interface OnlineAnswers {
