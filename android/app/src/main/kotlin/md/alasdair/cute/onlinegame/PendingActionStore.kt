@@ -58,7 +58,6 @@ class SecurePendingActionStore(file: File, alias: String) :
                 if (json.isNull("decisionId")) null else json.getString("decisionId"),
                 if (json.isNull("answer")) null else json.getString("answer"),
                 json.getString("gameId"),
-                // Absent from a record saved before draw answers named their offer.
                 if (json.isNull("offerId")) null else json.getString("offerId")
             )
         )

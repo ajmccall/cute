@@ -62,6 +62,7 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawThenChecked
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawWhilePromoting
+import md.alasdair.cute.onlinegame.OnlineScreenStates.tookInCheckAfterBothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.wonByConcession
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youAreReady
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youDoubled
@@ -618,6 +619,8 @@ class OnlineGameScreenTest {
         check("a finished game")
         show(stopped())
         check("an automatic double's result")
+        show(tookInCheckAfterBothContinued())
+        check("in check after a take, with both continued")
         show(youOfferedDraw())
         check("you offered a draw")
         show(youOfferedDrawThenChecked())

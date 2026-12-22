@@ -74,5 +74,22 @@ internal fun drawAbove(notice: DrawNotice, turn: OnlineHeadline, check: Boolean)
     }
 }
 
+/**
+ * This band without the open draw offer it says, yours or one to answer: the turn, any check and
+ * a rejected action, all that a change announces once the offer has been announced in full
+ * (online-game#C58). Null when it says no open offer.
+ */
+internal fun OnlineAbove.withoutOffer(): OnlineAbove? {
+    val parts = lines.firstNotNullOfOrNull { it as? OnlineLine.DrawCaption }?.parts ?: return null
+    val turn = parts.firstNotNullOfOrNull { it as? OnlineLine.Turn }?.headline
+        ?: headline.takeIf { OnlineLine.YouOfferedDraw in parts }
+        ?: return null
+    return OnlineAbove(
+        headline = turn,
+        lines = parts.filter { it == OnlineLine.Check } +
+            lines.filter { it == OnlineLine.Rejected }
+    )
+}
+
 private fun drawLines(vararg caption: OnlineLine.Caption?, hint: DrawHint?): List<OnlineLine> =
     listOfNotNull(OnlineLine.DrawCaption(caption.filterNotNull()), hint)

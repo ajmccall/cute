@@ -47,8 +47,7 @@ internal class GameCube(
 /**
  * The band above on a game screen: its [text], the [prompt] it announces when a decision comes
  * to the player at the bottom, [promptOf] what that prompt is about, or null when it leaves focus
- * where it is, its [templates], the tallest things it ever holds, whether a change to it is
- * [announced] whole or only what is read apart under its headline, and a [footer] under it, such
+ * where it is, its [templates], the tallest things it ever holds, and a [footer] under it, such
  * as Pass-and-play's ledger, in rows at the largest text sizes.
  */
 internal class GameBandAbove(
@@ -56,7 +55,6 @@ internal class GameBandAbove(
     val prompt: String?,
     val promptOf: Any?,
     val templates: List<BandAboveText>,
-    val announced: Boolean = true,
     val footer: @Composable (rows: Boolean) -> Unit = {}
 )
 
@@ -152,12 +150,7 @@ internal fun GameScreenLayout(
             promotion()
         }
     }
-    val heading = Modifier.bandHeading(
-        above.text,
-        above.prompt,
-        above.promptOf,
-        above.announced
-    )
+    val heading = Modifier.bandHeading(above.text, above.prompt, above.promptOf)
     val aboveTemplates = above.templates.map { text ->
         @Composable { BandAboveContent(text, footer = { above.footer(false) }) }
     }
@@ -205,7 +198,6 @@ internal fun GameScreenLayout(
                             },
                             heading = heading,
                             stacked = true,
-                            announcesUnder = !above.announced,
                             footer = { above.footer(columns) }
                         )
                         below.answers(
@@ -224,7 +216,6 @@ internal fun GameScreenLayout(
                             BandAboveContent(
                                 above.text,
                                 heading = heading,
-                                announcesUnder = !above.announced,
                                 footer = { above.footer(false) }
                             )
                         }

@@ -200,30 +200,16 @@ class OnlineGameViewModel @AssistedInject constructor(
     private fun answerDraw(kind: String) {
         val current = state.value
         val game = current.game ?: return
-        val offer = game.pendingDraw ?: return
-        if (!canSubmit(game) ||
-            game.state != Snapshot.State.Playing ||
-            offer.responder != current.seat
-        ) {
-            return
-        }
+        val offer = current.seat?.let(game::drawOfferTo) ?: return
+        if (!canSubmit(game) || game.state != Snapshot.State.Playing) return
         submitAction(kind, game, offer.offerId)
     }
 
     fun offerDouble() {
         val current = state.value
         val game = current.game ?: return
-        val side = current.seat ?: return
-        val position = game.position ?: return
-        if (!canSubmit(game) ||
-            game.state != Snapshot.State.Playing ||
-            game.atMaximumStake ||
-            game.pendingDraw?.offerer == side ||
-            (game.nextDoubler != null && game.nextDoubler != side) ||
-            position.sideToMove != side
-        ) {
-            return
-        }
+        val seat = current.seat ?: return
+        if (!canSubmit(game) || !game.mayDouble(seat)) return
         submitAction("offerDouble", game)
     }
 
@@ -428,12 +414,15 @@ class OnlineGameViewModel @AssistedInject constructor(
     /**
      * Who took the last double once [game] replaces what [old] showed: a take this phone saw
      * happen, from an offer to the same position at twice the stake, kept until the position
-     * changes.
+     * changes or a draw offer opens (online-game#C10).
      */
     private fun tookAfter(old: OnlineGameState, game: Snapshot): Took? {
         val previous = old.game ?: return null
         val taker = game.nextDoubler
-        if (game.state != Snapshot.State.Playing || game.position != previous.position) {
+        if (game.state != Snapshot.State.Playing ||
+            game.position != previous.position ||
+            game.pendingDraw != null
+        ) {
             return null
         }
         return if (previous.state == Snapshot.State.AwaitingDouble &&
@@ -459,8 +448,8 @@ data class OnlineGameState(
     val unconfirmedMove: Move? = null,
     /**
      * Who took the last double and at what stake, from the take this phone saw until the next
-     * move, through Home and back (online-game#C10). Not saved: a phone that didn't see the
-     * take, or was relaunched since, doesn't show it.
+     * move or draw offer, through Home and back (online-game#C10). Not saved: a phone that
+     * didn't see the take, or was relaunched since, doesn't show it.
      */
     val took: Took? = null
 ) {

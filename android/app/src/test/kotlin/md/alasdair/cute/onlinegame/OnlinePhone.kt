@@ -6,6 +6,7 @@ import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.data.GoogleSignIn
@@ -251,6 +252,9 @@ val SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, PLAYER_KEY, "player-token", "Ada
 val NAMELESS_SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, PLAYER_KEY, "player-token", null, "Ada")
 
 val ACTION = OnlineAction("action-1", 1, "e2", "e4", gameId = "game-1")
+
+/** White has played e4: Black is on move. */
+val AFTER_E4 = positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
 
 /** The Game the service confirms, with captured names and one legal move. */
 fun gameReply(
