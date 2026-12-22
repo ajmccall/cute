@@ -25,17 +25,18 @@ extension BoardRobot {
     }
 
     /// Launches on a held seat and resumes its board: `game` is what the service says on lookup, `action` the game an
-    /// action commits, and `poll` what later lookups say.
-    func launchOnline(_ game: [String: Any], action: [String: Any]? = nil, poll: [String: Any]? = nil,
-                      environment: [String: String] = [:]) throws {
+    /// action commits, `actions` the game each kind of action commits, and `poll` what lookups say after the first few.
+    func launchOnline(_ game: [String: Any], action: [String: Any]? = nil, actions: [String: [String: Any]] = [:],
+                      poll: [String: Any]? = nil, afterLookups: Int = 2, environment: [String: String] = [:]) throws {
         app.terminate()
         var launch = ["CUTE_UITEST_GAME_FILE": gameFile, "CUTE_UITEST_HAPTICS_FILE": hapticsFile,
                       "CUTE_UITEST_ANNOUNCEMENTS_FILE": announcementsFile,
                       "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
+                      "CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS": "\(afterLookups)",
                       "CUTE_UITEST_ONLINE_REPLY": try Self.json(["game": game])]
-        if let action {
-            launch["CUTE_UITEST_ONLINE_MOVE_REPLY"] = try Self.json(
-                ["seat": action["seat"] ?? "white", "acceptedRevision": action["revision"] ?? 0, "game": action])
+        if let action { launch["CUTE_UITEST_ONLINE_MOVE_REPLY"] = try Self.json(OnlineMatchUITests.accepted(action)) }
+        if !actions.isEmpty {
+            launch["CUTE_UITEST_ONLINE_ACTION_REPLIES"] = try Self.json(actions.mapValues(OnlineMatchUITests.accepted))
         }
         if let poll { launch["CUTE_UITEST_ONLINE_POLL_REPLY"] = try Self.json(["game": poll]) }
         app.launchEnvironment = launch.merging(environment) { $1 }

@@ -5,24 +5,19 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
-import md.alasdair.cute.chess.EndReason
-import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
-import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.MainDispatcherRule
 import md.alasdair.cute.localgame.data.Captures
-import md.alasdair.cute.localgame.data.MatchScore
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** The draw offer, private queued move and answer as this Seat's actions and state. */
+/** The draw offer, its answer and the play that goes on beside it, as this Seat's actions. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineDrawOffersTest {
     @get:Rule val main = MainDispatcherRule()
@@ -32,7 +27,7 @@ class OnlineDrawOffersTest {
     @Test
     fun `offering a draw sends the displayed revision and game id`() = runTest {
         val game = open(playing(Side.White, offerDrawAvailable = true))
-        phone.service.actAnswer = { offered(Side.White) }
+        phone.service.actAnswer = { whiteOffered(Side.White) }
 
         game.offerDraw()
         advanceUntilIdle()
@@ -41,8 +36,7 @@ class OnlineDrawOffersTest {
         assertEquals("offerDraw", sent.kind)
         assertEquals(REVISION, sent.expectedRevision)
         assertEquals("game-1", sent.gameId)
-        assertEquals(Snapshot.State.AwaitingDraw, game.uiState.value.game?.state)
-        assertEquals(PendingDraw(Side.White, Side.Black), game.uiState.value.game?.pendingDraw)
+        assertEquals(OFFER, game.uiState.value.game?.pendingDraw)
         assertEquals(Connection.Current, game.uiState.value.connection)
     }
 
@@ -50,244 +44,173 @@ class OnlineDrawOffersTest {
     fun `only the seat on move with an available offer can offer a draw`() = runTest {
         val cases = listOf(
             playing(Side.White, offerDrawAvailable = false),
-            playing(Side.Black, offerDrawAvailable = false),
+            playing(Side.Black, offerDrawAvailable = true),
             reply(
                 Side.White,
                 Snapshot.State.AwaitingDouble,
                 pendingDouble = PendingDouble(Side.White, Side.Black)
             ),
             reply(Side.White, Snapshot.State.AwaitingAutomatic),
-            offered(Side.White),
+            whiteOffered(Side.White),
             reply(Side.White, Snapshot.State.BetweenGames),
             reply(Side.White, Snapshot.State.MatchOver)
         )
         for (case in cases) {
-            phone.service.acts.clear()
             val game = open(case)
             game.offerDraw()
             advanceUntilIdle()
-            assertEquals(
-                case.game.state.toString(),
-                emptyList<OnlineAction>(),
-                phone.service.acts.map {
-                    it.action
-                }
-            )
+            assertEquals(case.game.state.toString(), emptyList<String>(), sentKinds())
         }
     }
 
     @Test
-    fun `the offerer queues one legal move with its promotion and no one else can`() = runTest {
-        val game = open(
-            offered(
-                Side.White,
-                legalMoves = listOf(
-                    move("g1", "f3"),
-                    move("a7", "a8", PieceType.Knight)
-                )
-            )
-        )
-        game.queueMove(move("g1", "f3"))
-        advanceUntilIdle()
-        val sent = phone.service.acts.single().action
-        assertEquals("queueMove", sent.kind)
-        assertEquals("g1", sent.from)
-        assertEquals("f3", sent.to)
-        assertNull(sent.promotion)
-        assertEquals(REVISION, sent.expectedRevision)
-        assertEquals("game-1", sent.gameId)
-
-        phone.service.acts.clear()
-        val promoting = open(
-            offered(Side.White, legalMoves = listOf(move("a7", "a8", PieceType.Knight)))
-        )
-        promoting.queueMove(move("a7", "a8", PieceType.Knight))
-        advanceUntilIdle()
-        assertEquals("knight", phone.service.acts.single().action.promotion)
-
-        phone.service.acts.clear()
-        val queued = open(offered(Side.White, queued = move("g1", "f3")))
-        queued.queueMove(move("g1", "f3"))
-        advanceUntilIdle()
-        assertEquals(emptyList<OnlineAction>(), phone.service.acts.map { it.action })
-
-        phone.service.acts.clear()
-        val illegal = open(offered(Side.White, legalMoves = listOf(move("g1", "f3"))))
-        illegal.queueMove(move("e2", "e4"))
-        advanceUntilIdle()
-        assertEquals(emptyList<OnlineAction>(), phone.service.acts.map { it.action })
-
-        phone.service.acts.clear()
-        val responder = open(offered(Side.Black))
-        responder.queueMove(move("e7", "e5"))
-        advanceUntilIdle()
-        assertEquals(emptyList<OnlineAction>(), phone.service.acts.map { it.action })
-    }
-
-    @Test
-    fun `only the responder can accept or decline the open offer`() = runTest {
-        val offerer = open(offered(Side.White))
-        offerer.acceptDraw()
-        offerer.declineDraw()
-        advanceUntilIdle()
-        assertEquals(emptyList<OnlineAction>(), phone.service.acts.map { it.action })
-
-        val responder = open(offered(Side.Black))
-        responder.acceptDraw()
-        advanceUntilIdle()
-        assertEquals("acceptDraw", phone.service.acts.single().action.kind)
-        assertEquals(REVISION, phone.service.acts.single().action.expectedRevision)
-
-        phone.service.acts.clear()
-        val declining = open(offered(Side.Black))
-        declining.declineDraw()
-        advanceUntilIdle()
-        assertEquals("declineDraw", phone.service.acts.single().action.kind)
-        assertEquals(REVISION, phone.service.acts.single().action.expectedRevision)
-    }
-
-    @Test
-    fun `no ordinary game action is possible while a draw answer waits`() = runTest {
-        for (seat in listOf(Side.White, Side.Black)) {
-            phone.service.acts.clear()
-            val game = open(offered(seat, legalMoves = listOf(move("g1", "f3"))))
-            game.move(move("g1", "f3"))
-            game.offerDouble()
-            game.resign()
-            game.offerDraw()
-            game.answerDouble(true)
-            game.answerDouble(false)
-            game.answerAutomatic(true)
-            game.nextGame()
+    fun `the responder answers that offer by its identity, on either player's turn`() = runTest {
+        for (position in listOf(Position.Opening, AFTER_E4)) {
+            val accepting = open(whiteOffered(Side.Black, position))
+            accepting.acceptDraw()
             advanceUntilIdle()
-            assertEquals(seat.name, emptyList<OnlineAction>(), phone.service.acts.map { it.action })
+            val accepted = phone.service.acts.single().action
+            assertEquals("acceptDraw", accepted.kind)
+            assertEquals("offer-1", accepted.offerId)
+            assertEquals(REVISION, accepted.expectedRevision)
+
+            val declining = open(whiteOffered(Side.Black, position))
+            declining.declineDraw()
+            advanceUntilIdle()
+            val declined = phone.service.acts.single().action
+            assertEquals("declineDraw", declined.kind)
+            assertEquals("offer-1", declined.offerId)
         }
     }
 
     @Test
-    fun `leave match stays available while the draw answer waits`() = runTest {
-        val game = open(offered(Side.White, queued = move("g1", "f3")))
-        game.leaveMatch()
-        advanceUntilIdle()
-
-        assertEquals("leaveMatch", phone.service.acts.single().action.kind)
-        assertTrue(offered(Side.White).game.canLeaveMatch)
+    fun `the offerer can't answer its own offer, and no one can without one`() = runTest {
+        for (case in listOf(whiteOffered(Side.White), playing(Side.Black, false))) {
+            val game = open(case)
+            game.acceptDraw()
+            game.declineDraw()
+            advanceUntilIdle()
+            assertEquals(emptyList<String>(), sentKinds())
+        }
     }
 
     @Test
-    fun `a lost queued move reply is retried exactly as saved without losing the queue`() =
+    fun `the offerer moves as usual and its offer stays open`() = runTest {
+        val e4 = move("e2", "e4")
+        val game = open(whiteOffered(Side.White, legalMoves = listOf(e4)))
+        phone.service.actAnswer = { whiteOffered(Side.White, AFTER_E4, revision = REVISION + 1) }
+
+        game.move(e4)
+        advanceUntilIdle()
+
+        assertEquals(listOf("move"), sentKinds())
+        assertEquals(AFTER_E4, game.uiState.value.game?.position)
+        assertEquals(OFFER, game.uiState.value.game?.pendingDraw)
+    }
+
+    @Test
+    fun `the responder on its turn can move or double`() = runTest {
+        val e5 = move("e7", "e5")
+        val offered = whiteOffered(Side.Black, AFTER_E4, legalMoves = listOf(e5))
+        val actions = mapOf<String, (OnlineGameViewModel) -> Unit>(
+            "move" to { it.move(e5) },
+            "offerDouble" to { it.offerDouble() }
+        )
+        for ((kind, act) in actions) {
+            act(open(offered))
+            advanceUntilIdle()
+            assertEquals(listOf(kind), sentKinds())
+        }
+    }
+
+    @Test
+    fun `the offerer on its turn can't double`() = runTest {
+        open(whiteOffered(Side.White)).offerDouble()
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), sentKinds())
+    }
+
+    @Test
+    fun `either seat can resign on either player's turn, whether or not an offer is open`() =
         runTest {
-            val game = open(offered(Side.White, legalMoves = listOf(move("g1", "f3"))))
-            phone.service.actAnswer = { ServiceReply.Uncertain }
-
-            game.queueMove(move("g1", "f3"))
-            advanceUntilIdle()
-            assertEquals(Connection.Disconnected, game.uiState.value.connection)
-            assertNull(game.uiState.value.game?.queuedMove)
-            game.retry()
-            advanceUntilIdle()
-
-            assertEquals(2, phone.service.acts.size)
-            assertEquals(phone.service.acts[0].action, phone.service.acts[1].action)
-            assertEquals("queueMove", phone.service.acts[0].action.kind)
-            assertEquals(1, phone.service.acts.map { it.action.actionId }.distinct().size)
-        }
-
-    @Test
-    fun `a saved queued move is sent on reopen and shown from its receipt`() = runTest {
-        val queue = OnlineAction(
-            "saved-queue",
-            REVISION,
-            "g1",
-            "f3",
-            kind = "queueMove",
-            gameId = "game-1"
-        )
-        phone.signIns.saved = SIGN_IN
-        phone.actions.saved = SavedPendingAction(PLAYER_KEY, queue)
-        phone.service.lookupAnswer =
-            { _, _ -> offered(Side.White, legalMoves = listOf(move("g1", "f3"))) }
-        phone.service.actAnswer =
-            {
-                offered(
-                    Side.White,
-                    queued = move("g1", "f3"),
-                    legalMoves = emptyList(),
-                    revision = REVISION
+            for (seat in Side.entries) {
+                val cases = listOf(
+                    playing(seat, offerDrawAvailable = false),
+                    whiteOffered(seat),
+                    whiteOffered(seat, AFTER_E4)
                 )
+                for (case in cases) {
+                    open(case).resign()
+                    advanceUntilIdle()
+                    val sent = phone.service.acts.single().action
+                    assertEquals("resign", sent.kind)
+                    assertEquals("game-1", sent.gameId)
+                }
             }
-        val online = phone.launch().also { it.load() }
-
-        val game = OnlineGameViewModel("game-1", online)
-        assertEquals(Connection.ActionPending, game.uiState.value.connection)
-        advanceUntilIdle()
-
-        assertEquals(listOf(queue), phone.service.acts.map { it.action })
-        assertNull(phone.actions.saved)
-        assertEquals(Connection.Current, game.uiState.value.connection)
-        assertEquals(move("g1", "f3"), game.uiState.value.game?.queuedMove)
-    }
-
-    @Test
-    fun `a queued move cannot be replaced by a pre-queue reply at the same revision`() = runTest {
-        val game = open(offered(Side.White, queued = move("g1", "f3"), legalMoves = emptyList()))
-        assertEquals(move("g1", "f3"), game.uiState.value.game?.queuedMove)
-
-        phone.service.lookupAnswer = { _, _ -> offered(Side.White) }
-        game.refresh()
-        advanceUntilIdle()
-
-        assertEquals(move("g1", "f3"), game.uiState.value.game?.queuedMove)
-        assertEquals(emptyList<Move>(), game.uiState.value.game?.legalMoves)
-    }
-
-    @Test
-    fun `a rejected late queue explains it was not played when the offer was declined`() = runTest {
-        val game = open(offered(Side.White, legalMoves = listOf(move("g1", "f3"))))
-        phone.service.actAnswer = { ServiceReply.Error(409, "staleRevision") }
-        phone.service.lookupAnswer = { _, _ ->
-            playing(Side.White, offerDrawAvailable = false, revision = 8)
         }
 
-        game.queueMove(move("g1", "f3"))
-        advanceUntilIdle()
-
-        assertEquals(Connection.Current, game.uiState.value.connection)
-        assertTrue(game.uiState.value.queueMoveTooLate)
-        assertFalse(game.uiState.value.actionRejected)
-        assertEquals(Snapshot.State.Playing, game.uiState.value.game?.state)
-        assertFalse(game.uiState.value.game!!.offerDrawAvailable)
+    @Test
+    fun `no one can resign while a double waits or once the game is over`() = runTest {
+        val states = Snapshot.State.entries - Snapshot.State.Playing
+        for (state in states) {
+            for (seat in Side.entries) {
+                open(reply(seat, state)).resign()
+                advanceUntilIdle()
+                assertEquals("$state $seat", emptyList<String>(), sentKinds())
+            }
+        }
     }
 
+    /** A double committed first: it is there to answer, and nothing was resigned (C46). */
     @Test
-    fun `a late queue after an accepted draw keeps the existing rejection notice`() = runTest {
-        val game = open(offered(Side.White, legalMoves = listOf(move("g1", "f3"))))
-        phone.service.actAnswer = { ServiceReply.Error(409, "staleRevision") }
-        phone.service.lookupAnswer = { _, _ ->
-            reply(
-                Side.White,
-                Snapshot.State.BetweenGames,
-                revision = 8,
-                result = GameResult(null, EndReason.AgreedDraw),
-                award = MatchScore(1, 1),
-                match = openingMatch(
-                    "game-1"
-                ).copy(score = MatchScore(1, 1), ready = MatchReadiness(false, false))
+    fun `a resignation that arrives after a double is said as not applied, over the double`() =
+        runTest {
+            val game = open(playing(Side.Black, offerDrawAvailable = false))
+            val doubled = reply(
+                Side.Black,
+                Snapshot.State.AwaitingDouble,
+                REVISION + 1,
+                pendingDouble = PendingDouble(Side.White, Side.Black)
             )
+            phone.service.actAnswer = { ServiceReply.Error(422, "actionNotAllowed") }
+            phone.service.lookupAnswer = { _, _ -> doubled }
+
+            game.resign()
+            advanceUntilIdle()
+
+            assertTrue(game.uiState.value.actionRejected)
+            assertEquals(doubled.game, game.uiState.value.game)
+            assertNull(phone.actions.saved)
         }
 
-        game.queueMove(move("g1", "f3"))
-        advanceUntilIdle()
-
-        assertEquals(Connection.Current, game.uiState.value.connection)
-        assertTrue(game.uiState.value.actionRejected)
-        assertFalse(game.uiState.value.queueMoveTooLate)
-        assertEquals(GameResult(null, EndReason.AgreedDraw), game.uiState.value.game?.result)
+    @Test
+    fun `out of turn an open offer allows neither seat a move or a double`() = runTest {
+        val cases = listOf(
+            whiteOffered(Side.Black, legalMoves = listOf(move("e7", "e5"))),
+            whiteOffered(Side.White, AFTER_E4, legalMoves = listOf(move("e2", "e4")))
+        )
+        for (case in cases) {
+            val game = open(case)
+            game.move(case.game.legalMoves.single())
+            game.offerDouble()
+            advanceUntilIdle()
+            assertEquals(case.seat.name, emptyList<String>(), sentKinds())
+        }
     }
 
     @Test
-    fun `a lost answer reply retries the same accept and never sends it twice`() = runTest {
-        val game = open(offered(Side.Black))
+    fun `either seat can leave the match while an offer is open`() = runTest {
+        for (seat in Side.entries) {
+            open(whiteOffered(seat)).leaveMatch()
+            advanceUntilIdle()
+            assertEquals(listOf("leaveMatch"), sentKinds())
+        }
+    }
+
+    @Test
+    fun `a lost answer reply retries the same answer to the same offer`() = runTest {
+        val game = open(whiteOffered(Side.Black))
         phone.service.actAnswer = { ServiceReply.Uncertain }
 
         game.acceptDraw()
@@ -298,10 +221,31 @@ class OnlineDrawOffersTest {
 
         assertEquals(2, phone.service.acts.size)
         assertEquals(phone.service.acts[0].action, phone.service.acts[1].action)
-        assertEquals("acceptDraw", phone.service.acts[0].action.kind)
+        assertEquals("offer-1", phone.service.acts[1].action.offerId)
     }
 
+    /** The offer closed before the answer arrived: it changes nothing (online-game#C57). */
+    @Test
+    fun `an answer to an offer that has closed is said as not applied, over the latest game`() =
+        runTest {
+            val game = open(whiteOffered(Side.Black))
+            val closed = reply(Side.Black, Snapshot.State.AwaitingAutomatic, REVISION + 1)
+            phone.service.actAnswer = { ServiceReply.Error(409, "staleRevision") }
+            phone.service.lookupAnswer = { _, _ -> closed }
+
+            game.acceptDraw()
+            advanceUntilIdle()
+
+            assertEquals(1, phone.service.acts.size)
+            assertTrue(game.uiState.value.actionRejected)
+            assertEquals(closed.game, game.uiState.value.game)
+            assertNull(phone.actions.saved)
+        }
+
+    private fun sentKinds() = phone.service.acts.map { it.action.kind }
+
     private suspend fun TestScope.open(reply: ServiceReply.Game): OnlineGameViewModel {
+        phone.service.acts.clear()
         phone.signIns.saved = SIGN_IN
         phone.actions.saved = null
         phone.service.lookupAnswer = { _, _ -> reply }
@@ -313,34 +257,17 @@ class OnlineDrawOffersTest {
         }
     }
 
-    private fun playing(seat: Side, offerDrawAvailable: Boolean, revision: Long = REVISION) = reply(
-        seat,
-        Snapshot.State.Playing,
-        revision = revision,
-        position = if (seat == Side.White) Position.Opening else afterE4(),
-        offerDrawAvailable = offerDrawAvailable
-    )
+    /** White is on move, with no offer open. */
+    private fun playing(seat: Side, offerDrawAvailable: Boolean) =
+        reply(seat, Snapshot.State.Playing, offerDrawAvailable = offerDrawAvailable)
 
-    private fun offered(
+    /** White has offered a draw, on [seat]'s phone, with White or Black on move. */
+    private fun whiteOffered(
         seat: Side,
-        queued: Move? = null,
-        legalMoves: List<Move> = if (seat == Side.White &&
-            queued == null
-        ) {
-            listOf(move("g1", "f3"))
-        } else {
-            emptyList()
-        },
+        position: Position = Position.Opening,
+        legalMoves: List<Move> = emptyList(),
         revision: Long = REVISION
-    ) = reply(
-        seat,
-        Snapshot.State.AwaitingDraw,
-        revision = revision,
-        legalMoves = legalMoves,
-        pendingDraw = PendingDraw(Side.White, Side.Black),
-        queuedMove = queued,
-        offerDrawAvailable = false
-    )
+    ) = reply(seat, Snapshot.State.Playing, revision, position, legalMoves, pendingDraw = OFFER)
 
     private fun reply(
         seat: Side,
@@ -350,16 +277,12 @@ class OnlineDrawOffersTest {
         legalMoves: List<Move> = emptyList(),
         pendingDouble: PendingDouble? = null,
         pendingDraw: PendingDraw? = null,
-        queuedMove: Move? = null,
-        offerDrawAvailable: Boolean = false,
-        result: GameResult? = null,
-        award: MatchScore? = null,
-        match: OnlineMatch = openingMatch("game-1")
+        offerDrawAvailable: Boolean = false
     ) = ServiceReply.Game(
         seat,
         Snapshot(
             "game-1",
-            match,
+            openingMatch("game-1"),
             revision,
             state,
             position,
@@ -370,23 +293,16 @@ class OnlineDrawOffersTest {
             legalMoves,
             pendingDouble = pendingDouble,
             pendingDraw = pendingDraw,
-            queuedMove = queuedMove,
             offerDrawAvailable = offerDrawAvailable,
-            result = result,
-            award = award,
             names = SeatNames("Ada", "Grace")
         ),
         null
     )
 
-    private fun move(from: String, to: String, promotion: PieceType? = null) =
-        Move(Square.of(from), Square.of(to), promotion)
-
-    private fun afterE4() = md.alasdair.cute.chess.positionFromFen(
-        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
-    )
+    private fun move(from: String, to: String) = Move(Square.of(from), Square.of(to))
 
     private companion object {
         const val REVISION = 7L
+        val OFFER = PendingDraw("offer-1", offerer = Side.White, responder = Side.Black)
     }
 }

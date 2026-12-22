@@ -1,0 +1,67 @@
+{
+  "description": "Black checkmates with White’s offer open. The offer closes and the checkmate stands.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "black",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000414",
+      "expectedRevision": 5,
+      "kind": "move",
+      "from": "d8",
+      "to": "h4"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "black",
+    "acceptedRevision": 6,
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 6,
+      "seat": "black",
+      "state": "betweenGames",
+      "fen": "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3",
+      "inCheck": true,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "pendingDraw": null,
+      "result": {
+        "winner": "black",
+        "reason": "checkmate",
+        "awardHalfPoints": {
+          "white": 0,
+          "black": 2
+        }
+      },
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "drawDeclined": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 2
+        },
+        "ready": {
+          "white": false,
+          "black": false
+        },
+        "result": null
+      }
+    }
+  }
+}

@@ -16,20 +16,22 @@ export type Answer = 'continue' | 'stop';
 // Both answer slots are stored together; only the requesting seat's slot is ever serialized before resolution.
 export type PendingAutomatic = { decisionId: string; currentStake: number; proposedStake: number; answers: Record<Color, Answer | null> };
 export type AutomaticOutcome = { decisionId: string; currentStake: number; proposedStake: number; choices: Record<Color, Answer>; outcome: 'bothContinued' | 'whiteContinued' | 'blackContinued' | 'bothStopped' };
-export type QueuedMove = { from: string; to: string; promotion?: string };
 export type State = {
   id: string;
   revision: number;
-  state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'awaitingDraw' | 'betweenGames' | 'matchOver';
+  state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'betweenGames' | 'matchOver';
   fen: string | null;
   captures: Record<Color, string[]>;
   stake: number;
   nextDoubler: Color | null;
   pendingDouble: { offerer: Color; responder: Color } | null;
-  // A draw offer is public to both seats; the queued move is private to its offerer and never advances the shared revision.
-  pendingDraw: { offerer: Color; responder: Color } | null;
-  queuedMove: QueuedMove | null;
+  // Play goes on while a draw offer is open. An answer names offerId, not a revision.
+  pendingDraw: { offerId: string; offerer: Color; responder: Color } | null;
   drawOfferUsed: boolean;
+  // Whose own draw offer was declined, until that seat next moves or either seat makes a new offer. Never both.
+  drawDeclined: Record<Color, boolean>;
+  // The revision a declineDraw answer committed: a move sent just before it is not out of date.
+  drawDeclinedAt: number | null;
   result: GameResult | null;
   pendingAutomatic: PendingAutomatic | null;
   automaticOutcome: AutomaticOutcome | null;
@@ -49,7 +51,7 @@ export const matchColor = (g: State, color: Color): Color => g.match.swapped ? o
 export function freshGame() {
   return {
     id: randomUUID(), fen: new Chess().fen(), captures: { white: [], black: [] }, stake: 1,
-    nextDoubler: null, pendingDouble: null, pendingDraw: null, queuedMove: null, drawOfferUsed: false,
+    nextDoubler: null, pendingDouble: null, pendingDraw: null, drawOfferUsed: false, drawDeclined: { white: false, black: false }, drawDeclinedAt: null,
     result: null, pendingAutomatic: null, automaticOutcome: null, milestones: freshMilestones(),
   };
 }
@@ -93,7 +95,7 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA busy_timeout=5000;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version !== 0 && version.user_version !== 6) { this.db.close(); throw new Error('Unsupported database version'); }
+    if (version.user_version !== 0 && version.user_version !== 7) { this.db.close(); throw new Error('Unsupported database version'); }
     this.db.exec('PRAGMA journal_mode=WAL;');
     if (version.user_version === 0) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentMatch TEXT);
@@ -103,7 +105,7 @@ export class Store {
       CREATE TABLE cancellations (player TEXT NOT NULL, cancelId TEXT NOT NULL, matchId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(player, cancelId));
       CREATE TABLE receipts (player TEXT NOT NULL, actionId TEXT NOT NULL, matchId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(player, actionId));
       CREATE TABLE exchanges (nonce TEXT PRIMARY KEY, subject TEXT NOT NULL, idTokenHash TEXT NOT NULL, response TEXT NOT NULL);
-      PRAGMA user_version=6; COMMIT;`);
+      PRAGMA user_version=7; COMMIT;`);
   }
   private transaction<T>(f: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
@@ -291,7 +293,7 @@ export class Store {
     });
   }
 
-  act(token: string, actionId: string, payload: string, apply: (game: State, seat: Color) => ErrorCode | { private: true } | undefined) {
+  act(token: string, actionId: string, payload: string, apply: (game: State, seat: Color) => ErrorCode | undefined) {
     return this.transaction(() => {
       this.expire();
       const player = this.playerForToken(token);
@@ -311,9 +313,9 @@ export class Store {
       if (row.removed) return failure(this.removal(row.id));
       const g = parse(row);
       const member = this.memberIn(row, player.id)!;
-      const outcome = apply(g, matchColor(g, member));
-      if (typeof outcome === 'string') return failure(outcome);
-      if (!outcome?.private) g.revision++;
+      const error = apply(g, matchColor(g, member));
+      if (error) return failure(error);
+      g.revision++;
       this.db.prepare('UPDATE matches SET data=? WHERE id=?').run(JSON.stringify(g), row.id);
       this.db.prepare('INSERT INTO receipts (player,actionId,matchId,payload,revision) VALUES (?,?,?,?,?)')
         .run(player.id, actionId, row.id, payload, g.revision);
@@ -373,16 +375,14 @@ const seatDecision = (pending: PendingAutomatic | null, seat: Color) => pending 
 function snapshot(g: State, seat: Color) {
   const chess = g.fen ? new Chess(g.fen) : null;
   const ownTurn = chess?.turn() === (seat === 'white' ? 'w' : 'b');
-  const offererMayQueue = g.state === 'awaitingDraw' && g.pendingDraw?.offerer === seat && !g.queuedMove;
-  const legalMoves = chess && ((g.state === 'playing' && ownTurn) || offererMayQueue)
+  const legalMoves = chess && g.state === 'playing' && ownTurn
     ? chess.moves({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: pieces[m.promotion] } : {}) })) : [];
-  const queuedMove = g.pendingDraw?.offerer === seat ? g.queuedMove ?? null : null;
   const bySeat = <T>(values: Record<Color, T>): Record<Color, T> => ({ white: values[matchColor(g, 'white')], black: values[matchColor(g, 'black')] });
   const { id, target, scoreHalfPoints, ready, result } = g.match;
   return {
     id: g.id, revision: g.revision, seat, state: g.state, fen: g.fen, inCheck: chess ? chess.isCheck() : null,
     captures: g.captures, stake: g.stake, nextDoubler: g.nextDoubler, pendingDouble: g.pendingDouble, result: g.result,
-    legalMoves, pendingDraw: g.pendingDraw ?? null, queuedMove, offerDrawAvailable: g.state === 'playing' && !g.drawOfferUsed && !!ownTurn,
+    legalMoves, pendingDraw: g.pendingDraw, offerDrawAvailable: g.state === 'playing' && !g.pendingDraw && !g.drawOfferUsed && !!ownTurn, drawDeclined: g.drawDeclined[seat],
     pendingAutomatic: seatDecision(g.pendingAutomatic, seat), automaticOutcome: g.automaticOutcome,
     names: bySeat(g.match.names),
     match: { id, target, scoreHalfPoints: bySeat(scoreHalfPoints), ready: ready && bySeat(ready), result: result && { ...result, winner: result.winner && matchColor(g, result.winner) } },

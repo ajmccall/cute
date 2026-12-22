@@ -4,16 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.EndReason
-import md.alasdair.cute.chess.Move
-import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
-import md.alasdair.cute.chess.Square
+import md.alasdair.cute.game.Answer
 import md.alasdair.cute.game.BandAboveText
 import md.alasdair.cute.game.Spoken
 import md.alasdair.cute.game.plain
 import md.alasdair.cute.game.points
 import md.alasdair.cute.game.pointsTotal
-import md.alasdair.cute.game.promotionName
+import md.alasdair.cute.game.promptText
 import md.alasdair.cute.game.sideName
 
 /*
@@ -22,40 +20,34 @@ import md.alasdair.cute.game.sideName
  * Interface text).
  */
 
-/** The band above for [above] on [seat]'s phone, as shown and as read. */
+/**
+ * The band above for [above] on [seat]'s phone, as shown and as read. A draw offer's hint is read
+ * apart, with the offer itself once it has been announced in full, [offerAnnounced], as the
+ * heading then reads the turn alone (online-game#C58).
+ */
 @Composable
-internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
+internal fun onlineAboveText(
+    above: OnlineAbove,
+    seat: Side,
+    offerAnnounced: Boolean = false
+): BandAboveText {
+    val offered = above.headline is OnlineHeadline.DrawOffered
     val opponent = sideName(seat.opponent)
-    val captions = mutableListOf<String>()
+    val captions = mutableListOf<Spoken>()
     val underReason = mutableListOf<Spoken>()
     var reason: Spoken? = null
     above.lines.forEach { line ->
         when (line) {
-            OnlineLine.Check -> captions += stringResource(R.string.check)
-            OnlineLine.Rejected -> captions += stringResource(R.string.online_action_rejected)
-            is OnlineLine.YouDoubled ->
-                captions += stringResource(R.string.online_you_doubled, line.stake)
-            is OnlineLine.YouTook ->
-                captions +=
-                    stringResource(R.string.online_you_took, line.stake)
-            is OnlineLine.Took ->
-                captions += stringResource(R.string.took, sideName(line.side), line.stake)
-            OnlineLine.BothContinued -> captions += stringResource(R.string.online_both_continued)
-            OnlineLine.YouOfferedDraw ->
-                captions += stringResource(R.string.online_you_offered_draw)
-            is OnlineLine.QueuedMove ->
-                captions += stringResource(R.string.online_queued_move, moveText(line.move))
-            OnlineLine.DrawDeclined -> captions += stringResource(R.string.online_draw_declined)
-            OnlineLine.QueueTooLate ->
-                captions += stringResource(R.string.online_queue_move_too_late)
-            is OnlineLine.YouChose ->
-                captions += stringResource(R.string.online_you_chose, onlineChoiceName(line.answer))
             is OnlineLine.OnlyOneWins ->
                 reason = plain(stringResource(R.string.automatic_only_one, points(line.stake)))
             is OnlineLine.Reason -> reason = plain(onlineReasonText(line, opponent))
+            is DrawHint -> reason = plain(drawHintText(line, opponent))
             is OnlineLine.Readiness -> underReason += readinessText(line, seat)
+            is OnlineLine.Caption -> captions += onlineCaptionText(line)
         }
     }
+    val headline = onlineHeadlineText(above.headline)
+    val hint = reason?.spoken.orEmpty()
     return BandAboveText(
         eyebrow = when (above.eyebrow) {
             OnlineEyebrow.LastConfirmed -> stringResource(R.string.online_last_confirmed)
@@ -64,30 +56,60 @@ internal fun onlineAboveText(above: OnlineAbove, seat: Side): BandAboveText {
             null -> null
         },
         signal = false,
-        headline = onlineHeadlineText(above.headline),
+        headline = headline,
         captions = captions,
         reason = reason,
-        underReason = underReason
+        underReason = underReason,
+        apart = when {
+            offered && offerAnnounced -> "${headline.spoken} $hint"
+            offered -> hint
+            offerAnnounced && above.withoutOffer() != null ->
+                "${stringResource(R.string.online_you_offered_draw)}. $hint"
+            else -> null
+        }
     )
 }
 
 /**
- * A [move] by its from and to squares and any promotion (`{move}`): "g1 to f3",
- * "a7 to a8, Knight".
+ * How a draw offer to answer is announced in full (`drawOfferedAnnouncement`): the [offer] with
+ * the turn as it stands, then each of the [answers], then what else declines it.
  */
 @Composable
-internal fun moveText(move: Move): String {
-    val promotion = move.promotion
-    return if (promotion == null) {
-        stringResource(R.string.move_to, move.from.name, move.to.name)
-    } else {
-        stringResource(
-            R.string.move_to_promotion,
-            move.from.name,
-            move.to.name,
-            stringResource(promotionName(promotion))
+internal fun drawOfferedText(offer: String, answers: List<Answer>): String =
+    promptText(offer, answers) + " " + stringResource(R.string.online_draw_also_declines)
+
+/** The line under a draw message's caption, naming the [opponent] by colour. */
+@Composable
+private fun drawHintText(hint: DrawHint, opponent: String): String = when (hint) {
+    DrawHint.AnswerOrWait -> stringResource(R.string.online_draw_answer_or_wait)
+    DrawHint.OrPlayOn -> stringResource(R.string.online_draw_or_play_on)
+    DrawHint.StandsUntilAnswer -> stringResource(R.string.online_draw_stands, opponent)
+    DrawHint.MoveDeclines -> stringResource(R.string.online_draw_move_declines, opponent)
+    DrawHint.OfferAgainNextTurn -> stringResource(R.string.online_draw_offer_again)
+    DrawHint.PromotionDeclines -> stringResource(R.string.online_draw_promotion_declines)
+}
+
+/** One caption under the headline, as shown and as read. */
+@Composable
+private fun onlineCaptionText(line: OnlineLine.Caption): Spoken = when (line) {
+    OnlineLine.Check -> plain(stringResource(R.string.check))
+    OnlineLine.Rejected -> plain(stringResource(R.string.online_action_rejected))
+    is OnlineLine.YouDoubled -> plain(stringResource(R.string.online_you_doubled, line.stake))
+    is OnlineLine.YouTook -> plain(stringResource(R.string.online_you_took, line.stake))
+    is OnlineLine.Took -> plain(stringResource(R.string.took, sideName(line.side), line.stake))
+    OnlineLine.BothContinued -> plain(stringResource(R.string.online_both_continued))
+    is OnlineLine.Turn -> onlineHeadlineText(line.headline)
+    OnlineLine.YouOfferedDraw -> plain(stringResource(R.string.online_you_offered_draw))
+    OnlineLine.DrawDeclined -> plain(stringResource(R.string.online_draw_declined))
+    is OnlineLine.DrawCaption -> {
+        val parts = line.parts.map { onlineCaptionText(it) }
+        Spoken(
+            parts.joinToString(stringResource(R.string.online_caption_separator)) { it.shown },
+            parts.joinToString(". ") { it.spoken.removeSuffix(".") }
         )
     }
+    is OnlineLine.YouChose ->
+        plain(stringResource(R.string.online_you_chose, onlineChoiceName(line.answer)))
 }
 
 /**
@@ -104,7 +126,7 @@ private fun readinessText(line: OnlineLine.Readiness, seat: Side): Spoken {
         )
     }
     return Spoken(
-        each.joinToString(stringResource(R.string.online_readiness_separator)),
+        each.joinToString(stringResource(R.string.online_caption_separator)),
         each.joinToString(", ")
     )
 }
@@ -193,17 +215,26 @@ internal fun onlineTagText(tag: StripTag) = stringResource(
 
 /**
  * The tallest things the band above ever holds on [seat]'s phone, at this width and text size:
- * a turn in check after a take and a declined draw, the draw offerer waiting with a queued
- * promotion, an automatic double before and after answering, the longest results, between games with both Players' readiness by the [names]
- * captured for this match, each prompt and result with a rejected action said under it, and
- * the connection and action headlines.
+ * each draw message with the turn in check, the turn in check after a take and an automatic
+ * double, a double, an automatic double before and after answering, the longest results, between
+ * games with both Players' readiness by the [names] captured for this match, each prompt and
+ * result with a rejected action said under it, and the connection and action headlines.
  */
 @Composable
 internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveText> {
     val readiness = OnlineLine.Readiness(
         listOf(seat.opponent, seat).map { PlayerReady(names.of(it), ready = false) }
     )
-    val templates = listOf(
+    val drawMessages = listOf(OnlineHeadline.YourMove, OnlineHeadline.ToMove(Side.Black))
+        .flatMap { turn ->
+            val offered = drawAbove(DrawNotice.Offered(Side.Black), turn, check = true)
+            listOf(
+                offered.copy(lines = listOf(OnlineLine.Rejected) + offered.lines),
+                drawAbove(DrawNotice.YouOffered, turn, check = true),
+                drawAbove(DrawNotice.Declined(canOfferAgain = false), turn, check = true)
+            )
+        }
+    val templates = drawMessages + listOf(
         OnlineAbove(
             headline = OnlineHeadline.ToMove(Side.Black),
             lines = listOf(
@@ -265,31 +296,12 @@ internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveT
                 readiness
             )
         ),
-        OnlineAbove(
-            headline = OnlineHeadline.YourMove,
-            lines = listOf(
-                OnlineLine.Rejected,
-                OnlineLine.Check,
-                OnlineLine.QueueTooLate,
-                OnlineLine.Took(Side.Black, 64)
-            )
-        ),
-        OnlineAbove(
-            headline = OnlineHeadline.WaitingFor(Side.Black),
-            lines = listOf(
-                OnlineLine.Rejected,
-                OnlineLine.YouOfferedDraw,
-                OnlineLine.QueuedMove(
-                    Move(Square.of("a7"), Square.of("a8"), PieceType.Knight)
-                )
-            )
-        ),
-        OnlineAbove(
-            headline = OnlineHeadline.DrawOffered(Side.Black),
-            lines = listOf(OnlineLine.Rejected)
-        ),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
         OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Checking),
+        OnlineAbove(
+            headline = OnlineHeadline.PromotePawn,
+            lines = listOf(DrawHint.PromotionDeclines)
+        ),
         OnlineAbove(headline = OnlineHeadline.CheckingAction),
         OnlineAbove(headline = OnlineHeadline.Rejected)
     )

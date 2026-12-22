@@ -33,13 +33,10 @@ A **Match** in which two **Players** play from separate devices.
 A **Game** in an **Online match**.
 
 **Draw offer**:
-One player's proposal, made on their turn, to end an **Online game** in an **Agreed draw**.
+One player's proposal, made on their turn, to end an **Online game** in an **Agreed draw**. Play goes on while it is open. It stays open when the player who made it moves, and is declined when the opponent says so, moves or doubles.
 
 **Agreed draw**:
 A **Game** result both players agree to, in which each earns half the current stake.
-
-**Queued move**:
-A move the player who made a **Draw offer** has committed to privately while waiting for an answer. It is played only if the opponent declines the offer.
 
 **Player**:
 A person known to the online game service by signing in with Google, shown to an opponent by a chosen name. A Player has at most one current **Online match**.

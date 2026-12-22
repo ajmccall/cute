@@ -284,13 +284,12 @@ import Testing
 
     // MARK: The band below (online-game#C36)
 
-    @Test func whilePlayingTheAnswerRowIsEmptyAndResignIsLiveOnlyOnYourTurn() async throws {
-        let yours = try await board(seat: "white")
-        #expect(yours.answerRow == .none)
-        #expect(yours.canResign)
-        let theirs = try await board(seat: "black")
-        #expect(theirs.answerRow == .none)
-        #expect(!theirs.canResign)
+    @Test(arguments: ["white", "black"])
+    func whilePlayingTheAnswerRowIsEmptyAndResignIsLiveOnEitherPlayersTurn(seat: String) async throws {
+        let game = try await board(seat: seat, seat == "white" ? [:] : ["legalMoves": [[String: String]]()])
+        #expect(game.answerRow == .none)
+        #expect(game.canResign)
+        #expect(game.actions.offerDraw == (seat == "white"), "Offer draw is only on your own turn")
     }
 
     @Test func promotionsCancelIsInTheAnswerRowAndResignPausesWhileItWaits() async throws {
@@ -302,6 +301,7 @@ import Testing
         #expect(game.answerRow == .cancelPromotion(Square("a7")!))
         #expect(game.bandAbove.headline == "Promote pawn")
         #expect(!game.canResign)
+        #expect(game.cube?.state == .held, "A double comes before a piece is moved")
         game.cancelPromotion()
         #expect(game.answerRow == .none)
         #expect(game.canResign)
@@ -778,17 +778,27 @@ import Testing
         #expect(isReserved(waiting), "Waiting for your opponent")
         let conceded = try await board(try matchOver([:], winner: "black", concession: true))
         #expect(isReserved(conceded), "A conceded match")
-        // Your turn after Black took your double, in check, after a declined draw offer and with both continuing.
+        // Your turn after Black took your double, in check and after both continued.
         let (turn, service) = try await boardAndService(seat: "white", Self.offered)
         service.game = try screenSnapshot(seat: "white", [
-            "revision": 2, "stake": 8, "nextDoubler": "black", "inCheck": true, "offerDrawAvailable": false,
+            "revision": 2, "stake": 8, "nextDoubler": "black", "inCheck": true,
             "automaticOutcome": ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 4,
                                  "proposedStake": 8, "choices": ["white": "continue", "black": "continue"],
                                  "outcome": "bothContinued"],
         ])
         await turn.refresh(polling: true)
-        #expect(turn.bandAbove.caption == "Check\nDraw declined.\nBlack took 8\nBoth continued")
-        #expect(isReserved(turn), "A turn with all four of its captions")
+        #expect(turn.bandAbove.caption == "Check\nBlack took 8\nBoth continued")
+        #expect(isReserved(turn), "A turn with all its captions")
+        let offered = try await board([
+            "inCheck": true, "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"]])
+        #expect(offered.bandAbove.caption == "Check · You offered a draw")
+        #expect(isReserved(offered), "Your own draw offer")
+        let (toAnswer, refusing) = try await boardAndService(seat: "black", [
+            "inCheck": true, "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"]])
+        refusing.rejecting = true
+        await toAnswer.answerDraw(accept: true)
+        #expect(toAnswer.bandAbove.caption == "Action not applied.\nWhite to move · Check")
+        #expect(isReserved(toAnswer), "A draw offer to answer, with a rejected action")
         // A rejected action between games: while you're ready, only Leave match can be sent, and whatever made it
         // stale ends the wait, so the notice never shows over Waiting for your opponent.
         let (rejected, rejecting) = try await boardAndService()
@@ -881,6 +891,8 @@ private final class ScreenFixtureBundle: NSObject {}
     var holdingLookups = false
     /// Actions that reached the service.
     private(set) var actionsReceived = 0
+    /// Every action's body as this phone sent it, including those lost offline.
+    private(set) var actionBodies: [Data] = []
     private var held: CheckedContinuation<Void, Never>?
     private var arrival: CheckedContinuation<Void, Never>?
     private var heldLookup: CheckedContinuation<Void, Never>?
@@ -912,6 +924,7 @@ private final class ScreenFixtureBundle: NSObject {}
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if request.httpMethod == "POST", let body = request.httpBody { actionBodies.append(body) }
         if failing { throw URLError(.notConnectedToInternet) }
         if request.httpMethod == "POST" { actionsReceived += 1 }
         if holdingLookups, request.httpMethod == "GET" {

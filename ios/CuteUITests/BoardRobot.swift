@@ -81,11 +81,16 @@ struct BoardRobot {
 
     /// Waits until the game screen has announced this exactly once, then checks it isn't said again for a while.
     func expectAnnouncedOnce(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
-        expectEventually(1, "announcements of \"\(expected)\" in \(announcements)", file: file, line: line) {
+        expectAnnounced(expected, times: 1, file: file, line: line)
+    }
+
+    /// Waits until the game screen has announced this as often as given, then checks it isn't said again for a while.
+    func expectAnnounced(_ expected: String, times: Int, file: StaticString = #filePath, line: UInt = #line) {
+        expectEventually(times, "announcements of \"\(expected)\" in \(announcements)", file: file, line: line) {
             announcements.filter { $0 == expected }.count
         }
         Thread.sleep(forTimeInterval: 2.5)
-        XCTAssertEqual(announcements.filter { $0 == expected }.count, 1, "announced again: \(announcements)",
+        XCTAssertEqual(announcements.filter { $0 == expected }.count, times, "announced again: \(announcements)",
                        file: file, line: line)
     }
 

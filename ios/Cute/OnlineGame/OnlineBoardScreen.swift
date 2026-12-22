@@ -14,6 +14,8 @@ struct OnlineBoardScreen: View {
     /// The game shown when Leave match was tapped in More, whose confirmation opens once More has closed.
     @State private var leaveAfterMore: OnlineSnapshot?
     @State private var showingMore = false
+    /// The last draw offer announced since this board opened, so that it is announced in full once (online-game#C58).
+    @State private var announcedOffer: String?
     @AccessibilityFocusState private var moreFocused: Bool
     @AccessibilityFocusState private var headlineFocused: Bool
     @State private var cubeArena = CubeArena()
@@ -21,7 +23,7 @@ struct OnlineBoardScreen: View {
 
     /// Whether a confirmation is open over the board, which pauses everything under it.
     private var confirming: Bool {
-        confirmingResignation != nil || leavingMatch != nil || game.queueCandidate != nil
+        confirmingResignation != nil || leavingMatch != nil
     }
 
     var body: some View {
@@ -56,6 +58,11 @@ struct OnlineBoardScreen: View {
             }
         }
         .namedOnBack("Online play")
+        // A double, an automatic double, the end of the game or losing the connection closes Resign's confirmation
+        // without resigning; a move, a draw offer or its answer leaves it open (online-game#C38, C46).
+        .onChange(of: game.canResign) { _, canResign in
+            if !canResign { confirmingResignation = nil }
+        }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await game.refreshWhileVisible()
@@ -112,8 +119,7 @@ struct OnlineBoardScreen: View {
                 board(position: position, seat: reply.seat)
                     .frame(width: width, height: width)
                     .confirmationOver(confirming) {
-                        SafeguardedControls(safeguard, key: [confirmingResignation != nil, leavingMatch != nil,
-                                                             game.queueCandidate != nil]) { guarded in
+                        SafeguardedControls(safeguard, key: [confirmingResignation != nil, leavingMatch != nil]) { guarded in
                             confirmationDialog(guarded)
                         }
                     }
@@ -127,7 +133,11 @@ struct OnlineBoardScreen: View {
                 answerRow
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .announcingBand(game.bandAbove.spoken, prompt: { game.prompt }, focus: $headlineFocused)
+            .announcingBand(game.bandAbove.spoken, prompt: { game.prompt }, withoutFocus: {
+                guard let offer = game.offerAnnouncement(alreadyAnnounced: announcedOffer) else { return nil }
+                announcedOffer = offer.offerId
+                return offer.text
+            }, focus: $headlineFocused)
             .fullScreenCover(isPresented: $showingMore, onDismiss: {
                 if let snapshot = leaveAfterMore {
                     leavingMatch = snapshot
@@ -207,7 +217,7 @@ struct OnlineBoardScreen: View {
             tap: safeguard.screened { square in Task { await game.tapSquare(square) } })
     }
 
-    /// The confirmation open over the board: Resign, Leave match, or the offerer's Queue move.
+    /// The confirmation open over the board: Resign or Leave match.
     @ViewBuilder private func confirmationDialog(_ guarded: TapGuard) -> some View {
         if let snapshot = confirmingResignation {
             ConfirmDialog(content: game.resignQuestion(snapshot),
@@ -217,10 +227,6 @@ struct OnlineBoardScreen: View {
             ConfirmDialog(content: game.leaveMatchQuestion,
                           action: guarded { leavingMatch = nil; Task { await game.leaveMatch(snapshot) } },
                           keepPlaying: guarded { leavingMatch = nil })
-        } else if let candidate = game.queueCandidate, let question = game.queueQuestion {
-            ConfirmDialog(content: question,
-                          action: guarded { Task { await game.confirmQueueMove(candidate) } },
-                          keepPlaying: guarded(game.cancelQueueMove))
         }
     }
 
@@ -248,8 +254,14 @@ struct OnlineBoardScreen: View {
         let resignLive = game.actions.resign && !confirming
         return BandButtons {
             SafeguardedControls(safeguard, key: offerDrawLive) { guarded in
-                Button(OnlineBoardText.offerDrawAction, action: guarded { Task { await game.offerDraw() } })
-                    .disabled(!offerDrawLive)
+                Button(action: guarded { Task { await game.offerDraw() } }) {
+                    // As tall as its longer label needs, so the board above never moves (local-game#C30).
+                    ZStack {
+                        Text(OnlineBoardText.drawOfferOpen).hidden()
+                        Text(game.offerDrawLabel)
+                    }
+                }
+                .disabled(!offerDrawLive)
             }
             SafeguardedControls(safeguard, key: resignLive) { guarded in
                 Button(BoardText.resignEyebrow, action: guarded { confirmingResignation = game.reply?.game })

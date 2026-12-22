@@ -12,9 +12,8 @@ import { playableGame, auth } from '../test-support/players.js';
 
 type Who = 'ada' | 'grace';
 type DrawMatch = { dir: string; db: string; app: ReturnType<typeof createServer>; google: TestGoogle; ada: string; grace: string };
-const promotions: Record<string, string> = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' };
 const openingFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const fenAfter = (...moves: Array<{ from: string; to: string; promotion?: string }>) => {
+const fenAfter = (...moves: Array<{ from: string; to: string }>) => {
   const chess = new Chess();
   for (const move of moves) chess.move(move);
   return chess.fen();
@@ -49,11 +48,8 @@ const commit = async (m: DrawMatch, who: Who, body: Record<string, unknown>, opt
   return { body: reply.json(), actionId, view };
 };
 const act = async (m: DrawMatch, who: Who, body: Record<string, unknown>, options: { view?: any; actionId?: string } = {}) => (await commit(m, who, body, options)).body;
-const moveBody = (squares: string) => ({
-  kind: 'move', from: squares.slice(0, 2), to: squares.slice(2, 4),
-  ...(squares.length > 4 ? { promotion: promotions[squares[4]] } : {}),
-});
-const queueBody = (squares: string) => ({ ...moveBody(squares), kind: 'queueMove' });
+const moveBody = (squares: string) => ({ kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) });
+const answerBody = (kind: 'acceptDraw' | 'declineDraw', view: any) => ({ kind, offerId: view.pendingDraw.offerId });
 const other = (who: Who): Who => who === 'ada' ? 'grace' : 'ada';
 const whiteSeat = async (m: DrawMatch): Promise<Who> => (await read(m, 'ada')).seat === 'white' ? 'ada' : 'grace';
 // Play alternating legal moves from White, asserting each commits without an automatic decision.
@@ -68,711 +64,553 @@ async function playLine(m: DrawMatch, plies: string[]): Promise<any> {
 const openingPrefix = 'b1c3 b8c6 g1f3 g8f6 d2d3 a7a6 c1g5 h7h6 e2e3 g7g6'.split(' ');
 // Black's mating move f2g1 on ply 38 follows the first 37 plies without meeting a milestone.
 const matePrefix = 'c2c3 g8f6 a2a3 b7b6 d1b3 d7d6 b3a2 e8d7 a2f7 c7c6 f7g7 f8g7 e2e4 f6e4 a3a4 e4c3 b2c3 e7e5 d2d4 d8g8 d4e5 g7e5 c1h6 e5c3 b1c3 g8e8 f1e2 h8g8 h2h4 e8e7 h1h3 g8g2 h3h2 e7h4 e2f3 h4f2 e1d1'.split(' ');
-// White's b7xa8=Q promotion is legal on White's fifth move.
-const promotionPrefix = 'e2e4 d7d5 e4d5 b8c6 d5c6 g8f6 c6b7 e7e6'.split(' ');
 
-test('only the seat on move can offer a draw once that turn, and the offer opens without changing the board, turn, stake or score', async () => {
+test('only the Seat on move can offer a draw, and the offer opens without changing the board, turn, stake or score', async () => {
   const m = await provision();
   try {
     const before = await read(m, 'ada');
-    assert.equal(before.state, 'playing');
-    assert.equal(before.fen, openingFen);
     assert.equal(before.offerDrawAvailable, true);
     assert.equal(before.pendingDraw, null);
-    assert.equal(before.queuedMove, null);
-    assert.equal((await read(m, 'grace')).offerDrawAvailable, false, 'the seat not on move cannot offer');
-
+    assert.equal((await read(m, 'grace')).offerDrawAvailable, false, 'the Seat not on move cannot offer');
     const refused = await submit(m, 'grace', { kind: 'offerDraw' });
     assert.equal(refused.reply.statusCode, 422);
     assert.deepEqual(refused.reply.json(), { error: 'actionNotAllowed' });
-    assert.equal((await read(m, 'ada')).revision, before.revision);
+    assert.deepEqual(await read(m, 'ada'), before);
 
     const offered = await act(m, 'ada', { kind: 'offerDraw' });
     assert.equal(offered.acceptedRevision, before.revision + 1);
-    const view = offered.game;
-    assert.equal(view.seat, 'white');
-    assert.equal(view.state, 'awaitingDraw');
-    assert.deepEqual(view.pendingDraw, { offerer: 'white', responder: 'black' });
-    assert.equal(view.fen, openingFen);
-    assert.equal(view.stake, 1);
-    assert.deepEqual(view.captures, { white: [], black: [] });
-    assert.deepEqual(view.match.scoreHalfPoints, { white: 0, black: 0 });
-    assert.equal(view.nextDoubler, null);
-    assert.equal(view.pendingDouble, null);
-    assert.equal(view.result, null);
-    assert.equal(view.queuedMove, null);
-    assert.equal(view.offerDrawAvailable, false);
-    assert.equal(view.legalMoves.length, 20, 'the offerer can still choose a move to queue');
+    const { offerId, ...seats } = offered.game.pendingDraw;
+    assert.match(offerId, /^[0-9a-f-]{36}$/);
+    assert.deepEqual(seats, { offerer: 'white', responder: 'black' });
+    assert.deepEqual(offered.game, { ...before, revision: before.revision + 1, pendingDraw: offered.game.pendingDraw, offerDrawAvailable: false },
+      'the game is still playing with the same position, moves, captures, stake and score');
 
     const recipient = await read(m, 'grace');
-    assert.equal(recipient.seat, 'black');
-    assert.equal(recipient.state, 'awaitingDraw');
-    assert.deepEqual(recipient.pendingDraw, { offerer: 'white', responder: 'black' });
-    assert.equal(recipient.fen, openingFen);
+    assert.equal(recipient.state, 'playing');
+    assert.deepEqual(recipient.pendingDraw, offered.game.pendingDraw, 'both Players see the same offer');
     assert.deepEqual(recipient.legalMoves, []);
-    assert.equal(recipient.queuedMove, null);
     assert.equal(recipient.offerDrawAvailable, false);
-
-    const again = await submit(m, 'ada', { kind: 'offerDraw' });
-    assert.equal(again.reply.statusCode, 422);
-    assert.deepEqual(again.reply.json(), { error: 'actionNotAllowed' });
   } finally { await close(m); }
 });
 
-test('no draw offer is allowed during either pending double, between games or when waiting', async () => {
-  for (const phase of ['awaitingDouble', 'awaitingAutomatic', 'betweenGames'] as const) {
+test('the offerer moves as usual and the offer stays open on the new position', async () => {
+  const m = await provision();
+  try {
+    await playLine(m, ['e2e4', 'd7d5']);
+    const offered = await act(m, 'ada', { kind: 'offerDraw' });
+    const moved = await act(m, 'ada', moveBody('e4d5'));
+    assert.equal(moved.acceptedRevision, offered.acceptedRevision + 1);
+    assert.equal(moved.game.state, 'playing');
+    assert.equal(moved.game.fen, fenAfter({ from: 'e2', to: 'e4' }, { from: 'd7', to: 'd5' }, { from: 'e4', to: 'd5' }));
+    assert.deepEqual(moved.game.captures, { white: ['pawn'], black: [] });
+    assert.deepEqual(moved.game.pendingDraw, offered.game.pendingDraw);
+    const recipient = await read(m, 'grace');
+    assert.deepEqual(recipient.pendingDraw, offered.game.pendingDraw);
+    assert.ok(recipient.legalMoves.length > 0, 'the recipient is on move and may play on');
+    assert.equal(recipient.offerDrawAvailable, false, 'no second offer while one is open, even on a fresh turn');
+    const second = await submit(m, 'grace', { kind: 'offerDraw' });
+    assert.equal(second.reply.statusCode, 422);
+    assert.deepEqual(second.reply.json(), { error: 'actionNotAllowed' });
+  } finally { await close(m); }
+});
+
+test('accepting before the offerer moves agrees a draw at half a point each on the unchanged board', async () => {
+  const m = await provision();
+  try {
+    const offered = await act(m, 'ada', { kind: 'offerDraw' });
+    const own = await submit(m, 'ada', answerBody('acceptDraw', offered.game));
+    assert.equal(own.reply.statusCode, 422, 'the offerer cannot answer its own offer');
+    assert.deepEqual(own.reply.json(), { error: 'actionNotAllowed' });
+
+    const accepted = await act(m, 'grace', answerBody('acceptDraw', offered.game));
+    assert.equal(accepted.acceptedRevision, offered.acceptedRevision + 1);
+    assert.equal(accepted.game.state, 'betweenGames');
+    assert.equal(accepted.game.fen, openingFen);
+    assert.deepEqual(accepted.game.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 1, black: 1 } });
+    assert.deepEqual(accepted.game.match.scoreHalfPoints, { white: 1, black: 1 });
+    assert.deepEqual(accepted.game.match.ready, { white: false, black: false });
+    assert.equal(accepted.game.pendingDraw, null);
+    assert.equal(accepted.game.offerDrawAvailable, false);
+    assert.deepEqual(accepted.game.legalMoves, []);
+    assert.deepEqual(await read(m, 'ada'), { ...accepted.game, seat: 'white' });
+  } finally { await close(m); }
+});
+
+test('an accept from the view before the offerer\u2019s move counts, and the draw stands on the position after it', async () => {
+  const m = await provision();
+  try {
+    await act(m, 'ada', { kind: 'offerDraw' });
+    const olderView = await read(m, 'grace');
+    const moved = await act(m, 'ada', moveBody('g1f3'));
+    const accepted = await act(m, 'grace', answerBody('acceptDraw', olderView), { view: olderView });
+    assert.equal(accepted.acceptedRevision, moved.acceptedRevision + 1);
+    assert.equal(accepted.game.state, 'betweenGames');
+    assert.equal(accepted.game.fen, fenAfter({ from: 'g1', to: 'f3' }));
+    assert.deepEqual(accepted.game.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 1, black: 1 } });
+    assert.deepEqual(accepted.game.match.scoreHalfPoints, { white: 1, black: 1 });
+  } finally { await close(m); }
+});
+
+test('Decline draw changes nothing on the board, tells only the offerer until they next move, and leaves no second offer that turn', async () => {
+  const m = await provision();
+  try {
+    const before = await read(m, 'ada');
+    assert.equal(before.drawDeclined, false);
+    const offered = await act(m, 'ada', { kind: 'offerDraw' });
+    assert.equal(offered.game.drawDeclined, false);
+    const own = await submit(m, 'ada', answerBody('declineDraw', offered.game));
+    assert.equal(own.reply.statusCode, 422);
+
+    const declined = await act(m, 'grace', answerBody('declineDraw', offered.game));
+    assert.equal(declined.acceptedRevision, offered.acceptedRevision + 1);
+    assert.equal(declined.game.drawDeclined, false, 'the recipient is not told their own answer was declined');
+    const offerer = await read(m, 'ada');
+    assert.deepEqual(offerer, { ...before, revision: declined.acceptedRevision, offerDrawAvailable: false, drawDeclined: true },
+      'same position, legal moves, turn, stake and score');
+    const second = await submit(m, 'ada', { kind: 'offerDraw' });
+    assert.equal(second.reply.statusCode, 422);
+    assert.deepEqual(second.reply.json(), { error: 'actionNotAllowed' });
+
+    const moved = await act(m, 'ada', moveBody('e2e4'));
+    assert.equal(moved.game.drawDeclined, false, 'the offerer has moved');
+    await act(m, 'grace', moveBody('e7e5'));
+    assert.equal((await read(m, 'ada')).offerDrawAvailable, true, 'the offerer can offer again on a later turn');
+    const again = await act(m, 'ada', { kind: 'offerDraw' });
+    assert.notEqual(again.game.pendingDraw.offerId, offered.game.pendingDraw.offerId);
+  } finally { await close(m); }
+});
+
+test('Decline draw after the offerer\u2019s move, even from the older view, keeps the new position and the recipient on move', async () => {
+  const m = await provision();
+  try {
+    await act(m, 'ada', { kind: 'offerDraw' });
+    const olderView = await read(m, 'grace');
+    const moved = await act(m, 'ada', moveBody('e2e4'));
+    const declined = await act(m, 'grace', answerBody('declineDraw', olderView), { view: olderView });
+    assert.equal(declined.game.fen, moved.game.fen);
+    assert.equal(declined.game.pendingDraw, null);
+    assert.equal(declined.game.legalMoves.length, 20);
+    assert.equal(declined.game.offerDrawAvailable, true, 'it is the recipient\u2019s turn and they have not offered on it');
+    const offerer = await read(m, 'ada');
+    assert.equal(offerer.drawDeclined, true);
+    const reply = await act(m, 'grace', moveBody('e7e5'));
+    assert.equal(reply.game.drawDeclined, false);
+    assert.equal((await read(m, 'ada')).drawDeclined, true, 'only the offerer\u2019s own next move ends the message');
+    assert.equal((await act(m, 'ada', moveBody('g1f3'))).game.drawDeclined, false);
+  } finally { await close(m); }
+});
+
+test('a new draw offer by either Player ends an earlier declined message for both', async () => {
+  const m = await provision();
+  try {
+    const first = await act(m, 'ada', { kind: 'offerDraw' });
+    await act(m, 'ada', moveBody('e2e4'));
+    await act(m, 'grace', answerBody('declineDraw', first.game));
+    assert.equal((await read(m, 'ada')).drawDeclined, true);
+
+    const second = await act(m, 'grace', { kind: 'offerDraw' });
+    assert.equal(second.game.drawDeclined, false);
+    assert.equal((await read(m, 'ada')).drawDeclined, false, 'the opponent\u2019s offer replaces the message');
+    const declined = await act(m, 'ada', answerBody('declineDraw', second.game));
+    assert.equal(declined.game.drawDeclined, false, 'the earlier message does not come back');
+    assert.equal((await read(m, 'grace')).drawDeclined, true, 'only the latest offer\u2019s own offerer is told');
+
+    await act(m, 'grace', moveBody('e7e5'));
+    const third = await act(m, 'ada', { kind: 'offerDraw' });
+    await act(m, 'ada', moveBody('g1f3'));
+    await act(m, 'grace', moveBody('b8c6'));
+    assert.equal((await read(m, 'ada')).drawDeclined, true);
+    const again = await act(m, 'ada', { kind: 'offerDraw' });
+    assert.notEqual(again.game.pendingDraw.offerId, third.game.pendingDraw.offerId);
+    assert.equal(again.game.drawDeclined, false, 'so does the offerer\u2019s own new offer');
+  } finally { await close(m); }
+});
+
+test('a decline alone never makes the offerer\u2019s move out of date', async () => {
+  const m = await provision();
+  try {
+    const offered = await act(m, 'ada', { kind: 'offerDraw' });
+    const sentFrom = offered.game;
+    await act(m, 'grace', answerBody('declineDraw', offered.game));
+    const moved = await act(m, 'ada', moveBody('e2e4'), { view: sentFrom });
+    assert.equal(moved.acceptedRevision, offered.acceptedRevision + 2);
+    assert.equal(moved.game.fen, fenAfter({ from: 'e2', to: 'e4' }));
+    const repeated = await submit(m, 'ada', moveBody('d2d4'), { view: sentFrom });
+    assert.equal(repeated.reply.statusCode, 409, 'only the decline is overlooked, never a later change');
+    assert.deepEqual(repeated.reply.json(), { error: 'staleRevision' });
+  } finally { await close(m); }
+});
+
+test('the recipient declines by moving: the move and the decline commit together', async () => {
+  const m = await provision();
+  try {
+    await playLine(m, ['e2e4', 'd7d5']);
+    await act(m, 'ada', { kind: 'offerDraw' });
+    const offererMoved = await act(m, 'ada', moveBody('b1c3'));
+    const illegal = await submit(m, 'grace', moveBody('d5d3'));
+    assert.equal(illegal.reply.statusCode, 422);
+    assert.deepEqual((await read(m, 'ada')).pendingDraw, offererMoved.game.pendingDraw, 'a refused move does not decline');
+
+    const answered = await act(m, 'grace', moveBody('d5e4'));
+    assert.equal(answered.acceptedRevision, offererMoved.acceptedRevision + 1);
+    assert.equal(answered.game.fen, fenAfter({ from: 'e2', to: 'e4' }, { from: 'd7', to: 'd5' }, { from: 'b1', to: 'c3' }, { from: 'd5', to: 'e4' }));
+    assert.deepEqual(answered.game.captures, { white: [], black: ['pawn'] });
+    assert.equal(answered.game.pendingDraw, null);
+    assert.equal(answered.game.drawDeclined, false);
+    const offerer = await read(m, 'ada');
+    assert.equal(offerer.drawDeclined, true);
+    assert.equal(offerer.offerDrawAvailable, true, 'this is a later turn of the offerer\u2019s');
+
+    const stale = await submit(m, 'ada', moveBody('c3e4'), { view: offererMoved.game });
+    assert.equal(stale.reply.statusCode, 409, 'a decline made with a move did change the position');
+    assert.deepEqual(stale.reply.json(), { error: 'staleRevision' });
+    assert.equal((await act(m, 'ada', moveBody('c3e4'))).game.drawDeclined, false);
+  } finally { await close(m); }
+});
+
+test('the offerer cannot double while their offer is open, and the recipient declines by doubling', async () => {
+  const m = await provision();
+  try {
+    const offered = await act(m, 'ada', { kind: 'offerDraw' });
+    const refused = await submit(m, 'ada', { kind: 'offerDouble' });
+    assert.equal(refused.reply.statusCode, 422);
+    assert.deepEqual(refused.reply.json(), { error: 'actionNotAllowed' });
+    assert.deepEqual(await read(m, 'ada'), offered.game, 'the refused double changes nothing');
+
+    await act(m, 'ada', moveBody('e2e4'));
+    const doubled = await act(m, 'grace', { kind: 'offerDouble' });
+    assert.equal(doubled.game.state, 'awaitingDouble');
+    assert.deepEqual(doubled.game.pendingDouble, { offerer: 'black', responder: 'white' });
+    assert.equal(doubled.game.pendingDraw, null);
+    assert.equal(doubled.game.drawDeclined, false);
+    assert.equal((await read(m, 'ada')).drawDeclined, true);
+    const taken = await act(m, 'ada', { kind: 'take' });
+    assert.equal(taken.game.stake, 2);
+    assert.equal(taken.game.drawDeclined, true, 'the message lasts through the double and the take');
+    await act(m, 'grace', moveBody('e7e5'));
+    assert.equal((await act(m, 'ada', moveBody('g1f3'))).game.drawDeclined, false);
+  } finally { await close(m); }
+});
+
+test('the offerer can double again as soon as the offer is declined', async () => {
+  const m = await provision();
+  try {
+    const offered = await act(m, 'ada', { kind: 'offerDraw' });
+    await act(m, 'grace', answerBody('declineDraw', offered.game));
+    assert.equal((await act(m, 'ada', { kind: 'offerDouble' })).game.state, 'awaitingDouble');
+    const taken = await act(m, 'grace', { kind: 'take' });
+    const late = await submit(m, 'ada', moveBody('e2e4'), { view: { ...taken.game, revision: offered.acceptedRevision } });
+    assert.equal(late.reply.statusCode, 409, 'a double since the decline is not overlooked');
+  } finally { await close(m); }
+});
+
+test('either Seat can resign on either turn while an offer is open, and that result stands', async () => {
+  for (const resigner of ['ada', 'grace'] as const) for (const offererMoved of [false, true]) {
     const m = await provision();
     try {
-      let view: any;
-      if (phase === 'awaitingDouble') {
-        view = (await act(m, 'ada', { kind: 'offerDouble' })).game;
-      } else if (phase === 'awaitingAutomatic') {
-        await playLine(m, openingPrefix);
-        view = (await act(m, 'ada', moveBody('f1e2'))).game;
-        assert.equal(view.state, 'awaitingAutomatic');
-      } else {
-        view = (await act(m, 'ada', { kind: 'resign' })).game;
-        assert.equal(view.state, 'betweenGames');
-      }
-      assert.equal(view.state, phase);
-      assert.equal(view.offerDrawAvailable, false);
+      const offered = await act(m, 'ada', { kind: 'offerDraw' });
+      if (offererMoved) await act(m, 'ada', moveBody('e2e4'));
+      const resigned = await act(m, resigner, { kind: 'resign' });
+      const winner = resigner === 'ada' ? 'black' : 'white';
+      assert.equal(resigned.game.state, 'betweenGames');
+      assert.deepEqual(resigned.game.result, { winner, reason: 'resignation', awardHalfPoints: { white: 0, black: 0, [winner]: 2 } });
+      const late = await submit(m, 'grace', answerBody('acceptDraw', offered.game));
+      assert.equal(late.reply.statusCode, 409);
       for (const who of ['ada', 'grace'] as const) {
-        const refused = await submit(m, who, { kind: 'offerDraw' });
-        assert.equal(refused.reply.statusCode, 422, `${phase} ${who}: ${refused.reply.body}`);
-        assert.deepEqual(refused.reply.json(), { error: 'actionNotAllowed' });
+        const view = await read(m, who);
+        assert.equal(view.pendingDraw, null);
+        assert.equal(view.drawDeclined, false, 'the result is the only message');
       }
     } finally { await close(m); }
   }
 });
 
-test('while awaiting a draw answer neither seat can move, use the cube, resign, offer again or answer an automatic decision', async () => {
-  const m = await provision();
-  try {
-    const offered = await commit(m, 'ada', { kind: 'offerDraw' });
-    const response = await commit(m, 'ada', queueBody('e2e4'));
-    assert.equal(response.body.game.state, 'awaitingDraw');
-    const forbidden: Array<[Record<string, unknown>, string, number, string]> = [
-      [moveBody('e2e4'), 'offerer move', 422, 'actionNotAllowed'],
-      [moveBody('e7e5'), 'responder move', 422, 'actionNotAllowed'],
-      [{ kind: 'offerDouble' }, 'offerer double', 422, 'actionNotAllowed'],
-      [{ kind: 'offerDouble' }, 'responder double', 422, 'actionNotAllowed'],
-      [{ kind: 'take' }, 'offerer take', 422, 'actionNotAllowed'],
-      [{ kind: 'take' }, 'responder take', 422, 'actionNotAllowed'],
-      [{ kind: 'decline' }, 'offerer decline double', 422, 'actionNotAllowed'],
-      [{ kind: 'decline' }, 'responder decline double', 422, 'actionNotAllowed'],
-      [{ kind: 'resign' }, 'offerer resign', 422, 'actionNotAllowed'],
-      [{ kind: 'resign' }, 'responder resign', 422, 'actionNotAllowed'],
-      [{ kind: 'offerDraw' }, 'offerer offer again', 422, 'actionNotAllowed'],
-      [{ kind: 'offerDraw' }, 'responder offer draw', 422, 'actionNotAllowed'],
-      [{ kind: 'answerAutomatic', decisionId: randomUUID(), answer: 'continue' }, 'offerer automatic answer', 409, 'staleRevision'],
-      [{ kind: 'answerAutomatic', decisionId: randomUUID(), answer: 'continue' }, 'responder automatic answer', 409, 'staleRevision'],
-      [{ kind: 'nextGame' }, 'offerer next game', 422, 'actionNotAllowed'],
-      [{ kind: 'nextGame' }, 'responder next game', 422, 'actionNotAllowed'],
-    ];
-    for (const [body, label, status, error] of forbidden) {
-      for (const who of ['ada', 'grace'] as const) {
-        const refused = await submit(m, who, body);
-        assert.equal(refused.reply.statusCode, status, `${label} ${who}: ${refused.reply.body}`);
-        assert.deepEqual(refused.reply.json(), { error }, `${label} ${who}`);
+test('a draw offer or a decline that commits first does not make a resignation out of date, and an agreed draw stands', async () => {
+  const cases: Array<[string, Who, (m: DrawMatch) => Promise<any>, number]> = [
+    ['an offer', 'grace', async m => { const view = await read(m, 'grace'); await act(m, 'ada', { kind: 'offerDraw' }); return view; }, 200],
+    ['a decline', 'ada', async m => { const { game } = await act(m, 'ada', { kind: 'offerDraw' }); await act(m, 'grace', answerBody('declineDraw', game)); return game; }, 200],
+    ['an accept', 'ada', async m => { const { game } = await act(m, 'ada', { kind: 'offerDraw' }); await act(m, 'grace', answerBody('acceptDraw', game)); return game; }, 422],
+  ];
+  for (const [label, resigner, arrange, status] of cases) {
+    const m = await provision();
+    try {
+      const olderView = await arrange(m);
+      const { reply } = await submit(m, resigner, { kind: 'resign' }, { view: olderView });
+      assert.equal(reply.statusCode, status, label);
+      const { result, match } = await read(m, 'ada');
+      if (status === 200) assert.equal(result.reason, 'resignation', label);
+      else {
+        assert.deepEqual(reply.json(), { error: 'actionNotAllowed' });
+        assert.equal(result.reason, 'agreedDraw');
+        assert.deepEqual(match.scoreHalfPoints, { white: 1, black: 1 }, 'one award');
       }
-    }
-    const view = await read(m, 'ada');
-    assert.equal(view.state, 'awaitingDraw');
-    assert.equal(view.revision, offered.body.acceptedRevision);
-    assert.equal(view.fen, openingFen);
-    assert.equal(view.pendingDouble, null);
-    assert.equal(view.result, null);
-    assert.deepEqual(view.queuedMove, { from: 'e2', to: 'e4' });
-    assert.deepEqual(view.pendingDraw, { offerer: 'white', responder: 'black' });
-    assert.deepEqual(view.match.scoreHalfPoints, { white: 0, black: 0 });
-  } finally { await close(m); }
+    } finally { await close(m); }
+  }
 });
 
-test('the offerer queues one legal move privately without changing the recipient\u2019s reads, action replies or retries', async () => {
+test('a move that triggers an automatic double closes the offer, and neither Player gets a draw message', async () => {
+  const afterMove = fenAfter(...openingPrefix.map(squares => ({ from: squares.slice(0, 2), to: squares.slice(2) })), { from: 'f1', to: 'e2' });
+  const cases: Array<[string, (m: DrawMatch) => Promise<unknown>]> = [
+    ['the offerer\u2019s move', async m => { await playLine(m, openingPrefix); await act(m, 'ada', { kind: 'offerDraw' }); }],
+    ['the recipient\u2019s move', async m => { await playLine(m, openingPrefix.slice(0, -1)); await act(m, 'grace', { kind: 'offerDraw' }); await act(m, 'grace', moveBody('g7g6')); }],
+    ['a move after Decline draw', async m => {
+      await playLine(m, openingPrefix.slice(0, -1));
+      const offered = await act(m, 'grace', { kind: 'offerDraw' });
+      await act(m, 'grace', moveBody('g7g6'));
+      await act(m, 'ada', answerBody('declineDraw', offered.game));
+      assert.equal((await read(m, 'grace')).drawDeclined, true);
+    }],
+  ];
+  for (const [label, arrange] of cases) {
+    const m = await provision();
+    try {
+      await arrange(m);
+      const offer = (await read(m, 'ada')).pendingDraw;
+      const triggered = await act(m, 'ada', moveBody('f1e2'));
+      assert.equal(triggered.game.state, 'awaitingAutomatic', label);
+      assert.equal(triggered.game.fen, afterMove);
+      for (const who of ['ada', 'grace'] as const) {
+        const view = await read(m, who);
+        assert.equal(view.pendingDraw, null, label);
+        assert.equal(view.drawDeclined, false, label);
+        assert.equal(view.offerDrawAvailable, false);
+      }
+      if (offer) {
+        const late = await submit(m, offer.responder === 'black' ? 'grace' : 'ada', { kind: 'acceptDraw', offerId: offer.offerId });
+        assert.equal(late.reply.statusCode, 409, 'the offer closed with the move');
+        assert.deepEqual(late.reply.json(), { error: 'staleRevision' });
+      }
+      const { decisionId } = triggered.game.pendingAutomatic;
+      await act(m, 'grace', { kind: 'answerAutomatic', decisionId, answer: 'continue' });
+      const resumed = await act(m, 'ada', { kind: 'answerAutomatic', decisionId, answer: 'continue' });
+      assert.equal(resumed.game.state, 'playing');
+      assert.equal(resumed.game.stake, 2);
+      assert.equal(resumed.game.drawDeclined, false);
+      assert.equal((await read(m, 'grace')).drawDeclined, false);
+    } finally { await close(m); }
+  }
+});
+
+test('checkmate by either Player while an offer is open closes it and awards the game once', async () => {
+  for (const offerer of ['ada', 'grace'] as const) {
+    const m = await provision();
+    try {
+      if (offerer === 'ada') {
+        await playLine(m, matePrefix.slice(0, -1));
+        await act(m, 'ada', { kind: 'offerDraw' });
+        await act(m, 'ada', moveBody(matePrefix.at(-1)!));
+      } else {
+        await playLine(m, matePrefix);
+        await act(m, 'grace', { kind: 'offerDraw' });
+      }
+      const open = (await read(m, 'ada')).pendingDraw;
+      const mated = await act(m, 'grace', moveBody('f2g1'));
+      assert.equal(mated.game.state, 'betweenGames');
+      assert.deepEqual(mated.game.result, { winner: 'black', reason: 'checkmate', awardHalfPoints: { white: 0, black: 2 } });
+      const late = await submit(m, other(offerer), { kind: 'acceptDraw', offerId: open.offerId });
+      assert.equal(late.reply.statusCode, 409);
+      for (const who of ['ada', 'grace'] as const) {
+        const view = await read(m, who);
+        assert.deepEqual(view.match.scoreHalfPoints, { white: 0, black: 2 });
+        assert.equal(view.pendingDraw, null);
+        assert.equal(view.drawDeclined, false);
+      }
+    } finally { await close(m); }
+  }
+});
+
+test('refusing a double that declined the offer ends the game without a draw message', async () => {
   const m = await provision();
   try {
-    const adaMove = await commit(m, 'ada', moveBody('e2e4'));
-    const graceMove = await commit(m, 'grace', moveBody('e7e5'));
-    assert.equal(adaMove.body.seat, 'white');
-    assert.equal(graceMove.body.seat, 'black');
-    const offered = await commit(m, 'ada', { kind: 'offerDraw' });
-    const offerRevision = offered.body.acceptedRevision;
-    assert.ok(offered.body.game.legalMoves.some((legal: any) => legal.from === 'g1' && legal.to === 'f3'));
-
-    const recipientBefore = await read(m, 'grace');
-    const retryRequest = { actionId: graceMove.actionId, view: graceMove.view };
-    const retryBefore = await submit(m, 'grace', moveBody('e7e5'), retryRequest);
-    assert.equal(retryBefore.reply.statusCode, 200, retryBefore.reply.body);
-    const retryBeforeBody = retryBefore.reply.json();
-    const rejectedBefore = await submit(m, 'grace', moveBody('d7d5'));
-    assert.equal(rejectedBefore.reply.statusCode, 422);
-
-    const queued = await commit(m, 'ada', queueBody('g1f3'));
-    assert.equal(queued.body.acceptedRevision, offerRevision, 'the private queue keeps the shared revision');
-    assert.equal(queued.body.game.revision, offerRevision);
-    assert.equal(queued.body.game.state, 'awaitingDraw');
-    assert.deepEqual(queued.body.game.pendingDraw, { offerer: 'white', responder: 'black' });
-    assert.deepEqual(queued.body.game.queuedMove, { from: 'g1', to: 'f3' });
-    assert.equal(queued.body.game.fen, offered.body.game.fen);
-    assert.deepEqual(queued.body.game.captures, { white: [], black: [] });
-    assert.deepEqual(queued.body.game.match.scoreHalfPoints, { white: 0, black: 0 });
-    assert.equal(queued.body.game.stake, 1);
-    assert.deepEqual(queued.body.game.legalMoves, []);
-
-    const recipientAfter = await read(m, 'grace');
-    assert.deepEqual(recipientAfter, recipientBefore, 'the responder\u2019s read is identical before and after the queue');
-    assert.equal(recipientAfter.queuedMove, null);
-    const retryAfter = await submit(m, 'grace', moveBody('e7e5'), retryRequest);
-    assert.equal(retryAfter.reply.statusCode, 200, retryAfter.reply.body);
-    assert.deepEqual(retryAfter.reply.json(), retryBeforeBody, 'the responder\u2019s action retry discloses nothing');
-    const rejectedAfter = await submit(m, 'grace', moveBody('d7d5'));
-    assert.equal(rejectedAfter.reply.statusCode, 422);
-    assert.deepEqual(rejectedAfter.reply.json(), rejectedBefore.reply.json());
-
-    const retriedQueue = await submit(m, 'ada', queueBody('g1f3'), { actionId: queued.actionId });
-    assert.equal(retriedQueue.reply.statusCode, 200, retriedQueue.reply.body);
-    assert.deepEqual(retriedQueue.reply.json(), queued.body, 'an exact queue retry replays the private confirmation');
-    const reusedQueue = await submit(m, 'ada', queueBody('b1c3'), { actionId: queued.actionId });
-    assert.equal(reusedQueue.reply.statusCode, 409);
-    assert.deepEqual(reusedQueue.reply.json(), { error: 'actionIdReused' });
-
-    const replacement = await submit(m, 'ada', queueBody('b1c3'));
-    assert.equal(replacement.reply.statusCode, 422);
-    assert.deepEqual(replacement.reply.json(), { error: 'actionNotAllowed' });
-    const responderQueue = await submit(m, 'grace', queueBody('e2e4'));
-    assert.equal(responderQueue.reply.statusCode, 422);
-    assert.deepEqual(responderQueue.reply.json(), { error: 'actionNotAllowed' });
-    const illegalQueue = await submit(m, 'ada', queueBody('e2e5'));
-    assert.equal(illegalQueue.reply.statusCode, 422);
-    assert.deepEqual(illegalQueue.reply.json(), { error: 'actionNotAllowed' });
+    await act(m, 'ada', { kind: 'offerDraw' });
+    await act(m, 'ada', moveBody('e2e4'));
+    await act(m, 'grace', { kind: 'offerDouble' });
+    const refused = await act(m, 'ada', { kind: 'decline' });
+    assert.deepEqual(refused.game.result, { winner: 'black', reason: 'doubleDeclined', awardHalfPoints: { white: 0, black: 2 } });
+    assert.equal(refused.game.drawDeclined, false);
   } finally { await close(m); }
 });
 
-test('the recipient answers from the pre-queue view: an accepted draw splits the stake of one without playing the queued move', async () => {
-  const m = await provision();
+test('Leave match with an offer open concedes on the last committed board without awarding the game', async () => {
+  for (const leaver of ['ada', 'grace'] as const) for (const moved of [false, true]) {
+    const m = await provision();
+    try {
+      await act(m, 'ada', { kind: 'offerDraw' });
+      if (moved) await act(m, 'ada', moveBody('e2e4'));
+      const before = await read(m, leaver);
+      const left = await act(m, leaver, { kind: 'leaveMatch' });
+      assert.equal(left.game.state, 'matchOver');
+      assert.equal(left.game.fen, before.fen);
+      assert.equal(left.game.result, null);
+      assert.deepEqual(left.game.match.scoreHalfPoints, { white: 0, black: 0 });
+      assert.deepEqual(left.game.match.result, { winner: leaver === 'ada' ? 'black' : 'white', reason: 'concession' });
+      assert.equal(left.game.pendingDraw, null);
+      const late = await submit(m, 'grace', answerBody('acceptDraw', before));
+      assert.equal(late.reply.statusCode, 409);
+      assert.deepEqual(await read(m, leaver), left.game);
+    } finally { await close(m); }
+  }
+  const declined = await provision();
   try {
-    const offered = await commit(m, 'ada', { kind: 'offerDraw' });
-    const preQueue = await read(m, 'grace');
-    const queued = await commit(m, 'ada', queueBody('g1f3'));
-    assert.deepEqual(queued.body.game.legalMoves, []);
-
-    const accepted = await commit(m, 'grace', { kind: 'acceptDraw' }, { view: preQueue });
-    assert.equal(accepted.body.game.revision, offered.body.acceptedRevision + 1);
-    assert.equal(accepted.body.game.state, 'betweenGames');
-    assert.equal(accepted.body.game.fen, openingFen, 'the queued move is not played');
-    assert.deepEqual(accepted.body.game.captures, { white: [], black: [] });
-    assert.equal(accepted.body.game.stake, 1);
-    assert.deepEqual(accepted.body.game.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 1, black: 1 } });
-    assert.deepEqual(accepted.body.game.match, {
-      id: offered.body.game.match.id, target: 15, scoreHalfPoints: { white: 1, black: 1 },
-      ready: { white: false, black: false }, result: null,
-    });
-    assert.equal(accepted.body.game.pendingDraw, null);
-    assert.equal(accepted.body.game.queuedMove, null);
-    assert.equal(accepted.body.game.pendingAutomatic, null);
-    assert.equal(accepted.body.game.automaticOutcome, null);
-    assert.deepEqual(accepted.body.game.legalMoves, []);
-    assert.equal(accepted.body.game.offerDrawAvailable, false);
-
-    const offerer = await read(m, 'ada');
-    assert.deepEqual(offerer, { ...accepted.body.game, seat: 'white' });
-    assert.equal(offerer.queuedMove, null, 'the queued move is discarded without disclosure');
-  } finally { await close(m); }
+    const offered = await act(declined, 'ada', { kind: 'offerDraw' });
+    await act(declined, 'grace', answerBody('declineDraw', offered.game));
+    await act(declined, 'grace', { kind: 'leaveMatch' });
+    assert.equal((await read(declined, 'ada')).drawDeclined, false, 'the match result is the only message');
+  } finally { await close(declined); }
 });
 
-test('declining without a queued move leaves the offerer on move without a second offer that turn, and the next turn can offer again', async () => {
-  const m = await provision();
-  try {
-    const offered = await commit(m, 'ada', { kind: 'offerDraw' });
-    const offererDecline = await submit(m, 'ada', { kind: 'declineDraw' });
-    assert.equal(offererDecline.reply.statusCode, 422);
-    assert.deepEqual(offererDecline.reply.json(), { error: 'actionNotAllowed' });
-    const offererAccept = await submit(m, 'ada', { kind: 'acceptDraw' });
-    assert.equal(offererAccept.reply.statusCode, 422);
-    assert.deepEqual(offererAccept.reply.json(), { error: 'actionNotAllowed' });
-
-    const declined = await commit(m, 'grace', { kind: 'declineDraw' });
-    assert.equal(declined.body.game.revision, offered.body.acceptedRevision + 1);
-    assert.equal(declined.body.game.state, 'playing');
-    assert.equal(declined.body.game.fen, openingFen);
-    assert.equal(declined.body.game.pendingDraw, null);
-    assert.equal(declined.body.game.queuedMove, null);
-    assert.equal(declined.body.game.result, null);
-    assert.deepEqual(declined.body.game.match.scoreHalfPoints, { white: 0, black: 0 });
-    assert.deepEqual(declined.body.game.legalMoves, []);
-    assert.equal(declined.body.game.offerDrawAvailable, false);
-
-    const offerer = await read(m, 'ada');
-    assert.equal(offerer.state, 'playing');
-    assert.equal(offerer.legalMoves.length, 20, 'the offerer is still on move');
-    assert.equal(offerer.offerDrawAvailable, false, 'the offer is used for this turn');
-    const secondOffer = await submit(m, 'ada', { kind: 'offerDraw' });
-    assert.equal(secondOffer.reply.statusCode, 422);
-    assert.deepEqual(secondOffer.reply.json(), { error: 'actionNotAllowed' });
-
-    const moved = await commit(m, 'ada', moveBody('e2e4'));
-    assert.equal(moved.body.game.state, 'playing');
-    assert.equal(moved.body.game.fen, fenAfter({ from: 'e2', to: 'e4' }));
-    const responder = await read(m, 'grace');
-    assert.equal(responder.offerDrawAvailable, true, 'a new turn restores the offer');
-    const offeredAgain = await commit(m, 'grace', { kind: 'offerDraw' });
-    assert.equal(offeredAgain.body.game.state, 'awaitingDraw');
-    assert.deepEqual(offeredAgain.body.game.pendingDraw, { offerer: 'black', responder: 'white' });
-    const blackQueued = await commit(m, 'grace', queueBody('e7e5'));
-    assert.deepEqual(blackQueued.body.game.queuedMove, { from: 'e7', to: 'e5' });
-    const whiteDeclined = await commit(m, 'ada', { kind: 'declineDraw' });
-    assert.equal(whiteDeclined.body.game.state, 'playing');
-    assert.equal(whiteDeclined.body.game.fen, fenAfter({ from: 'e2', to: 'e4' }, { from: 'e7', to: 'e5' }), 'the black queued move played on decline');
-    assert.equal(whiteDeclined.body.game.pendingDraw, null);
-    assert.equal(whiteDeclined.body.game.queuedMove, null);
-  } finally { await close(m); }
-});
-
-test('declining with a queued move plays it once with its capture and advances the turn to the responder', async () => {
-  const m = await provision();
-  try {
-    await playLine(m, ['e2e4', 'd7d5']);
-    const offered = await commit(m, 'ada', { kind: 'offerDraw' });
-    const preQueue = await read(m, 'grace');
-    assert.equal(await m.app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(token(m, 'ada')) }).then(reply => reply.json().game.queuedMove), null);
-    await commit(m, 'ada', queueBody('e4d5'));
-
-    const declined = await commit(m, 'grace', { kind: 'declineDraw' }, { view: preQueue });
-    const board = declined.body.game;
-    assert.equal(board.revision, offered.body.acceptedRevision + 1);
-    assert.equal(board.state, 'playing');
-    assert.equal(board.fen, fenAfter({ from: 'e2', to: 'e4' }, { from: 'd7', to: 'd5' }, { from: 'e4', to: 'd5' }));
-    assert.deepEqual(board.captures, { white: ['pawn'], black: [] });
-    assert.equal(board.stake, 1);
-    assert.deepEqual(board.match.scoreHalfPoints, { white: 0, black: 0 });
-    assert.equal(board.pendingDraw, null);
-    assert.equal(board.queuedMove, null);
-    assert.equal(board.result, null);
-    assert.ok(board.legalMoves.length > 0, 'the responder is on move');
-    assert.equal(board.offerDrawAvailable, true);
-
-    const retried = await submit(m, 'grace', { kind: 'declineDraw' }, { actionId: declined.actionId, view: preQueue });
-    assert.equal(retried.reply.statusCode, 200, retried.reply.body);
-    assert.equal(retried.reply.json().acceptedRevision, board.revision);
-    assert.deepEqual(retried.reply.json().game, board, 'a retried decline applies no second move');
-    const offerer = await read(m, 'ada');
-    assert.equal(offerer.fen, board.fen);
-    assert.deepEqual(offerer.captures, { white: ['pawn'], black: [] });
-    assert.deepEqual(offerer.legalMoves, []);
-    assert.equal(offerer.queuedMove, null);
-  } finally { await close(m); }
-});
-
-test('a queued promotion requires its promotion choice and plays the chosen piece on decline', async () => {
-  const m = await provision();
-  try {
-    await playLine(m, promotionPrefix);
-    const offered = await commit(m, 'ada', { kind: 'offerDraw' });
-    const withoutChoice = await submit(m, 'ada', { kind: 'queueMove', from: 'b7', to: 'a8' });
-    assert.equal(withoutChoice.reply.statusCode, 422);
-    assert.deepEqual(withoutChoice.reply.json(), { error: 'actionNotAllowed' });
-    const queued = await commit(m, 'ada', queueBody('b7a8q'));
-    assert.equal(queued.body.game.revision, offered.body.acceptedRevision);
-    assert.deepEqual(queued.body.game.queuedMove, { from: 'b7', to: 'a8', promotion: 'queen' });
-    assert.equal(new Chess(queued.body.game.fen).get('a8')?.type, 'r', 'the board still shows the pawn and rook before decline');
-
-    const declined = await commit(m, 'grace', { kind: 'declineDraw' });
-    const board = declined.body.game;
-    assert.equal(board.state, 'playing');
-    assert.equal(board.pendingAutomatic, null, 'the promotion does not meet a milestone here');
-    assert.equal(board.automaticOutcome, null);
-    assert.equal(board.result, null);
-    assert.deepEqual(new Chess(board.fen).get('a8'), { type: 'q', color: 'w' });
-    assert.deepEqual(board.captures, { white: ['pawn', 'knight', 'pawn', 'rook'], black: [] });
-    assert.equal(board.queuedMove, null);
-    assert.equal(board.pendingDraw, null);
-    assert.ok(board.legalMoves.length > 0, 'Black is on move after the released promotion');
-  } finally { await close(m); }
-});
-
-test('a released queued move that checkmates ends the game with the chess award and score once', async () => {
-  const m = await provision();
-  try {
-    await playLine(m, matePrefix);
-    await commit(m, 'grace', { kind: 'offerDraw' });
-    const preQueue = await read(m, 'ada');
-    const queued = await commit(m, 'grace', queueBody('f2g1'));
-    assert.deepEqual(queued.body.game.queuedMove, { from: 'f2', to: 'g1' });
-    const declined = await commit(m, 'ada', { kind: 'declineDraw' }, { view: preQueue });
-    const board = declined.body.game;
-    assert.equal(board.seat, 'white');
-    assert.equal(board.state, 'betweenGames');
-    assert.deepEqual(board.result, { winner: 'black', reason: 'checkmate', awardHalfPoints: { white: 0, black: 2 } });
-    assert.deepEqual(board.match.scoreHalfPoints, { white: 0, black: 2 });
-    assert.deepEqual(board.match.ready, { white: false, black: false });
-    assert.equal(board.match.result, null);
-    assert.equal(board.pendingDraw, null);
-    assert.equal(board.queuedMove, null);
-    assert.equal(board.pendingAutomatic, null);
-    assert.equal(board.automaticOutcome, null);
-    assert.deepEqual(board.legalMoves, []);
-    assert.equal(board.offerDrawAvailable, false);
-    const retried = await submit(m, 'ada', { kind: 'declineDraw' }, { actionId: declined.actionId, view: preQueue });
-    assert.equal(retried.reply.statusCode, 200, retried.reply.body);
-    assert.deepEqual(retried.reply.json().game, board, 'a retried decline never awards the game twice');
-    assert.deepEqual(await read(m, 'grace'), { ...board, seat: 'black' });
-  } finally { await close(m); }
-});
-
-test('a released queued move that meets a milestone commits the move and shows a separate automatic decision', async () => {
-  const m = await provision();
-  try {
-    await playLine(m, openingPrefix);
-    const offered = await commit(m, 'ada', { kind: 'offerDraw' });
-    const preQueue = await read(m, 'grace');
-    await commit(m, 'ada', queueBody('f1e2'));
-    const declined = await commit(m, 'grace', { kind: 'declineDraw' }, { view: preQueue });
-    const board = declined.body.game;
-    const afterMove = fenAfter(...openingPrefix.map(squares => ({ from: squares.slice(0, 2), to: squares.slice(2) })), { from: 'f1', to: 'e2' });
-    assert.equal(board.revision, offered.body.acceptedRevision + 1);
-    assert.equal(board.state, 'awaitingAutomatic');
-    assert.equal(board.fen, afterMove);
-    assert.equal(board.stake, 1);
-    assert.equal(board.result, null);
-    assert.equal(board.pendingDraw, null);
-    assert.equal(board.queuedMove, null);
-    assert.equal(board.automaticOutcome, null, 'no draw notice precedes the automatic decision');
-    assert.deepEqual(board.legalMoves, []);
-    assert.equal(board.offerDrawAvailable, false);
-    assert.equal(board.pendingAutomatic.currentStake, 1);
-    assert.equal(board.pendingAutomatic.proposedStake, 2);
-    assert.equal(board.pendingAutomatic.yourAnswer, null);
-
-    const decisionId = board.pendingAutomatic.decisionId;
-    const whiteContinued = await commit(m, 'ada', { kind: 'answerAutomatic', decisionId, answer: 'continue' });
-    assert.equal(whiteContinued.body.game.state, 'awaitingAutomatic');
-    const blackContinued = await commit(m, 'grace', { kind: 'answerAutomatic', decisionId, answer: 'continue' });
-    assert.equal(blackContinued.body.game.state, 'playing');
-    assert.equal(blackContinued.body.game.stake, 2);
-    assert.equal(blackContinued.body.game.fen, afterMove);
-    assert.deepEqual(blackContinued.body.game.automaticOutcome, { decisionId, currentStake: 1, proposedStake: 2, choices: { white: 'continue', black: 'continue' }, outcome: 'bothContinued' });
-    const blackView = await read(m, 'grace');
-    assert.equal(blackView.offerDrawAvailable, true, 'Black is on move after the resolved decision');
-    assert.equal((await read(m, 'ada')).offerDrawAvailable, false);
-  } finally { await close(m); }
-});
-
-test('an agreed draw awards half the current stake, and a stake-of-64 draw ends the match at the target', async () => {
+test('an agreed draw awards half the current stake after the offerer\u2019s move, and can end the match', async () => {
   const doubled = await provision();
   try {
-    await commit(doubled, 'ada', { kind: 'offerDouble' });
-    const taken = await commit(doubled, 'grace', { kind: 'take' });
-    assert.equal(taken.body.game.stake, 2);
-    const offered = await commit(doubled, 'ada', { kind: 'offerDraw' });
-    assert.equal(offered.body.game.stake, 2);
-    const accepted = await commit(doubled, 'grace', { kind: 'acceptDraw' });
-    assert.deepEqual(accepted.body.game.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 2, black: 2 } });
-    assert.deepEqual(accepted.body.game.match.scoreHalfPoints, { white: 2, black: 2 });
-    assert.equal(accepted.body.game.state, 'betweenGames');
+    await act(doubled, 'ada', { kind: 'offerDouble' });
+    await act(doubled, 'grace', { kind: 'take' });
+    await act(doubled, 'ada', { kind: 'offerDraw' });
+    const moved = await act(doubled, 'ada', moveBody('e2e4'));
+    const accepted = await act(doubled, 'grace', answerBody('acceptDraw', moved.game));
+    assert.equal(accepted.game.state, 'betweenGames');
+    assert.deepEqual(accepted.game.result.awardHalfPoints, { white: 2, black: 2 });
+    assert.deepEqual(accepted.game.match.scoreHalfPoints, { white: 2, black: 2 });
   } finally { await close(doubled); }
 
   const big = await provision();
   try {
-    const steps: Array<[Who, Who, string | null]> = [
-      ['ada', 'grace', 'e2e4'],
-      ['grace', 'ada', 'e7e5'],
-      ['ada', 'grace', 'g1f3'],
-      ['grace', 'ada', 'g8f6'],
-      ['ada', 'grace', 'b1c3'],
-      ['grace', 'ada', null],
-    ];
-    let stake = 1;
-    for (const [offerer, responder, squares] of steps) {
-      await commit(big, offerer, { kind: 'offerDouble' });
-      const taken = await commit(big, responder, { kind: 'take' });
-      stake *= 2;
-      assert.equal(taken.body.game.stake, stake);
-      if (squares) {
-        const moved = await commit(big, offerer, moveBody(squares));
-        assert.equal(moved.body.game.state, 'playing');
-      }
+    for (const squares of ['e2e4', 'e7e5', 'g1f3', 'g8f6', 'b1c3', null]) {
+      const doubler = (await read(big, 'ada')).legalMoves.length ? 'ada' : 'grace';
+      await act(big, doubler, { kind: 'offerDouble' });
+      await act(big, other(doubler), { kind: 'take' });
+      if (squares) await act(big, doubler, moveBody(squares));
     }
-    assert.equal(stake, 64);
-    const offered = await commit(big, 'grace', { kind: 'offerDraw' });
-    assert.equal(offered.body.game.stake, 64);
-    const accepted = await commit(big, 'ada', { kind: 'acceptDraw' });
-    const board = accepted.body.game;
-    assert.equal(board.state, 'matchOver');
-    assert.deepEqual(board.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 64, black: 64 } });
-    assert.deepEqual(board.match.scoreHalfPoints, { white: 64, black: 64 });
-    assert.deepEqual(board.match.result, { winner: null, reason: 'targetReached' });
-    assert.equal(board.match.ready, null);
-    assert.deepEqual(board.legalMoves, []);
-    assert.equal(board.pendingDraw, null);
-    assert.equal(board.queuedMove, null);
+    const offered = await act(big, 'grace', { kind: 'offerDraw' });
+    assert.equal(offered.game.stake, 64);
+    const accepted = await act(big, 'ada', answerBody('acceptDraw', offered.game));
+    assert.equal(accepted.game.state, 'matchOver');
+    assert.deepEqual(accepted.game.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 64, black: 64 } });
+    assert.deepEqual(accepted.game.match.scoreHalfPoints, { white: 64, black: 64 });
+    assert.deepEqual(accepted.game.match.result, { winner: null, reason: 'targetReached' });
   } finally { await close(big); }
 });
 
-test('Leave match with a draw offer and queued move pending concedes without playing or revealing the move or awarding the game', async () => {
-  for (const leaver of ['ada', 'grace'] as const) {
+test('no draw offer is allowed during either pending double or between games', async () => {
+  for (const phase of ['awaitingDouble', 'awaitingAutomatic', 'betweenGames'] as const) {
     const m = await provision();
     try {
-      await commit(m, 'ada', { kind: 'offerDraw' });
-      const queued = await commit(m, 'ada', queueBody('e2e4'));
-      const concession = await commit(m, leaver, { kind: 'leaveMatch' });
-      const board = concession.body.game;
-      assert.equal(board.state, 'matchOver', leaver);
-      assert.equal(board.fen, openingFen, `${leaver}: the queued move is not played`);
-      assert.equal(board.result, null, 'an unfinished game has no award');
-      assert.deepEqual(board.match.scoreHalfPoints, { white: 0, black: 0 });
-      assert.deepEqual(board.match.result, { winner: leaver === 'ada' ? 'black' : 'white', reason: 'concession' });
-      assert.equal(board.match.ready, null);
-      assert.equal(board.pendingDraw, null);
-      assert.equal(board.queuedMove, null);
-      assert.equal(board.pendingAutomatic, null);
-      assert.deepEqual(board.legalMoves, []);
-      const observer = other(leaver);
-      assert.deepEqual(await read(m, observer), { ...board, seat: observer === 'ada' ? 'white' : 'black' }, 'the queued move is not revealed');
-      const late = await submit(m, 'ada', queueBody('e2e4'), { view: queued.view });
-      assert.equal(late.reply.statusCode, 409, late.reply.body);
-      assert.deepEqual(late.reply.json(), { error: 'staleRevision' });
-      const retried = await submit(m, leaver, { kind: 'leaveMatch' }, { actionId: concession.actionId, view: concession.view });
-      assert.equal(retried.reply.statusCode, 200, retried.reply.body);
-      assert.deepEqual(retried.reply.json().game, board);
+      if (phase === 'awaitingAutomatic') await playLine(m, openingPrefix);
+      const { game } = await act(m, 'ada', phase === 'awaitingDouble' ? { kind: 'offerDouble' } : phase === 'awaitingAutomatic' ? moveBody('f1e2') : { kind: 'resign' });
+      assert.equal(game.state, phase);
+      for (const who of ['ada', 'grace'] as const) {
+        assert.equal((await read(m, who)).offerDrawAvailable, false);
+        const refused = await submit(m, who, { kind: 'offerDraw' });
+        assert.equal(refused.reply.statusCode, 422, `${phase} ${who}`);
+      }
     } finally { await close(m); }
   }
 });
 
-test('a late queue request after decline is rejected and never plays as an ordinary move', async () => {
+test('an answer that arrives after its offer closed changes nothing and never reaches a later offer', async () => {
   const m = await provision();
   try {
-    await commit(m, 'ada', { kind: 'offerDraw' });
-    const offererView = await read(m, 'ada');
-    const declined = await commit(m, 'grace', { kind: 'declineDraw' });
-    assert.equal(declined.body.game.state, 'playing');
-    assert.equal(declined.body.game.fen, openingFen);
-
-    const late = await submit(m, 'ada', queueBody('e2e4'), { view: offererView });
-    assert.equal(late.reply.statusCode, 409, late.reply.body);
-    assert.deepEqual(late.reply.json(), { error: 'staleRevision' });
-    const fresh = await submit(m, 'ada', queueBody('e2e4'));
-    assert.equal(fresh.reply.statusCode, 422);
-    assert.deepEqual(fresh.reply.json(), { error: 'actionNotAllowed' });
-    const staleAccept = await submit(m, 'grace', { kind: 'acceptDraw' }, { view: declined.view });
-    assert.equal(staleAccept.reply.statusCode, 409);
-    assert.deepEqual(staleAccept.reply.json(), { error: 'staleRevision' });
-    const closedAccept = await submit(m, 'grace', { kind: 'acceptDraw' });
-    assert.equal(closedAccept.reply.statusCode, 422);
-    assert.deepEqual(closedAccept.reply.json(), { error: 'actionNotAllowed' });
-
-    const closed = await read(m, 'ada');
-    assert.equal(closed.fen, openingFen, 'no move was played');
-    assert.equal(closed.state, 'playing');
-    assert.equal(closed.pendingDraw, null);
-    assert.equal(closed.queuedMove, null);
-    assert.equal(closed.offerDrawAvailable, false, 'the offer stays used this turn');
-    assert.equal(closed.legalMoves.length, 20);
-    assert.equal(closed.revision, declined.body.game.revision);
-    await restart(m);
-    assert.equal((await read(m, 'ada')).offerDrawAvailable, false, 'the used offer survives restart');
-    const normal = await commit(m, 'ada', moveBody('e2e4'));
-    assert.equal(normal.body.game.fen, fenAfter({ from: 'e2', to: 'e4' }));
+    const first = await act(m, 'ada', { kind: 'offerDraw' });
+    await act(m, 'ada', moveBody('e2e4'));
+    await act(m, 'grace', moveBody('e7e5'));
+    const later = await act(m, 'ada', { kind: 'offerDraw' });
+    for (const kind of ['acceptDraw', 'declineDraw'] as const) {
+      const late = await submit(m, 'grace', answerBody(kind, first.game));
+      assert.equal(late.reply.statusCode, 409, 'the offer named has closed, whatever the revision sent');
+      assert.deepEqual(late.reply.json(), { error: 'staleRevision' });
+    }
+    assert.deepEqual(await read(m, 'ada'), later.game, 'the later offer is untouched');
+    const missing = await submit(m, 'grace', { kind: 'acceptDraw' });
+    assert.equal(missing.reply.statusCode, 400, 'an answer must name its offer');
+    assert.deepEqual(missing.reply.json(), { error: 'invalidRequest' });
   } finally { await close(m); }
 });
 
-test('an open offer and private queue survive restarts and a long absence with each seat seeing only what it may', async () => {
+test('an open offer and a declined message survive restart and a long absence', async () => {
   let now = 1000;
   const m = await provision(() => now);
   try {
-    const offered = await commit(m, 'ada', { kind: 'offerDraw' });
-    const graceBeforeQueue = await read(m, 'grace');
-    await restart(m, () => now);
+    const offered = await act(m, 'ada', { kind: 'offerDraw' });
+    const recipient = await read(m, 'grace');
     now += 7 * 86400000;
-    const recoveredAda = await read(m, 'ada');
-    assert.equal(recoveredAda.state, 'awaitingDraw');
-    assert.deepEqual(recoveredAda.pendingDraw, { offerer: 'white', responder: 'black' });
-    assert.equal(recoveredAda.queuedMove, null);
-    assert.equal(recoveredAda.revision, offered.body.acceptedRevision);
-    assert.equal(recoveredAda.offerDrawAvailable, false);
-    assert.equal(recoveredAda.legalMoves.length, 20);
-    assert.deepEqual(await read(m, 'grace'), graceBeforeQueue);
-
-    const queued = await commit(m, 'ada', queueBody('g1f3'), { view: recoveredAda });
-    assert.equal(queued.body.game.revision, offered.body.acceptedRevision);
     await restart(m, () => now);
-    now += 7 * 86400000;
-    assert.deepEqual(await read(m, 'grace'), graceBeforeQueue, 'the responder still cannot tell a move was queued');
-    const adaAfter = await read(m, 'ada');
-    assert.deepEqual(adaAfter.queuedMove, { from: 'g1', to: 'f3' });
-    assert.equal(adaAfter.state, 'awaitingDraw');
-
-    const declined = await commit(m, 'grace', { kind: 'declineDraw' }, { view: graceBeforeQueue });
-    assert.equal(declined.body.game.state, 'playing');
-    assert.equal(declined.body.game.revision, offered.body.acceptedRevision + 1);
-    assert.equal(declined.body.game.fen, fenAfter({ from: 'g1', to: 'f3' }));
-    assert.equal(declined.body.game.pendingDraw, null);
-    assert.equal(declined.body.game.queuedMove, null);
+    assert.deepEqual(await read(m, 'ada'), offered.game);
+    assert.deepEqual(await read(m, 'grace'), recipient);
+    await act(m, 'grace', answerBody('declineDraw', recipient));
+    const declined = await read(m, 'ada');
+    await restart(m, () => now);
+    assert.deepEqual(await read(m, 'ada'), declined);
+    assert.equal(declined.drawDeclined, true);
+    await act(m, 'ada', moveBody('e2e4'), { view: offered.game });
   } finally { await close(m); }
 });
 
-test('a draw offer and its private queue leave another match untouched', async () => {
+test('offers and answers in one match leave another match untouched', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'draw-isolation-')), db = join(dir, 'db'), google = createTestGoogle();
   const app = createServer(db, Date.now, undefined, google.verifier);
   try {
-    const firstPair = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
-    const secondPair = await playableGame(app, google, { white: 'Cara', black: 'Dana' });
-    const first: DrawMatch = { dir, db, app, google, ada: firstPair.white.token, grace: firstPair.black.token };
-    const second: DrawMatch = { dir, db, app, google, ada: secondPair.white.token, grace: secondPair.black.token };
-
-    const offered = await commit(first, 'ada', { kind: 'offerDraw' });
-    await commit(first, 'ada', queueBody('g1f3'));
-    const secondBefore = await read(second, 'ada');
-    assert.equal(secondBefore.state, 'playing');
-    assert.equal(secondBefore.revision, 1);
-    assert.equal(secondBefore.pendingDraw, null);
-    assert.equal(secondBefore.queuedMove, null);
-    assert.equal(secondBefore.offerDrawAvailable, true);
-
-    await commit(second, 'ada', moveBody('e2e4'));
-    await commit(second, 'grace', { kind: 'offerDraw' });
-    const secondDeclined = await commit(second, 'ada', { kind: 'declineDraw' });
-    assert.equal(secondDeclined.body.game.state, 'playing');
-    assert.equal(secondDeclined.body.game.revision, 4);
-    assert.deepEqual(secondDeclined.body.game.match.scoreHalfPoints, { white: 0, black: 0 });
-
-    const firstAda = await read(first, 'ada');
-    assert.equal(firstAda.state, 'awaitingDraw');
-    assert.equal(firstAda.revision, offered.body.acceptedRevision);
-    assert.deepEqual(firstAda.queuedMove, { from: 'g1', to: 'f3' });
-    assert.deepEqual(firstAda.pendingDraw, { offerer: 'white', responder: 'black' });
-    assert.deepEqual(firstAda.captures, { white: [], black: [] });
-    const firstGrace = await read(first, 'grace');
-    assert.equal(firstGrace.queuedMove, null);
-    assert.equal(firstGrace.fen, openingFen);
-
-    const firstAccepted = await commit(first, 'grace', { kind: 'acceptDraw' });
-    assert.deepEqual(firstAccepted.body.game.match.scoreHalfPoints, { white: 1, black: 1 });
-    const secondAfter = await read(second, 'ada');
-    assert.equal(secondAfter.state, 'playing');
-    assert.equal(secondAfter.fen, fenAfter({ from: 'e2', to: 'e4' }));
-    assert.deepEqual(secondAfter.match.scoreHalfPoints, { white: 0, black: 0 });
-    assert.equal(secondAfter.pendingDraw, null);
+    const pair = async (white: string, black: string): Promise<DrawMatch> => {
+      const players = await playableGame(app, google, { white, black });
+      return { dir, db, app, google, ada: players.white.token, grace: players.black.token };
+    };
+    const first = await pair('Ada', 'Grace'), second = await pair('Cara', 'Dana');
+    const untouched = await read(second, 'ada');
+    const offered = await act(first, 'ada', { kind: 'offerDraw' });
+    const foreign = await submit(second, 'grace', answerBody('acceptDraw', offered.game));
+    assert.equal(foreign.reply.statusCode, 409, 'another match\u2019s offer cannot be answered');
+    assert.deepEqual(await read(second, 'ada'), untouched);
+    const other = await act(second, 'ada', { kind: 'offerDraw' });
+    await act(first, 'grace', answerBody('acceptDraw', offered.game));
+    assert.deepEqual(await read(second, 'ada'), other.game);
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('concurrent draw actions keep one outcome and never duplicate a move, award or offer', async () => {
-  // A queue racing a decline either commits first (and the decline plays it) or loses as stale.
-  for (let round = 0; round < 2; round++) {
-    const m = await provision();
-    try {
-      const offered = await commit(m, 'ada', { kind: 'offerDraw' });
-      const adaView = await read(m, 'ada'), graceView = await read(m, 'grace');
-      const [queueAttempt, declineAttempt] = await Promise.all([
-        submit(m, 'ada', queueBody('e2e4'), { view: adaView }),
-        submit(m, 'grace', { kind: 'declineDraw' }, { view: graceView }),
-      ]);
-      assert.equal(declineAttempt.reply.statusCode, 200, declineAttempt.reply.body);
-      assert.ok([200, 409].includes(queueAttempt.reply.statusCode), queueAttempt.reply.body);
-      if (queueAttempt.reply.statusCode === 409) assert.deepEqual(queueAttempt.reply.json(), { error: 'staleRevision' });
-      const final = await read(m, 'ada');
-      assert.equal(final.revision, offered.body.acceptedRevision + 1);
-      assert.equal(final.state, 'playing');
-      assert.equal(final.pendingDraw, null);
-      assert.equal(final.queuedMove, null);
-      assert.equal(final.offerDrawAvailable, false);
-      if (queueAttempt.reply.statusCode === 200) assert.equal(final.fen, fenAfter({ from: 'e2', to: 'e4' }));
-      else assert.equal(final.fen, openingFen);
-    } finally { await close(m); }
-  }
+test('racing draw actions settle on one outcome without repeating a move, offer or award', async () => {
+  const race = async (first: (m: DrawMatch, view: any) => ReturnType<typeof submit>, second: (m: DrawMatch, view: any) => ReturnType<typeof submit>, check: (m: DrawMatch, view: any, statuses: number[], firstSentFirst: boolean) => Promise<void>) => {
+    for (const order of [[first, second], [second, first]]) {
+      const m = await provision();
+      try {
+        const view = (await act(m, 'ada', { kind: 'offerDraw' })).game;
+        const replies = await Promise.all(order.map(send => send(m, view)));
+        const statuses = replies.map(({ reply }) => reply.statusCode);
+        const firstSentFirst = order[0] === first;
+        await check(m, view, firstSentFirst ? statuses : statuses.reverse(), firstSentFirst);
+      } finally { await close(m); }
+    }
+  };
+  const move = (m: DrawMatch, view: any) => submit(m, 'ada', moveBody('e2e4'), { view });
+  const accept = (m: DrawMatch, view: any) => submit(m, 'grace', answerBody('acceptDraw', view), { view });
+  const decline = (m: DrawMatch, view: any) => submit(m, 'grace', answerBody('declineDraw', view), { view });
+  const moved = fenAfter({ from: 'e2', to: 'e4' });
 
-  // Two accepts from the same view award the draw once.
-  const acceptRace = await provision();
-  try {
-    const offered = await commit(acceptRace, 'ada', { kind: 'offerDraw' });
-    const view = await read(acceptRace, 'grace');
-    const replies = await Promise.all([
-      submit(acceptRace, 'grace', { kind: 'acceptDraw' }, { view }),
-      submit(acceptRace, 'grace', { kind: 'acceptDraw' }, { view }),
-    ]);
-    assert.deepEqual(replies.map(entry => entry.reply.statusCode).sort(), [200, 409]);
-    const rejected = replies.find(entry => entry.reply.statusCode === 409)!;
-    assert.deepEqual(rejected.reply.json(), { error: 'staleRevision' });
-    const final = await read(acceptRace, 'ada');
-    assert.equal(final.revision, offered.body.acceptedRevision + 1);
-    assert.equal(final.state, 'betweenGames');
-    assert.deepEqual(final.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 1, black: 1 } });
-    assert.deepEqual(final.match.scoreHalfPoints, { white: 1, black: 1 });
-  } finally { await close(acceptRace); }
-
-  // An accept racing a queue discards any queued move and ends the game once.
-  const acceptQueue = await provision();
-  try {
-    const offered = await commit(acceptQueue, 'ada', { kind: 'offerDraw' });
-    const adaView = await read(acceptQueue, 'ada'), graceView = await read(acceptQueue, 'grace');
-    const [queueAttempt, acceptAttempt] = await Promise.all([
-      submit(acceptQueue, 'ada', queueBody('g1f3'), { view: adaView }),
-      submit(acceptQueue, 'grace', { kind: 'acceptDraw' }, { view: graceView }),
-    ]);
-    assert.equal(acceptAttempt.reply.statusCode, 200, acceptAttempt.reply.body);
-    assert.ok([200, 409].includes(queueAttempt.reply.statusCode), queueAttempt.reply.body);
-    const final = await read(acceptQueue, 'ada');
-    assert.equal(final.revision, offered.body.acceptedRevision + 1);
-    assert.equal(final.state, 'betweenGames');
-    assert.equal(final.fen, openingFen);
-    assert.deepEqual(final.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 1, black: 1 } });
-    assert.deepEqual(final.match.scoreHalfPoints, { white: 1, black: 1 });
-    assert.equal(final.queuedMove, null);
-  } finally { await close(acceptQueue); }
-
-  // A concession racing a queue never plays or reveals the move and awards nothing.
-  const concessionRace = await provision();
-  try {
-    await commit(concessionRace, 'ada', { kind: 'offerDraw' });
-    const adaView = await read(concessionRace, 'ada'), graceView = await read(concessionRace, 'grace');
-    const [queueAttempt, leaveAttempt] = await Promise.all([
-      submit(concessionRace, 'ada', queueBody('g1f3'), { view: adaView }),
-      submit(concessionRace, 'grace', { kind: 'leaveMatch' }, { view: graceView }),
-    ]);
-    assert.equal(leaveAttempt.reply.statusCode, 200, leaveAttempt.reply.body);
-    assert.ok([200, 409].includes(queueAttempt.reply.statusCode), queueAttempt.reply.body);
-    const final = await read(concessionRace, 'ada');
-    assert.equal(final.state, 'matchOver');
-    assert.equal(final.fen, openingFen);
-    assert.equal(final.result, null);
-    assert.deepEqual(final.match.scoreHalfPoints, { white: 0, black: 0 });
-    assert.deepEqual(final.match.result, { winner: 'white', reason: 'concession' });
+  await race(move, decline, async (m, view, statuses) => {
+    assert.deepEqual(statuses, [200, 200], 'neither the move nor the decline is out of date');
+    const final = await read(m, 'grace');
+    assert.equal(final.revision, view.revision + 2);
+    assert.equal(final.fen, moved);
     assert.equal(final.pendingDraw, null);
-    assert.equal(final.queuedMove, null);
-  } finally { await close(concessionRace); }
-
-  // Two queue submissions from one view commit at most one move.
-  const queueRace = await provision();
-  try {
-    const offered = await commit(queueRace, 'ada', { kind: 'offerDraw' });
-    const adaView = await read(queueRace, 'ada');
-    const replies = await Promise.all([
-      submit(queueRace, 'ada', queueBody('g1f3'), { view: adaView }),
-      submit(queueRace, 'ada', queueBody('b1c3'), { view: adaView }),
-    ]);
-    assert.deepEqual(replies.map(entry => entry.reply.statusCode).sort(), [200, 422]);
-    const rejected = replies.find(entry => entry.reply.statusCode === 422)!;
-    assert.deepEqual(rejected.reply.json(), { error: 'actionNotAllowed' });
-    const accepted = replies.find(entry => entry.reply.statusCode === 200)!;
-    const final = await read(queueRace, 'ada');
-    assert.equal(final.revision, offered.body.acceptedRevision, 'the private queue still keeps the shared revision');
-    assert.deepEqual(final.queuedMove, accepted.reply.json().game.queuedMove);
-  } finally { await close(queueRace); }
-
-  // Two offers from one view open one offer only.
-  const offerRace = await provision();
-  try {
-    const view = await read(offerRace, 'ada');
-    const replies = await Promise.all([
-      submit(offerRace, 'ada', { kind: 'offerDraw' }, { view }),
-      submit(offerRace, 'ada', { kind: 'offerDraw' }, { view }),
-    ]);
-    assert.deepEqual(replies.map(entry => entry.reply.statusCode).sort(), [200, 409]);
-    assert.deepEqual(replies.find(entry => entry.reply.statusCode === 409)!.reply.json(), { error: 'staleRevision' });
-    const final = await read(offerRace, 'ada');
-    assert.equal(final.revision, view.revision + 1);
-    assert.equal(final.state, 'awaitingDraw');
-    assert.deepEqual(final.pendingDraw, { offerer: 'white', responder: 'black' });
-  } finally { await close(offerRace); }
+  });
+  await race(move, accept, async (m, view, statuses, moveFirst) => {
+    assert.deepEqual(statuses, [moveFirst ? 200 : 409, 200], 'the accept always counts, and so does a move that goes first');
+    const final = await read(m, 'ada');
+    assert.equal(final.state, 'betweenGames');
+    assert.equal(final.fen, moveFirst ? moved : view.fen);
+    assert.deepEqual(final.match.scoreHalfPoints, { white: 1, black: 1 });
+  });
+  await race(accept, accept, async (m, _view, statuses) => {
+    assert.deepEqual(statuses.sort(), [200, 409]);
+    assert.deepEqual((await read(m, 'ada')).match.scoreHalfPoints, { white: 1, black: 1 });
+  });
+  await race(accept, decline, async (m, _view, statuses) => {
+    assert.deepEqual([...statuses].sort(), [200, 409]);
+    const final = await read(m, 'ada');
+    assert.equal(final.state, statuses[0] === 200 ? 'betweenGames' : 'playing');
+  });
+  await race(accept, (m, view) => submit(m, 'ada', { kind: 'leaveMatch' }, { view }), async (m, _view, statuses) => {
+    const final = await read(m, 'ada');
+    assert.deepEqual([...statuses].sort(), [200, 409]);
+    if (statuses[0] === 200) assert.equal(final.result.reason, 'agreedDraw');
+    else assert.deepEqual(final.match.result, { winner: 'black', reason: 'concession' });
+  });
 });
 
 type Proxy = { url: string; dropNext(): void; close(): Promise<void> };
@@ -808,7 +646,7 @@ function httpClient(base: string) {
   });
 }
 
-test('lost offer, queue, decline and accept replies recover exactly once across restart', async () => {
+async function lossyMatch() {
   const dir = mkdtempSync(join(tmpdir(), 'draw-reply-loss-')), db = join(dir, 'db'), google = createTestGoogle();
   let app = createServer(db, Date.now, undefined, google.verifier);
   const { white, black, game } = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
@@ -816,78 +654,60 @@ test('lost offer, queue, decline and accept replies recover exactly once across 
   const target = { url: await app.listen({ host: '127.0.0.1', port: 0 }) };
   const proxy = await droppingProxy(target);
   const call = httpClient(proxy.url);
-  const actions = '/v1/me/game/actions';
-  const sendAction = (who: Who, payload: object) => call('POST', actions, tokens[who], payload);
-  const restartService = async () => {
+  const send = (who: Who, payload: object) => call('POST', '/v1/me/game/actions', tokens[who], payload);
+  // The service commits, the reply is lost, the service restarts, and the phone retries the identical request twice.
+  const recover = async (who: Who, expectedRevision: number, body: object) => {
+    const request = { actionId: randomUUID(), gameId: game.id, expectedRevision, ...body };
+    proxy.dropNext();
+    await assert.rejects(send(who, request));
     await app.close();
     app = createServer(db, Date.now, undefined, google.verifier);
     target.url = await app.listen({ host: '127.0.0.1', port: 0 });
+    const recovered = await send(who, request);
+    assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+    assert.deepEqual((await send(who, request)).body, recovered.body, 'a further retry applies nothing');
+    return { ...recovered.body, request };
   };
+  return { game, send, recover, async close() { await app.close(); await proxy.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test('lost offer, move, decline and accept replies recover exactly once across restart', async () => {
+  const { send, recover, close } = await lossyMatch();
   try {
-    const offer = { actionId: randomUUID(), gameId: game.id, expectedRevision: game.revision, kind: 'offerDraw' };
-    proxy.dropNext();
-    await assert.rejects(sendAction('ada', offer));
-    await restartService();
-    const recoveredOffer = await sendAction('ada', offer);
-    assert.equal(recoveredOffer.status, 200, JSON.stringify(recoveredOffer.body));
-    assert.equal(recoveredOffer.body.acceptedRevision, game.revision + 1);
-    assert.equal(recoveredOffer.body.game.state, 'awaitingDraw');
-    const offerRevision = recoveredOffer.body.acceptedRevision;
+    const offer = await recover('ada', 1, { kind: 'offerDraw' });
+    assert.equal(offer.acceptedRevision, 2);
+    const { offerId } = offer.game.pendingDraw;
+    const decline = await recover('grace', 2, { kind: 'declineDraw', offerId });
+    assert.equal(decline.acceptedRevision, 3);
+    const move = await recover('ada', 2, { kind: 'move', from: 'g1', to: 'f3' });
+    assert.equal(move.acceptedRevision, 4, 'the move sent before the decline is not out of date');
+    assert.equal(move.game.fen, fenAfter({ from: 'g1', to: 'f3' }));
 
-    const queue = { actionId: randomUUID(), gameId: game.id, expectedRevision: offerRevision, kind: 'queueMove', from: 'g1', to: 'f3' };
-    proxy.dropNext();
-    await assert.rejects(sendAction('ada', queue));
-    await restartService();
-    const recoveredQueue = await sendAction('ada', queue);
-    assert.equal(recoveredQueue.status, 200, JSON.stringify(recoveredQueue.body));
-    assert.equal(recoveredQueue.body.acceptedRevision, offerRevision);
-    assert.equal(recoveredQueue.body.game.revision, offerRevision);
-    assert.deepEqual(recoveredQueue.body.game.queuedMove, { from: 'g1', to: 'f3' });
-    const recipient = await call('GET', '/v1/me/game', tokens.grace);
-    assert.equal(recipient.body.game.revision, offerRevision);
-    assert.equal(recipient.body.game.queuedMove, null);
+    const reopened = await send('ada', offer.request);
+    assert.equal(reopened.status, 200);
+    assert.equal(reopened.body.acceptedRevision, 2);
+    assert.equal(reopened.body.game.pendingDraw, null, 'retrying the offer does not reopen it');
 
-    const decline = { actionId: randomUUID(), gameId: game.id, expectedRevision: offerRevision, kind: 'declineDraw' };
-    proxy.dropNext();
-    await assert.rejects(sendAction('grace', decline));
-    await restartService();
-    const recoveredDecline = await sendAction('grace', decline);
-    assert.equal(recoveredDecline.status, 200, JSON.stringify(recoveredDecline.body));
-    assert.equal(recoveredDecline.body.acceptedRevision, offerRevision + 1);
-    assert.equal(recoveredDecline.body.game.state, 'playing');
-    assert.equal(recoveredDecline.body.game.fen, fenAfter({ from: 'g1', to: 'f3' }));
-    const declineRetry = await sendAction('grace', decline);
-    assert.deepEqual(declineRetry.body, recoveredDecline.body, 'a retried decline plays nothing twice');
+    const second = await recover('grace', 4, { kind: 'offerDraw' });
+    const changed = await send('grace', { ...decline.request, offerId: second.game.pendingDraw.offerId });
+    assert.equal(changed.status, 409);
+    assert.deepEqual(changed.body, { error: 'actionIdReused' }, 'an accepted answer cannot be turned on another offer');
+    await recover('grace', 5, { kind: 'move', from: 'e7', to: 'e5' });
+    const accept = await recover('ada', 5, { kind: 'acceptDraw', offerId: second.game.pendingDraw.offerId });
+    assert.equal(accept.acceptedRevision, 7);
+    assert.equal(accept.game.fen, fenAfter({ from: 'g1', to: 'f3' }, { from: 'e7', to: 'e5' }));
+    assert.deepEqual(accept.game.match.scoreHalfPoints, { white: 1, black: 1 }, 'one award');
+  } finally { await close(); }
+});
 
-    const blackView = await call('GET', '/v1/me/game', tokens.grace);
-    const secondOffer = await sendAction('grace', { actionId: randomUUID(), gameId: game.id, expectedRevision: blackView.body.game.revision, kind: 'offerDraw' });
-    assert.equal(secondOffer.status, 200, JSON.stringify(secondOffer.body));
-    const secondRevision = secondOffer.body.acceptedRevision;
-    const whitePreQueue = await call('GET', '/v1/me/game', tokens.ada);
-    assert.equal(whitePreQueue.body.game.revision, secondRevision);
-    const secondQueue = { actionId: randomUUID(), gameId: game.id, expectedRevision: secondRevision, kind: 'queueMove', from: 'e7', to: 'e5' };
-    const queuedAgain = await sendAction('grace', secondQueue);
-    assert.equal(queuedAgain.status, 200, JSON.stringify(queuedAgain.body));
-    assert.deepEqual(queuedAgain.body.game.queuedMove, { from: 'e7', to: 'e5' });
-
-    const accept = { actionId: randomUUID(), gameId: game.id, expectedRevision: secondRevision, kind: 'acceptDraw' };
-    proxy.dropNext();
-    await assert.rejects(sendAction('ada', accept));
-    await restartService();
-    const recoveredAccept = await sendAction('ada', accept);
-    assert.equal(recoveredAccept.status, 200, JSON.stringify(recoveredAccept.body));
-    assert.equal(recoveredAccept.body.acceptedRevision, secondRevision + 1);
-    assert.equal(recoveredAccept.body.game.state, 'betweenGames');
-    assert.equal(recoveredAccept.body.game.fen, fenAfter({ from: 'g1', to: 'f3' }), 'the queued move is discarded without play');
-    assert.deepEqual(recoveredAccept.body.game.result, { winner: null, reason: 'agreedDraw', awardHalfPoints: { white: 1, black: 1 } });
-    assert.deepEqual(recoveredAccept.body.game.match.scoreHalfPoints, { white: 1, black: 1 });
-    const acceptRetry = await sendAction('ada', accept);
-    assert.equal(acceptRetry.status, 200);
-    assert.deepEqual(acceptRetry.body.game.match.scoreHalfPoints, { white: 1, black: 1 }, 'no duplicate award');
-    const queueRetry = await sendAction('grace', secondQueue);
-    assert.equal(queueRetry.status, 200);
-    assert.equal(queueRetry.body.acceptedRevision, secondRevision);
-    assert.equal(queueRetry.body.game.queuedMove, null);
-    assert.deepEqual(queueRetry.body.game.match.scoreHalfPoints, { white: 1, black: 1 });
-  } finally { await app.close(); await proxy.close(); rmSync(dir, { recursive: true, force: true }); }
+test('a lost resignation reply, sent on the opponent\u2019s turn from before their move, recovers exactly once across restart', async () => {
+  const { game, send, recover, close } = await lossyMatch();
+  try {
+    const moved = await send('ada', { actionId: randomUUID(), gameId: game.id, expectedRevision: 1, kind: 'move', from: 'e2', to: 'e4' });
+    assert.equal(moved.status, 200);
+    const resigned = await recover('grace', 1, { kind: 'resign' });
+    assert.equal(resigned.acceptedRevision, 3);
+    assert.equal(resigned.game.fen, moved.body.game.fen);
+    assert.deepEqual(resigned.game.match.scoreHalfPoints, { white: 2, black: 0 }, 'one award');
+  } finally { await close(); }
 });

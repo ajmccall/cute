@@ -22,7 +22,6 @@
       "nextDoubler": null,
       "pendingDouble": null,
       "pendingDraw": null,
-      "queuedMove": null,
       "result": null,
       "legalMoves": [
         {
@@ -107,6 +106,7 @@
         }
       ],
       "offerDrawAvailable": true,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {

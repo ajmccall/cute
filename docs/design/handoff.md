@@ -2,6 +2,43 @@
 
 2026-12-17 · @Alasdair McCall
 
+## How these design documents change
+
+Read this before changing the handoff doc, the design canvas or the design system. It applies to every agent and every person working on Chess Up to 11. Alasdair approves every change.
+
+**Roles.** *Engineering* is any agent or person building the app. *Design* is Claude in Alasdair’s design chat, which made these documents.
+
+| Document | Link | Master of | Who edits what |
+| --- | --- | --- | --- |
+| Design handoff (this doc) | https://claude.ai/artifact/NWAZ8myCkKnQaJLWtJVxhb | What the app does: rules, states, wording, decisions | Engineering: rows in Behaviour changes and decisions, each feature’s behaviour section, open questions. Design: Layout specification, the state table, Design values, Assets, the native differences. Alasdair: Status. |
+| Design canvas | https://claude.ai/artifact/Jv1nMscPd2yH1Ve6HjLQxM | How each screen looks, and the prototype | Design only |
+| Design system | https://claude.ai/artifact/Q9j6yTtmTrj9YdGS5rAiTA | Tokens, components, artwork, reference images | Design only |
+| The repo’s design/ folder | — | Nothing: a copy pulled at fixed versions | No one. Change the document, then pull again. |
+
+When two documents disagree, this doc wins on behaviour, the canvas on layout, and the design system on values. Ask Alasdair before acting on a disagreement.
+
+**Adding or changing a feature (engineering)**
+
+1. Add a row to Behaviour changes and decisions: Change, Why, What it affects, Feature (the ticket number), Status Proposed.
+2. Add or update the feature’s own section in this doc. Write the rules in full, including edge cases: what starts, pauses and ends it; going offline and reconnecting; doubles, automatic doubles, draw offers and resigning; online and Pass-and-play. Add the wording it needs, and list open questions at the end of the section.
+3. Tell Alasdair it is ready. Don’t draw frames on the canvas and don’t change the design system.
+
+**What happens next**
+
+1. Alasdair answers the open questions and sets Status to Approved or Rejected.
+2. Design draws the feature on its own canvas page, named after the feature; updates the design system and this doc’s design sections; and re-exports the reference images.
+3. Once Alasdair has reviewed it, design moves the frames into Scoresheet screens and gives the versions of all three documents to pull.
+4. Engineering pulls all three at those versions and builds.
+
+**Rules**
+
+- Only Alasdair changes Status. Never delete a row: rejected rows stay as a record.
+- Don’t rewrite or remove anything already approved. To change it, add a new row that says what changes, marked Proposed.
+- Scoresheet screens holds approved screens only: every frame on it is exported as a reference image. Proposals go on their own page.
+- Never edit the files in the repo’s design/ folder. They are overwritten at the next pull.
+- All wording is proposed copy until its row is approved.
+- If anything here is unclear, stop and ask Alasdair.
+
 ## Overview
 
 This handoff specifies the Scoresheet design of Chess Up to 11 for portrait phones on iOS and Android, so both native teams can build it from the same written spec without looking at each other’s app.
@@ -24,10 +61,10 @@ The annotated references and the prototype illustrate this spec; they add no req
 | Page | Frames | Specified in |
 | --- | --- | --- |
 | 5.7 About | About, from More | State table (5.7); Assets, fonts and licences |
-| Row 7: iOS at the largest text size (AX5) | 7.1 Your move · 7.2 White doubles to 8 · 7.3 Pass-and-play: White answers · 7.4 Automatic double · 7.5 More · 7.6 Home | Layout specification: Largest text sizes; Design values: Text sizes |
+| Row 7: iOS at the largest text size (AX5) | 7.1 Your move · 7.2 White doubles to 8 · 7.3 Pass-and-play: White answers · 7.4 Automatic double · 7.5 More · 7.6 Home · 7.7 White offered a draw and you’re in check | Layout specification: Largest text sizes; Design values: Text sizes |
 | Row 8: online matches (built later) | 8.1–8.9 | Online matches; Behaviour changes and decisions (feature Online matches) |
-| Row 9: other phone heights | 9.1–9.3 on 375 × 667: your move, White doubles to 8, automatic double · 9.4–9.5 on 430 × 932: your move, White doubles to 8 | Layout specification: Rules (other widths and heights); Behaviour changes and decisions |
-| Row 10: Android at 200% text | 10.1 Your move, with the cube’s 48 dp touch area · 10.2 White doubles to 8 · 10.3 Pass-and-play: White answers · 10.4 Automatic double · 10.5 Home | Layout specification: Largest text sizes; Design values: Text sizes; Native differences |
+| Row 9: other phone heights | 9.1–9.3 on 375 × 667: your move, White doubles to 8, automatic double · 9.4–9.5 on 430 × 932: your move, White doubles to 8 · 9.6 on 375 × 667: White offered a draw and you’re in check | Layout specification: Rules (other widths and heights); Behaviour changes and decisions |
+| Row 10: Android at 200% text | 10.1 Your move, with the cube’s 48 dp touch area · 10.2 White doubles to 8 · 10.3 Pass-and-play: White answers · 10.4 Automatic double · 10.5 Home · 10.6 White offered a draw and you’re in check | Layout specification: Largest text sizes; Design values: Text sizes; Native differences |
 | Row 11: states the app already has | 11.1–11.11 | State table (11.1–11.11); Design values: Board marks (check, 11.7–11.8) |
 | 12.1 Home | Spec sheet | Layout specification: Home |
 | 12.2 Screens outside a game | Spec sheet | Layout specification: Screens outside a game |
@@ -67,6 +104,8 @@ These changes alter behaviour, game rules or platform conventions. Feature names
 | In an online match, colours swap each game. | Neither player keeps the first move. | Next game (8.6). | Online matches | Approved |
 | Leaving an online match between games forfeits it: the other player wins the match and is told who left. A seat that expires between games counts the same as leaving. Going Home only keeps your seat. | A match can’t wait indefinitely for a player who has gone. | Leave match (8.8, 8.9); Away (8.5). | Online matches | Approved |
 | Answer buttons ignore taps for their first 500 ms on screen. | Not going ahead: the app adds no input delay. | — | — | Rejected |
+| Every online game, standalone or in a match, is timed: each player has 10 minutes a game. A clock runs only on its player’s move, once both have made a first move. Both stop while a double or an automatic double waits; a draw offer doesn’t stop them, and going offline doesn’t either. Running out loses the game at the current stake. Online, the clock takes the turn tag’s place (Online clocks). | Games finish in a known time and pace becomes part of the game. The strip has no room for a clock beside the tag. | Every online game screen with player strips: rows 2 to 5, their largest-text and other-height versions (rows 7, 9 and 10) and the online states in row 11; a new lost-on-time result beside 5.2 and 11.8–11.10; Offline (5.4) and Resume (1.4); online matches when they are built (8.2–8.7); the online game service. Not Pass-and-play. | Online clocks (#214) | Proposed |
+| Online draw offers, two changes to the approved rows. You can offer only on your own turn, once a turn. After a decline, you can offer again on your next turn, without having to move first. An offer still stands while play goes on, and there is no Queue move (Online draw offers). | One limit, once a turn, is the simplest rule, and an offer can’t arrive while the other player is making their move. | States 2.3 and 3.5–3.9; the draw-offer announcement; the online game service; Online clocks. Not Pass-and-play. | Online draw offers (#227) | Approved |
 
 Source for the draw-offer rule: [FIDE Online Chess Regulations, Article 5.3](https://handbook.fide.com/chapter/OnlineChessRegulations).
 
@@ -256,7 +295,7 @@ The numbers match the Scoresheet screens page; online you play Black and your se
 | 1.8 | Couldn’t join | The service refused; shows its own reason | — | Try again → 1.5 · Home |
 | 2.1 | Your move | Your turn | On your strip, live when yours or free | Double-tap or drag the cube → 3.1 · tap a piece → 2.2 · Offer draw → 3.5 · Resign → 5.1 · More → 5.6 |
 | 2.2 | Piece selected | A piece with legal moves tapped | As 2.1 | Tap a destination → 2.4 · tap the piece again → 2.1 |
-| 2.3 | Opponent’s move | Their turn | Flat | Offer draw → 3.6 · Resign · More |
+| 2.3 | Opponent’s move | Their turn | Flat | Offer draw paused until your turn · Resign · More |
 | 2.4 | Sending your move | Move made | Flat | Actions paused → 2.3 when confirmed, 2.5 when not |
 | 2.5 | Move not sent | No confirmation | Flat | Retry, in the answer row → 2.4 with the same move; actions paused |
 | 2.6 | Promotion | A pawn reaches the last rank | Flat | Pick on the board → 2.4 · Cancel, in the answer row → pawn back, 2.1 |
@@ -264,12 +303,17 @@ The numbers match the Scoresheet screens page; online you play Black and your se
 | 3.2 | Answer a double | Opponent doubled | Centre, dashed, live for you | Actions paused in place; Take or cube gesture → 3.3 · Decline or drag back → result, you lose the old stake |
 | 3.3 | You took | You took | Your strip, new stake | Opponent still moves → 2.3 |
 | 3.4 | They took | Your double taken | Their strip, new stake | You move → 2.1 |
-| 3.5 | You offered a draw | Offer draw tapped on your move | Yours, flat while your offer stands | Offer draw reads Draw offered, paused · move as usual → 3.6 · White accepts → 3.10 · declines → 3.8 |
-| 3.6 | Your offer stands | Their move with your offer open, or offered on their move | Unchanged | White accepts → 3.10 · declines → 3.8 · moves or doubles instead → 3.9 |
-| 3.7 | Answer a draw offer | Opponent offered | Unchanged, live if yours | Accept → 3.10 · Decline → play on · a move or a double declines it. Board stays live; Offer draw paused |
-| 3.8 | Draw declined | Your offer declined | Unchanged | Play on; Offer draw paused until you’ve made a move |
-| 3.9 | Offer lapsed | They moved or doubled instead of answering | Unchanged | As 3.8 |
+| 3.5 | You offered a draw | Offer draw tapped on your move | Yours, flat while your offer stands | Offer draw reads Draw offered, paused · move as usual → 3.6 · White accepts → 3.10 · declines before you move → 3.11 · Resign stays live |
+| 3.6 | Your offer stands | Their move with your offer open | Unchanged | White accepts → 3.10 · declines → 3.8 · moves instead → 3.9, or 3.12 if that gives check · doubles instead → 3.2 |
+| 3.7 | Answer a draw offer | Opponent offered and it’s your move | Unchanged, live if yours | Accept draw → 3.10 · Decline draw → play on · a move or a double declines it. Board stays live; Offer draw paused |
+| 3.8 | Draw declined | Your offer declined after you moved | Unchanged | Play on; Offer draw paused until your next turn |
+| 3.9 | Declined by their move | They moved instead of answering | As 2.1 | As 2.1, with DRAW DECLINED. as the caption until your next move; Offer draw is live again |
 | 3.10 | Draw agreed | An offer accepted | Final stake | Game over: each gets half the stake · Join another game · Home |
+| 3.11 | Declined before you moved | They declined and it’s still your move | Live again if yours or free | As 2.1, with DRAW DECLINED. as the caption; Offer draw paused until your next turn |
+| 3.12 | Declined by a move that gives check | They moved instead of answering, and you’re in check | As 2.1 | As 3.9, with CHECK · DRAW DECLINED. as the caption; the king’s square hatched |
+| 3.13 | Answer before they move | Opponent offered and hasn’t moved yet | Flat | Accept draw → 3.10 · Decline draw → 2.3 · they move → 3.7, or 3.14 if that gives check |
+| 3.14 | Answer a draw offer in check | Opponent offered, then gave check | As 3.7 | As 3.7, with YOUR MOVE · CHECK as the caption; the king’s square hatched |
+| 3.15 | Promotion with an offer open | Your pawn reaches the last rank while their offer stands | Flat | Pick on the board → 2.4, which declines the offer · Cancel, in the answer row → 3.7, or 3.14 if in check |
 | 4.1 | Automatic double | A milestone is reached (always on online) | Ringed where it sits | Continue or Stop, privately → 4.2 |
 | 4.2 | After you answer | Your choice is in | Ringed | Actions paused; names only your choice → 4.3, 4.4 or 4.5 when both are in |
 | 4.3 | Both continued | Both chose Continue | Doubled in place | Play on; who may double is unchanged |
@@ -329,6 +373,96 @@ Online play today is a single game. Row 8 designs matches to 15 for when the ser
 | 8.8 | Confirm leaving | Leave match tapped | Leave match → you forfeit and the other player wins the match; Home · Stay → back |
 | 8.9 | They left: you win | The other player left the match between games, or their seat expired | “You win the match” · Join another match · Home |
 
+## Online draw offers
+
+Play goes on while an online draw offer stands (feature #227, Proposed). The criteria are online-game#C35, C36, C39, C46, C51, C52, C54–C58, C72 and C73 on #227’s branch.
+
+**Offering**
+
+- The player to move can offer a draw once a turn. It sends at once, with no confirmation.
+- They then move as usual, and their move leaves the offer open. No move is queued.
+- The offer can’t be withdrawn and has no time limit.
+- While their offer is open they can resign on their turn but can’t double, and Offer draw is paused for both players.
+
+**Answering**
+
+- The other player can accept or decline at any time while the offer is open, before or after the offerer moves.
+- Moving or doubling also declines it.
+- Accepting ends the game on the current board, with half the stake each. It counts even if the offerer’s move arrived just before it, unless that move ended the game.
+- If the offerer moves just as the other player declines, the move still counts.
+
+**What closes an offer**
+
+- If a move triggers an automatic double, the offer closes and only the automatic double is shown.
+- Checkmate, any other end of the game, or leaving the match closes the offer, and that result stands.
+- Going offline or closing the app leaves it open.
+- The clock of the player to move keeps running while an offer is open (decided by Alasdair; Online clocks changes to match in #214).
+
+**Wording**
+
+- Offerer: “You offered a draw” under the turn headline, before and after they move.
+- Other player: “White offered a draw.”, with the turn under it; Accept draw, “Draw: 2 points each”; Decline draw, “Play on”.
+- Offerer, however it was declined: “Draw declined.” until their next move.
+
+Draw offers are in every online game: standalone games and online matches (decided by Alasdair, 21 December). Pass-and-play keeps Agree draw.
+
+**Open questions**
+
+- For Design: how does the band show an offer together with whose turn it is and Check, and “Draw declined.” together with Check or a double to answer? Answered (Design): for the player answering, the offer is the headline and the turn is the caption: “White offered a draw.”, then “Your move”, or “Your move · Check” when in check. For the offerer, the turn is the headline and the caption is “You offered a draw”, then “Draw declined.” once it’s declined; when in check, Check comes first: “Check · Draw declined.” A double or automatic double to answer replaces the whole message, with no draw message, because it needs an answer first. The checked king’s square is hatched throughout.
+- For Design: how does promotion’s Cancel share the answer row with Accept draw and Decline draw? Answered (Design): Cancel replaces Accept draw and Decline draw while the piece is being chosen. Cancelling brings them back, with the offer still open. Choosing a piece plays the move, which declines the offer.
+
+## Online clocks
+
+Every online game, standalone or in a match, gives each player 10 minutes on a clock (feature #214, Proposed). The online game service keeps the clocks; a phone only shows them. The criteria are online-game#C39 and C64–C71 on #214’s branch. C65, C66 and C69 there still have the old draw rule; they change to match once this section is approved.
+
+**Starts, runs and stops**
+
+- Every game, standalone or in a match to any target, starts both clocks at 10:00. No time is added per move, and none carries into the next game.
+- No clock runs until both players have made their first move. Then only the clock of the player to move runs: a confirmed move stops the mover’s clock and starts the other’s. Accepted limitation, to change later: a player who never makes a first move holds the game indefinitely.
+- Both clocks stop while a double or an automatic double waits for an answer. When play goes on, the clock of the player to move runs again from where it stopped. Accepted limitation, for now: a player can take as long as they like to answer a double or an automatic double.
+- A draw offer doesn’t stop the clocks. While one is open, the clock of the player to move keeps running: the offerer’s until they move, then the other player’s. Tapping Decline draw changes neither clock; a move or a double that declines the offer works as it always does.
+- No clock runs between games, or once a standalone game or a match is over. A finished board shows both clocks at their final values.
+
+**Running out of time**
+
+- When the running clock reaches zero, that player loses the game at the current stake, whatever material the opponent has left (on purpose, for now: in standard chess it would be a draw if the opponent couldn’t checkmate). A match then goes on, or ends, as after any other result.
+- The service’s time decides. A move, double, draw offer, answer to a draw offer or resignation that reaches the service after zero isn’t applied, whichever player sent it: the game is lost on time instead. Network delay counts against the player to move.
+- If time runs out while a draw offer is open, the player to move loses on time as usual, whoever made the offer. The offer closes, and both phones show the loss on time, without “Draw declined.”
+- An acceptance that reaches the service before zero is a draw, even if a phone already shows 0:00. One that reaches it after zero is too late, and the loss on time stands: a player who accepts just after their own clock hits zero loses, and one who accepts just after the other player’s clock hits zero wins.
+- Time can’t run out while a double or an automatic double waits: both clocks are stopped. If the move that would trigger an automatic double reaches the service after zero, the game is lost on time and no automatic double follows.
+- Resigning scores as before, whatever time is left. Leave match concedes the match whatever the clocks show.
+
+**Offline and reconnecting**
+
+- Going offline, leaving the app, locking the phone or signing out never pauses a clock: the service’s clock keeps running.
+- While offline or checking, the phone keeps counting the running clock down from the last confirmed time, beside the existing Last confirmed position and Paused states. At 0:00 it stops and waits for the service; it never shows a result on its own.
+- On reconnecting, the phone shows the service’s times, which may differ a little from its own count. If the player ran out while away, the phone opens on the finished game with the loss on time.
+
+**Showing the turn**
+
+- Online, the clock replaces the YOUR MOVE and TO MOVE tags: the clock of the player to move is marked and the other’s isn’t, also while no clock runs (before both first moves, and while a double or an automatic double waits). While a draw offer is open, the mark stays with the player to move, whoever has to answer. On a finished board neither is marked. NOT CONFIRMED and PAUSED stay. How the mark looks is Design’s.
+- No sound, haptic or colour change for low time. Screen readers announce once, when your own clock reaches 1 minute left (lowTime); nothing for the opponent’s clock.
+
+**Pass-and-play**
+
+- No clock. Its tags and rules don’t change.
+
+**Wording (proposed copy)**
+
+| Key | Text | Where |
+| --- | --- | --- |
+| clock | {minutes}:{seconds} | Each player’s strip: minutes without a leading zero, seconds as two digits (10:00, 4:07, 0:00); no tenths |
+| clockLabel | Your clock, {minutes} minutes {seconds} seconds left / {side}’s clock, {minutes} minutes {seconds} seconds left | Screen readers, read when the clock is focused and never announced as it ticks; “minute” and “second” for one; a part that is zero is left out: “Your clock, 10 minutes left” |
+| reason | {side} ran out of time. / You ran out of time. | Reason line on the finished board |
+| lowTime | 1 minute left on your clock. | Screen readers only, announced once per game when your own running clock reaches 1:00 |
+
+**Open questions**
+
+1. Offline: keep counting the running clock down while offline (proposed above), or freeze it at the last confirmed time until the phone reconnects? Answered: keep counting. It follows from Alasdair’s decisions on #214: the service’s clock never pauses, and a phone at 0:00 waits for the service. A frozen clock would show more time than is left.
+2. Stalling: both clocks stop while a double or an automatic double waits, so a player can take as long as they like to answer one. Add a time limit on answering (for example 10 seconds) in this feature, or leave it as a follow-up after the playtest? Answered (Alasdair): a follow-up after the playtest; stalling on a double or an automatic double is an accepted limitation for now. Draw offers aren’t part of this: they don’t stop the clocks.
+3. Doubles: instead of stopping both clocks while a double waits, run the answering player’s clock, and at an automatic double run each player’s clock until they have chosen. That answers question 2 without a separate time limit: no one can stall. Answered (Alasdair): not in this feature; see question 2. It stays an option for the follow-up.
+4. Screen readers: with no announcement for low time, a VoiceOver or TalkBack player learns their time only by focusing the clock. Announce it once at 1 minute left, and once at 10 seconds? Answered (Alasdair): once, when your own clock reaches 1 minute left (lowTime). Nothing at 10 seconds, and nothing for the opponent’s clock.
+
 ## Motion and feedback
 
 Motion is limited to the cube travelling and pieces sliding; nothing pulses, counts down or loops, and every cue also shows without motion.
@@ -364,7 +498,7 @@ Every consequential action has a button, every cue shows without colour or motio
 **Announcements and focus**
 
 - A new prompt is announced once as it arrives, with its choices: “White doubles to 8. Take: play for 8. Decline: lose 4.” Focus moves to the headline.
-- A draw offer: “White offers a draw. Accept: draw, 2 points each. Decline: play on. A move or a double also declines it.” Focus stays where it was, because play goes on.
+- A draw offer: “White offered a draw. Your move. Accept draw: 2 points each. Decline draw: play on. A move or a double also declines it.” The turn is read as it stands: “White to move.” before they move, “Your move. Check.” in check. Focus stays where it was, because play goes on.
 - After you answer, the new headline is announced. In an automatic double, “Waiting for White. You chose Continue.” names only your choice; both answers are announced together once both are in. In Pass-and-play, Black’s prompt is announced exactly as White’s was, so nothing hints at White’s answer.
 - A half point reads as “half”: “White nine and a half.”
 - The More sheet takes focus on its title; Done and Back close it and return focus to More. The Automatic doubles switch is a switch with its name and state.
