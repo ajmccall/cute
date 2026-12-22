@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
@@ -31,6 +33,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.lifecycle.Lifecycle
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -44,18 +48,22 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
 import md.alasdair.cute.onlinegame.OnlineScreenStates.withClocks
 import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
+import md.alasdair.cute.ui.theme.CuteColors
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /**
  * Each Player's Clock on the online board, from White's phone (online-game#C64 to C71; design:
  * Clock), counted down by a time source this test controls.
  */
+@RunWith(AndroidJUnit4::class)
 class OnlineClockTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val board = BoardHarness(rule)
@@ -141,17 +149,85 @@ class OnlineClockTest {
         val offline = yourMove().withClocks(whiteRunning(left = 3.seconds))
             .copy(connection = Connection.Disconnected)
         launch(offline)
-        board.awaitStatus(
-            "Last confirmed position. Couldn’t confirm the latest game state. " +
-                "Your clock is still running."
-        )
+        board.awaitStatus("$OFFLINE Your clock is still running.")
 
         pass(3.seconds)
 
         clock(Side.White).assertTextEquals("0:00")
-        board.awaitStatus(
-            "Last confirmed position. Couldn’t confirm the latest game state. " +
-                "The result comes when you reconnect."
+        board.awaitStatus("$OFFLINE $RESULT_LATER")
+    }
+
+    /** The phone's delays stand still while it sleeps, though time goes on. */
+    @Test
+    fun c67_c69_whenThePhoneWakesPastZero_theClockTheBandAndThePausedBoardAgreeAtOnce() =
+        assertAllAtZeroAfter {
+            rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            time += 5.minutes
+            rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            rule.waitForIdle()
+        }
+
+    @Test
+    fun c67_c69_whenTheDelaysFallBehind_theClockTheBandAndThePausedBoardAgreeInASecond() =
+        assertAllAtZeroAfter {
+            time += 5.minutes
+            pass(1.seconds)
+        }
+
+    /** Your Clock of 3:00, online and then offline, with all it changes as it is after [sleep]. */
+    private fun assertAllAtZeroAfter(sleep: () -> Unit) {
+        launch(yourMove().withClocks(whiteRunning(left = 3.minutes)))
+        assertTrue("it runs", isFilled(Side.White))
+        sleep()
+        clock(Side.White).assertTextEquals("0:00")
+        assertFalse("it has stopped", isFilled(Side.White))
+        board.square("e2").assertIsNotEnabled()
+        action("Resign").assertIsNotEnabled()
+
+        show(
+            yourMove().withClocks(whiteRunning(left = 3.minutes))
+                .copy(connection = Connection.Disconnected)
+        )
+        board.awaitStatus("$OFFLINE Your clock is still running.")
+        assertTrue("it runs", isFilled(Side.White))
+        sleep()
+        clock(Side.White).assertTextEquals("0:00")
+        assertFalse("it has stopped", isFilled(Side.White))
+        board.awaitStatus("$OFFLINE $RESULT_LATER")
+    }
+
+    /** The status is announced once: at zero its last line alone is new (online-game#C38). */
+    @Test
+    fun c38_c67_atZeroOffline_onlyTheNewLineIsAnnounced() {
+        connectScreenReader()
+        val yours = yourMove().withClocks(whiteRunning(left = 3.seconds))
+        launch(yours)
+        rule.turnOnScreenReader()
+
+        assertEquals(
+            listOf("$OFFLINE Your clock is still running."),
+            announcedDuring { show(yours.copy(connection = Connection.Disconnected)) }
+        )
+        assertEquals(emptyList<String>(), announcedDuring { pass(2.seconds) })
+        assertEquals(listOf(RESULT_LATER), announcedDuring { pass(1.seconds) })
+        assertTrue("read whole on focus", "$OFFLINE $RESULT_LATER" in wordsOnScreen())
+
+        // Their Clock has no line until then.
+        val theirs = theirMove().withClocks(blackRunning(left = 3.seconds))
+            .let { it.copy(game = it.game?.copy(id = "next-game")) }
+        show(theirs)
+        assertEquals(
+            listOf(OFFLINE),
+            announcedDuring { show(theirs.copy(connection = Connection.Disconnected)) }
+        )
+        assertEquals(listOf(RESULT_LATER), announcedDuring { pass(3.seconds) })
+        assertTrue("read whole on focus", "$OFFLINE $RESULT_LATER" in wordsOnScreen())
+
+        // Going offline at zero, the line is part of the status.
+        show(theirs)
+        assertEquals(
+            listOf("$OFFLINE $RESULT_LATER"),
+            announcedDuring { show(theirs.copy(connection = Connection.Disconnected)) }
         )
     }
 
@@ -220,6 +296,17 @@ class OnlineClockTest {
         )
     }
 
+    @Test
+    fun c71_oneMinuteThatPassedWhileThePhoneSleptIsNotAnnounced() {
+        connectScreenReader()
+        launch(yourMove().withClocks(whiteRunning(left = 90.seconds)))
+        rule.turnOnScreenReader()
+
+        time += 50.seconds
+        assertEquals(emptyList<String>(), announcedDuring { pass(5.seconds) })
+        clock(Side.White).assertTextEquals("0:35")
+    }
+
     /** TalkBack, resting on the running Clock, repeats every change that is reported to it. */
     @Test
     fun c71_aTickIsNotReportedAsAChange_andAScreenReaderReadsTheTimeAsItIsNow() {
@@ -232,13 +319,12 @@ class OnlineClockTest {
         }
 
         assertEquals(emptyList<String>(), reported)
-        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
         assertEquals(
             listOf(
                 "Black's clock, 1 minute 9 seconds left",
                 "Your clock, 8 minutes 39 seconds left"
             ),
-            wordsOf(screen).filter { "clock," in it }
+            wordsOnScreen().filter { "clock," in it }
         )
     }
 
@@ -278,6 +364,12 @@ class OnlineClockTest {
 
     private fun clock(side: Side) = rule.onNodeWithTag("clock-${side.name}")
 
+    /** Whether [side]'s Clock is filled with ink, as it is while it runs, at its left edge. */
+    private fun isFilled(side: Side): Boolean {
+        val shown = clock(side).captureToImage().toPixelMap()
+        return shown[px(3.5f).toInt(), shown.height / 2] == CuteColors().ink
+    }
+
     private fun captures() = rule.onNodeWithTag("captures-White")
 
     private fun notConfirmed() = rule.onNode(
@@ -286,6 +378,10 @@ class OnlineClockTest {
 
     private fun action(label: String) =
         rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("actions")))
+
+    /** What a screen reader finds to read on the screen now. */
+    private fun wordsOnScreen(): List<String> =
+        wordsOf(InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow)
 
     /** What a screen reader finds to read in [item] and all that it holds, in order. */
     private fun wordsOf(item: AccessibilityNodeInfo): List<String> =
@@ -301,6 +397,8 @@ class OnlineClockTest {
     private fun px(dp: Float) = with(rule.density) { dp.dp.toPx() }
 
     private companion object {
+        const val OFFLINE = "Last confirmed position. Couldn’t confirm the latest game state."
+        const val RESULT_LATER = "The result comes when you reconnect."
         const val ONE_MINUTE = "1 minute left on your clock."
         val PHONE = DpSize(390.dp, 844.dp)
     }

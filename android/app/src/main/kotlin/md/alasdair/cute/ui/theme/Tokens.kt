@@ -111,6 +111,14 @@ data class CuteSizes(
     /** The board on the 390-wide reference phone; elsewhere the screen width less the frame. */
     val board: Dp = 378.dp,
     val stripH: Dp = 48.dp,
+    /** An online Clock, no narrower than this and wider only for larger digits. */
+    val clockWidth: Dp = 65.dp,
+    val clockHeight: Dp = 28.dp,
+    /** Between a Clock's border and its digits. */
+    val clockInset: Dp = 5.dp,
+    /** A Clock on the strip's second line, at the largest text sizes. */
+    val clockLargeHeight: Dp = 40.dp,
+    val clockLargeBorder: Dp = 3.dp,
     val cubeStrip: Dp = 40.dp,
     val cubeCentre: Dp = 36.dp,
     val cubeRaise: Dp = 3.dp,

@@ -122,7 +122,14 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     // What is being chosen lasts while the position and what waits on it do, so a declined draw
     // offer, which changes neither, leaves it (online-game#C55). A running Clock at zero ends it,
     // as the board pauses until the service decides (online-game#C69).
-    val ranOut = ranOut(game.clocks)
+    val clocks = rememberOnlineClockState(game.clocks, seat, game.id)
+    val ranOut = clocks.ranOut
+    // Zero reached offline changes the band's last line alone, so that alone is announced
+    // (online-game#C38).
+    val offline = state.connection == Connection.Disconnected
+    val ranOutBefore = remember(game.id, offline) { ranOut }
+    val newLine = stringResource(R.string.online_offline_zero)
+        .takeIf { offline && ranOut && !ranOutBefore }
     val choosing = listOf(game.id, position, game.state, current, ranOut)
     var selection by remember(choosing) { mutableStateOf<Square?>(null) }
     var promotion by remember(choosing) { mutableStateOf<List<Move>>(emptyList()) }
@@ -194,7 +201,8 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
             prompt,
             // A draw offer leaves focus on the board, as play goes on.
             promptOf = view.above.takeIf { turnBesideOffer == null },
-            templates = onlineAboveTemplates(seat, game.names)
+            templates = onlineAboveTemplates(seat, game.names),
+            quiet = newLine != null
         ),
         below = GameBandBelow(
             template = { OnlineBandBelowTemplate() },
@@ -231,11 +239,10 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 score = bareTotal(total).shown,
                 clock = {
                     OnlineClock(
-                        game.clocks,
+                        clocks,
                         side,
-                        seat,
                         if (yours) view.yourClock else view.opponentClock,
-                        game.id,
+                        newLine,
                         large = twoLines
                     )
                 }
