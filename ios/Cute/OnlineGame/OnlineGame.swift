@@ -27,7 +27,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private(set) var cancelled = false
     private(set) var selection: Square?
     private(set) var actionRejected = false
-    private var hasUnresolvedAction: Bool
+    /// An action this phone sent isn't confirmed or rejected yet, across offline, Retry and reopening.
+    private(set) var hasUnresolvedAction: Bool
     /// Where a move this phone has sent goes, until the service confirms or rejects it, across offline, Retry and
     /// reopening (online-game#C38).
     private var unresolvedMove: Square?

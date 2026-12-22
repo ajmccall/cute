@@ -54,6 +54,18 @@ final class OnlineClockUITests: XCTestCase {
         expect("2.3-opponents-move", "White to move.", white: "White's clock, 6 minutes", black: "Your clock, 8 minutes 30 seconds left")
         board.expectClocksAndNoTag()
 
+        // The move was sent, so it stays Not confirmed on the strip and its square while this phone is offline.
+        try board.launchOnline(Self.game(Self.afterNf3, white: 365, black: 507, running: "black"),
+                               environment: ["CUTE_UITEST_ONLINE_ACTION_RESULT": "offline"])
+        board.expectStatus("Your move.")
+        board.tap("b8", "c6")
+        expect("2.5-move-not-sent", "Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running.",
+               white: "White's clock, 6 minutes 5 seconds left", black: "Your clock, 8 minutes")
+        XCTAssertEqual(board.tag("black").label, "Not confirmed")
+        XCTAssertFalse(board.tag("white").exists)
+        board.expectValue(of: "c6", "Not confirmed")
+        try board.auditAccessibility()
+
         try board.launchOnline(Self.game(Self.afterE4, white: 600, black: 600, running: nil, ["stake": 1, "nextDoubler": NSNull()]))
         expect("2.7-first-moves", "Your move. Clocks start after your first move.",
                white: "White's clock, 10 minutes left", black: "Your clock, 10 minutes left")

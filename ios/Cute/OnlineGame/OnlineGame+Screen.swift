@@ -369,10 +369,10 @@ extension OnlineGame {
                             label: OnlineBoardText.clockSpoken(on: side, seat: game.seat, seconds: seconds))
     }
 
-    /// The tag on a side's strip: Not confirmed on yours while your action is unconfirmed (online-game#C38). The Clocks
-    /// say whose turn it is.
+    /// The tag on a side's strip: Not confirmed on yours while an action you sent is unconfirmed, offline too
+    /// (online-game#C38). The Clocks say whose turn it is.
     func tag(on side: PieceColor) -> String? {
-        connection == .unconfirmed && side == reply?.seat ? OnlineBoardText.notConfirmedTag : nil
+        hasUnresolvedAction && side == reply?.seat ? OnlineBoardText.notConfirmedTag : nil
     }
 
     /// Your strip is You, read "You, {side}"; the opponent's carries their captured name and colour. Each is read with
