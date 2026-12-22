@@ -54,15 +54,17 @@ class OnlineBoardViewTest {
     }
 
     @Test
-    fun `while an offer waits both phones show the cube in the centre at the next stake`() {
+    fun `an offer puts the cube in the centre at the next stake, raised only to answer it`() {
         val offered = offered(stake = 4)
 
-        for (seat in Side.entries) {
-            assertEquals(
-                CubeView(8, CubePlace.Centre, CubeState.Offered),
-                viewOf(offered, seat).cube
-            )
-        }
+        assertEquals(
+            CubeView(8, CubePlace.Centre, CubeState.Offered),
+            viewOf(offered, Side.Black).cube
+        )
+        assertEquals(
+            CubeView(8, CubePlace.Centre, CubeState.Waiting),
+            viewOf(offered, Side.White).cube
+        )
         assertTrue(viewOf(offered, Side.Black).cubeAnswers)
         assertFalse(viewOf(offered, Side.White).cubeAnswers)
     }
