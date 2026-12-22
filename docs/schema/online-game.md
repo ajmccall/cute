@@ -253,6 +253,7 @@ Native back remains available through the online hierarchy to Home, including du
 
 - The Android board-square exception to the 48 dp touch-target rule that applies to pass-and-play also applies to the same full-width 8×8 board here. It does not apply to other controls. See the local game’s documented exception and product owner decision on [#6](https://github.com/ajmccall/cute/issues/6).
 - The cube's touch area differs as in pass-and-play: 44 points on iOS, 48 dp on Android, drawn the same size. See the local game's documented difference.
+- Differs, not decided: iOS and Android: when an action is rejected while a draw offer is open, both show the same words, but iOS announces “Action not applied.” and then the turn on both phones, while Android announces the turn first on the recipient's phone and leaves the turn out on the offerer's.
 
 ## Non-goals
 
