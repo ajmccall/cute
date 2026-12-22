@@ -15,8 +15,10 @@ type Answer = 'continue' | 'stop';
 // Both answer slots are stored together; only the requesting seat's slot is ever serialized before resolution.
 type PendingAutomatic = { decisionId: string; currentStake: number; proposedStake: number; answers: Record<Color, Answer | null> };
 type AutomaticOutcome = { decisionId: string; currentStake: number; proposedStake: number; choices: Record<Color, Answer>; outcome: 'bothContinued' | 'whiteContinued' | 'blackContinued' | 'bothStopped' };
-// The stored record. Callers save it whole and read it only through view and summary.
+// The stored record. Callers save it whole and read it through view and summary. The exception is the operator's SQL in
+// the store, which reads state and match.result.winner by name.
 export type Match = {
+  // The current Game's ID. The Match's own is match.id.
   id: string;
   revision: number;
   state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'betweenGames' | 'matchOver';
@@ -230,7 +232,7 @@ function apply(g: Match, seat: Color, a: Action): Refusal | undefined {
     return commitMove(g, chess, seat, a.from, a.to, a.promotion);
   } else return 'actionNotAllowed';
 }
-// The seat's own answer only: the opponent's slot and any revealing outcome never leave this module.
+// The seat's own answer only: a view never shows the opponent's slot or anything that reveals it.
 const seatDecision = (pending: PendingAutomatic | null, seat: Color) => pending ? { decisionId: pending.decisionId, currentStake: pending.currentStake, proposedStake: pending.proposedStake, yourAnswer: pending.answers[seat] } : null;
 function snapshot(g: Match, seat: Color) {
   const chess = g.fen ? new Chess(g.fen) : null;

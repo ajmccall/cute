@@ -31,8 +31,8 @@ const failure = (error: ErrorCode) => ({ error });
 // What an exact retry of an action must repeat; saved with its receipt.
 const canonical = (a: Action) => JSON.stringify({ actionId: a.actionId, gameId: a.gameId, expectedRevision: a.expectedRevision, kind: a.kind, ...(a.kind === 'move' ? { from: a.from, to: a.to, ...(a.promotion ? { promotion: a.promotion } : {}) } : {}), ...(a.kind === 'answerAutomatic' ? { decisionId: a.decisionId, answer: a.answer } : {}), ...(a.offerId ? { offerId: a.offerId } : {}) });
 type NamedPlayer = PlayerRow & { name: string };
-// A Player's own match, read from storage.
-type Opened = { member: Color; match: Match };
+// A match with the member its Player is in it.
+type PlayersMatch = { member: Color; match: Match };
 
 // Every Open match, joined to its matchmaking row: not removed, not over, and either still within its waiting deadline or paired.
 // Binds one parameter, the current time. Both operator reads use it so their rule cannot drift.
@@ -98,7 +98,7 @@ export class Store {
     return this.asPlayer(token, (player, now) => player.name === null ? failure('actionNotAllowed') : request(player as NamedPlayer, now));
   }
   // The only way to a Player's match, their current one or a receipt's: null when there is none, and why it went when it was removed.
-  private playersMatch(player: PlayerRow, matchId = player.currentMatch): Opened | { error: ErrorCode } | null {
+  private playersMatch(player: PlayerRow, matchId = player.currentMatch): PlayersMatch | { error: ErrorCode } | null {
     const row = matchId && this.getMatch(matchId);
     if (!row) return null;
     if (row.removed) {
@@ -107,10 +107,10 @@ export class Store {
     }
     return { match: JSON.parse(row.data!) as Match, member: this.memberIn(row, player.id)! };
   }
-  // Signing in and saving a name show a removed match as no game. Only a lookup says why it went.
+  // Signing in and saving a name show a removed match as no game. A lookup, an action, a cancellation and an exact retry say why it went.
   private gameOrNull(player: PlayerRow) {
-    const opened = this.playersMatch(player);
-    return opened && !('error' in opened) ? view(opened.match, opened.member) : null;
+    const own = this.playersMatch(player);
+    return own && !('error' in own) ? view(own.match, own.member) : null;
   }
   private save(id: string, match: Match) {
     this.db.prepare('UPDATE matches SET data=? WHERE id=?').run(JSON.stringify(match), id);
@@ -172,9 +172,9 @@ export class Store {
 
   lookup(token: string) {
     return this.asNamedPlayer(token, player => {
-      const opened = this.playersMatch(player);
-      if (!opened) return { game: null };
-      return 'error' in opened ? opened : { game: view(opened.match, opened.member) };
+      const own = this.playersMatch(player);
+      if (!own) return { game: null };
+      return 'error' in own ? own : { game: view(own.match, own.member) };
     });
   }
 
@@ -183,9 +183,9 @@ export class Store {
       const receipt = this.db.prepare('SELECT matchId FROM joins WHERE player=? AND joinId=?').get(player.id, joinId) as
         { matchId: string } | undefined;
       if (receipt) {
-        const opened = this.playersMatch(player, receipt.matchId)!;
-        if ('error' in opened) return opened;
-        const game = view(opened.match, opened.member);
+        const own = this.playersMatch(player, receipt.matchId)!;
+        if ('error' in own) return own;
+        const game = view(own.match, own.member);
         return game.match.target === target ? { seat: game.seat, game } : failure('joinIdReused');
       }
       const current = this.playersMatch(player);
@@ -193,21 +193,21 @@ export class Store {
       const waiting = this.db.prepare(`SELECT matches.* FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
         WHERE matches.removed=0 AND matchmaking.deadline>? AND matchmaking.target=? AND ((matches.firstWhitePlayer IS NULL) <> (matches.firstBlackPlayer IS NULL))
         ORDER BY matchmaking.created, matches.rowid LIMIT 1`).get(now, target) as MatchRow | undefined;
-      let opened: Opened;
+      let own: PlayersMatch;
       if (waiting) {
         const match = JSON.parse(waiting.data!) as Match, member = pair(match, player.name);
-        opened = { match, member };
+        own = { match, member };
         this.db.prepare(`UPDATE matches SET ${member === 'white' ? 'firstWhitePlayer' : 'firstBlackPlayer'}=? WHERE id=?`).run(player.id, waiting.id);
         this.save(waiting.id, match);
       } else {
-        opened = newMatch(target, player.name);
-        const { match, member } = opened, { id } = view(match, member).match;
+        own = newMatch(target, player.name);
+        const { match, member } = own, { id } = view(match, member).match;
         this.db.prepare('INSERT INTO matches (id,firstWhitePlayer,firstBlackPlayer,data,removed) VALUES (?,?,?,?,0)')
           .run(id, member === 'white' ? player.id : null, member === 'black' ? player.id : null, JSON.stringify(match));
         this.db.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator,target) VALUES (?,?,?,?,?)')
           .run(id, now, now + 86400000, member, target);
       }
-      const game = view(opened.match, opened.member);
+      const game = view(own.match, own.member);
       this.db.prepare('INSERT INTO joins (player,joinId,matchId) VALUES (?,?,?)').run(player.id, joinId, game.match.id);
       this.setCurrentMatch(player.id, game.match.id);
       return { seat: game.seat, game };
@@ -219,13 +219,13 @@ export class Store {
       const receipt = this.db.prepare('SELECT matchId, outcome FROM cancellations WHERE player=? AND cancelId=?').get(player.id, cancelId) as
         { matchId: string; outcome: string } | undefined;
       if (receipt?.outcome === 'cancelled') return { outcome: 'cancelled' };
-      const opened = this.playersMatch(player, receipt?.matchId);
-      if (!opened) return failure('actionNotAllowed');
-      if ('error' in opened) return opened;
-      const game = view(opened.match, opened.member), matched = { outcome: 'matched', seat: game.seat, game };
+      const own = this.playersMatch(player, receipt?.matchId);
+      if (!own) return failure('actionNotAllowed');
+      if ('error' in own) return own;
+      const game = view(own.match, own.member), matched = { outcome: 'matched', seat: game.seat, game };
       if (receipt) return matched;
       const m = this.db.prepare('SELECT creator FROM matchmaking WHERE matchId=?').get(game.match.id) as { creator: Color } | undefined;
-      if (m?.creator !== opened.member) return failure('actionNotAllowed');
+      if (m?.creator !== own.member) return failure('actionNotAllowed');
       const outcome = game.state === 'waiting' ? 'cancelled' : 'matched';
       if (outcome === 'cancelled') {
         this.db.prepare("UPDATE matchmaking SET reason='gameCancelled' WHERE matchId=?").run(game.match.id);
@@ -242,10 +242,10 @@ export class Store {
       const payload = canonical(action);
       const receipt = this.db.prepare('SELECT matchId, payload, revision FROM receipts WHERE player=? AND actionId=?').get(player.id, action.actionId) as
         { matchId: string; payload: string; revision: number } | undefined;
-      const opened = this.playersMatch(player, receipt?.matchId);
-      if (!opened) return failure('actionNotAllowed');
-      if ('error' in opened) return opened;
-      const { match, member } = opened;
+      const own = this.playersMatch(player, receipt?.matchId);
+      if (!own) return failure('actionNotAllowed');
+      if ('error' in own) return own;
+      const { match, member } = own;
       if (receipt) {
         if (receipt.payload !== payload) return failure('actionIdReused');
         const game = view(match, member);
