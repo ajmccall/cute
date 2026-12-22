@@ -48,7 +48,9 @@ class OnlineGameViewModel @AssistedInject constructor(
     private var pending: OnlineAction? = null
         set(value) {
             field = value
-            state.update { it.copy(unconfirmedMove = value?.asMove()) }
+            state.update {
+                it.copy(actionUnconfirmed = value != null, unconfirmedMove = value?.asMove())
+            }
         }
 
     /**
@@ -444,6 +446,11 @@ data class OnlineGameState(
     val seat: Side? = null,
     val connection: Connection = Connection.Checking,
     val actionRejected: Boolean = false,
+    /**
+     * An action this phone sent that the service hasn't confirmed, also while disconnected
+     * (online-game#C38).
+     */
+    val actionUnconfirmed: Boolean = false,
     /**
      * The move this phone sent that the service hasn't confirmed: marked on the board as not
      * confirmed, never shown as played (online-game#C38).

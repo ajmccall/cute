@@ -212,6 +212,30 @@ internal object OnlineScreenStates {
     fun withLongNames(state: OnlineGameState) =
         state.copy(game = state.game?.copy(names = SeatNames(LONG_WHITE, LONG_BLACK)))
 
+    /**
+     * [side]'s strip with the most it ever holds beside the opponent's [name]: a total of 39½, the
+     * cube and the first [count] of all fifteen pieces it can capture, with a lead of 39 at once.
+     */
+    fun crowded(side: Side, name: String, count: Int = ALL_PIECES.size) = yourMove(stake = 4).let {
+        val captures = ALL_PIECES.take(count)
+        val takenBare = when (side) {
+            Side.White -> "4k3/8/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1"
+            Side.Black -> "rnbqkbnr/pppppppp/8/8/8/8/8/4K3 w - - 0 1"
+        }
+        it.copy(
+            game = it.game?.copy(
+                position = if (count > 0) positionFromFen(takenBare) else Position.Opening,
+                nextDoubler = side,
+                captures = Captures(
+                    white = captures.takeIf { side == Side.White }.orEmpty(),
+                    black = captures.takeIf { side == Side.Black }.orEmpty()
+                ),
+                match = MATCH.copy(score = MatchScore(whiteHalves = 79, blackHalves = 79)),
+                names = SeatNames("Ada", name)
+            )
+        )
+    }
+
     fun promoting() = game(
         position = positionFromFen("4k3/P7/8/8/8/8/8/4K3 w - - 0 1"),
         legalMoves = listOf(PieceType.Queen, PieceType.Rook, PieceType.Bishop, PieceType.Knight)
@@ -225,6 +249,8 @@ internal object OnlineScreenStates {
 
     const val LONG_WHITE = "Wilhelmina Ashworth"
     const val LONG_BLACK = "Bartholomew Ashworth"
+    val ALL_PIECES = List(8) { PieceType.Pawn } + List(2) { PieceType.Knight } +
+        List(2) { PieceType.Bishop } + List(2) { PieceType.Rook } + PieceType.Queen
     val MATCH = OnlineMatch("match", MatchScore.TARGET, MatchScore.Zero, null, null)
     val SHORT_PHONE = ShortPhoneTest.SHORT_PHONE
     private val WHITES_OFFER = PendingDraw("offer-1", Side.White, Side.Black)

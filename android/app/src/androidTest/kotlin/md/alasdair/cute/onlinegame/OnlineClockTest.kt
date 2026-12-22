@@ -239,7 +239,7 @@ class OnlineClockTest {
         val clock = bounds(clock(Side.White))
         captures().assertIsDisplayed()
 
-        show(moved.copy(connection = Connection.ActionPending))
+        show(moved.copy(connection = Connection.ActionPending, actionUnconfirmed = true))
         val tag = bounds(notConfirmed())
         assertTrue("the tag is left of the Clock", tag.right <= clock.left)
         assertTrue("one capture fits", bounds(captures()).right <= tag.left)
@@ -249,7 +249,7 @@ class OnlineClockTest {
                 captures = Captures(white = List(6) { PieceType.Pawn }, black = emptyList())
             )
         )
-        show(many.copy(connection = Connection.ActionPending))
+        show(many.copy(connection = Connection.ActionPending, actionUnconfirmed = true))
         captures().assertIsNotDisplayed()
         notConfirmed().assertIsDisplayed()
         assertEquals("the Clock never moves", clock, bounds(clock(Side.White)))
