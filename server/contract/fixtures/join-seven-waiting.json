@@ -1,0 +1,52 @@
+{
+  "description": "Joining for 7 points with no eligible waiting game at 7 creates an independent waiting game at that target, even while a 15-point wait exists. The match snapshot confirms target 7 from waiting through completion.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/joins",
+    "seat": "seven",
+    "body": {
+      "joinId": "00000000-0000-4000-8000-000000000005",
+      "target": 7
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 0,
+      "seat": "white",
+      "state": "waiting",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "pendingDraw": null,
+      "result": null,
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "drawDeclined": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "names": {
+        "white": "Cara",
+        "black": null
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 7,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 0
+        },
+        "ready": null,
+        "result": null
+      }
+    }
+  }
+}

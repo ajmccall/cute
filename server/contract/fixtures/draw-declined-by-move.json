@@ -1,14 +1,14 @@
 {
-  "description": "Black queues a private move on its own offer; the shared revision stays at the offer’s revision.",
+  "description": "Black moves instead of answering. The move and the decline commit together.",
   "request": {
     "method": "POST",
     "path": "/v1/me/game/actions",
     "seat": "black",
     "body": {
       "gameId": "00000000-0000-4000-8000-000000000101",
-      "actionId": "00000000-0000-4000-8000-000000000408",
-      "expectedRevision": 4,
-      "kind": "queueMove",
+      "actionId": "00000000-0000-4000-8000-000000000411",
+      "expectedRevision": 3,
+      "kind": "move",
       "from": "e7",
       "to": "e5"
     }
@@ -21,8 +21,8 @@
       "id": "00000000-0000-4000-8000-000000000101",
       "revision": 4,
       "seat": "black",
-      "state": "awaitingDraw",
-      "fen": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+      "state": "playing",
+      "fen": "rnbqkbnr/pppp1ppp/8/4p3/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 2",
       "inCheck": false,
       "captures": {
         "white": [],
@@ -31,17 +31,11 @@
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
-      "pendingDraw": {
-        "offerer": "black",
-        "responder": "white"
-      },
-      "queuedMove": {
-        "from": "e7",
-        "to": "e5"
-      },
+      "pendingDraw": null,
       "result": null,
       "legalMoves": [],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {

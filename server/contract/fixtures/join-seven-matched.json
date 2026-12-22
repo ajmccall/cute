@@ -1,27 +1,22 @@
 {
-  "description": "White confirms one private queued move: its receipt keeps the shared revision so the responder’s view is unchanged, and only the offerer sees queuedMove.",
+  "description": "A Player joining for 7 points takes the open Seat in the oldest eligible waiting game at 7 points only, starting at 0–0 with the confirmed target 7.",
   "request": {
     "method": "POST",
-    "path": "/v1/me/game/actions",
-    "seat": "white",
+    "path": "/v1/me/joins",
+    "seat": "other",
     "body": {
-      "gameId": "00000000-0000-4000-8000-000000000101",
-      "actionId": "00000000-0000-4000-8000-000000000403",
-      "expectedRevision": 2,
-      "kind": "queueMove",
-      "from": "g1",
-      "to": "f3"
+      "joinId": "00000000-0000-4000-8000-000000000006",
+      "target": 7
     }
   },
   "status": 200,
   "response": {
-    "seat": "white",
-    "acceptedRevision": 2,
+    "seat": "black",
     "game": {
       "id": "00000000-0000-4000-8000-000000000101",
-      "revision": 2,
-      "seat": "white",
-      "state": "awaitingDraw",
+      "revision": 1,
+      "seat": "black",
+      "state": "playing",
       "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "inCheck": false,
       "captures": {
@@ -31,26 +26,20 @@
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
-      "pendingDraw": {
-        "offerer": "white",
-        "responder": "black"
-      },
-      "queuedMove": {
-        "from": "g1",
-        "to": "f3"
-      },
+      "pendingDraw": null,
       "result": null,
       "legalMoves": [],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {
-        "white": "Ada",
-        "black": "Grace"
+        "white": "Cara",
+        "black": "Dan"
       },
       "match": {
         "id": "00000000-0000-4000-8000-000000000201",
-        "target": 15,
+        "target": 7,
         "scoreHalfPoints": {
           "white": 0,
           "black": 0

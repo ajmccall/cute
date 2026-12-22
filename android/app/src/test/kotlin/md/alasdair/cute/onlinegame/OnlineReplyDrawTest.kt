@@ -3,7 +3,6 @@ package md.alasdair.cute.onlinegame
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
-import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
@@ -15,56 +14,36 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The draw offer and queued move as the reply seam's own values. */
+/** The draw offer and its decline as the reply seam's own values. */
 class OnlineReplyDrawTest {
     @Test
-    fun `an awaiting draw game keeps its shared offer and private queue`() {
+    fun `an open draw offer keeps its identity and both seats while the game is played`() {
         val offered = OnlineReply.snapshot(
             base.copy(
-                state = "awaitingDraw",
-                pendingDraw = WireDraw("white", "black"),
-                queuedMove = WireMove("g1", "f3", null),
+                state = "playing",
+                pendingDraw = WireDraw("offer-1", "white", "black"),
                 legalMoves = listOf(WireMove("g1", "f3", null)),
                 offerDrawAvailable = false
             )
         )
 
-        assertEquals(Snapshot.State.AwaitingDraw, offered.state)
-        assertEquals(PendingDraw(Side.White, Side.Black), offered.pendingDraw)
-        assertEquals(Move(Square.of("g1"), Square.of("f3")), offered.queuedMove)
+        assertEquals(Snapshot.State.Playing, offered.state)
+        assertEquals(PendingDraw("offer-1", Side.White, Side.Black), offered.pendingDraw)
+        assertEquals(listOf(Move(Square.of("g1"), Square.of("f3"))), offered.legalMoves)
         assertFalse(offered.offerDrawAvailable)
+        assertFalse(offered.drawDeclined)
         assertTrue(offered.canLeaveMatch)
     }
 
     @Test
-    fun `an awaiting draw game without a queue has no queued move`() {
-        val offered = OnlineReply.snapshot(
-            base.copy(
-                state = "awaitingDraw",
-                pendingDraw = WireDraw("black", "white"),
-                queuedMove = null,
-                offerDrawAvailable = false
-            )
+    fun `a declined offer is translated apart from offer availability`() {
+        val declined = OnlineReply.snapshot(
+            base.copy(drawDeclined = true, offerDrawAvailable = true)
         )
 
-        assertEquals(PendingDraw(Side.Black, Side.White), offered.pendingDraw)
-        assertNull(offered.queuedMove)
-    }
-
-    @Test
-    fun `a queued promotion keeps its chosen piece`() {
-        val queued = OnlineReply.snapshot(
-            base.copy(
-                state = "awaitingDraw",
-                pendingDraw = WireDraw("white", "black"),
-                queuedMove = WireMove("a7", "a8", "knight")
-            )
-        )
-
-        assertEquals(
-            Move(Square.of("a7"), Square.of("a8"), PieceType.Knight),
-            queued.queuedMove
-        )
+        assertTrue(declined.drawDeclined)
+        assertTrue(declined.offerDrawAvailable)
+        assertNull(declined.pendingDraw)
     }
 
     @Test
@@ -90,19 +69,13 @@ class OnlineReplyDrawTest {
     @Test(expected = UntranslatableReplyException::class)
     fun `an unknown draw offerer is untranslatable`() {
         OnlineReply.snapshot(
-            base.copy(state = "awaitingDraw", pendingDraw = WireDraw("red", "black"))
+            base.copy(pendingDraw = WireDraw("offer-1", "red", "black"))
         )
     }
 
     @Test(expected = UntranslatableReplyException::class)
-    fun `a queued move from no square is untranslatable`() {
-        OnlineReply.snapshot(
-            base.copy(
-                state = "awaitingDraw",
-                pendingDraw = WireDraw("white", "black"),
-                queuedMove = WireMove("z9", "a8", null)
-            )
-        )
+    fun `an open offer without its identity is untranslatable`() {
+        OnlineReply.snapshot(base.copy(pendingDraw = WireDraw(" ", "white", "black")))
     }
 
     @Test(expected = UntranslatableReplyException::class)

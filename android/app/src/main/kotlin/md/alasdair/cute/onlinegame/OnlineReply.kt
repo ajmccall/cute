@@ -28,12 +28,16 @@ data class Snapshot(
     val captures: Captures,
     val legalMoves: List<Move>,
     val pendingDouble: PendingDouble? = null,
-    /** The open draw offer while [state] is [State.AwaitingDraw]. */
+    /** The open draw offer, beside play: [state] stays [State.Playing]. */
     val pendingDraw: PendingDraw? = null,
-    /** This Seat's own confirmed queued move; always null for the responder. */
-    val queuedMove: Move? = null,
     /** This Seat may submit a draw offer now. */
     val offerDrawAvailable: Boolean = false,
+    /**
+     * This Seat's own latest draw offer was declined, and since then it hasn't moved and neither
+     * Player has offered another. It stays true through a double and a take, so the screen
+     * decides which message shows (online-game#C55).
+     */
+    val drawDeclined: Boolean = false,
     /** How the Game ended, once it has. It comes with [award]. */
     val result: GameResult? = null,
     /** The half points the ended Game awards each side. */
@@ -50,7 +54,6 @@ data class Snapshot(
         Playing,
         AwaitingDouble,
         AwaitingAutomatic,
-        AwaitingDraw,
         BetweenGames,
         MatchOver
     }
@@ -58,15 +61,20 @@ data class Snapshot(
     /** Once a Game is played for the highest stake, neither side can offer a double. */
     val atMaximumStake: Boolean get() = stake >= MAX_STAKE
 
+    /** Whether [seat] may double now (online-game#C35, C72). */
+    fun mayDouble(seat: Side): Boolean = state == State.Playing &&
+        position?.sideToMove == seat &&
+        !atMaximumStake &&
+        (nextDoubler == null || nextDoubler == seat) &&
+        pendingDraw?.offerer != seat
+
+    /** The open draw offer for [seat] to answer, if there is one. */
+    fun drawOfferTo(seat: Side): PendingDraw? = pendingDraw?.takeIf { it.responder == seat }
+
     val canLeaveMatch: Boolean get() = when (state) {
-        State.Playing, State.AwaitingDouble, State.AwaitingAutomatic, State.AwaitingDraw,
-        State.BetweenGames -> true
+        State.Playing, State.AwaitingDouble, State.AwaitingAutomatic, State.BetweenGames -> true
         State.Waiting, State.MatchOver -> false
     }
-
-    /** Whether [side] may privately queue one move while its draw offer waits. */
-    fun canQueueFrom(side: Side): Boolean =
-        state == State.AwaitingDraw && pendingDraw?.offerer == side && queuedMove == null
 
     companion object {
         const val MAX_STAKE = 64
@@ -91,7 +99,8 @@ data class MatchResult(val winner: Side?, val reason: Reason) {
 
 data class PendingDouble(val offerer: Side, val responder: Side)
 
-data class PendingDraw(val offerer: Side, val responder: Side)
+/** An open draw offer. An answer names its [offerId], so it can't affect a later offer. */
+data class PendingDraw(val offerId: String, val offerer: Side, val responder: Side)
 
 /** The names captured on White's and Black's Seats when each was taken; null on an open Seat. */
 data class SeatNames(val white: String?, val black: String?) {
@@ -144,8 +153,8 @@ internal data class WireGame(
     val legalMoves: List<WireMove>,
     val pendingDouble: WireDouble? = null,
     val pendingDraw: WireDraw? = null,
-    val queuedMove: WireMove? = null,
     val offerDrawAvailable: Boolean = false,
+    val drawDeclined: Boolean = false,
     val result: WireResult? = null,
     val pendingAutomatic: WireAutomatic? = null,
     val automaticOutcome: WireOutcome? = null,
@@ -159,7 +168,7 @@ internal data class WireMove(val from: String, val to: String, val promotion: St
 
 internal data class WireDouble(val offerer: String, val responder: String)
 
-internal data class WireDraw(val offerer: String, val responder: String)
+internal data class WireDraw(val offerId: String, val offerer: String, val responder: String)
 
 internal data class WireAutomatic(
     val decisionId: String,
@@ -227,10 +236,11 @@ internal object OnlineReply {
                 PendingDouble(side(it.offerer), side(it.responder))
             },
             pendingDraw = wire.pendingDraw?.let {
-                PendingDraw(side(it.offerer), side(it.responder))
+                ensure(it.offerId.isNotBlank()) { "A draw offer without its identity" }
+                PendingDraw(it.offerId, side(it.offerer), side(it.responder))
             },
-            queuedMove = wire.queuedMove?.let(::move),
             offerDrawAvailable = wire.offerDrawAvailable,
+            drawDeclined = wire.drawDeclined,
             result = result,
             award = award,
             pendingAutomatic = wire.pendingAutomatic?.let {
@@ -261,7 +271,7 @@ internal object OnlineReply {
         winner: String?,
         reason: String?
     ): OnlineMatch {
-        ensure(id.isNotBlank() && target == MatchScore.TARGET) { "Invalid match" }
+        ensure(id.isNotBlank() && OnlineTarget.of(target) != null) { "Invalid match" }
         val result = reason?.let {
             val resultReason = when (it) {
                 "targetReached" -> MatchResult.Reason.TargetReached
@@ -301,7 +311,6 @@ internal object OnlineReply {
         "playing" -> Snapshot.State.Playing
         "awaitingDouble" -> Snapshot.State.AwaitingDouble
         "awaitingAutomatic" -> Snapshot.State.AwaitingAutomatic
-        "awaitingDraw" -> Snapshot.State.AwaitingDraw
         "betweenGames" -> Snapshot.State.BetweenGames
         "matchOver" -> Snapshot.State.MatchOver
         else -> untranslatable("state", name)

@@ -1,0 +1,65 @@
+{
+  "description": "Resigning at stake one in a target-one match awards the winner one point in full and ends the match immediately; the confirmed target 1 remains in the final snapshot.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "actionId": "00000000-0000-4000-8000-000000000011",
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "expectedRevision": 1,
+      "kind": "resign"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "acceptedRevision": 2,
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 2,
+      "seat": "white",
+      "state": "matchOver",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "pendingDraw": null,
+      "result": {
+        "winner": "black",
+        "reason": "resignation",
+        "awardHalfPoints": {
+          "white": 0,
+          "black": 2
+        }
+      },
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "drawDeclined": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 1,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 2
+        },
+        "ready": null,
+        "result": {
+          "winner": "black",
+          "reason": "targetReached"
+        }
+      }
+    }
+  }
+}

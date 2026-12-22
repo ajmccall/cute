@@ -2,7 +2,7 @@ import XCTest
 
 /// The online board as the game screen of Local game from this phone's point of view (online-game#C40): the board
 /// keeps its place (local-game#C30), the reading order (C36), check on a mated king (C38), More and About
-/// (online-game#C37, local-game#C33, C34), results with Join another match and Home (online-game#C11), and Both
+/// (online-game#C37, local-game#C33, C34), results with Play again and Home (online-game#C11), and Both
 /// continued kept until the next automatic decision (online-game#C24).
 final class OnlineGameScreenUITests: XCTestCase {
     override func setUp() {
@@ -76,9 +76,15 @@ final class OnlineGameScreenUITests: XCTestCase {
              "Your choice is private. Automatic double. If only one of you continues, they win 1 point."),
             ("automatic double answered", try Self.automaticDecision(yourAnswer: "stop"),
              "Your choice is private. Waiting for Black. You chose Stop. If only one of you continues, they win 1 point."),
-            ("draw offered", try BoardRobot.onlineFixtureGame("draw-offered"), "Waiting for Black. You offered a draw."),
-            ("draw queued", try BoardRobot.onlineFixtureGame("draw-queued"), "Waiting for Black. Move queued: g1 to f3."),
-            ("a draw to answer", try BoardRobot.onlineFixtureGame("draw-recipient-read"), "White offered a draw."),
+            ("draw offered", try BoardRobot.onlineFixtureGame("draw-offered"), "Your move. You offered a draw. It stands until Black answers or moves."),
+            ("draw offered, after moving", try BoardRobot.onlineFixtureGame("draw-offer-moved"),
+             "Black to move. You offered a draw. If Black moves instead, that declines it."),
+            ("a draw to answer", try BoardRobot.onlineFixtureGame("draw-recipient-read"),
+             "White offered a draw. White to move. Answer now, or wait for your move."),
+            ("draw declined", try BoardRobot.onlineFixtureGame("draw-declined-offerer-read"),
+             "Black to move. Draw declined. You can offer again on your next turn."),
+            ("a draw to answer in check", try BoardRobot.onlineFixtureGame("draw-recipient-read-after-move", ["inCheck": true]),
+             "White offered a draw. Your move. Check. Or play on: a move or a double declines it."),
             ("between games", try betweenGames(Self.blackResigned(), award: ["white": 2, "black": 0]),
              "Game over. You win 1 point. Black resigned. Grace not ready, Ada not ready."),
             ("waiting for your opponent", try Self.readyForNextGame(),
@@ -91,9 +97,7 @@ final class OnlineGameScreenUITests: XCTestCase {
              "You won by concession."),
         ]
         // The design's reference screen each state is captured as, for comparing by eye.
-        let reference = ["draw offered": "3.5-you-offered-a-draw", "draw queued": "3.6-move-queued",
-                         "a draw to answer": "3.7-answer-a-draw-offer",
-                         "between games": "8.3-game-over-match-goes-on",
+        let reference = ["between games": "8.3-game-over-match-goes-on",
                          "waiting for your opponent": "8.4-waiting-for-the-next-game", "match over": "8.7-match-over",
                          "opponent conceded": "8.9-they-left-you-win"]
         for (state, game, status) in states {
@@ -182,7 +186,7 @@ final class OnlineGameScreenUITests: XCTestCase {
             "result": ["winner": "black", "reason": "resignation", "awardHalfPoints": ["white": 0, "black": 2]],
         ]), winner: "black"))
         board.expectStatus("Game over. You won the match. White resigned.")
-        let join = board.app.buttons["Join another match"], home = board.app.buttons["Home"]
+        let join = board.app.buttons["Play again"], home = board.app.buttons["Home"]
         board.reveal([join, home])
         XCTAssertGreaterThan(join.frame.minY, board.resign.frame.maxY, "in the answer row, under the actions")
         XCTAssertFalse(board.resign.isEnabled)

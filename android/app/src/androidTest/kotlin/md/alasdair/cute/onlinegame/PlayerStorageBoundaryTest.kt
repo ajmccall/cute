@@ -33,7 +33,7 @@ class PlayerStorageBoundaryTest {
             error("must not send a join")
         }
         runBlocking { repository.load() }
-        runBlocking { repository.matchmake() }
+        runBlocking { repository.matchmake(OnlineTarget.Seven) }
         assertEquals(
             OnlineStatus.SignedIn(
                 "Ada",
@@ -83,11 +83,11 @@ class PlayerStorageBoundaryTest {
 
     @Test
     fun unreadablePendingRequestIsNotOverwrittenOrSent() = withStores { stores ->
-        val request = PendingRequest(
+        val request = PendingRequest.Join(
             PLAYER_KEY,
             "https://example.test",
-            PendingRequestKind.Join,
-            UUID.randomUUID().toString()
+            UUID.randomUUID().toString(),
+            OnlineTarget.Seven
         )
         stores.requests.save(request)
         val damaged = damage(stores.requestFile)
@@ -105,7 +105,7 @@ class PlayerStorageBoundaryTest {
         assertEquals(OnlineStatus.CannotReadSignIn, repository.status.value)
         runBlocking { repository.resume() }
         assertEquals(OnlineStatus.CannotReadSignIn, repository.status.value)
-        runBlocking { repository.matchmake() }
+        runBlocking { repository.matchmake(OnlineTarget.Fifteen) }
         assertEquals(OnlineStatus.CannotReadSignIn, repository.status.value)
         assertEquals(0, sent)
         assertArrayEquals(damaged, stores.requestFile.readBytes())

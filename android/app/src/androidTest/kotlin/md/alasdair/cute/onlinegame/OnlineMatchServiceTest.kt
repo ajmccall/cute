@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
@@ -37,16 +39,14 @@ import java.util.UUID
 import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
-import md.alasdair.cute.chess.Move
-import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
-import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.toFen
 import md.alasdair.cute.localgame.boardAccessibilityValidator
-import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
+import md.alasdair.cute.onlinegame.data.OnlineStatus
+import md.alasdair.cute.onlinegame.data.SignedInGame
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -103,11 +103,12 @@ class OnlineMatchServiceTest {
                 }
             }
             openEntry()
-            tap("Join match")
+            tap("Play")
             await("Waiting for an opponent")
             val paired = client.matchmake(
                 peer.playerToken,
-                UUID.randomUUID().toString()
+                UUID.randomUUID().toString(),
+                OnlineTarget.Fifteen
             ) as ServiceReply.Game
             val initial = lookup(client, first)
             awaitTotals(initial.seat, you = "0", opponent = "0")
@@ -144,7 +145,7 @@ class OnlineMatchServiceTest {
             awaitTotals(initial.seat, you = "0", opponent = "1")
             transport.assertRetriedExactly()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
-            rule.onAllNodes(hasText("Join another match")).assertCountEquals(0)
+            rule.onAllNodes(hasText("Play again")).assertCountEquals(0)
 
             transport.arm("nextGame")
             tapAnswer("Next game")
@@ -221,7 +222,11 @@ class OnlineMatchServiceTest {
             awaitStatus("You conceded the match", substring = true)
             transport.assertRetriedExactly()
             rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
-            tapAnswer("Join another match")
+            tapAnswer("Play again")
+            await("Play")
+            rule.onAllNodes(hasText("Waiting for an opponent")).assertCountEquals(0)
+            assertEquals(over.game.match.id, lookup(client, first).game.match.id)
+            tap("Play")
             await("Waiting for an opponent")
             assertNotEquals(over.game.match.id, lookup(client, first).game.match.id)
 
@@ -231,7 +236,7 @@ class OnlineMatchServiceTest {
             awaitStatus("You won by concession", substring = true)
             awaitTotals(initial.seat, you = "1", opponent = "0")
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
-            answer("Join another match").assertIsEnabled()
+            answer("Play again").assertIsEnabled()
         } finally {
             // Leave no waiting match behind for a later check to be matched into.
             runCatching { client.cancelWaiting(first.playerToken, UUID.randomUUID().toString()) }
@@ -243,494 +248,510 @@ class OnlineMatchServiceTest {
         }
     }
 
+    /** Accepted with the offerer's move on the board, half a point each, once (C52, C54). */
     @Test
-    fun drawOfferAcceptanceWorksFromBothSeatsOnTheRealService() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val input = context.filesDir.resolve("online-match-test.json")
-        assumeTrue("Run check-online-match for the isolated HTTPS fixture", input.isFile)
-        rule.enableAccessibilityChecks(boardAccessibilityValidator())
-        val json = JSONObject(input.readText())
-        val baseUrl = json.getString("baseUrl")
-        val players = testPlayers(json)
-        val client = OnlineServiceClient(baseUrl)
-        val (white, black) = pair(client, players[2], players[3])
-        val (actions, clean) = securePendingActions(context)
-        val live = HttpsServiceTransport()
-        fun phone(player: PlayerSignIn) = onlinePlayerRepository(
-            signIns = MemorySignInStore(player),
-            actions = actions,
-            transport = live
-        )
-        var repository by mutableStateOf(phone(white))
-        try {
-            rule.setContent {
-                CuteTheme {
-                    key(repository) { MatchTestNavigation(repository) }
-                }
-            }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus("Your move.")
-            tapAction("Offer draw")
-            awaitStatus(OFFERED)
-            val offered = lookup(client, black)
-            assertEquals(Snapshot.State.AwaitingDraw, offered.game.state)
-            assertEquals(PendingDraw(Side.White, Side.Black), offered.game.pendingDraw)
-            assertEquals(null, offered.game.queuedMove)
-            assertEquals(Position.Opening, offered.game.position)
+    fun anOfferStaysOpenThroughTheOfferersMoveAndIsAcceptedOnThatBoard() = drawMatch(2) {
+        on(white)
+        awaitStatus("Your move.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED)
+        assertEquals(Snapshot.State.Playing, lookup(client, black).game.state)
 
-            rule.runOnIdle { repository = phone(black) }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus(ANSWER)
-            answer("Accept draw").assertIsEnabled()
-            answer("Decline draw").assertIsEnabled()
-            assertNoQueueSaid()
-            tapAnswer("Accept draw")
-            awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
-            awaitTotals(Side.Black, you = "½", opponent = "½")
-            answer("Next game").assertIsEnabled()
-            val acceptedForBlack = lookup(client, black)
-            val acceptedForWhite = lookup(client, white)
-            for (view in listOf(acceptedForBlack, acceptedForWhite)) {
-                assertEquals(Snapshot.State.BetweenGames, view.game.state)
-                assertEquals(GameResult(null, EndReason.AgreedDraw), view.game.result)
-                assertEquals(MatchScore(1, 1), view.game.award)
-                assertEquals(MatchScore(1, 1), view.game.match.score)
-                assertEquals(Position.Opening, view.game.position)
-                assertEquals(Captures.None, view.game.captures)
-                assertEquals(null, view.game.queuedMove)
-                assertEquals(null, view.game.pendingDraw)
-            }
+        on(black)
+        awaitStatus(WHITE_OFFERS)
+        play(client, white, "e2", "e4")
+        awaitStatus("Your move.")
+        assertReadApart("White offered a draw. Or play on: a move or a double declines it.")
+        answer("Decline draw").assertIsEnabled()
 
-            rule.runOnIdle { repository = phone(white) }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
-            awaitTotals(Side.White, you = "½", opponent = "½")
-            assertNoQueueSaid()
-            rule.onNodeWithTag("square-e2").assertIsNotEnabled()
-        } finally {
-            clean()
+        on(white)
+        awaitStatus(YOU_OFFERED_AND_MOVED)
+        on(black)
+        awaitStatus(WHITE_OFFERED_AND_MOVED)
+        tapAnswer("Accept draw")
+        awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
+        awaitTotals(Side.Black, you = "½", opponent = "½")
+        for (view in listOf(lookup(client, black), lookup(client, white))) {
+            assertEquals(Snapshot.State.BetweenGames, view.game.state)
+            assertEquals(GameResult(null, EndReason.AgreedDraw), view.game.result)
+            assertEquals(MatchScore(1, 1), view.game.match.score)
+            assertEquals(AFTER_E4, view.game.position?.toFen())
+            assertEquals(null, view.game.pendingDraw)
         }
+
+        on(white)
+        awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
+        awaitTotals(Side.White, you = "½", opponent = "½")
+        rule.onNodeWithTag("square-e2").assertIsNotEnabled()
+    }
+
+    /** Declined before they move, with a piece selected; they can offer on a later turn (C55). */
+    @Test
+    fun aDeclineKeepsTheOfferersPieceAndTheyOfferAgainOnlyNextTurn() = drawMatch(4) {
+        on(white)
+        awaitStatus("Your move.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED)
+        tapSquare("e2")
+        act(client, black, "declineDraw")
+        awaitStatus("Your move. Draw declined. You can offer again on your next turn.")
+        assertSelected("e2")
+        action("Offer draw").assertIsNotEnabled()
+
+        tapSquare("e4")
+        awaitStatus("Black to move.")
+        assertEquals(AFTER_E4, lookup(client, black).game.position?.toFen())
+        play(client, black, "e7", "e5")
+        awaitStatus("Your move.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED)
+    }
+
+    /** A move, then a double and its take, each decline, and the double says its own (C55). */
+    @Test
+    fun aMoveAndADoubleEachDeclineTheOffer() = drawMatch(6) {
+        act(client, white, "offerDraw")
+        play(client, white, "e2", "e4")
+        on(black)
+        awaitStatus(WHITE_OFFERED_AND_MOVED)
+        tapSquare("e7")
+        tapSquare("e5")
+        awaitStatus("White to move.")
+
+        on(white)
+        awaitStatus("Your move. Draw declined.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED)
+        rule.onNodeWithTag("cube").performScrollTo().performTouchInput { doubleClick() }
+        rule.waitForIdle()
+        assertEquals(Snapshot.State.Playing, lookup(client, black).game.state)
+        tapSquare("g1")
+        tapSquare("f3")
+        awaitStatus("Black to move.")
+        assertReadApart("You offered a draw. If Black moves instead, that declines it.")
+
+        act(client, black, "offerDouble")
+        awaitStatus("Black doubles to 2.", substring = true)
+        assertNoDrawSaid()
+        tapAnswer("Take")
+        awaitStatus("Black to move. You took 2.")
+        play(client, black, "b8", "c6")
+        awaitStatus("Your move. Draw declined.")
+        tapSquare("b1")
+        tapSquare("c3")
+        awaitStatus("Black to move.")
+    }
+
+    /** The take gives way to the offer, and doesn't come back after a decline (C10, C55). */
+    @Test
+    fun anOfferStraightAfterATakeEndsTheTakesMessage() = drawMatch(38) {
+        on(white)
+        awaitStatus("Your move.")
+        act(client, white, "offerDouble")
+        awaitStatus("Waiting for Black. You doubled to 2.")
+        act(client, black, "take")
+        awaitStatus("Your move. Black took 2.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED)
+        act(client, black, "declineDraw")
+        awaitStatus("Your move. Draw declined. You can offer again on your next turn.")
+    }
+
+    /** "Both continued" gives way to an offer and a decline on both phones, then returns (C24). */
+    @Test
+    fun anOfferAfterBothContinueReplacesThatWhileADrawMessageShows() = drawMatch(40) {
+        playMoves("$BEFORE_AUTOMATIC c1g5")
+        for (player in listOf(white, black)) {
+            on(player)
+            tapAnswer("Continue")
+        }
+        awaitStatus("Your move. Both continued.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED.replace("Black", "White"))
+
+        on(white)
+        awaitStatus(
+            WHITE_OFFERS.replace("White", "Black").replace("half a point", "1 point")
+        )
+        tapAnswer("Decline draw")
+        awaitStatus("Black to move. Both continued.")
+
+        on(black)
+        awaitStatus("Your move. Draw declined. You can offer again on your next turn.")
+        tapSquare("a7")
+        tapSquare("a6")
+        awaitStatus("White to move. Both continued.")
     }
 
     @Test
-    fun declineWithoutAQueueLeavesOffererOnMoveAndCannotOfferAgainThatTurn() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val input = context.filesDir.resolve("online-match-test.json")
-        assumeTrue("Run check-online-match for the isolated HTTPS fixture", input.isFile)
-        rule.enableAccessibilityChecks(boardAccessibilityValidator())
-        val json = JSONObject(input.readText())
-        val baseUrl = json.getString("baseUrl")
-        val players = testPlayers(json)
-        val client = OnlineServiceClient(baseUrl)
-        val (white, black) = pair(client, players[4], players[5])
-        val (actions, clean) = securePendingActions(context)
-        val live = HttpsServiceTransport()
-        fun phone(player: PlayerSignIn) = onlinePlayerRepository(
-            signIns = MemorySignInStore(player),
-            actions = actions,
-            transport = live
-        )
-        var repository by mutableStateOf(phone(white))
-        try {
-            rule.setContent {
-                CuteTheme {
-                    key(repository) { MatchTestNavigation(repository) }
-                }
-            }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus("Your move.")
-            tapAction("Offer draw")
-            awaitStatus(OFFERED)
+    fun aDeclineKeepsThePromotionTheOffererIsChoosing() = drawMatch(8) {
+        playMoves("e2e4 d7d5 e4d5 c7c6 d5c6 g8f6 c6b7 c8g4")
+        on(white)
+        awaitStatus("Your move.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED)
+        tapSquare("b7")
+        tapSquare("a8")
+        awaitStatus("Promote pawn.")
 
-            rule.runOnIdle { repository = phone(black) }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus(ANSWER)
-            tapAnswer("Decline draw")
-            awaitStatus("White to move.")
-
-            rule.runOnIdle { repository = phone(white) }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus("Your move. Draw declined.")
-            action("Offer draw").assertIsNotEnabled()
-            rule.onNodeWithTag("cube").assertContentDescriptionEquals("Doubling cube at 1, free.")
-            rule.onNodeWithTag("square-e2").performScrollTo().performClick()
-            rule.onNodeWithTag("square-e4").performScrollTo().performClick()
-            awaitStatus("Black to move.")
-            val moved = lookup(client, white)
-            assertEquals(Snapshot.State.Playing, moved.game.state)
-            assertEquals(null, moved.game.pendingDraw)
-            assertEquals(null, moved.game.queuedMove)
-            assertEquals(Side.Black, moved.game.position?.sideToMove)
-            assertEquals(false, moved.game.offerDrawAvailable)
-        } finally {
-            clean()
-        }
+        val declined = act(client, black, "declineDraw").game.revision
+        rule.waitUntil(15_000) { repository.shownRevision() == declined }
+        rule.onNodeWithTag("promotion").assertExists()
+        rule.onNodeWithContentDescription("Knight").performClick()
+        awaitStatus("Black to move.")
+        rule.onNodeWithTag("square-a8").assertContentDescriptionEquals("a8, White knight")
     }
 
+    /** The offer closes with the move, and only the automatic decision shows (C73). */
     @Test
-    fun declineWithAQueuedMovePlaysItOnceOnTheRealService() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val input = context.filesDir.resolve("online-match-test.json")
-        assumeTrue("Run check-online-match for the isolated HTTPS fixture", input.isFile)
-        rule.enableAccessibilityChecks(boardAccessibilityValidator())
-        val json = JSONObject(input.readText())
-        val baseUrl = json.getString("baseUrl")
-        val players = testPlayers(json)
-        val client = OnlineServiceClient(baseUrl)
-        val (white, black) = pair(client, players[6], players[7])
-        val (actions, clean) = securePendingActions(context)
-        val live = HttpsServiceTransport()
-        fun phone(player: PlayerSignIn) = onlinePlayerRepository(
-            signIns = MemorySignInStore(player),
-            actions = actions,
-            transport = live
-        )
-        var repository by mutableStateOf(phone(white))
-        try {
-            rule.setContent {
-                CuteTheme {
-                    key(repository) { MatchTestNavigation(repository) }
-                }
-            }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus("Your move.")
-            tapAction("Offer draw")
-            awaitStatus(OFFERED)
-            rule.onNodeWithTag("square-g1").performScrollTo().performClick()
-            rule.onNodeWithTag("square-f3").performScrollTo().performClick()
-            await("Queue g1 to f3?")
-            rule.onNodeWithTag("confirm-action").performClick()
-            awaitStatus("$WAITING Move queued: g1 to f3.")
+    fun theOfferersMoveThatTriggersAnAutomaticDoubleClosesTheOffer() = drawMatch(10) {
+        playMoves(BEFORE_AUTOMATIC)
+        on(white)
+        awaitStatus("Your move.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED)
+        tapSquare("c1")
+        tapSquare("g5")
 
-            val offered = lookup(client, black)
-            assertEquals(Snapshot.State.AwaitingDraw, offered.game.state)
-            assertEquals(null, offered.game.queuedMove)
-            assertEquals(emptyList<Move>(), offered.game.legalMoves)
-            assertEquals(moveOf("g1", "f3"), lookup(client, white).game.queuedMove)
-
-            rule.runOnIdle { repository = phone(black) }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus(ANSWER)
-            assertNoQueueSaid()
-            tapAnswer("Decline draw")
-            awaitStatus("Your move.")
-            rule.onNodeWithTag("square-f3")
-                .assertContentDescriptionEquals("f3, White knight")
-            assertNoQueueSaid()
-
-            val played = lookup(client, white)
-            assertEquals(Snapshot.State.Playing, played.game.state)
-            assertEquals(null, played.game.pendingDraw)
-            assertEquals(null, played.game.queuedMove)
-            assertEquals(Side.Black, played.game.position?.sideToMove)
-            assertEquals(
-                "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
-                played.game.position?.toFen()
-            )
-        } finally {
-            clean()
-        }
-    }
-
-    @Test
-    fun queuedPromotionPlaysOnlyOnDeclineOnTheRealService() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val input = context.filesDir.resolve("online-match-test.json")
-        assumeTrue("Run check-online-match for the isolated HTTPS fixture", input.isFile)
-        rule.enableAccessibilityChecks(boardAccessibilityValidator())
-        val json = JSONObject(input.readText())
-        val baseUrl = json.getString("baseUrl")
-        val players = testPlayers(json)
-        val client = OnlineServiceClient(baseUrl)
-        val (white, black) = pair(client, players[8], players[9])
-        val (actions, clean) = securePendingActions(context)
-        val live = HttpsServiceTransport()
-        fun phone(player: PlayerSignIn) = onlinePlayerRepository(
-            signIns = MemorySignInStore(player),
-            actions = actions,
-            transport = live
-        )
-        try {
-            play(client, white, "e2", "e4")
-            play(client, black, "d7", "d5")
-            play(client, white, "e4", "d5")
-            play(client, black, "c7", "c6")
-            play(client, white, "d5", "c6")
-            play(client, black, "g8", "f6")
-            play(client, white, "c6", "b7")
-            play(client, black, "c8", "g4")
-            var repository by mutableStateOf(phone(white))
-            rule.setContent {
-                CuteTheme {
-                    key(repository) { MatchTestNavigation(repository) }
-                }
-            }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus("Your move.")
-            rule.onNodeWithTag("square-b7")
-                .assertContentDescriptionEquals("b7, White pawn")
-            tapAction("Offer draw")
-            awaitStatus(OFFERED)
-            rule.onNodeWithTag("square-b7").performScrollTo().performClick()
-            rule.onNodeWithTag("square-a8").performScrollTo().performClick()
-            rule.onNodeWithTag("promotion").assertExists()
-            rule.onNodeWithContentDescription("Knight").performClick()
-            await("Queue b7 to a8, Knight?")
-            rule.onNodeWithTag("confirm-action").performClick()
-            awaitStatus("$WAITING Move queued: b7 to a8, Knight.")
-
-            val offered = lookup(client, black)
-            assertEquals(null, offered.game.queuedMove)
-            assertEquals(emptyList<Move>(), offered.game.legalMoves)
-            assertEquals(
-                Move(Square.of("b7"), Square.of("a8"), PieceType.Knight),
-                lookup(client, white).game.queuedMove
-            )
-
-            val declined = act(client, black, "declineDraw")
-            assertEquals(Snapshot.State.Playing, declined.game.state)
-            assertEquals(Side.Black, declined.game.position?.sideToMove)
-            awaitStatus("Black to move.")
-            rule.onNodeWithTag("square-a8")
-                .assertContentDescriptionEquals("a8, White knight")
-            rule.onNodeWithTag("captures-White")
-                .assertContentDescriptionEquals("Captured by White: 3 pawns, 1 rook")
-            assertNoQueueSaid()
-        } finally {
-            clean()
-        }
-    }
-
-    @Test
-    fun declineWithAQueuedMoveTriggersTheAutomaticDoubleSeparately() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val input = context.filesDir.resolve("online-match-test.json")
-        assumeTrue("Run check-online-match for the isolated HTTPS fixture", input.isFile)
-        rule.enableAccessibilityChecks(boardAccessibilityValidator())
-        val json = JSONObject(input.readText())
-        val baseUrl = json.getString("baseUrl")
-        val players = testPlayers(json)
-        val client = OnlineServiceClient(baseUrl)
-        val (white, black) = pair(client, players[10], players[11])
-        val (actions, clean) = securePendingActions(context)
-        val live = HttpsServiceTransport()
-        fun phone(player: PlayerSignIn) = onlinePlayerRepository(
-            signIns = MemorySignInStore(player),
-            actions = actions,
-            transport = live
-        )
-        try {
-            play(client, white, "g1", "f3")
-            play(client, black, "g8", "f6")
-            play(client, white, "b1", "c3")
-            play(client, black, "b8", "c6")
-            play(client, white, "e2", "e4")
-            play(client, black, "e7", "e5")
-            play(client, white, "f1", "c4")
-            play(client, black, "d7", "d6")
-            play(client, white, "d2", "d3")
-            play(client, black, "h7", "h6")
-            var repository by mutableStateOf(phone(white))
-            rule.setContent {
-                CuteTheme {
-                    key(repository) { MatchTestNavigation(repository) }
-                }
-            }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus("Your move.")
-            tapAction("Offer draw")
-            awaitStatus(OFFERED)
-            rule.onNodeWithTag("square-c1").performScrollTo().performClick()
-            rule.onNodeWithTag("square-g5").performScrollTo().performClick()
-            await("Queue c1 to g5?")
-            rule.onNodeWithTag("confirm-action").performClick()
-            awaitStatus("$WAITING Move queued: c1 to g5.")
-
-            val declined = act(client, black, "declineDraw")
-            assertEquals(Snapshot.State.AwaitingAutomatic, declined.game.state)
-            assertEquals(1, declined.game.pendingAutomatic?.currentStake)
-            assertEquals(2, declined.game.pendingAutomatic?.proposedStake)
+        for (player in listOf(white, black)) {
+            if (player == black) on(black)
             awaitStatus("Your choice is private. Automatic double.", substring = true)
             await("Both continue: play for 2 points")
             answer("Continue").assertIsEnabled()
             answer("Stop").assertIsEnabled()
-            assertNoQueueSaid()
-            rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
-            tapAction("More")
-            inMore("Leave match").assertIsEnabled()
-            rule.onNodeWithText("Done").performClick()
-            rule.onNodeWithTag("square-e7").assertIsNotEnabled()
-        } finally {
-            clean()
+            assertNoDrawSaid()
+        }
+        assertEquals(null, lookup(client, white).game.pendingDraw)
+    }
+
+    /** Checkmate stands, with no draw left to answer (C73). */
+    @Test
+    fun aCheckmateWhileAnOfferIsOpenStands() = drawMatch(12) {
+        playMoves("f2f3 e7e5 g2g4")
+        on(black)
+        awaitStatus("Your move.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED.replace("Black", "White"))
+        tapSquare("d8")
+        tapSquare("h4")
+        awaitStatus("Game over. You win 1 point. Checkmate.", substring = true)
+        assertNoDrawSaid()
+        on(white)
+        awaitStatus("Game over. Black wins 1 point. Checkmate.", substring = true)
+        assertNoDrawSaid()
+        rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun anOfferIsAcceptedBeforeTheOffererMoves() = drawMatch(22) {
+        act(client, white, "offerDraw")
+        on(black)
+        awaitStatus(WHITE_OFFERS)
+        tapAnswer("Accept draw")
+        awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
+        assertEquals(MatchScore(1, 1), lookup(client, white).game.match.score)
+        assertEquals(Position.Opening, lookup(client, white).game.position)
+    }
+
+    /** Check is said with the recipient's turn and with the offerer's decline (C39, C55). */
+    @Test
+    fun checkIsSaidWithAnOfferAndWithADecline() = drawMatch(24) {
+        playMoves("e2e4 d7d5")
+        act(client, white, "offerDraw")
+        play(client, white, "f1", "b5")
+        on(black)
+        awaitStatus(WHITE_OFFERED_AND_MOVED.replace("Your move.", "Your move. Check."))
+        tapSquare("c7")
+        tapSquare("c6")
+        awaitStatus("White to move.")
+
+        act(client, white, "offerDraw")
+        play(client, white, "d2", "d4")
+        on(white)
+        awaitStatus(YOU_OFFERED_AND_MOVED)
+        play(client, black, "d8", "a5")
+        awaitStatus("Your move. Check. Draw declined.")
+    }
+
+    /** Cancel brings the offer back, and choosing a piece declines it (C36, C55). */
+    @Test
+    fun theRecipientCancelsAPromotionThenPromotesWhichDeclines() = drawMatch(26) {
+        playMoves("a2a3 e7e5 d2d4 e5d4 c2c3 d4c3 g1f3 c3b2")
+        act(client, white, "offerDraw")
+        play(client, white, "h2", "h3")
+        on(black)
+        awaitStatus(WHITE_OFFERED_AND_MOVED)
+        tapSquare("b2")
+        tapSquare("a1")
+        awaitStatus("Promote pawn. Choosing a piece declines the draw.")
+        rule.onAllNodes(hasText("Accept draw", substring = true)).assertCountEquals(0)
+        tapAnswer("Cancel: keep the pawn on b2")
+        awaitStatus("Your move.")
+        assertReadApart("White offered a draw. Or play on: a move or a double declines it.")
+        answer("Accept draw").assertIsEnabled()
+
+        tapSquare("b2")
+        tapSquare("a1")
+        rule.onNodeWithContentDescription("Queen").performClick()
+        awaitStatus("White to move.")
+        rule.onNodeWithTag("square-a1").assertContentDescriptionEquals("a1, Black queen")
+        on(white)
+        awaitStatus("Your move. Draw declined.")
+    }
+
+    /** Asked on White's turn, White then moves, and the resignation still counts (C46). */
+    @Test
+    fun aResignationConfirmedAfterTheOpponentMovesCounts() = drawMatch(28) {
+        on(black)
+        awaitStatus("White to move.")
+        tapAction("Resign")
+        await("Resign as Black?")
+        rule.onNodeWithTag("keep-playing").performClick()
+        assertEquals(Snapshot.State.Playing, lookup(client, black).game.state)
+
+        tapAction("Resign")
+        await("Resign as Black?")
+        val moved = play(client, white, "e2", "e4").game.revision
+        rule.waitUntil(15_000) { repository.shownRevision() == moved }
+        assertResigns(black)
+        assertEquals(AFTER_E4, lookup(client, white).game.position?.toFen())
+    }
+
+    @Test
+    fun theOffererResignsOnTheOpponentsTurnWithTheOfferOpen() = drawMatch(30) {
+        act(client, white, "offerDraw")
+        play(client, white, "e2", "e4")
+        on(white)
+        awaitStatus(YOU_OFFERED_AND_MOVED)
+        tapAction("Resign")
+        await("Resign as White?")
+        assertResigns(white)
+    }
+
+    @Test
+    fun theRecipientResignsOnTheOpponentsTurnWithTheOfferOpen() = drawMatch(32) {
+        on(black)
+        awaitStatus("White to move.")
+        tapAction("Resign")
+        await("Resign as Black?")
+        val offered = act(client, white, "offerDraw").game.revision
+        rule.waitUntil(15_000) { repository.shownRevision() == offered }
+        assertResigns(black)
+    }
+
+    /** Confirms the open question on [loser]'s phone: the opponent wins the stake, once. */
+    private fun DrawMatch.assertResigns(loser: PlayerSignIn) {
+        val winner = if (loser == white) Side.Black else Side.White
+        rule.onNodeWithTag("confirm-action").performClick()
+        awaitStatus("Game over. $winner wins 1 point. You resigned.", substring = true)
+        assertNoDrawSaid()
+        for (view in listOf(lookup(client, white), lookup(client, black))) {
+            assertEquals(GameResult(winner, EndReason.Resignation), view.game.result)
+            assertEquals(
+                if (winner == Side.White) MatchScore(2, 0) else MatchScore(0, 2),
+                view.game.match.score
+            )
         }
     }
 
     @Test
-    fun leaveMatchDuringADrawOfferConcedesWithoutPlayingOrRevealingTheQueue() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val input = context.filesDir.resolve("online-match-test.json")
-        assumeTrue("Run check-online-match for the isolated HTTPS fixture", input.isFile)
-        rule.enableAccessibilityChecks(boardAccessibilityValidator())
-        val json = JSONObject(input.readText())
-        val baseUrl = json.getString("baseUrl")
-        val players = testPlayers(json)
-        val client = OnlineServiceClient(baseUrl)
-        val (white, black) = pair(client, players[12], players[13])
-        val (actions, clean) = securePendingActions(context)
-        val live = HttpsServiceTransport()
-        fun phone(player: PlayerSignIn) = onlinePlayerRepository(
-            signIns = MemorySignInStore(player),
-            actions = actions,
-            transport = live
-        )
-        var repository by mutableStateOf(phone(white))
-        try {
-            rule.setContent {
-                CuteTheme {
-                    key(repository) { MatchTestNavigation(repository) }
-                }
-            }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus("Your move.")
-            tapAction("Offer draw")
-            awaitStatus(OFFERED)
-            rule.onNodeWithTag("square-g1").performScrollTo().performClick()
-            rule.onNodeWithTag("square-f3").performScrollTo().performClick()
-            await("Queue g1 to f3?")
-            rule.onNodeWithTag("confirm-action").performClick()
-            awaitStatus("$WAITING Move queued: g1 to f3.")
+    fun aDoubleClosesTheResignQuestionWithoutResigning() = drawMatch(34) {
+        on(black)
+        awaitStatus("White to move.")
+        tapAction("Resign")
+        await("Resign as Black?")
+        act(client, white, "offerDouble")
+        awaitStatus("White doubles to 2.", substring = true)
+        assertNotResigned("Take")
+    }
 
-            rule.runOnIdle { repository = phone(black) }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus(ANSWER)
-            assertNoQueueSaid()
+    @Test
+    fun anAutomaticDoubleClosesTheResignQuestionWithoutResigning() = drawMatch(36) {
+        playMoves(BEFORE_AUTOMATIC)
+        on(black)
+        awaitStatus("White to move.")
+        tapAction("Resign")
+        await("Resign as Black?")
+        play(client, white, "c1", "g5")
+        awaitStatus("Your choice is private. Automatic double.", substring = true)
+        assertNotResigned("Continue")
+    }
+
+    /** The question has gone, Resign waits, and the decision is there to answer with [label]. */
+    private fun DrawMatch.assertNotResigned(label: String) {
+        rule.onNodeWithTag("confirmation").assertDoesNotExist()
+        action("Resign").assertIsNotEnabled()
+        answer(label).assertIsEnabled()
+        assertEquals(null, lookup(client, black).game.result)
+    }
+
+    @Test
+    fun theRecipientLeavingTheMatchConcedesIt() = leavingConcedes(14) { black }
+
+    @Test
+    fun theOffererLeavingTheMatchConcedesIt() = leavingConcedes(16) { white }
+
+    /** Leave match concedes without awarding the unfinished game, from either role (C56). */
+    private fun leavingConcedes(pairAt: Int, leaver: DrawMatch.() -> PlayerSignIn) =
+        drawMatch(pairAt) {
+            act(client, white, "offerDraw")
+            play(client, white, "e2", "e4")
+            on(leaver())
+            awaitStatus(
+                if (leaver() == white) YOU_OFFERED_AND_MOVED else WHITE_OFFERED_AND_MOVED
+            )
             leaveMatchFromMore()
             await("Leave this match?")
             rule.onNodeWithTag("confirm-action").performClick()
             awaitStatus("You conceded the match", substring = true)
-            assertNoQueueSaid()
-            rule.onAllNodes(hasText("offered a draw", substring = true)).assertCountEquals(0)
-            val overForWhite = lookup(client, white)
-            val overForBlack = lookup(client, black)
-            for (view in listOf(overForWhite, overForBlack)) {
+            assertNoDrawSaid()
+            for (view in listOf(lookup(client, white), lookup(client, black))) {
                 assertEquals(Snapshot.State.MatchOver, view.game.state)
                 assertEquals(null, view.game.result)
-                assertEquals(null, view.game.award)
                 assertEquals(MatchScore.Zero, view.game.match.score)
-                assertEquals(Position.Opening, view.game.position)
-                assertEquals(null, view.game.queuedMove)
                 assertEquals(null, view.game.pendingDraw)
             }
-            assertEquals(
-                MatchResult(Side.White, MatchResult.Reason.Concession),
-                overForWhite.game.match.result
-            )
 
-            rule.runOnIdle { repository = phone(white) }
-            openEntry()
-            tap("Resume online match")
+            on(if (leaver() == white) black else white)
             awaitStatus("You won by concession", substring = true)
-            assertNoQueueSaid()
-        } finally {
-            clean()
+            assertNoDrawSaid()
         }
-    }
 
+    /** Each lost reply is retried exactly, and counts once (C57). */
     @Test
-    fun lostDrawOfferQueueAndAnswerRepliesRetryTheSameRequestOnce() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val input = context.filesDir.resolve("online-match-test.json")
-        assumeTrue("Run check-online-match for the isolated HTTPS fixture", input.isFile)
-        rule.enableAccessibilityChecks(boardAccessibilityValidator())
-        val json = JSONObject(input.readText())
-        val baseUrl = json.getString("baseUrl")
-        val players = testPlayers(json)
-        val client = OnlineServiceClient(baseUrl)
-        val (white, black) = pair(client, players[14], players[15])
-        val (actions, clean) = securePendingActions(context)
+    fun lostOfferMoveAndAnswerRepliesRetryTheSameRequestOnce() {
         val transport = DropAcceptedActionReply(HttpsServiceTransport())
-        fun phone(player: PlayerSignIn) = onlinePlayerRepository(
-            signIns = MemorySignInStore(player),
-            actions = actions,
-            transport = transport
-        )
-        var repository by mutableStateOf(phone(white))
-        try {
-            rule.setContent {
-                CuteTheme {
-                    key(repository) { MatchTestNavigation(repository) }
-                }
-            }
-            openEntry()
-            tap("Resume online match")
+        drawMatch(18, transport) {
+            on(white)
             awaitStatus("Your move.")
             transport.arm("offerDraw")
             tapAction("Offer draw")
             await("Retry")
             tapAnswer("Retry")
-            awaitStatus(OFFERED)
+            awaitStatus(YOU_OFFERED)
             transport.assertRetriedExactly()
-            val offered = lookup(client, white)
-            assertEquals(Snapshot.State.AwaitingDraw, offered.game.state)
-            assertEquals(2L, offered.game.revision)
+            val offered = lookup(client, white).game
 
-            transport.arm("queueMove")
-            rule.onNodeWithTag("square-g1").performScrollTo().performClick()
-            rule.onNodeWithTag("square-f3").performScrollTo().performClick()
-            rule.onNodeWithTag("confirm-action").performClick()
+            transport.arm("move")
+            tapSquare("e2")
+            tapSquare("e4")
             await("Retry")
             tapAnswer("Retry")
-            awaitStatus("$WAITING Move queued: g1 to f3.")
+            awaitStatus("Black to move.")
             transport.assertRetriedExactly()
-            assertEquals(moveOf("g1", "f3"), lookup(client, white).game.queuedMove)
-            assertEquals(null, lookup(client, black).game.queuedMove)
-            assertEquals(2L, lookup(client, black).game.revision)
+            val moved = lookup(client, white).game
+            assertEquals(offered.revision + 1, moved.revision)
+            assertEquals(offered.pendingDraw, moved.pendingDraw)
 
-            rule.runOnIdle { repository = phone(black) }
-            openEntry()
-            tap("Resume online match")
-            awaitStatus(ANSWER)
-            assertNoQueueSaid()
+            on(black)
+            awaitStatus(WHITE_OFFERED_AND_MOVED)
             transport.arm("acceptDraw")
             tapAnswer("Accept draw")
             await("Retry")
             tapAnswer("Retry")
             awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
             transport.assertRetriedExactly()
-            for (view in listOf(lookup(client, white), lookup(client, black))) {
-                assertEquals(Snapshot.State.BetweenGames, view.game.state)
-                assertEquals(GameResult(null, EndReason.AgreedDraw), view.game.result)
-                assertEquals(MatchScore(1, 1), view.game.match.score)
-                assertEquals(Position.Opening, view.game.position)
-                assertEquals(null, view.game.queuedMove)
+            val over = lookup(client, white).game
+            assertEquals(MatchScore(1, 1), over.match.score)
+            assertEquals(moved.revision + 1, over.revision)
+            assertEquals(AFTER_E4, over.position?.toFen())
+        }
+    }
+
+    /**
+     * Neither phone needs the other's latest: a move sent before a decline is played once, and
+     * an answer sent before the offerer's move still counts (C52, C55, C57).
+     */
+    @Test
+    fun aMoveAndAnAnswerSentFromTheViewBeforeStillCountOnce() = drawMatch(20) {
+        act(client, white, "offerDraw")
+        val beforeDecline = lookup(client, white)
+        act(client, black, "declineDraw")
+        val played = client.move(
+            white.playerToken,
+            action(beforeDecline, "move").copy(from = "e2", to = "e4")
+        ) as ServiceReply.Game
+        assertEquals(AFTER_E4, played.game.position?.toFen())
+
+        act(client, black, "offerDraw")
+        val beforeMove = lookup(client, white)
+        play(client, black, "e7", "e5")
+        val accepted = client.move(
+            white.playerToken,
+            action(beforeMove, "acceptDraw")
+                .copy(offerId = checkNotNull(beforeMove.game.pendingDraw).offerId)
+        ) as ServiceReply.Game
+        assertEquals(GameResult(null, EndReason.AgreedDraw), accepted.game.result)
+        assertEquals(MatchScore(1, 1), accepted.game.match.score)
+        assertEquals(accepted.game.position, lookup(client, black).game.position)
+        on(black)
+        awaitStatus("Game over. Draw: half a point each. Draw agreed.", substring = true)
+        awaitTotals(Side.Black, you = "½", opponent = "½")
+    }
+
+    /** One match on the real service, seen from either Player's phone. */
+    private inner class DrawMatch(
+        val client: OnlineServiceClient,
+        val white: PlayerSignIn,
+        val black: PlayerSignIn,
+        private val phone: (PlayerSignIn) -> OnlinePlayerRepository
+    ) {
+        var repository by mutableStateOf(phone(white))
+            private set
+
+        /** Opens [player]'s phone and resumes the match on it. */
+        fun on(player: PlayerSignIn) {
+            rule.runOnIdle { repository = phone(player) }
+            openEntry()
+            tap("Resume online match")
+        }
+
+        /** Plays [moves], such as `e2e4 e7e5`, through the service, White first. */
+        fun playMoves(moves: String) = moves.split(" ").forEachIndexed { index, move ->
+            val player = if (index % 2 == 0) white else black
+            play(client, player, move.take(2), move.takeLast(2))
+        }
+    }
+
+    /** Runs [check] in a new match between the Players at [pairAt] and after it. */
+    private fun drawMatch(
+        pairAt: Int,
+        transport: ServiceTransport = HttpsServiceTransport(),
+        check: DrawMatch.() -> Unit
+    ) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val input = context.filesDir.resolve("online-match-test.json")
+        assumeTrue("Run check-online-match for the isolated HTTPS fixture", input.isFile)
+        rule.enableAccessibilityChecks(boardAccessibilityValidator())
+        val json = JSONObject(input.readText())
+        val players = testPlayers(json)
+        val client = OnlineServiceClient(json.getString("baseUrl"))
+        val (white, black) = pair(client, players[pairAt], players[pairAt + 1])
+        val (actions, clean) = securePendingActions(context)
+        val match = DrawMatch(client, white, black) { player ->
+            onlinePlayerRepository(
+                signIns = MemorySignInStore(player),
+                actions = actions,
+                transport = transport
+            )
+        }
+        try {
+            rule.setContent {
+                CuteTheme { key(match.repository) { MatchTestNavigation(match.repository) } }
             }
+            match.check()
         } finally {
             clean()
         }
     }
 
     private companion object {
-        /** What White's phone says once its draw offer is open. */
-        const val OFFERED = "Waiting for Black. You offered a draw."
+        /** Moves after which White's bishop to g5 triggers the Opening milestone. */
+        const val BEFORE_AUTOMATIC =
+            "g1f3 g8f6 b1c3 b8c6 e2e4 e7e5 f1c4 d7d6 d2d3 h7h6"
 
-        /** White's headline while its offer waits; a queued move is the caption under it. */
-        const val WAITING = "Waiting for Black."
-
-        /** What Black's phone says to answer White's offer, at a stake of one. */
-        const val ANSWER =
-            "White offered a draw. Accept draw: draw: half a point each. Decline draw: play on."
+        /** White's king's pawn opening, which the draw checks play. */
+        const val AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
     }
 
     private fun pair(
@@ -738,8 +759,8 @@ class OnlineMatchServiceTest {
         first: PlayerSignIn,
         second: PlayerSignIn
     ): Pair<PlayerSignIn, PlayerSignIn> {
-        client.matchmake(first.playerToken, UUID.randomUUID().toString())
-        client.matchmake(second.playerToken, UUID.randomUUID().toString())
+        client.matchmake(first.playerToken, UUID.randomUUID().toString(), OnlineTarget.Fifteen)
+        client.matchmake(second.playerToken, UUID.randomUUID().toString(), OnlineTarget.Fifteen)
         val firstSeat = lookup(client, first).seat
         return if (firstSeat == Side.White) first to second else second to first
     }
@@ -769,12 +790,27 @@ class OnlineMatchServiceTest {
                 to,
                 promotion,
                 kind = kind,
-                gameId = view.game.id
+                gameId = view.game.id,
+                offerId = view.game.pendingDraw?.offerId
+                    ?.takeIf { kind == "acceptDraw" || kind == "declineDraw" }
             )
         ) as ServiceReply.Game
     }
 
-    private fun moveOf(from: String, to: String) = Move(Square.of(from), Square.of(to))
+    private fun tapSquare(name: String) {
+        rule.onNodeWithTag("square-$name").performScrollTo().performClick()
+    }
+
+    private fun assertSelected(name: String) {
+        rule.onNodeWithTag("square-$name").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Selected")
+        )
+    }
+
+    /** The revision of the match this phone last read. */
+    private fun OnlinePlayerRepository.shownRevision(): Long? =
+        ((status.value as? OnlineStatus.SignedIn)?.game as? SignedInGame.Active)
+            ?.snapshot?.revision
 
     private fun openEntry() {
         await("Online play")
@@ -819,12 +855,15 @@ class OnlineMatchServiceTest {
         ).assertExists()
     }
 
-    /** Nothing on this phone says a queued move or a declined draw. */
-    private fun assertNoQueueSaid() {
-        for (text in listOf("Move queued", "Draw declined")) {
-            rule.onAllNodes(
-                hasContentDescription(text, substring = true)
-            ).assertCountEquals(0)
+    /** The line under an open draw offer, read apart from the heading, says [spoken]. */
+    private fun assertReadApart(spoken: String) =
+        rule.onNodeWithTag("status-apart").assertContentDescriptionEquals(spoken)
+
+    /** Nothing on this phone says a draw offer or a declined one. */
+    private fun assertNoDrawSaid() {
+        for (text in listOf("offered a draw", "Draw declined")) {
+            rule.onAllNodes(hasContentDescription(text, substring = true))
+                .assertCountEquals(0)
             rule.onAllNodes(hasText(text, substring = true, ignoreCase = true))
                 .assertCountEquals(0)
         }
@@ -957,7 +996,7 @@ private fun MatchTestNavigation(repository: OnlinePlayerRepository) {
             OnlineEntryRoute(resume, chooseName, entry, up)
         },
         name = {},
-        game = { _, _ ->
+        game = { backToEntry, _ ->
             val destination = remember { OnlineGameSeatViewModel(repository) }
             val state by destination.uiState.collectAsStateWithLifecycle()
             val matchId = (state as? OnlineEntryState.Ready)?.matchId
@@ -967,7 +1006,7 @@ private fun MatchTestNavigation(repository: OnlinePlayerRepository) {
                     model,
                     onHome = {},
                     onCancel = destination::cancelWaiting,
-                    onJoinNew = destination::joinAnother
+                    onPlayAgain = backToEntry
                 )
             } else {
                 OnlineEntryScreen(
@@ -976,6 +1015,7 @@ private fun MatchTestNavigation(repository: OnlinePlayerRepository) {
                     destination::retry,
                     destination::retry,
                     destination::matchmake,
+                    onSelectTarget = destination::selectTarget,
                     onSignOut = destination::signOut
                 )
             }

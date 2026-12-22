@@ -20,7 +20,9 @@ import md.alasdair.cute.onlinegame.data.SignedInGame
 @HiltViewModel
 class OnlineGameSeatViewModel @Inject constructor(private val repository: OnlinePlayerRepository) :
     ViewModel() {
-    private val state = MutableStateFlow(repository.status.value.toGameDestinationState())
+    private val state = MutableStateFlow(
+        repository.status.value.toGameDestinationState().withFreshTarget()
+    )
     val uiState = state.asStateFlow()
     private var busy = false
 
@@ -29,18 +31,25 @@ class OnlineGameSeatViewModel @Inject constructor(private val repository: Online
         val active = status is OnlineStatus.SignedIn && status.game is SignedInGame.Active
         if (!active) step { repository.load() }
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            repository.status.collect { state.value = it.toGameDestinationState() }
+            repository.status.collect {
+                state.value = it.toGameDestinationState().withFreshTarget()
+            }
         }
     }
 
     fun cancelWaiting() = step { repository.cancelWaiting() }
 
-    /** Join another match from a match that is over, or a removed, expired or cancelled board. */
-    fun joinAnother() = step { repository.matchmake() }
+    /** Replaces the target selection without submitting it; only Play submits it (C59). */
+    fun selectTarget(target: OnlineTarget) {
+        state.value = state.value.selectTarget(target)
+    }
 
     fun retry() = step { repository.retry() }
 
-    fun matchmake() = step { repository.matchmake() }
+    fun matchmake() = step {
+        val target = state.value.targetToPlay ?: return@step
+        repository.matchmake(target)
+    }
 
     fun signIn(context: Context? = null) = step { repository.signIn() }
 

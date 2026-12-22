@@ -12,11 +12,12 @@ struct OnlineSignIn: Codable, Equatable {
     var suggestedName: String? = nil
 }
 
-/// A Player's saved join request, written before it is sent and retried unchanged.
+/// A Player's saved join request and chosen target, written before it is sent and retried unchanged.
 struct OnlinePendingJoin: Codable, Equatable {
     let playerKey: String
     let endpoint: URL
     let joinID: String
+    let target: OnlineTarget
 }
 
 private struct OnlinePendingCancellation: Codable, Equatable {

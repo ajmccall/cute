@@ -13,7 +13,7 @@ A contest between two players whose points accumulate across **Games** until one
 _Avoid_: Game (when referring to the whole match)
 
 **Target**:
-The points total that ends a match once a player reaches it or goes past it: 15.
+The points total that ends a **Match** once a player reaches it or goes past it. Both players play to the same target throughout the match.
 _Avoid_: Goal, match length
 
 **Match score**:
@@ -33,13 +33,10 @@ A **Match** in which two **Players** play from separate devices.
 A **Game** in an **Online match**.
 
 **Draw offer**:
-One player's proposal, made on their turn, to end an **Online game** in an **Agreed draw**.
+One player's proposal, made on their turn, to end an **Online game** in an **Agreed draw**. Play goes on while it is open. It stays open when the player who made it moves, and is declined when the opponent says so, moves or doubles.
 
 **Agreed draw**:
 A **Game** result both players agree to, in which each earns half the current stake.
-
-**Queued move**:
-A move the player who made a **Draw offer** has committed to privately while waiting for an answer. It is played only if the opponent declines the offer.
 
 **Player**:
 A person known to the online game service by signing in with Google, shown to an opponent by a chosen name. A Player has at most one current **Online match**.
@@ -57,10 +54,6 @@ An unmatched **Online match** open for a second **Player** to join.
 
 **Pending join**:
 A **Player**’s saved join request whose outcome the online game service has not yet confirmed. At most one per **Player**; it remains pending until confirmed.
-
-**Clock**:
-One **Player**'s remaining time in one **Online game**, at every **Target**: 10 minutes at the start of every **Game**, with nothing added per move and nothing carried between **Games**. No **Clock** runs until both **Players** have made their first move in the **Game**. After that it runs only while it is that **Player**'s move, stops while a double, an **Automatic double** or a **Draw offer** waits for an answer, and keeps running when that **Player** is away. A **Player** whose **Clock** reaches zero loses the **Game** at the current stake.
-_Avoid_: Timer, time bank, match clock
 
 **Captures**:
 The opponent's pieces one colour has taken in the current game, each as the piece that stood on the captured square.

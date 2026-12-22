@@ -52,9 +52,21 @@ import Testing
         #expect(game.stripName(.black).spoken == "You, Black, half a point")
     }
 
-    @Test func theTitleNamesTheMatchTarget() async throws {
-        let game = try await board()
-        #expect(game.title == "Match to 15")
+    @Test(arguments: [15, 7, 3, 1])
+    func theTitleNamesTheMatchTarget(target: Int) async throws {
+        let match = try match(target: target)
+        let game = try await board(["match": match])
+        #expect(game.title == "Match to \(target)")
+        #expect(game.titleSpoken == OnlineBoardText.matchTitleSpoken(target: target))
+    }
+
+    @Test func theConfirmedTargetSurvivesTheNextGameAndColourSwap() async throws {
+        let match = try match(target: 7, score: ["white": 2, "black": 0])
+        let game = try await board(seat: "black", ["match": match, "revision": 16])
+        #expect(game.title == "Match to 7")
+        #expect(game.titleSpoken == "Match to 7 points")
+        #expect(game.stripScore(.white) == "1")
+        #expect(game.stripScore(.black) == "0")
     }
 
     // MARK: The cube's place on each phone (online-game#C35)
@@ -160,6 +172,55 @@ import Testing
         #expect(decline.consequence == "Lose 2 points and the match")
     }
 
+    @Test(arguments: [
+        (1, 0, "Lose 1 point and the match"),
+        (3, 0, "Lose 1 point"),
+        (3, 4, "Lose 1 point and the match"),
+        (7, 11, "Lose 1 point"),
+        (7, 12, "Lose 1 point and the match"),
+        (15, 27, "Lose 1 point"),
+        (15, 28, "Lose 1 point and the match"),
+    ])
+    func declineConsequenceUsesTheActualTarget(target: Int, blackHalfPoints: Int, consequence: String) async throws {
+        let match = try match(target: target, score: ["white": 0, "black": blackHalfPoints])
+        let game = try await board(seat: "white", ["revision": 2, "state": "awaitingDouble", "stake": 1,
+                                                     "legalMoves": [[String: String]](),
+                                                     "pendingDouble": ["offerer": "black", "responder": "white"],
+                                                     "match": match])
+        guard case let .doubleAnswers(_, decline) = game.answerRow else {
+            Issue.record("Expected Take and Decline")
+            return
+        }
+        #expect(decline.consequence == consequence)
+    }
+
+    @Test(arguments: [
+        (1, 0, "Black wins 1 point and the match."),
+        (3, 0, "Black wins 1 point and the game."),
+        (3, 4, "Black wins 1 point and the match."),
+        (7, 11, "Black wins 1 point and the game."),
+        (7, 12, "Black wins 1 point and the match."),
+        (15, 27, "Black wins 1 point and the game."),
+        (15, 28, "Black wins 1 point and the match."),
+    ])
+    func resignConsequenceUsesTheActualTarget(target: Int, blackHalfPoints: Int, consequence: String) async throws {
+        let match = try match(target: target, score: ["white": 0, "black": blackHalfPoints])
+        let game = try await board(seat: "white", ["match": match])
+        let snapshot = try #require(game.reply?.game)
+        #expect(game.resignQuestion(snapshot).consequence == consequence)
+    }
+
+    @Test func theTargetDoesNotRestrictDoubling() async throws {
+        let match = try match(target: 1)
+        let atOne = try await board(["match": match])
+        #expect(atOne.canOfferDouble)
+        #expect(atOne.cube?.control == .double)
+        let high = try await board(["match": match, "stake": 32])
+        #expect(high.canOfferDouble)
+        #expect(high.cube?.stake == 32)
+        #expect(high.cube?.control == .double)
+    }
+
     @Test func theOffererWaitsForTheResponderWithNothingToAnswer() async throws {
         let game = try await board(seat: "white", Self.offered)
         #expect(game.bandAbove.headline == "Waiting for Black")
@@ -223,13 +284,12 @@ import Testing
 
     // MARK: The band below (online-game#C36)
 
-    @Test func whilePlayingTheAnswerRowIsEmptyAndResignIsLiveOnlyOnYourTurn() async throws {
-        let yours = try await board(seat: "white")
-        #expect(yours.answerRow == .none)
-        #expect(yours.canResign)
-        let theirs = try await board(seat: "black")
-        #expect(theirs.answerRow == .none)
-        #expect(!theirs.canResign)
+    @Test(arguments: ["white", "black"])
+    func whilePlayingTheAnswerRowIsEmptyAndResignIsLiveOnEitherPlayersTurn(seat: String) async throws {
+        let game = try await board(seat: seat, seat == "white" ? [:] : ["legalMoves": [[String: String]]()])
+        #expect(game.answerRow == .none)
+        #expect(game.canResign)
+        #expect(game.actions.offerDraw == (seat == "white"), "Offer draw is only on your own turn")
     }
 
     @Test func promotionsCancelIsInTheAnswerRowAndResignPausesWhileItWaits() async throws {
@@ -241,6 +301,7 @@ import Testing
         #expect(game.answerRow == .cancelPromotion(Square("a7")!))
         #expect(game.bandAbove.headline == "Promote pawn")
         #expect(!game.canResign)
+        #expect(game.cube?.state == .held, "A double comes before a piece is moved")
         game.cancelPromotion()
         #expect(game.answerRow == .none)
         #expect(game.canResign)
@@ -354,7 +415,7 @@ import Testing
         "result": ["winner": "white", "reason": "resignation", "awardHalfPoints": ["white": 2, "black": 0]],
     ]
 
-    @Test func theCompletedMatchOffersJoinAnotherMatchAndHomeInTheAnswerRow() async throws {
+    @Test func theCompletedMatchOffersPlayAgainAndHomeInTheAnswerRow() async throws {
         let game = try await board(try matchOver(["legalMoves": [[String: String]](),
                                                   "result": ["winner": "white", "reason": "checkmate",
                                                              "awardHalfPoints": ["white": 2, "black": 0]]],
@@ -365,7 +426,48 @@ import Testing
         #expect(game.bandAbove.reason == "Checkmate.")
         #expect(!game.canResign)
         #expect(!game.canLeaveMatch)
-        #expect(game.canJoinAnotherMatch)
+        #expect(game.canPlayAgain)
+    }
+
+    @Test func aOnePointMatchDrawAtStakeOneStaysBetweenGamesAtHalfPointEach() async throws {
+        let match = try match(target: 1, score: ["white": 1, "black": 1], ready: ["white": false, "black": false])
+        let game = try await board(["state": "betweenGames", "legalMoves": [[String: String]](), "match": match,
+                                    "result": ["winner": NSNull(), "reason": "agreedDraw",
+                                               "awardHalfPoints": ["white": 1, "black": 1]]])
+        #expect(game.title == "Match to 1")
+        #expect(game.bandAbove.headline == "Draw: ½ point each")
+        #expect(game.bandAbove.reason == "Draw agreed.")
+        #expect(game.answerRow == .betweenGames(nextGame: true))
+        #expect(game.stripScore(.white) == "½")
+        #expect(game.stripScore(.black) == "½")
+        #expect(game.stripName(.white).spoken == "You, White, half a point")
+        #expect(!game.canResign)
+    }
+
+    @Test func aOnePointMatchDrawAtStakeTwoEndsTheMatchAtOneEach() async throws {
+        let match = try match(target: 1, score: ["white": 2, "black": 2], result: ["reason": "targetReached", "winner": NSNull()])
+        let game = try await board(["state": "matchOver", "legalMoves": [[String: String]](), "match": match,
+                                    "result": ["winner": NSNull(), "reason": "agreedDraw",
+                                               "awardHalfPoints": ["white": 2, "black": 2]]])
+        #expect(game.title == "Match to 1")
+        #expect(game.bandAbove.headline == "Match drawn")
+        #expect(game.bandAbove.reason == "Draw agreed.")
+        #expect(game.answerRow == .nextSteps)
+        #expect(game.canPlayAgain)
+        #expect(game.stripScore(.white) == "1")
+        #expect(game.stripScore(.black) == "1")
+    }
+
+    @Test func anAwardBeyondTheTargetIsShownInFull() async throws {
+        let match = try match(target: 1, score: ["white": 0, "black": 8], result: ["reason": "targetReached", "winner": "black"])
+        let game = try await board(["state": "matchOver", "legalMoves": [[String: String]](), "match": match,
+                                    "result": ["winner": "black", "reason": "resignation",
+                                               "awardHalfPoints": ["white": 0, "black": 8]]])
+        #expect(game.title == "Match to 1")
+        #expect(game.bandAbove.headline == "You lost the match")
+        #expect(game.bandAbove.reason == "You resigned.")
+        #expect(game.stripScore(.black) == "4")
+        #expect(game.stripName(.black).spoken == "Grace is Black, 4 points")
     }
 
     @Test func aConcededMatchSaysSoWithNoGameOverOrAward() async throws {
@@ -676,17 +778,27 @@ import Testing
         #expect(isReserved(waiting), "Waiting for your opponent")
         let conceded = try await board(try matchOver([:], winner: "black", concession: true))
         #expect(isReserved(conceded), "A conceded match")
-        // Your turn after Black took your double, in check, after a declined draw offer and with both continuing.
+        // Your turn after Black took your double, in check and after both continued.
         let (turn, service) = try await boardAndService(seat: "white", Self.offered)
         service.game = try screenSnapshot(seat: "white", [
-            "revision": 2, "stake": 8, "nextDoubler": "black", "inCheck": true, "offerDrawAvailable": false,
+            "revision": 2, "stake": 8, "nextDoubler": "black", "inCheck": true,
             "automaticOutcome": ["decisionId": "7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90", "currentStake": 4,
                                  "proposedStake": 8, "choices": ["white": "continue", "black": "continue"],
                                  "outcome": "bothContinued"],
         ])
         await turn.refresh(polling: true)
-        #expect(turn.bandAbove.caption == "Check\nDraw declined.\nBlack took 8\nBoth continued")
-        #expect(isReserved(turn), "A turn with all four of its captions")
+        #expect(turn.bandAbove.caption == "Check\nBlack took 8\nBoth continued")
+        #expect(isReserved(turn), "A turn with all its captions")
+        let offered = try await board([
+            "inCheck": true, "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"]])
+        #expect(offered.bandAbove.caption == "Check · You offered a draw")
+        #expect(isReserved(offered), "Your own draw offer")
+        let (toAnswer, refusing) = try await boardAndService(seat: "black", [
+            "inCheck": true, "pendingDraw": ["offerId": "offer-1", "offerer": "white", "responder": "black"]])
+        refusing.rejecting = true
+        await toAnswer.answerDraw(accept: true)
+        #expect(toAnswer.bandAbove.caption == "Action not applied.\nWhite to move · Check")
+        #expect(isReserved(toAnswer), "A draw offer to answer, with a rejected action")
         // A rejected action between games: while you're ready, only Leave match can be sent, and whatever made it
         // stale ends the wait, so the notice never shows over Waiting for your opponent.
         let (rejected, rejecting) = try await boardAndService()
@@ -731,6 +843,17 @@ import Testing
         return overrides.merging(["state": "betweenGames", "match": match]) { $1 }
     }
 
+    /// The contract's match object with its target and optional score, readiness and result replaced.
+    private func match(target: Int, score: [String: Int]? = nil, ready: [String: Bool]? = nil,
+                       result: [String: Any]? = nil) throws -> [String: Any] {
+        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+        match["target"] = target
+        if let score { match["scoreHalfPoints"] = score }
+        if let ready { match["ready"] = ready }
+        if let result { match["result"] = result }
+        return match
+    }
+
     /// Overrides that end the contract's match: the winner reaching the target, or by concession.
     private func matchOver(_ overrides: [String: Any], winner: String, concession: Bool = false) throws -> [String: Any] {
         var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
@@ -768,6 +891,8 @@ private final class ScreenFixtureBundle: NSObject {}
     var holdingLookups = false
     /// Actions that reached the service.
     private(set) var actionsReceived = 0
+    /// Every action's body as this phone sent it, including those lost offline.
+    private(set) var actionBodies: [Data] = []
     private var held: CheckedContinuation<Void, Never>?
     private var arrival: CheckedContinuation<Void, Never>?
     private var heldLookup: CheckedContinuation<Void, Never>?
@@ -799,6 +924,7 @@ private final class ScreenFixtureBundle: NSObject {}
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if request.httpMethod == "POST", let body = request.httpBody { actionBodies.append(body) }
         if failing { throw URLError(.notConnectedToInternet) }
         if request.httpMethod == "POST" { actionsReceived += 1 }
         if holdingLookups, request.httpMethod == "GET" {

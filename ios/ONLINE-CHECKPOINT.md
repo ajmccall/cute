@@ -26,7 +26,7 @@ Team ID, client IDs, player tokens or private service files.
 ## Service and certificate
 
 Follow [`server/README.md`](../server/README.md) to create a private CA and an IP-matched server
-certificate, start a fresh version 5 database and the HTTPS service bound to the Mac's Wi-Fi address
+certificate, start a fresh version 7 database and the HTTPS service bound to the Mac's Wi-Fi address
 with `--google-client-id <web client ID>`. Start with an empty database: Players are created by
 signing in and choosing a name; there is no provisioning or invite step. Trust only the public CA
 on the device and keep normal system TLS validation; never disable ATS or hostname verification.
@@ -40,10 +40,12 @@ on the device and keep normal system TLS validation; never disable ATS or hostna
 2. Install the public CA for that simulator only:
    `xcrun simctl keychain <UDID> add-root-cert <ca.pem>`.
 3. Launch Cute, choose **Online play**, **Sign in with Google** and complete the system Google
-   sheet. On first sign-in choose a name, then use **Join match** and **Resume online match**.
-4. Check the captured name and colour while waiting, the opponent's captured name and colour above
-   the board, the final board, and have VoiceOver read them. A rename leaves captured Seat names
-   unchanged. **Sign out** clears the local sign-in without giving up the Seat.
+   sheet. On first sign-in choose a name, then choose a points target under **First to** and use **Play**, or
+   **Resume online match**.
+4. Check the waiting target and explanation with no colour or board, the opponent's captured name and
+   colour above the board once paired, the final board and **Play again**, and have VoiceOver read them. A rename leaves captured Seat names
+   unchanged. Before pairing, waiting shows the confirmed target and how long the search continues, with no colour or
+   board. **Sign out** clears the local sign-in without giving up the Seat.
 
 These live Google, signing, HTTPS and spoken VoiceOver results are the ticket's acceptance evidence;
 simulated test inputs do not replace them.
@@ -59,7 +61,7 @@ account in the simulator; otherwise it skips.
 
 `OnlineMatchUITests` checks the match board's accessibility labels and confirmed readiness using the shared
 contract fixtures. Its opt-in `testRealServiceResignationReadinessRestartAndConcessionRequeue` runs the real
-iOS app against the local version 5 HTTPS service. Create a fresh test store and two confirmed Players named Ada and
+iOS app against the local HTTPS service. Create a fresh test store and two confirmed Players named Ada and
 Grace through `POST /v1/sessions` and `PUT /v1/me/name`. The App uses its ordinary transport: only a test-only
 Keychain account with a confirmed token is seeded. For automated setup, Google keys and ID tokens can be
 controlled outside the app (as in the service suite); this does not show live Google sign-in.
@@ -78,20 +80,45 @@ For acceptance, listen with VoiceOver: check You–Opponent score order, whole a
 current colours, the Next game and Leave match actions, readiness, and the match result. Automated audits and
 label assertions check the accessibility tree, not spoken output or focus order.
 
-### Online draw device checks
+### Online target device checks
 
-`OnlineDrawUITests` checks the draw offer, private queued move, recipient answers, promotion choice, automatic
-double handoff, concession and late-queue explanation with the shared contract fixtures. Its opt-in
-`testRealServiceDrawOfferQueueDeclineAcceptAutomaticAndConcession` drives the real iOS app as both Players against
-an isolated local HTTPS service from the same worktree. Start a fresh version 5 database, seed two confirmed
-Players (Ada and Grace), and place a disposable TLS proxy in front of the service that forwards every request
-but drops Ada's first successful `queueMove` reply after the service has committed it. Trust only that disposable
-public CA on the session simulator, and keep normal hostname and certificate verification.
+`OnlineTargetUITests` checks choosing and changing the points target, waiting at the confirmed target, match
+consequences at each target, the largest-text selector and unavailability at an outage, using the shared contract
+fixtures. Its opt-in `testRealServiceTargetChoiceLostReplyWaitingBoardAndPlayAgain` drives the real iOS app against an
+isolated local HTTPS service from the same worktree, with a disposable TLS proxy like the lost-join check:
+the proxy drops Ada's first committed `POST /v1/me/joins` reply, then verifies the retry sends the identical join and
+target, recovers the same waiting game and seat, and reads the recovered Seat. Seed two confirmed Players (Ada and
+Grace), trust only the disposable public CA on the session simulator, and keep normal hostname and certificate
+verification. Supply `TEST_RUNNER_CUTE_TARGET_ENDPOINT` (proxy), `TEST_RUNNER_CUTE_TARGET_SERVICE_ENDPOINT` (service),
+`TEST_RUNNER_CUTE_TARGET_ADA` and `TEST_RUNNER_CUTE_TARGET_GRACE` (disposable Player tokens) to `xcodebuild`, and
+select
+`-only-testing:CuteUITests/OnlineTargetUITests/testRealServiceTargetChoiceLostReplyWaitingBoardAndPlayAgain`.
+Keep tokens and raw requests out of evidence. Without those inputs the real-service scenario skips.
+
+### Online draw and resignation device checks
+
+`OnlineDrawUITests` checks the draw offer before and after the offerer moves, both answers, each way of declining, the
+promotion choice, the automatic double that closes an offer, concession and a late answer; `OnlineResignUITests` checks
+the resignation's confirmation while a move, a draw offer, a double or an automatic double arrives behind it, or the
+connection is lost. Both use the shared contract fixtures.
+`OnlineDrawScreensUITests` captures each draw screen in the position of its image in
+`docs/design/system/assets/Screens/`, under the image's name, for comparing by eye. Run it on a phone at least 884 points
+tall, which keeps the band above the board as the images do, and on a 375 × 667 phone for 9.6.
+
+The opt-in `OnlineDrawServiceUITests` drives the real iOS app in both roles against an isolated local HTTPS service from
+the same worktree, by the scenarios in `docs/scenarios.md`: `testRealServiceDrawOffersInBothRoles` and
+`testRealServiceDrawOffersAfterATakeAndAfterBothContinue` (Online draw offer), `testRealServiceResignationOnEitherTurn`
+(Online resignation on either turn) and
+`testRealServiceDrawInterruptionAndConcession` (Online draw interruption and concession). Before each one start the
+service on a fresh version 7 database and seed two confirmed Players named Ada and Grace. In front of it put a disposable
+TLS proxy that forwards every request, except that `POST /proxy` with `{"do": "lose" | "hold", "kind": <action kind>}`
+arms it for the app's next action of that kind: `lose` drops the reply once the service has committed the action and
+restarts the service on the same database, and `hold` keeps the action on its way for five seconds. Trust only that
+disposable public CA on the session's simulator, and keep normal hostname and certificate verification.
 
 Supply `TEST_RUNNER_CUTE_DRAW_ENDPOINT` (proxy), `TEST_RUNNER_CUTE_DRAW_PEER_ENDPOINT` (service),
-`TEST_RUNNER_CUTE_DRAW_ADA` and `TEST_RUNNER_CUTE_DRAW_GRACE` (disposable Player tokens) to `xcodebuild`, and
-select `-only-testing:CuteUITests/OnlineDrawUITests/testRealServiceDrawOfferQueueDeclineAcceptAutomaticAndConcession`.
-The scenario also opens the queued recovery and recipient offer views at the largest accessibility text size.
-Keep tokens and raw requests out of evidence. Without those inputs the real-service scenario skips. Spoken
-VoiceOver output for the draw controls, offers, awards, queue confirmation, waiting status and results is checked
-by a person at acceptance or skipped explicitly there.
+`TEST_RUNNER_CUTE_DRAW_ADA` and `TEST_RUNNER_CUTE_DRAW_GRACE` (disposable Player tokens) to `xcodebuild`, and select
+`-only-testing:CuteUITests/OnlineDrawServiceUITests/<test>`. Keep tokens and raw requests out of evidence. Without those
+inputs the scenarios skip. Spoken VoiceOver output for the offer, its answers, the draw messages, the paused and live
+actions, and results, and that a new offer leaves focus where it was, is checked by a person at acceptance or skipped
+explicitly there.

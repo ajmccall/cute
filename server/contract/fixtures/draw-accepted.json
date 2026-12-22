@@ -1,24 +1,25 @@
 {
-  "description": "White accepts from the pre-queue view: the board stays unchanged, the queued move is discarded without play or disclosure, and each Player earns half a point at a stake of one.",
+  "description": "Black accepts from the view before White moved. The draw is agreed on the current board, including that move, with half a point each at a stake of one.",
   "request": {
     "method": "POST",
     "path": "/v1/me/game/actions",
-    "seat": "white",
+    "seat": "black",
     "body": {
       "gameId": "00000000-0000-4000-8000-000000000101",
-      "actionId": "00000000-0000-4000-8000-000000000409",
-      "expectedRevision": 4,
-      "kind": "acceptDraw"
+      "actionId": "00000000-0000-4000-8000-000000000410",
+      "expectedRevision": 2,
+      "kind": "acceptDraw",
+      "offerId": "00000000-0000-4000-8000-000000000501"
     }
   },
   "status": 200,
   "response": {
-    "seat": "white",
-    "acceptedRevision": 5,
+    "seat": "black",
+    "acceptedRevision": 4,
     "game": {
       "id": "00000000-0000-4000-8000-000000000101",
-      "revision": 5,
-      "seat": "white",
+      "revision": 4,
+      "seat": "black",
       "state": "betweenGames",
       "fen": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
       "inCheck": false,
@@ -30,7 +31,6 @@
       "nextDoubler": null,
       "pendingDouble": null,
       "pendingDraw": null,
-      "queuedMove": null,
       "result": {
         "winner": null,
         "reason": "agreedDraw",
@@ -41,6 +41,7 @@
       },
       "legalMoves": [],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {

@@ -1,0 +1,57 @@
+{
+  "description": "Black’s move was sent from revision 5, before the decline made it 6. A decline alone never makes the offerer’s move out of date. Moving ends Black’s declined message.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "black",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000409",
+      "expectedRevision": 5,
+      "kind": "move",
+      "from": "e7",
+      "to": "e5"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "black",
+    "acceptedRevision": 7,
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 7,
+      "seat": "black",
+      "state": "playing",
+      "fen": "rnbqkbnr/pppp1ppp/8/4p3/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 2",
+      "inCheck": false,
+      "captures": {
+        "white": [],
+        "black": []
+      },
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "pendingDraw": null,
+      "result": null,
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "drawDeclined": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 0
+        },
+        "ready": null,
+        "result": null
+      }
+    }
+  }
+}

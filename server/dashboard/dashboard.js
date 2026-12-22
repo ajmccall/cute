@@ -1,18 +1,17 @@
-const table = document.querySelector('table');
 const refresh = document.querySelector('#refresh');
 const updated = document.querySelector('#updated');
 const warning = document.querySelector('#warning');
-const count = document.querySelector('#count');
 const copied = document.querySelector('#copied');
+let loaded = false;
 const statusText = {
   waiting: 'Waiting for opponent',
   whiteToMove: 'White to move',
   blackToMove: 'Black to move',
   awaitingDouble: 'Awaiting double response',
   awaitingAutomatic: 'Awaiting automatic double decision',
-  awaitingDraw: 'Awaiting draw offer response',
   betweenGames: 'Between games',
 };
+const nowText = { waiting: 'Waiting', playing: 'Playing' };
 
 function copyButton(label, id) {
   const button = document.createElement('button');
@@ -44,24 +43,46 @@ function rowFor(match) {
   return row;
 }
 
+function playerRow(player) {
+  const row = document.createElement('tr');
+  row.insertCell().textContent = player.name ?? 'No name yet';
+  row.insertCell().textContent = player.matchesFinished;
+  row.insertCell().textContent = player.matchesWon;
+  row.insertCell().textContent = nowText[player.now] ?? '';
+  return row;
+}
+
+function show(id, rows) {
+  const section = document.getElementById(id);
+  const table = section.querySelector('table');
+  table.tBodies[0].replaceChildren(...rows);
+  table.hidden = !rows.length;
+  section.querySelector('.empty').hidden = rows.length !== 0;
+  section.querySelector('.count').textContent = `(${rows.length})`;
+}
+
+async function read(path) {
+  const response = await fetch(path, { signal: AbortSignal.timeout(4500) });
+  if (!response.ok) throw new Error('Read failed');
+  return response.json();
+}
+
+// Both lists describe one moment: either both tables update, or neither does and the page is marked stale.
 async function load() {
   if (refresh.disabled) return;
   refresh.disabled = true;
   try {
-    const response = await fetch('/api/open-matches', { signal: AbortSignal.timeout(4500) });
-    if (!response.ok) throw new Error('Read failed');
-    const { matches } = await response.json();
-    table.tBodies[0].replaceChildren(...matches.map(rowFor));
-    table.hidden = !matches.length;
-    document.querySelector('#empty').hidden = matches.length !== 0;
-    count.textContent = `(${matches.length})`;
+    const [{ matches }, { players }] = await Promise.all([read('/api/open-matches'), read('/api/players')]);
+    show('matches', matches.map(rowFor));
+    show('players', players.map(playerRow));
+    loaded = true;
     updated.textContent = `Last updated ${new Date().toLocaleTimeString()}`;
     warning.hidden = true;
   } catch {
-    if (!count.textContent) updated.textContent = '';
-    warning.textContent = count.textContent
+    if (!loaded) updated.textContent = '';
+    warning.textContent = loaded
       ? 'Refresh failed. Showing stale data. Retrying automatically.'
-      : 'Could not load open matches. Retrying automatically.';
+      : 'Could not load the admin page. Retrying automatically.';
     warning.hidden = false;
   } finally {
     refresh.disabled = false;

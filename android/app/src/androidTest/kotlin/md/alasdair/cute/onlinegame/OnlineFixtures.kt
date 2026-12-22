@@ -70,6 +70,23 @@ internal class FakeGoogleSignIn(var result: GoogleSignInResult = GoogleSignInRes
 internal const val FIXTURE_GAME_ID = "00000000-0000-4000-8000-000000000101"
 internal const val FIXTURE_MATCH_ID = "00000000-0000-4000-8000-000000000201"
 
+/** The first draw offer in the draw fixtures: White's, answered by Black. */
+internal const val FIXTURE_OFFER_ID = "00000000-0000-4000-8000-000000000501"
+
+/** What Black's phone says in full of White's offer, at a stake of one (online-game#C58). */
+internal const val WHITE_OFFERS = "White offered a draw. White to move. " +
+    "Accept draw: half a point each. Decline draw: play on. A move or a double also declines it."
+
+/** The same once White has moved. */
+internal const val WHITE_OFFERED_AND_MOVED = "White offered a draw. Your move. " +
+    "Accept draw: half a point each. Decline draw: play on. A move or a double also declines it."
+
+/** What White's phone says in full of its own open offer, before it moves and after. */
+internal const val YOU_OFFERED =
+    "Your move. You offered a draw. It stands until Black answers or moves."
+internal const val YOU_OFFERED_AND_MOVED =
+    "Black to move. You offered a draw. If Black moves instead, that declines it."
+
 internal const val TEST_PLAYER_KEY = "fixture-new-player"
 
 /** A Google ID token carrying [subject] in its payload, as the repository reads it locally. */

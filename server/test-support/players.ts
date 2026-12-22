@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { TestGoogle } from './google.js';
-import type { Color } from '../src/store.js';
+import type { Color, Target } from '../src/store.js';
 
 export type SignedIn = { token: string; sub: string; name: string | null; suggestedName: string | null; game: any };
 
@@ -23,21 +23,21 @@ export async function namedPlayer(app: FastifyInstance, google: TestGoogle, name
 
 export function auth(token: string) { return { authorization: `Bearer ${token}` }; }
 
-export async function join(app: FastifyInstance, token: string, joinId = randomUUID()) {
-  const reply = await app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(token), payload: { joinId } });
-  return { status: reply.statusCode, body: reply.json(), joinId };
+export async function join(app: FastifyInstance, token: string, joinId = randomUUID(), target: Target = 15) {
+  const reply = await app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(token), payload: { joinId, target } });
+  return { status: reply.statusCode, body: reply.json(), joinId, target };
 }
 
 // Create a matching pair known to hold white and black with captured names.
-export async function playableGame(app: FastifyInstance, google: TestGoogle, names: Record<Color, string> = { white: 'Ada', black: 'Grace' }) {
+export async function playableGame(app: FastifyInstance, google: TestGoogle, names: Record<Color, string> = { white: 'Ada', black: 'Grace' }, target: Target = 15) {
   const white = await namedPlayer(app, google, names.white);
   const black = await namedPlayer(app, google, names.black);
   // Matching assigns the creator a random colour; use the waiting creator's colour and swap names if needed.
   for (let attempt = 0; attempt < 100; attempt++) {
-    const first = await join(app, black.token, randomUUID());
+    const first = await join(app, black.token, randomUUID(), target);
     if (first.status !== 200) throw new Error(`join failed: ${first.status} ${JSON.stringify(first.body)}`);
     if (first.body.seat === 'black') {
-      const second = await join(app, white.token, randomUUID());
+      const second = await join(app, white.token, randomUUID(), target);
       if (second.status !== 200) throw new Error(`join failed: ${second.status} ${JSON.stringify(second.body)}`);
       return { white, black, game: second.body.game, revision: second.body.game.revision };
     }

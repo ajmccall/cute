@@ -6,6 +6,7 @@ import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.data.GoogleSignIn
@@ -153,7 +154,12 @@ data class ExchangeCall(val baseUrl: String, val idToken: String, val nonce: Str
 
 data class NameCall(val baseUrl: String, val playerToken: String, val name: String)
 
-data class JoinCall(val baseUrl: String, val playerToken: String, val joinId: String)
+data class JoinCall(
+    val baseUrl: String,
+    val playerToken: String,
+    val joinId: String,
+    val target: OnlineTarget
+)
 
 data class CancelCall(val baseUrl: String, val playerToken: String, val cancelId: String)
 
@@ -201,8 +207,13 @@ class InMemoryService : OnlineGameService {
         return nameAnswer(call)
     }
 
-    override fun matchmake(baseUrl: String, playerToken: String, joinId: String): ServiceReply {
-        val call = JoinCall(baseUrl, playerToken, joinId)
+    override fun matchmake(
+        baseUrl: String,
+        playerToken: String,
+        joinId: String,
+        target: OnlineTarget
+    ): ServiceReply {
+        val call = JoinCall(baseUrl, playerToken, joinId, target)
         matches += call
         return matchAnswer(call)
     }
@@ -242,18 +253,22 @@ val NAMELESS_SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, PLAYER_KEY, "player-tok
 
 val ACTION = OnlineAction("action-1", 1, "e2", "e4", gameId = "game-1")
 
+/** White has played e4: Black is on move. */
+val AFTER_E4 = positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
+
 /** The Game the service confirms, with captured names and one legal move. */
 fun gameReply(
     gameId: String = "game-1",
     seat: Side = Side.White,
     state: Snapshot.State = Snapshot.State.Playing,
     revision: Long = 1,
-    matchId: String = gameId
+    matchId: String = gameId,
+    target: Int = 15
 ) = ServiceReply.Game(
     seat,
     Snapshot(
         gameId,
-        openingMatch(matchId),
+        openingMatch(matchId, target),
         revision,
         state,
         Position.Opening,
@@ -269,4 +284,5 @@ fun gameReply(
 
 val GAME_REPLY = gameReply()
 
-fun openingMatch(id: String) = OnlineMatch(id, 15, MatchScore.Zero, null, null)
+fun openingMatch(id: String, target: Int = 15) =
+    OnlineMatch(id, target, MatchScore.Zero, null, null)

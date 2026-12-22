@@ -70,7 +70,7 @@ class OnlineAutomaticBoardTest {
         rule.onNodeWithText("Offer draw").assertIsNotEnabled()
         // No move is legal while the decision waits, so TalkBack is told no turn.
         rule.onNodeWithText("Black to move").assertDoesNotExist()
-        rule.onNodeWithText("Join another match").assertDoesNotExist()
+        rule.onNodeWithText("Play again").assertDoesNotExist()
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
         // Leave match stays in More while the decision waits (online-game#C47).
         rule.onNodeWithText("More").assertIsEnabled().performClick()
@@ -141,7 +141,7 @@ class OnlineAutomaticBoardTest {
         board.cube().assertContentDescriptionEquals(
             "Doubling cube at 1, free, about to double automatically."
         )
-        rule.onNodeWithText("Join another match").assertDoesNotExist()
+        rule.onNodeWithText("Play again").assertDoesNotExist()
     }
 
     @Test
@@ -202,7 +202,7 @@ class OnlineAutomaticBoardTest {
         board.assertCubeAction("Offer double", present = false)
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
         rule.onNodeWithText("Next game").performScrollTo().assertExists()
-        rule.onNodeWithText("Join another match").assertDoesNotExist()
+        rule.onNodeWithText("Play again").assertDoesNotExist()
     }
 
     @Test

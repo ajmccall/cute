@@ -1,7 +1,7 @@
 import XCTest
 
 final class OnlineBoardUITests: XCTestCase {
-    @MainActor func testWaitingPlayerSeesCapturedIdentityAndCanCancel() throws {
+    @MainActor func testWaitingPlayerSeesConfirmedTargetAndCanCancel() throws {
         let waiting = try fixtureReply("lookup-waiting")
         var fresh = try snapshot("join-waiting")
         var match = try XCTUnwrap(fresh["match"] as? [String: Any])
@@ -21,18 +21,27 @@ final class OnlineBoardUITests: XCTestCase {
         ]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Waiting for an opponent"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
+        XCTAssertEqual(app.navigationBars.staticTexts["matchTitle"].label, "Match to 15 points")
+        XCTAssertEqual(app.staticTexts["waitingExplanation"].label,
+                       "We’ll keep looking for up to 24 hours, even if you leave.")
+        XCTAssertFalse(app.staticTexts["waitingIdentity"].exists)
+        XCTAssertFalse(app.staticTexts["You are White"].exists, "Waiting never announces the assigned colour")
         XCTAssertFalse(app.staticTexts["Grace is Black"].exists, "A waiting snapshot exposes no prospective opponent")
         try app.performAccessibilityAudit()
         let cancel = app.buttons["Cancel waiting"]
         XCTAssertTrue(cancel.wait(for: \.isEnabled, toEqual: true, timeout: 10), "Cancel waiting is live once the game is current")
         cancel.tap()
         XCTAssertTrue(app.staticTexts["Your waiting game was cancelled."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Join match"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["targetChoice"].waitForExistence(timeout: 10),
+                      "After cancellation Online play offers a fresh target choice")
+        XCTAssertTrue(app.buttons["target-15"].isSelected, "A fresh choice starts at 15")
+        XCTAssertFalse(app.buttons["Cancel waiting"].exists, "The waiting screen has closed")
         try app.performAccessibilityAudit()
-        app.buttons["Join match"].tap()
+        app.buttons["Play"].tap()
         XCTAssertTrue(app.buttons["Cancel waiting"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(app.staticTexts["waitingIdentity"].label, "You are White · Ada")
+        XCTAssertEqual(app.navigationBars.staticTexts["matchTitle"].label, "Match to 15 points")
+        XCTAssertEqual(app.staticTexts["waitingExplanation"].label,
+                       "We’ll keep looking for up to 24 hours, even if you leave.")
     }
 
     @MainActor func testRemovedGameAllowsJoiningFreshGame() throws {
@@ -52,8 +61,10 @@ final class OnlineBoardUITests: XCTestCase {
         app.launch(); app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.staticTexts["This match is no longer available."].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Resume online match"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["targetChoice"].exists)
+        XCTAssertTrue(app.buttons["target-15"].isSelected)
         try app.performAccessibilityAudit()
-        app.buttons["Join match"].tap()
+        app.buttons["Play"].tap()
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.textFields["Invite"].exists)
@@ -76,8 +87,10 @@ final class OnlineBoardUITests: XCTestCase {
         app.launch(); app.staticTexts["Online play"].tap()
         XCTAssertTrue(app.staticTexts["Your waiting game expired."].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Resume online match"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["targetChoice"].exists)
+        XCTAssertTrue(app.buttons["target-15"].isSelected)
         try app.performAccessibilityAudit()
-        app.buttons["Join match"].tap()
+        app.buttons["Play"].tap()
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         XCTAssertFalse(app.textFields["Invite"].exists)
@@ -333,15 +346,16 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(board.resign.isEnabled)
     }
 
-    @MainActor func testOnTheOpponentsTurnResignPausesAndTheAnswerRowIsEmpty() throws {
+    @MainActor func testOnTheOpponentsTurnResignIsLiveOfferDrawPausesAndTheAnswerRowIsEmpty() throws {
         let board = BoardRobot()
         try board.launchOnline(BoardRobot.onlineGame(seat: "black"))
         board.expectStatus("White to move.")
-        XCTAssertFalse(board.resign.isEnabled)
+        XCTAssertTrue(board.resign.isEnabled)
+        XCTAssertFalse(board.app.buttons["Offer draw"].isEnabled)
         XCTAssertTrue(board.moreButton.isEnabled)
         XCTAssertFalse(board.app.buttons["Take"].exists)
         XCTAssertFalse(board.app.buttons["Retry"].exists)
-        XCTAssertFalse(board.app.buttons["Join another match"].exists)
+        XCTAssertFalse(board.app.buttons["Play again"].exists)
     }
 
     @MainActor func testPromotionOpensOnTheBoardWithCancelInTheAnswerRow() throws {

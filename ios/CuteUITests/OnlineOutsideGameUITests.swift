@@ -1,8 +1,8 @@
 import XCTest
 
-/// The online screens outside a game (design 12.2): Online play, Join match, the name screen and Waiting for an
-/// opponent; the names on the online board's strips (online-game#C32); and the system Back over each, which names
-/// Online play (home#C12).
+/// The online screens outside a game (design 12.2): Online play with its target choice and Play, the checking join,
+/// the name screen and Waiting for an opponent; the names on the online board's strips (online-game#C32); and the
+/// system Back over each, which names Online play (home#C12).
 final class OnlineOutsideGameUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -14,7 +14,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
         let entry = OutsideGame(app)
         XCTAssertTrue(entry.headline("Online play").waitForExistence(timeout: 10))
         XCTAssertEqual(entry.back.label, "Home")
-        app.buttons["Join match"].tap()
+        app.buttons["Play"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
         try expectBackNamedOnlinePlay(app)
         attach("home-C12-join-back-named-Online-play")
@@ -47,9 +47,9 @@ final class OnlineOutsideGameUITests: XCTestCase {
 
     // MARK: Screens outside a game (design 12.2)
 
-    /// Online play signed in with no game (1.3): one headline 8 below the bar at x 16, and Join match as the primary
-    /// button at the bottom, 52 high and 40 above the screen's edge; Change name and Sign out are under the headline.
-    @MainActor func testJoinIsThePrimaryButtonAtTheBottomUnderOneHeadline() throws {
+    /// Online play signed in with no game (1.3): one headline 8 below the bar at x 16, the target choice under it,
+    /// then Change name and Sign out, and Play as the primary button at the bottom, 52 high and 40 above the edge.
+    @MainActor func testTargetChoiceAndPlaySitAtTheBottomUnderOneHeadline() throws {
         let app = launch(["CUTE_UITEST_ONLINE_JOIN_STATUS": "503"])
         let screen = OutsideGame(app)
         let headline = screen.headline("Online play")
@@ -58,29 +58,43 @@ final class OnlineOutsideGameUITests: XCTestCase {
                        "one headline, not repeated as a bar title")
         XCTAssertEqual(headline.frame.minX, 16, accuracy: 1)
         XCTAssertEqual(headline.frame.minY, screen.bar.frame.maxY + 8, accuracy: 4)
-        let join = app.buttons["Join match"]
-        XCTAssertEqual(join.frame.height, 52, accuracy: 1)
-        XCTAssertEqual(join.frame.minX, 16, accuracy: 1)
-        XCTAssertEqual(join.frame.maxX, screen.window.frame.maxX - 16, accuracy: 1)
-        XCTAssertEqual(join.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
-        XCTAssertLessThan(app.buttons["Change name"].frame.maxY, join.frame.minY)
-        XCTAssertLessThan(app.buttons["Sign out"].frame.maxY, join.frame.minY)
-        XCTAssertLessThan(headline.frame.maxY, app.buttons["Change name"].frame.minY)
+        let choice = app.descendants(matching: .any)["targetChoice"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 10))
+        XCTAssertEqual(choice.label, "First to")
+        let options = [15, 7, 3, 1].map { app.buttons["target-\($0)"] }
+        for (target, option) in zip([15, 7, 3, 1], options) {
+            XCTAssertTrue(option.exists, "option \(target)")
+            XCTAssertEqual(option.label, target == 1 ? "1 point" : "\(target) points")
+            XCTAssertEqual(option.isSelected, target == 15, "15 is selected by default")
+            XCTAssertEqual(option.frame.minX, 16, accuracy: 1)
+            XCTAssertEqual(option.frame.maxX, screen.window.frame.maxX - 16, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(option.frame.height, 44)
+        }
+        XCTAssertEqual(options.map(\.frame.minY), options.map(\.frame.minY).sorted(), "in the schema's order")
+        let play = app.buttons["Play"]
+        XCTAssertEqual(play.frame.height, 52, accuracy: 1)
+        XCTAssertEqual(play.frame.minX, 16, accuracy: 1)
+        XCTAssertEqual(play.frame.maxX, screen.window.frame.maxX - 16, accuracy: 1)
+        XCTAssertEqual(play.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
+        XCTAssertLessThan(headline.frame.maxY, choice.frame.minY)
+        XCTAssertLessThan(choice.frame.maxY, app.buttons["Change name"].frame.minY)
+        XCTAssertLessThan(app.buttons["Change name"].frame.maxY, play.frame.minY)
+        XCTAssertLessThan(app.buttons["Sign out"].frame.maxY, play.frame.minY)
         try app.performAccessibilityAudit()
-        attach("1.3-join")
+        attach("online-game-C59-online-play-target-choice")
     }
 
     /// Joining (1.5): the join pauses in place while it is checked, and a join with no answer (1.7) shows its
     /// message in the white notice with Retry as the primary button.
     @MainActor func testJoiningPausesJoinGameThenOffersRetry() throws {
         let app = launch(["CUTE_UITEST_ONLINE_JOIN_STATUS": "503", "CUTE_UITEST_HOLD_JOIN": "1"])
-        app.buttons["Join match"].tap()
+        app.buttons["Play"].tap()
         let screen = OutsideGame(app)
-        XCTAssertTrue(screen.headline("Join match").waitForExistence(timeout: 10))
+        XCTAssertTrue(screen.headline("Online play").waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Checking join…"].waitForExistence(timeout: 5))
-        let paused = app.buttons["Join match"]
+        let paused = app.buttons["Play"]
         XCTAssertTrue(paused.exists)
-        XCTAssertFalse(paused.isEnabled, "Join match pauses in place while the join is checked")
+        XCTAssertFalse(paused.isEnabled, "Play pauses in place while the join is checked")
         XCTAssertEqual(paused.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
         attach("1.5-joining")
         try app.performAccessibilityAudit()
@@ -106,22 +120,32 @@ final class OnlineOutsideGameUITests: XCTestCase {
         XCTAssertLessThan(screen.headline("Online play").frame.maxY, held.frame.minY)
         XCTAssertEqual(resume.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
         XCTAssertLessThan(held.frame.maxY, resume.frame.minY)
-        XCTAssertFalse(app.buttons["Join match"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["targetChoice"].exists,
+                       "Play is unavailable while the match is under way, so the target choice is hidden")
         try app.performAccessibilityAudit()
         attach("1.4-resume")
     }
 
-    /// Waiting for an opponent (1.6): the headline, then your captured name and colour beside your colour, then
-    /// Cancel waiting as the bottom button; no board and no prospective opponent (online-game#C32).
-    @MainActor func testWaitingShowsYourCapturedNameAndColourAboveCancelWaiting() throws {
-        let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-waiting", seat: "black", names: ["white": nil, "black": "Grace"])])])
+    /// Waiting for an opponent (1.6, online-game#C32, C63): the confirmed target in the title, the headline, the
+    /// explanation and Cancel waiting at the bottom, with no board, assigned colour, name or prospective opponent.
+    @MainActor func testWaitingShowsConfirmedTargetAndExplanationWithoutColourOrBoard() throws {
+        var waiting = try snapshot("lookup-waiting", seat: "black", names: ["white": nil, "black": "Grace"])
+        var match = try XCTUnwrap(waiting["match"] as? [String: Any])
+        match["target"] = 7
+        waiting["match"] = match
+        let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": waiting])])
         app.buttons["Resume online match"].tap()
         let screen = OutsideGame(app)
         let headline = screen.headline("Waiting for an opponent")
         XCTAssertTrue(headline.waitForExistence(timeout: 10))
-        let identity = app.staticTexts["waitingIdentity"]
-        XCTAssertEqual(identity.label, "You are Black · Grace")
-        XCTAssertLessThan(headline.frame.maxY, identity.frame.minY)
+        let title = app.navigationBars.staticTexts["matchTitle"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "the confirmed target is the title while waiting")
+        XCTAssertEqual(title.label, "Match to 7 points")
+        let explanation = app.staticTexts["waitingExplanation"]
+        XCTAssertTrue(explanation.waitForExistence(timeout: 10))
+        XCTAssertEqual(explanation.label, "We’ll keep looking for up to 24 hours, even if you leave.")
+        XCTAssertLessThan(headline.frame.maxY, explanation.frame.minY)
         XCTAssertTrue(app.descendants(matching: .any)["connectionChip"].waitForExistence(timeout: 10),
                       "The connection chip is on Waiting for an opponent too")
         let cancel = app.buttons["Cancel waiting"]
@@ -129,31 +153,34 @@ final class OnlineOutsideGameUITests: XCTestCase {
         XCTAssertTrue(cancel.wait(for: \.isEnabled, toEqual: true, timeout: 10), "Cancel waiting is live once the game is current")
         XCTAssertEqual(cancel.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
         XCTAssertEqual(cancel.frame.height, 52, accuracy: 1)
+        XCTAssertFalse(app.staticTexts["waitingIdentity"].exists)
+        XCTAssertFalse(app.staticTexts["Grace"].exists, "Waiting exposes no captured name or prospective opponent")
+        XCTAssertFalse(app.staticTexts["You are White"].exists, "No assigned colour is announced before pairing")
+        XCTAssertFalse(app.staticTexts["You are Black"].exists)
         XCTAssertFalse(app.buttons["square-e2"].exists, "the waiting screen is outside a game")
         XCTAssertFalse(app.staticTexts["strip-white"].exists)
         try app.performAccessibilityAudit()
-        attach("1.6-waiting-for-an-opponent")
+        attach("online-game-C32-C63-waiting-confirmed-target")
     }
 
-    /// online-game#C32: a long captured name on the waiting screen wraps rather than being cut short.
-    @MainActor func testLongNameOnTheWaitingScreenWrapsAtTheLargestText() throws {
-        let name = "Bartholomew Fitzroy-"
-        XCTAssertEqual(name.count, 20)
-        let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-waiting", names: ["white": name, "black": nil])])],
-                         largestText: true)
+    /// online-game#C32, C63: the waiting explanation wraps and stays readable at the largest text, and the column
+    /// scrolls to Cancel waiting.
+    @MainActor func testWaitingExplanationWrapsAtTheLargestText() throws {
+        let app = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-waiting")])], largestText: true)
         app.buttons["Resume online match"].tap()
-        let identity = app.staticTexts["waitingIdentity"]
-        XCTAssertTrue(identity.waitForExistence(timeout: 10))
-        XCTAssertEqual(identity.label, "You are White · \(name)")
-        XCTAssertLessThanOrEqual(identity.frame.maxX, OutsideGame(app).window.frame.maxX - 16 + 1)
-        XCTAssertGreaterThan(identity.frame.height, 120, "the name wraps over several lines at the largest text")
-        attach("1.6-waiting-AX5-long-name")
+        XCTAssertEqual(app.navigationBars.staticTexts["matchTitle"].label, "Match to 15 points")
+        let explanation = app.staticTexts["waitingExplanation"]
+        XCTAssertTrue(explanation.waitForExistence(timeout: 10))
+        XCTAssertEqual(explanation.label, "We’ll keep looking for up to 24 hours, even if you leave.")
+        XCTAssertLessThanOrEqual(explanation.frame.maxX, OutsideGame(app).window.frame.maxX - 16 + 1)
+        XCTAssertGreaterThan(explanation.frame.height, 120, "the explanation wraps over several lines at the largest text")
+        attach("1.6-waiting-AX5-explanation")
         let cancel = app.buttons["Cancel waiting"]
         OutsideGame(app).scroll(to: cancel)
         XCTAssertLessThanOrEqual(cancel.frame.maxY, OutsideGame(app).window.frame.maxY, "the column scrolls to Cancel waiting")
         XCTAssertTrue(cancel.isHittable)
         try app.performAccessibilityAudit()
-        attach("1.6-waiting-AX5-long-name-scrolled")
+        attach("1.6-waiting-AX5-scrolled")
     }
 
     /// The name screen (best effort): its headline, the labelled field, the rules, Save name as the primary button

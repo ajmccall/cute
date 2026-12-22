@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -14,12 +17,16 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -36,6 +43,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import md.alasdair.cute.DestinationWithUp
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Side
@@ -80,7 +88,14 @@ class OnlineScreensOutsideAGameTest {
         val model = onlineGameViewModel(
             transport = ServiceTransport { _, _, _, _ -> HttpResponse(200, response.toString()) }
         )
-        rule.setContent { SmallPhone(fontScale) { OnlineGameScreen(model, onHome = {}) } }
+        rule.setContent {
+            SmallPhone(fontScale) {
+                DestinationWithUp(
+                    onUp = {},
+                    content = { OnlineGameScreen(model, onHome = {}) }
+                )
+            }
+        }
     }
 
     private fun entry(state: OnlineEntryState) {
@@ -91,33 +106,36 @@ class OnlineScreensOutsideAGameTest {
         rule.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     }
 
-    @Test fun c32_waitingShowsOneHeadlineAndYourCapturedNameAndColourAboveCancelWaiting() {
+    /**
+     * C32: the waiting screen shows the confirmed target in the title, the waiting message,
+     * the explanation and Cancel waiting, and never the board, the assigned colour or a
+     * prospective opponent.
+     */
+    @Test fun c32_waitingShowsConfirmedTargetMessageExplanationAndCancelWithoutColourOrBoard() {
         val response = fixture("lookup-waiting")
         response.getJSONObject("game").put("seat", "black")
             .put("names", JSONObject().put("white", JSONObject.NULL).put("black", "Grace"))
+            .getJSONObject("match").put("target", 1)
         gameScreen(response)
-        await(hasText("You are Black · Grace"))
+        await(hasText("Waiting for an opponent"))
 
+        rule.onNodeWithTag("title").assertTextEquals("Match to 1")
+            .assertContentDescriptionEquals("Match to 1 point").assertIsDisplayed()
         val headline = rule.onNode(isHeading() and hasText("Waiting for an opponent"))
             .assertIsDisplayed()
-        val seat = rule.onNodeWithText("You are Black · Grace").assertIsDisplayed()
+        val explanation = rule.onNodeWithText(
+            "We’ll keep looking for up to 24 hours, even if you leave."
+        ).assertIsDisplayed()
         val cancel = rule.onNodeWithText("Cancel waiting").assertIsDisplayed().assertIsButton()
-        assertTrue(headline.top() < seat.top())
-        assertTrue(seat.bottom() <= cancel.top())
-        rule.onNodeWithText("Grace is Black").assertDoesNotExist()
-    }
-
-    @Test fun c32_aLongNameOnTheWaitingScreenWrapsAndIsNeverCutShort() {
-        val response = fixture("lookup-waiting")
-        response.getJSONObject("game")
-            .put("names", JSONObject().put("white", LONG_NAME).put("black", JSONObject.NULL))
-        gameScreen(response, fontScale = 2f)
-        val seat = "You are White · $LONG_NAME"
-        await(hasText(seat))
-
-        val layout = rule.onNodeWithText(seat, useUnmergedTree = true).textLayout()
-        layout.assertWhollyShown(seat)
-        assertTrue("$seat wraps", layout.lineCount > 1)
+        assertTrue(headline.bottom() <= explanation.top())
+        assertTrue(explanation.bottom() <= cancel.top())
+        rule.onNodeWithTag("board").assertDoesNotExist()
+        rule.onNodeWithTag("strip-Black").assertDoesNotExist()
+        rule.onAllNodesWithText("Black", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("White", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Grace", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("You are Black").assertDoesNotExist()
+        rule.onNodeWithText("Waiting for Black").assertDoesNotExist()
     }
 
     @Test fun c32_theOpponentsNameIsOnTheirStripAboveTheBoardAndYouOnYoursBelowIt() {
@@ -154,19 +172,82 @@ class OnlineScreensOutsideAGameTest {
         assertTrue(score.bottom() <= rule.onNodeWithTag("board").getBoundsInRoot().top)
     }
 
-    @Test fun signedInEntryHasOneHeadlineTheAccountActionsAndJoinGameAtTheBottom() {
+    @Test fun signedInEntryHasOneHeadlineTheAccountActionsAndPlayAtTheBottom() {
         entry(OnlineEntryState.SignedIn("Ada", SignedInGame.None))
 
         rule.onNode(isHeading() and hasText("Online play")).assertIsDisplayed()
         val change = rule.onNodeWithText("Change name").assertIsButton()
         val signOut = rule.onNodeWithText("Sign out").assertIsButton()
-        val join = rule.onNodeWithText("Join match").assertIsButton().assertIsEnabled()
+        val play = rule.onNodeWithText("Play").assertIsButton().assertIsEnabled()
         assertTrue(change.bottom() <= signOut.top())
-        assertTrue(signOut.bottom() < join.top())
-        assertTrue(join.bottom() > 640.dp * 0.8f)
+        assertTrue(signOut.bottom() < play.top())
+        assertTrue(play.bottom() > 640.dp * 0.8f)
     }
 
-    @Test fun joiningPausesJoinGameInPlaceWithTheCheckingStatusOnIt() {
+    /**
+     * C59, C63: the target group reads “First to”, offers exactly 15, 7, 3 and 1 points in
+     * order, marks the selection, lets TalkBack choose each option once and only Play submits.
+     */
+    @Test fun c59_c63_targetChoiceAnnouncesItsGroupPointUnitsSelectionAndOnlyPlaySubmits() {
+        var selected by mutableStateOf(OnlineTarget.Fifteen)
+        var played by mutableStateOf(false)
+        rule.setContent {
+            SmallPhone {
+                OnlineEntryScreen(
+                    OnlineEntryState.SignedIn("Ada", SignedInGame.None, target = selected),
+                    onJoin = { played = true },
+                    onSelectTarget = { selected = it }
+                )
+            }
+        }
+
+        rule.onNodeWithContentDescription("First to").assertIsDisplayed()
+        val options = listOf("15 points", "7 points", "3 points", "1 point")
+        val tops = options.map { rule.onNodeWithText(it).assertIsDisplayed().top() }
+        assertEquals("15, 7, 3 and 1 in order", tops.sorted(), tops)
+        for (option in options) {
+            rule.onNodeWithText(option)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assertHasClickAction()
+                .assertHeightIsAtLeast(48.dp)
+        }
+        rule.onNodeWithText("15 points").assertIsSelected()
+        for (other in options.drop(1)) rule.onNodeWithText(other).assertIsNotSelected()
+
+        rule.onNodeWithText("7 points").performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText("7 points").assertIsSelected()
+        rule.onNodeWithText("15 points").assertIsNotSelected()
+        assertFalse("selecting an option submits nothing", played)
+        rule.onNodeWithText("Play").performClick()
+        rule.waitForIdle()
+        assertTrue("Play submits the choice", played)
+        assertEquals(OnlineTarget.Seven, selected)
+    }
+
+    /** A finished match offers Resume for its final board and a fresh 15-point choice (C48, C59). */
+    @Test fun finishedMatchOffersResumeAndAFresh15PointChoice() {
+        val finished = Snapshot(
+            "game", MATCH, 3, Snapshot.State.MatchOver, positionFromFen(START), false, 2, null,
+            Captures.None, emptyList(), result = GameResult(Side.Black, EndReason.Resignation)
+        )
+        entry(
+            OnlineEntryState.SignedIn(
+                "Ada",
+                SignedInGame.Active(finished, Side.Black),
+                target = OnlineTarget.Fifteen
+            )
+        )
+
+        rule.onNodeWithText("You win 2 points").assertIsDisplayed()
+        rule.onNodeWithText("Resume online match").assertIsButton()
+        rule.onNodeWithText("Play").assertIsButton().assertIsEnabled()
+        rule.onNodeWithContentDescription("First to").assertIsDisplayed()
+        rule.onNodeWithText("15 points").assertIsSelected()
+    }
+
+    @Test fun joiningPausesPlayInPlaceWithTheCheckingStatusOnIt() {
         entry(
             OnlineEntryState.SignedIn(
                 "Ada",
@@ -175,9 +256,11 @@ class OnlineScreensOutsideAGameTest {
             )
         )
 
-        rule.onNode(hasText("Join match") and hasStateDescription("Checking join…"))
+        rule.onNode(hasText("Play") and hasStateDescription("Checking join…"))
             .assertIsDisplayed()
             .assertIsNotEnabled()
+        rule.onNodeWithContentDescription("First to").assertDoesNotExist()
+        rule.onNodeWithText("15 points").assertDoesNotExist()
     }
 
     @Test fun signingInPausesSignInWithGoogleWithItsStatus() {
@@ -203,7 +286,8 @@ class OnlineScreensOutsideAGameTest {
                 SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
             )
         rule.onNodeWithText("Retry").assertIsButton().assertIsEnabled()
-        rule.onNodeWithText("Join match").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
+        rule.onNodeWithContentDescription("First to").assertDoesNotExist()
     }
 
     /** Resume words the game as the board does, naming this phone's player as You (C32). */
@@ -217,6 +301,8 @@ class OnlineScreensOutsideAGameTest {
         rule.onNode(isHeading() and hasText("Online play")).assertIsDisplayed()
         rule.onNodeWithText("Your move").assertIsDisplayed()
         rule.onNodeWithText("White", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("First to").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
         rule.onNodeWithText("Resume online match").assertIsButton().performClick()
     }
 
@@ -237,6 +323,36 @@ class OnlineScreensOutsideAGameTest {
         entry(OnlineEntryState.SignedIn("Ada", SignedInGame.Active(won, Side.Black)))
         rule.onNodeWithText("You win 2 points").assertIsDisplayed()
         rule.onNodeWithText("Black", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("First to").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
+    }
+
+    /** C32, C61: a waiting match on entry shows its target without revealing colour or board. */
+    @Test fun aWaitingMatchOnEntryShowsItsConfirmedTargetWithoutColourOrBoard() {
+        val waiting = Snapshot(
+            "game",
+            OnlineMatch("match", 7, MatchScore.Zero, null, null),
+            0,
+            Snapshot.State.Waiting,
+            positionFromFen(START),
+            false,
+            1,
+            null,
+            Captures.None,
+            emptyList(),
+            names = SeatNames("Ada", null)
+        )
+        entry(OnlineEntryState.SignedIn("Ada", SignedInGame.Active(waiting, Side.Black)))
+
+        rule.onNodeWithText("Waiting for an opponent").assertIsDisplayed()
+        rule.onNodeWithText("Match to 7").assertIsDisplayed()
+        rule.onNodeWithText("Resume online match").assertIsButton()
+        rule.onNodeWithContentDescription("First to").assertDoesNotExist()
+        rule.onNodeWithText("Play").assertDoesNotExist()
+        rule.onNodeWithTag("board").assertDoesNotExist()
+        rule.onAllNodesWithText("Black", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("White", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Grace", substring = true).assertCountEquals(0)
     }
 
     @Test fun nameScreenHasItsHeadlineALabelledFieldTheRulesAndAnAnnouncedError() {

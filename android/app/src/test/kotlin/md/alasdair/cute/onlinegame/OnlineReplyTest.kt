@@ -122,6 +122,19 @@ class OnlineReplyTest {
     }
 
     @Test
+    fun `each supported match target is translated and any other is rejected`() {
+        for (target in listOf(15, 7, 3, 1)) {
+            val match = OnlineReply.match("match-1", target, MatchScore.Zero, null, null, null)
+            assertEquals(target, match.target)
+        }
+        for (target in listOf(0, 5, 10, 30)) {
+            assertThrows("target $target", UntranslatableReplyException::class.java) {
+                OnlineReply.match("match-1", target, MatchScore.Zero, null, null, null)
+            }
+        }
+    }
+
+    @Test
     fun `a reply with a value it can't translate is rejected`() {
         val untranslatable = listOf(
             "an unknown seat side" to { translate(PLAYING, seat = "red") },

@@ -84,10 +84,11 @@ class OnlineServiceClient(
         NameReply.Uncertain
     }
 
-    fun matchmake(playerToken: String, joinId: String): ServiceReply = execute {
-        val body = JSONObject().put("joinId", joinId).toString()
-        transport.request("POST", "$base/v1/me/joins", playerToken, body)
-    }
+    fun matchmake(playerToken: String, joinId: String, target: OnlineTarget): ServiceReply =
+        execute {
+            val body = JSONObject().put("joinId", joinId).put("target", target.points).toString()
+            transport.request("POST", "$base/v1/me/joins", playerToken, body)
+        }
 
     fun cancelWaiting(playerToken: String, cancelId: String): CancelReply = try {
         val body = JSONObject().put("cancelId", cancelId).toString()
@@ -116,13 +117,16 @@ class OnlineServiceClient(
             .put("gameId", action.gameId)
             .put("expectedRevision", action.expectedRevision)
             .put("kind", action.kind)
-        if (action.kind == "move" || action.kind == "queueMove") {
+        if (action.kind == "move") {
             body.put("from", action.from).put("to", action.to)
             if (action.promotion != null) body.put("promotion", action.promotion)
         }
         if (action.kind == "answerAutomatic") {
             body.put("decisionId", checkNotNull(action.decisionId))
             body.put("answer", checkNotNull(action.answer))
+        }
+        if (action.kind == "acceptDraw" || action.kind == "declineDraw") {
+            body.put("offerId", checkNotNull(action.offerId))
         }
         return execute {
             transport.request("POST", "$base/v1/me/game/actions", playerToken, body.toString())
@@ -173,10 +177,14 @@ class OnlineServiceClient(
                     WireDouble(it.getString("offerer"), it.getString("responder"))
                 },
                 pendingDraw = game.optJSONObject("pendingDraw")?.let {
-                    WireDraw(it.getString("offerer"), it.getString("responder"))
+                    WireDraw(
+                        it.getString("offerId"),
+                        it.getString("offerer"),
+                        it.getString("responder")
+                    )
                 },
-                queuedMove = game.optJSONObject("queuedMove")?.let(::wireMove),
                 offerDrawAvailable = game.getBoolean("offerDrawAvailable"),
+                drawDeclined = game.getBoolean("drawDeclined"),
                 result = game.optJSONObject("result")?.let {
                     val awards = it.getJSONObject("awardHalfPoints")
                     WireResult(
@@ -281,7 +289,9 @@ data class OnlineAction(
     val kind: String = "move",
     val decisionId: String? = null,
     val answer: String? = null,
-    val gameId: String
+    val gameId: String,
+    /** The draw offer that acceptDraw or declineDraw answers. */
+    val offerId: String? = null
 )
 
 sealed interface ServiceReply {

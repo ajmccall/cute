@@ -193,7 +193,7 @@ private fun PassAndPlayGame(
 ) {
     val bottom = state.bottomSide
     val above = bandAboveText(screen, game)
-    val prompt = decisionAnswers(screen.below, actions)?.let { promptText(above, it) }
+    val prompt = decisionAnswers(screen.below, actions)?.let { promptText(above.spoken, it) }
     val targets = remember { CubeTargets() }
     val cube = screen.cube
     val controls = cube?.takeIf { state.cubeEnabled }?.let {
@@ -303,8 +303,8 @@ private fun bandAboveTemplates(): List<BandAboveText> {
             signal = false,
             headline = plain(stringResource(R.string.turn, black)),
             captions = listOf(
-                stringResource(R.string.check),
-                stringResource(R.string.took, white, DoublingCube.MAX_STAKE)
+                plain(stringResource(R.string.check)),
+                plain(stringResource(R.string.took, white, DoublingCube.MAX_STAKE))
             ),
             reason = null
         ),

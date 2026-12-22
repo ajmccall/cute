@@ -21,7 +21,8 @@ const exampleDecision = '7d1c8a3e-1f2b-4a55-9a1e-3e5f6a7b8c90';
 const exampleToken = 'player-token-example';
 const exampleGame = (index: number) => `00000000-0000-4000-8000-00000000010${index + 1}`;
 const exampleMatch = (index: number) => `00000000-0000-4000-8000-00000000020${index + 1}`;
-type Live = { decisionId?: string; gameIds: string[]; matchIds: string[]; googleTokens: Record<string, string> };
+const exampleOffer = (index: number) => `00000000-0000-4000-8000-00000000050${index + 1}`;
+type Live = { decisionId?: string; gameIds: string[]; matchIds: string[]; offerIds: string[]; googleTokens: Record<string, string> };
 function exampleId(id: string, ids: string[], example: (index: number) => string) {
   if (!ids.includes(id)) ids.push(id);
   return example(ids.indexOf(id));
@@ -41,7 +42,8 @@ function normalize(value: any, live: Live): any {
     else if (key === 'decisionId' && typeof item === 'string') {
       if (item !== exampleDecision) live.decisionId = item;
       result[key] = exampleDecision;
-    } else result[key] = normalize(item, live);
+    } else if (key === 'offerId' && typeof item === 'string') result[key] = exampleId(item, live.offerIds, exampleOffer);
+    else result[key] = normalize(item, live);
   }
   if (typeof result.id === 'string' && 'revision' in result && 'state' in result) result.id = exampleId(result.id, live.gameIds, exampleGame);
   if (typeof result.id === 'string' && 'scoreHalfPoints' in result) result.id = exampleId(result.id, live.matchIds, exampleMatch);
@@ -61,6 +63,10 @@ async function execute(app: App, google: TestGoogle, tokens: Record<string, stri
     body.gameId = id;
   }
   if (body?.decisionId === exampleDecision && live.decisionId) body.decisionId = live.decisionId;
+  if (body?.offerId) {
+    body.offerId = live.offerIds.find((_, i) => exampleOffer(i) === body.offerId);
+    assert.ok(body.offerId, `fixture ${name} needs a live offer ID`);
+  }
   const token = spec.request.seat ? tokens[spec.request.seat] : undefined;
   if (spec.request.seat) assert.ok(token, `fixture ${name} needs a live token for ${spec.request.seat}`);
   const reply = await app.inject({
@@ -99,7 +105,7 @@ type Context = { dir: string; db: string; app: App; google: TestGoogle; tokens: 
 async function context(): Promise<Context> {
   const dir = mkdtempSync(join(tmpdir(), 'contract-')), db = join(dir, 'db'), google = createTestGoogle();
   const app = createServer(db, Date.now, undefined, google.verifier);
-  return { dir, db, app, google, tokens: {}, live: { gameIds: [], matchIds: [], googleTokens: {} }, async close() { await app.close(); rmSync(dir, { recursive: true, force: true }); } };
+  return { dir, db, app, google, tokens: {}, live: { gameIds: [], matchIds: [], offerIds: [], googleTokens: {} }, async close() { await app.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 async function whiteWaitingContext(): Promise<Context> {
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -112,6 +118,30 @@ async function whiteWaitingContext(): Promise<Context> {
     await ctx.close();
   }
   throw new Error('could not create a white-seated waiting game');
+}
+async function sevenWaitingContext(): Promise<Context> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const ctx = await context();
+    const cara = await namedPlayer(ctx.app, ctx.google, 'Cara', { sub: 'fixture-cara' });
+    const dan = await namedPlayer(ctx.app, ctx.google, 'Dan', { sub: 'fixture-dan' });
+    ctx.tokens = { seven: cara.token, other: dan.token };
+    const joined = await joinGame(ctx.app, cara.token, '00000000-0000-4000-8000-000000000005', 7);
+    if (joined.status === 200 && joined.body.seat === 'white') return ctx;
+    await ctx.close();
+  }
+  throw new Error('could not create a white-seated target-seven waiting game');
+}
+async function onePointWhiteWaitingContext(): Promise<Context> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const ctx = await context();
+    const ada = await namedPlayer(ctx.app, ctx.google, 'Ada', { sub: 'fixture-ada' });
+    const grace = await namedPlayer(ctx.app, ctx.google, 'Grace', { sub: 'fixture-grace' });
+    ctx.tokens = { white: ada.token, black: grace.token };
+    const joined = await joinGame(ctx.app, ada.token, '00000000-0000-4000-8000-000000000009', 1);
+    if (joined.status === 200 && joined.body.seat === 'white') return ctx;
+    await ctx.close();
+  }
+  throw new Error('could not create a white-seated target-one waiting game');
 }
 async function matchedWhiteContext(): Promise<Context> {
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -161,7 +191,7 @@ test('join, lookup, cancel and game-action fixtures match the live API', async (
   try {
     // join-waiting was exercised while constructing the deterministic white-seated waiting game.
     const spec = fixture('join-waiting');
-    const joined = await ctx.app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(ctx.tokens.white), payload: { joinId: '00000000-0000-4000-8000-000000000001' } });
+    const joined = await ctx.app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(ctx.tokens.white), payload: { joinId: '00000000-0000-4000-8000-000000000001', target: 15 } });
     assert.equal(joined.statusCode, spec.status);
     // The exact retry replays the original waiting response.
     const normalized = normalize(joined.json(), ctx.live);
@@ -179,37 +209,85 @@ test('join, lookup, cancel and game-action fixtures match the live API', async (
   } finally { await ctx.close(); }
 });
 
+const openingPrefix = 'b1c3 b8c6 g1f3 g8f6 d2d3 a7a6 c1g5 h7h6 e2e3 g7g6'.split(' ');
 test('automatic double and match progression fixtures match the live API for both Players', async () => {
   const ctx = await matchedWhiteContext();
   try {
-    const openingPrefix = 'b1c3 b8c6 g1f3 g8f6 d2d3 a7a6 c1g5 h7h6 e2e3 g7g6'.split(' ');
-    let revision = 1;
-    for (const [i, squares] of openingPrefix.entries()) {
-      const seat = i % 2 ? 'black' : 'white';
-      const reply = await ctx.app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(ctx.tokens[seat]), payload: { actionId: randomUUID(), gameId: ctx.live.gameIds[0], expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) } });
-      assert.equal(reply.statusCode, 200, reply.body);
-      revision = reply.json().game.revision;
-    }
-    assert.equal(revision, 11);
+    assert.equal(await playMoves(ctx, openingPrefix), 11);
     for (const name of ['automatic-triggered', 'automatic-first-answer', 'automatic-opponent-read', 'automatic-answer-locked', 'automatic-resolution', 'automatic-old-decision', 'automatic-answer-retry', 'lookup-between-games', 'next-game-ready', 'next-game-started', 'previous-game-action', 'next-game-retry', 'leave-match', 'lookup-match-over']) {
       await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
     }
   } finally { await ctx.close(); }
 });
 
-test('draw offer, private queue, answers and late-request fixtures match the live API for both Players', async () => {
-  const ctx = await matchedWhiteContext();
+// Play moves that no fixture covers, from White, and return the revision they leave.
+async function playMoves(ctx: Context, plies: string[], revision = 1) {
+  for (const [i, squares] of plies.entries()) {
+    const reply = await ctx.app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(ctx.tokens[i % 2 ? 'black' : 'white']), payload: { actionId: randomUUID(), gameId: ctx.live.gameIds[0], expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) } });
+    assert.equal(reply.statusCode, 200, reply.body);
+    revision = reply.json().game.revision;
+  }
+  return revision;
+}
+async function offerDraw(ctx: Context, revision: number) {
+  const reply = await ctx.app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(ctx.tokens.white), payload: { actionId: randomUUID(), gameId: ctx.live.gameIds[0], expectedRevision: revision, kind: 'offerDraw' } });
+  assert.equal(reply.statusCode, 200, reply.body);
+}
+
+test('draw offer fixtures match the live API before and after the offerer\u2019s move and for each way an offer closes', async () => {
+  const opened = ['draw-offered', 'draw-offer-moved'];
+  for (const names of [
+    ['draw-offer-wrong-seat', 'draw-offered', 'draw-recipient-read', 'draw-offerer-double-refused', 'draw-offer-moved', 'draw-recipient-read-after-move', 'draw-declined', 'draw-declined-offerer-read', 'draw-answer-too-late', 'draw-offered-by-black', 'draw-declined-before-move', 'draw-move-sent-before-decline'],
+    [...opened, 'draw-accepted'],
+    [...opened, 'draw-declined-by-move', 'draw-declined-by-move-offerer-read'],
+    [...opened, 'draw-declined-by-double', 'draw-declined-by-double-offerer-read'],
+    [...opened, 'draw-closed-by-resignation'],
+    ['draw-offered', 'draw-concession'],
+  ]) {
+    const ctx = await matchedWhiteContext();
+    try {
+      for (const name of names) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+    } finally { await ctx.close(); }
+  }
+});
+
+test('resignation fixtures match the live API on the opponent\u2019s turn, too late, and sent from before a move', async () => {
+  for (const names of [['resign-on-opponents-turn', 'resign-too-late'], ['move-accepted', 'resign-sent-before-move']]) {
+    const ctx = await matchedWhiteContext();
+    try {
+      for (const name of names) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+    } finally { await ctx.close(); }
+  }
+});
+
+test('checkmate and automatic-double fixtures close an open draw offer as the live API does', async () => {
+  const mate = await matchedWhiteContext();
   try {
-    for (const name of ['draw-offer-wrong-seat', 'draw-offered', 'draw-queued', 'draw-queue-by-responder', 'draw-recipient-read', 'draw-declined', 'draw-queue-too-late', 'draw-offered-by-black', 'draw-queued-by-black', 'draw-accepted']) {
+    const revision = await playMoves(mate, ['f2f3', 'e7e5']);
+    await offerDraw(mate, revision);
+    await playMoves(mate, ['g2g4'], revision + 1);
+    await check(mate.app, mate.google, mate.tokens, 'draw-closed-by-checkmate', mate.live);
+  } finally { await mate.close(); }
+  const automatic = await matchedWhiteContext();
+  try {
+    await offerDraw(automatic, await playMoves(automatic, openingPrefix));
+    await check(automatic.app, automatic.google, automatic.tokens, 'draw-closed-by-automatic', automatic.live);
+  } finally { await automatic.close(); }
+});
+
+test('target-seven matchmaking, changed-target retries and invalid-target fixtures match the live API', async () => {
+  const ctx = await sevenWaitingContext();
+  try {
+    for (const name of ['join-seven-waiting', 'join-changed-target', 'join-unsupported-target', 'join-missing-target', 'join-seven-retry', 'join-seven-matched']) {
       await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
     }
   } finally { await ctx.close(); }
 });
 
-test('draw concession fixture matches the live API after an open offer and private queue', async () => {
-  const ctx = await matchedWhiteContext();
+test('a one-point match completion fixture matches the live API', async () => {
+  const ctx = await onePointWhiteWaitingContext();
   try {
-    for (const name of ['draw-offered', 'draw-queued', 'draw-concession']) {
+    for (const name of ['join-one-waiting', 'join-one-matched', 'resign-one-point-match-over']) {
       await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
     }
   } finally { await ctx.close(); }

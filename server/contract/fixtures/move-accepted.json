@@ -31,10 +31,10 @@
       "nextDoubler": null,
       "pendingDouble": null,
       "pendingDraw": null,
-      "queuedMove": null,
       "result": null,
       "legalMoves": [],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
       "names": {

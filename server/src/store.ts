@@ -7,7 +7,8 @@ import type { GoogleClaims } from './google.js';
 import { parseName, suggestedName } from './name.js';
 
 export type Color = 'white' | 'black';
-export const matchTarget = 15;
+export const targets = [15, 7, 3, 1] as const;
+export type Target = typeof targets[number];
 export const opposite = (color: Color): Color => color === 'white' ? 'black' : 'white';
 export type GameResult = { winner: Color | null; reason: 'checkmate' | 'stalemate' | 'insufficientMaterial' | 'resignation' | 'doubleDeclined' | 'opponentStopped' | 'bothStopped' | 'agreedDraw'; awardHalfPoints: Record<Color, number> };
 type MatchResult = { winner: Color | null; reason: 'targetReached' | 'concession' };
@@ -15,26 +16,29 @@ export type Answer = 'continue' | 'stop';
 // Both answer slots are stored together; only the requesting seat's slot is ever serialized before resolution.
 export type PendingAutomatic = { decisionId: string; currentStake: number; proposedStake: number; answers: Record<Color, Answer | null> };
 export type AutomaticOutcome = { decisionId: string; currentStake: number; proposedStake: number; choices: Record<Color, Answer>; outcome: 'bothContinued' | 'whiteContinued' | 'blackContinued' | 'bothStopped' };
-export type QueuedMove = { from: string; to: string; promotion?: string };
 export type State = {
   id: string;
   revision: number;
-  state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'awaitingDraw' | 'betweenGames' | 'matchOver';
+  state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'betweenGames' | 'matchOver';
   fen: string | null;
   captures: Record<Color, string[]>;
   stake: number;
   nextDoubler: Color | null;
   pendingDouble: { offerer: Color; responder: Color } | null;
-  // A draw offer is public to both seats; the queued move is private to its offerer and never advances the shared revision.
-  pendingDraw: { offerer: Color; responder: Color } | null;
-  queuedMove: QueuedMove | null;
+  // Play goes on while a draw offer is open. An answer names offerId, not a revision.
+  pendingDraw: { offerId: string; offerer: Color; responder: Color } | null;
   drawOfferUsed: boolean;
+  // Whose own draw offer was declined, until that seat next moves or either seat makes a new offer. Never both.
+  drawDeclined: Record<Color, boolean>;
+  // The revision a declineDraw answer committed: a move sent just before it is not out of date.
+  drawDeclinedAt: number | null;
   result: GameResult | null;
   pendingAutomatic: PendingAutomatic | null;
   automaticOutcome: AutomaticOutcome | null;
   milestones: Milestones;
   match: {
     id: string;
+    target: Target;
     swapped: boolean;
     names: Record<Color, string | null>;
     scoreHalfPoints: Record<Color, number>;
@@ -47,7 +51,7 @@ export const matchColor = (g: State, color: Color): Color => g.match.swapped ? o
 export function freshGame() {
   return {
     id: randomUUID(), fen: new Chess().fen(), captures: { white: [], black: [] }, stake: 1,
-    nextDoubler: null, pendingDouble: null, pendingDraw: null, queuedMove: null, drawOfferUsed: false,
+    nextDoubler: null, pendingDouble: null, pendingDraw: null, drawOfferUsed: false, drawDeclined: { white: false, black: false }, drawDeclinedAt: null,
     result: null, pendingAutomatic: null, automaticOutcome: null, milestones: freshMilestones(),
   };
 }
@@ -65,6 +69,7 @@ export const pieces: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bish
 export type ErrorCode =
   | 'invalidCredential'
   | 'actionIdReused'
+  | 'joinIdReused'
   | 'activeGame'
   | 'staleRevision'
   | 'gameRemoved'
@@ -77,6 +82,12 @@ export type ErrorCode =
 const failure = (error: ErrorCode) => ({ error });
 const parse = (row: MatchRow) => JSON.parse(row.data!) as State;
 
+// Every Open match, joined to its matchmaking row: not removed, not over, and either still within its waiting deadline or paired.
+// Binds one parameter, the current time. Both operator reads use it so their rule cannot drift.
+const openMatch = `matches JOIN matchmaking ON matches.id=matchmaking.matchId
+  WHERE matches.removed=0 AND json_extract(matches.data, '$.state') <> 'matchOver'
+    AND (matchmaking.deadline>? OR (matches.firstWhitePlayer IS NOT NULL AND matches.firstBlackPlayer IS NOT NULL))`;
+
 export class Store {
   private readonly db: DatabaseSync;
   constructor(path: string, private readonly now: () => number = Date.now) {
@@ -84,17 +95,17 @@ export class Store {
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA busy_timeout=5000;');
     const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version !== 0 && version.user_version !== 5) { this.db.close(); throw new Error('Unsupported database version'); }
+    if (version.user_version !== 0 && version.user_version !== 7) { this.db.close(); throw new Error('Unsupported database version'); }
     this.db.exec('PRAGMA journal_mode=WAL;');
     if (version.user_version === 0) this.db.exec(`BEGIN IMMEDIATE;
       CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentMatch TEXT);
       CREATE TABLE matches (id TEXT PRIMARY KEY, firstWhitePlayer TEXT, firstBlackPlayer TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE matchmaking (matchId TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, reason TEXT);
+      CREATE TABLE matchmaking (matchId TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, target INTEGER NOT NULL, reason TEXT);
       CREATE TABLE joins (player TEXT NOT NULL, joinId TEXT NOT NULL, matchId TEXT NOT NULL, PRIMARY KEY(player, joinId));
       CREATE TABLE cancellations (player TEXT NOT NULL, cancelId TEXT NOT NULL, matchId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(player, cancelId));
       CREATE TABLE receipts (player TEXT NOT NULL, actionId TEXT NOT NULL, matchId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(player, actionId));
       CREATE TABLE exchanges (nonce TEXT PRIMARY KEY, subject TEXT NOT NULL, idTokenHash TEXT NOT NULL, response TEXT NOT NULL);
-      PRAGMA user_version=5; COMMIT;`);
+      PRAGMA user_version=7; COMMIT;`);
   }
   private transaction<T>(f: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
@@ -204,7 +215,7 @@ export class Store {
     });
   }
 
-  join(token: string, joinId: string) {
+  join(token: string, joinId: string, target: Target) {
     return this.transaction(() => {
       this.expire();
       const player = this.playerForToken(token);
@@ -215,14 +226,15 @@ export class Store {
       if (receipt) {
         const row = this.getMatch(receipt.matchId)!;
         if (row.removed) return failure(this.removal(row.id));
+        if (parse(row).match.target !== target) return failure('joinIdReused');
         const game = this.matchView(row, player);
         return { seat: game.seat, game };
       }
       const current = player.currentMatch && this.getMatch(player.currentMatch);
       if (current && !current.removed && parse(current).state !== 'matchOver') return failure('activeGame');
       const waiting = this.db.prepare(`SELECT matches.* FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
-        WHERE matches.removed=0 AND matchmaking.deadline>? AND ((matches.firstWhitePlayer IS NULL) <> (matches.firstBlackPlayer IS NULL))
-        ORDER BY matchmaking.created, matches.rowid LIMIT 1`).get(this.now()) as MatchRow | undefined;
+        WHERE matches.removed=0 AND matchmaking.deadline>? AND matchmaking.target=? AND ((matches.firstWhitePlayer IS NULL) <> (matches.firstBlackPlayer IS NULL))
+        ORDER BY matchmaking.created, matches.rowid LIMIT 1`).get(this.now(), target) as MatchRow | undefined;
       let seat: Color, game: State;
       if (waiting) {
         seat = waiting.firstWhitePlayer === null ? 'white' : 'black';
@@ -236,12 +248,12 @@ export class Store {
         names[seat] = player.name;
         game = {
           ...freshGame(), revision: 0, state: 'waiting',
-          match: { id, swapped: false, names, scoreHalfPoints: { white: 0, black: 0 }, ready: null, result: null },
+          match: { id, target, swapped: false, names, scoreHalfPoints: { white: 0, black: 0 }, ready: null, result: null },
         };
         this.db.prepare('INSERT INTO matches (id,firstWhitePlayer,firstBlackPlayer,data,removed) VALUES (?,?,?,?,0)')
           .run(id, seat === 'white' ? player.id : null, seat === 'black' ? player.id : null, JSON.stringify(game));
-        this.db.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator) VALUES (?,?,?,?)')
-          .run(id, this.now(), this.now() + 86400000, seat);
+        this.db.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator,target) VALUES (?,?,?,?,?)')
+          .run(id, this.now(), this.now() + 86400000, seat, target);
       }
       this.db.prepare('INSERT INTO joins (player,joinId,matchId) VALUES (?,?,?)').run(player.id, joinId, game.match.id);
       this.setCurrentMatch(player.id, game.match.id);
@@ -281,7 +293,7 @@ export class Store {
     });
   }
 
-  act(token: string, actionId: string, payload: string, apply: (game: State, seat: Color) => ErrorCode | { private: true } | undefined) {
+  act(token: string, actionId: string, payload: string, apply: (game: State, seat: Color) => ErrorCode | undefined) {
     return this.transaction(() => {
       this.expire();
       const player = this.playerForToken(token);
@@ -301,9 +313,9 @@ export class Store {
       if (row.removed) return failure(this.removal(row.id));
       const g = parse(row);
       const member = this.memberIn(row, player.id)!;
-      const outcome = apply(g, matchColor(g, member));
-      if (typeof outcome === 'string') return failure(outcome);
-      if (!outcome?.private) g.revision++;
+      const error = apply(g, matchColor(g, member));
+      if (error) return failure(error);
+      g.revision++;
       this.db.prepare('UPDATE matches SET data=? WHERE id=?').run(JSON.stringify(g), row.id);
       this.db.prepare('INSERT INTO receipts (player,actionId,matchId,payload,revision) VALUES (?,?,?,?,?)')
         .run(player.id, actionId, row.id, payload, g.revision);
@@ -313,9 +325,7 @@ export class Store {
   }
 
   openMatches() {
-    const rows = this.db.prepare(`SELECT matches.data, matchmaking.created FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
-      WHERE matches.removed=0 AND json_extract(matches.data, '$.state') <> 'matchOver'
-        AND (matchmaking.deadline>? OR (firstWhitePlayer IS NOT NULL AND firstBlackPlayer IS NOT NULL))
+    const rows = this.db.prepare(`SELECT matches.data, matchmaking.created FROM ${openMatch}
       ORDER BY matchmaking.created DESC, matches.rowid DESC`).all(this.now()) as { data: string; created: number }[];
     return rows.map(({ data, created }) => {
       const game = JSON.parse(data) as State;
@@ -330,6 +340,24 @@ export class Store {
         status: game.state !== 'playing' ? game.state : new Chess(game.fen!).turn() === 'w' ? 'whiteToMove' : 'blackToMove',
       };
     });
+  }
+
+  // Operator view: every signed-in Player, newest sign-up first, derived from what is already stored.
+  // A Player's Open match follows the same rule as openMatches(), by sharing openMatch.
+  players() {
+    // Only reaching the Target or concession ends a Match; removal clears its record. The winner is a first-Game colour.
+    const rows = this.db.prepare(`WITH finished AS (SELECT firstWhitePlayer, firstBlackPlayer, json_extract(data, '$.match.result.winner') AS winner
+        FROM matches WHERE removed=0 AND json_extract(data, '$.state')='matchOver')
+      SELECT players.name,
+        (SELECT json_extract(matches.data, '$.state') FROM ${openMatch}
+          AND players.id IN (matches.firstWhitePlayer, matches.firstBlackPlayer)) AS openState,
+        (SELECT count(*) FROM finished WHERE players.id IN (firstWhitePlayer, firstBlackPlayer)) AS matchesFinished,
+        (SELECT count(*) FROM finished WHERE players.id = CASE winner WHEN 'white' THEN firstWhitePlayer WHEN 'black' THEN firstBlackPlayer END) AS matchesWon
+      FROM players ORDER BY players.rowid DESC`).all(this.now()) as { name: string | null; openState: State['state'] | null; matchesFinished: number; matchesWon: number }[];
+    return rows.map(({ name, openState, matchesFinished, matchesWon }) => ({
+      name, matchesFinished, matchesWon,
+      now: openState === null ? null : openState === 'waiting' ? 'waiting' : 'playing',
+    }));
   }
 
   reset(id: string) {
@@ -347,18 +375,16 @@ const seatDecision = (pending: PendingAutomatic | null, seat: Color) => pending 
 function snapshot(g: State, seat: Color) {
   const chess = g.fen ? new Chess(g.fen) : null;
   const ownTurn = chess?.turn() === (seat === 'white' ? 'w' : 'b');
-  const offererMayQueue = g.state === 'awaitingDraw' && g.pendingDraw?.offerer === seat && !g.queuedMove;
-  const legalMoves = chess && ((g.state === 'playing' && ownTurn) || offererMayQueue)
+  const legalMoves = chess && g.state === 'playing' && ownTurn
     ? chess.moves({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: pieces[m.promotion] } : {}) })) : [];
-  const queuedMove = g.pendingDraw?.offerer === seat ? g.queuedMove ?? null : null;
   const bySeat = <T>(values: Record<Color, T>): Record<Color, T> => ({ white: values[matchColor(g, 'white')], black: values[matchColor(g, 'black')] });
-  const { id, scoreHalfPoints, ready, result } = g.match;
+  const { id, target, scoreHalfPoints, ready, result } = g.match;
   return {
     id: g.id, revision: g.revision, seat, state: g.state, fen: g.fen, inCheck: chess ? chess.isCheck() : null,
     captures: g.captures, stake: g.stake, nextDoubler: g.nextDoubler, pendingDouble: g.pendingDouble, result: g.result,
-    legalMoves, pendingDraw: g.pendingDraw ?? null, queuedMove, offerDrawAvailable: g.state === 'playing' && !g.drawOfferUsed && !!ownTurn,
+    legalMoves, pendingDraw: g.pendingDraw, offerDrawAvailable: g.state === 'playing' && !g.pendingDraw && !g.drawOfferUsed && !!ownTurn, drawDeclined: g.drawDeclined[seat],
     pendingAutomatic: seatDecision(g.pendingAutomatic, seat), automaticOutcome: g.automaticOutcome,
     names: bySeat(g.match.names),
-    match: { id, target: matchTarget, scoreHalfPoints: bySeat(scoreHalfPoints), ready: ready && bySeat(ready), result: result && { ...result, winner: result.winner && matchColor(g, result.winner) } },
+    match: { id, target, scoreHalfPoints: bySeat(scoreHalfPoints), ready: ready && bySeat(ready), result: result && { ...result, winner: result.winner && matchColor(g, result.winner) } },
   };
 }

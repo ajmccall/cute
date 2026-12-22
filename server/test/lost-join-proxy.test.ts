@@ -51,11 +51,12 @@ test('proxy drops a committed Player join response and forwards the identical re
   assert.equal(session.status, 200);
   const token = session.json.playerToken;
   assert.equal((await send('PUT', '/v1/me/name', token, { name: 'Ada' })).status, 200);
-  const body = { joinId: randomUUID() };
+  const body = { joinId: randomUUID(), target: 7 };
   await assert.rejects(send('POST', '/v1/me/joins', token, body, Buffer.alloc(0)), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
   await assert.rejects(send('POST', '/v1/me/joins', token, body), { code: 'ECONNRESET' });
-  const retry = await send('POST', '/v1/me/joins', token, { joinId: body.joinId });
+  const retry = await send('POST', '/v1/me/joins', token, body);
   assert.equal(retry.status, 200);
+  assert.equal(retry.json.game.match.target, 7);
   await assert.rejects(proxy.verify(), /no successful app read/i);
   assert.equal((await send('GET', '/v1/me/game', token)).status, 200);
   await proxy.verify();
@@ -63,10 +64,11 @@ test('proxy drops a committed Player join response and forwards the identical re
   const peerNonce = randomUUID(), peerToken = google.sign(peerNonce, { sub: 'proxy-peer', given_name: 'Grace' });
   const peerSession = await send('POST', '/v1/sessions', undefined, { idToken: peerToken, nonce: peerNonce });
   await send('PUT', '/v1/me/name', peerSession.json.playerToken, { name: 'Grace' });
-  const peer = await send('POST', '/v1/me/joins', peerSession.json.playerToken, { joinId: randomUUID() });
+  const peer = await send('POST', '/v1/me/joins', peerSession.json.playerToken, { joinId: randomUUID(), target: 7 });
   assert.equal(peer.status, 200);
   assert.equal(peer.json.game.id, retry.json.game.id);
   assert.equal(peer.json.game.state, 'playing');
+  assert.equal(peer.json.game.match.target, 7);
   assert.notEqual(peer.json.seat, retry.json.seat);
  } finally {
   if (proxy) {

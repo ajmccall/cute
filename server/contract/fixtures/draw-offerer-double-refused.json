@@ -1,0 +1,18 @@
+{
+  "description": "The offerer cannot double while its own offer is open.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000403",
+      "expectedRevision": 2,
+      "kind": "offerDouble"
+    }
+  },
+  "status": 422,
+  "response": {
+    "error": "actionNotAllowed"
+  }
+}

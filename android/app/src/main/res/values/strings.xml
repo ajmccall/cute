@@ -17,7 +17,6 @@
     <string name="online_invalid_name">Enter a name that follows the rules.</string>
     <string name="online_service_unreachable">Couldn’t reach the online game service.</string>
     <string name="online_sign_in_unreadable">Couldn’t open your saved sign-in.</string>
-    <string name="online_waiting_identity">You are %1$s · %2$s</string>
     <string name="online_opponent_identity">%1$s is %2$s</string>
     <!-- This phone's player on the bottom strip of the online board, and as it is announced. -->
     <string name="online_you">You</string>
@@ -25,14 +24,18 @@
     <string name="home_title">Chess Up to 11</string>
     <string name="home_modes">Choose how to play</string>
     <string name="online_match_title">Match to %1$d</string>
+    <!-- The title read with the target's point units: “Match to 15 points”. -->
+    <string name="online_match_title_spoken">Match to %1$s</string>
+    <!-- The target choice before Play (online-game, Interface text: targetChoice). -->
+    <string name="online_target_choice">First to</string>
     <!-- A strip's name read with its match total: “You, Black, 9 points”. -->
     <string name="online_strip_spoken">%1$s, %2$s</string>
     <string name="online_next_game">Next game</string>
     <string name="online_ready">%1$s ready</string>
     <string name="online_not_ready">%1$s not ready</string>
-    <string name="online_readiness_separator">" · "</string>
+    <string name="online_caption_separator">" · "</string>
     <string name="online_waiting_ready">Waiting for your opponent</string>
-    <string name="online_join_another_match">Join another match</string>
+    <string name="online_play_again">Play again</string>
     <string name="online_match_win">You won the match</string>
     <string name="online_match_loss">You lost the match</string>
     <string name="online_match_draw">Match drawn</string>
@@ -117,17 +120,21 @@
     <string name="online_accept_draw">Accept draw</string>
     <string name="online_decline_draw">Decline draw</string>
     <string name="online_play_on">Play on</string>
-    <string name="online_queue_move">Queue move</string>
-    <string name="online_confirm_queue_move">Queue %1$s?</string>
-    <string name="online_confirm_queue_move_consequence">It will play if your opponent declines the draw. You can’t change it after queuing.</string>
-    <string name="online_queued_move">Move queued: %1$s.</string>
     <string name="online_draw_declined">Draw declined.</string>
-    <string name="online_queue_move_too_late">Draw declined. Your move wasn’t played.</string>
-    <!-- A move by its from and to squares: "g1 to f3". -->
-    <string name="move_to">%1$s to %2$s</string>
-    <!-- A promotion by its squares and the piece chosen: "a7 to a8, Knight". -->
-    <string name="move_to_promotion">%1$s to %2$s, %3$s</string>
     <string name="online_you_offered_draw">You offered a draw</string>
+    <!-- The line under a draw message: for the recipient on the opponent's turn and on yours,
+         for the offerer before and after they move, and after a decline. -->
+    <string name="online_draw_answer_or_wait">Answer now, or wait for your move.</string>
+    <string name="online_draw_or_play_on">Or play on: a move or a double declines it.</string>
+    <string name="online_draw_stands">It stands until %1$s answers or moves.</string>
+    <string name="online_draw_move_declines">If %1$s moves instead, that declines it.</string>
+    <string name="online_draw_offer_again">You can offer again on your next turn.</string>
+    <!-- Under promotion's headline while the opponent's draw offer is open. -->
+    <string name="online_draw_promotion_declines">Choosing a piece declines the draw.</string>
+    <!-- Offer draw, paused, on the offerer's phone while their offer is open. -->
+    <string name="online_draw_open">Draw offered</string>
+    <!-- Ends the announcement of a draw offer, after its two answers; screen readers only. -->
+    <string name="online_draw_also_declines">A move or a double also declines it.</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
 
@@ -178,10 +185,11 @@
     <string name="read_failure">Couldn’t open the saved game.</string>
     <string name="write_failure">Change not saved.</string>
     <string name="retry">Retry</string>
-    <string name="online_join_game">Join match</string>
+    <string name="online_play_match">Play</string>
     <string name="online_join_checking">Checking join…</string>
     <string name="online_game_removed">This match is no longer available.</string>
     <string name="online_waiting">Waiting for an opponent</string>
+    <string name="online_waiting_explanation">We’ll keep looking for up to 24 hours, even if you leave.</string>
 
     <string name="promotion">Promote pawn</string>
     <string name="queen">Queen</string>
@@ -216,6 +224,8 @@
     <string name="game_over">Game over</string>
     <string name="win_points">%1$s wins %2$s</string>
     <string name="draw_each">Draw: %1$s each</string>
+    <!-- Accept draw's consequence as the offer's announcement reads it; screen readers only. -->
+    <string name="online_each">%1$s each</string>
     <!-- A game finished in a save from before the cube, which has no point award. -->
     <string name="win_plain">%1$s wins</string>
     <string name="draw_plain">Draw</string>
@@ -261,7 +271,6 @@
     <string name="confirm_replace_consequence">This match ends without a winner, and the score of White %1$s, Black %2$s is cleared.</string>
     <string name="start_new_match">Start new match</string>
     <string name="keep_playing">Keep playing</string>
-    <string name="cancel">Cancel</string>
     <string name="more">More</string>
     <string name="done">Done</string>
     <!-- More (local-game, Interface text): its sections in this order, and their rows. -->

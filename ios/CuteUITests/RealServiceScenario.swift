@@ -15,10 +15,11 @@ struct ServicePlayer {
                 let reason: String
             }
             let id: String
+            let target: Int
             let scoreHalfPoints: [String: Int]
             let result: Result?
         }
-        struct Draw: Decodable, Equatable { let offerer: String; let responder: String }
+        struct Draw: Decodable, Equatable { let offerId: String; let offerer: String; let responder: String }
         struct PendingAutomatic: Decodable, Equatable {
             let decisionId: String
             let currentStake: Int
@@ -38,7 +39,7 @@ struct ServicePlayer {
         let stake: Int
         let offerDrawAvailable: Bool
         let pendingDraw: Draw?
-        let queuedMove: [String: String]?
+        let drawDeclined: Bool
         let pendingAutomatic: PendingAutomatic?
         let result: Result?
         let match: Match
@@ -46,8 +47,8 @@ struct ServicePlayer {
     private struct Envelope: Decodable { let game: Game }
     let endpoint: URL
 
-    func join(_ player: ServicePlayer) async throws -> Game {
-        try await request("v1/me/joins", as: player, body: ["joinId": UUID().uuidString])
+    func join(_ player: ServicePlayer, target: Int = 15) async throws -> Game {
+        try await request("v1/me/joins", as: player, body: ["joinId": UUID().uuidString, "target": target])
     }
 
     func current(_ player: ServicePlayer) async throws -> Game {
@@ -61,6 +62,8 @@ struct ServicePlayer {
         body["actionId"] = UUID().uuidString
         body["gameId"] = game.id
         body["expectedRevision"] = game.revision
+        // An answer names the offer it answers.
+        if ["acceptDraw", "declineDraw"].contains(kind), body["offerId"] == nil { body["offerId"] = game.pendingDraw?.offerId }
         return try await request("v1/me/game/actions", as: player, body: body)
     }
 
@@ -98,6 +101,7 @@ struct ServicePlayer {
         if app.state != .notRunning { app.terminate() }
         app.launchArguments = largest ? StackedLayoutUITests.largestText : []
         app.launchEnvironment = ["CUTE_UITEST_GAME_FILE": "\(name)-\(scenario)-\(player.name).json",
+                                 "CUTE_UITEST_ANNOUNCEMENTS_FILE": board.announcementsFile,
                                  "CUTE_UITEST_ONLINE_ACCOUNT": "\(name)-\(scenario)-\(player.name)",
                                  "CUTE_UITEST_ONLINE_ENDPOINT": endpoint,
                                  "CUTE_UITEST_SERVICE_PLAYER_TOKEN": player.token,
@@ -125,6 +129,14 @@ struct ServicePlayer {
         let predicate = NSPredicate(format: "label CONTAINS %@", text)
         let found = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: status)],
                                    timeout: timeout) == .completed
+        XCTAssertTrue(found, "Expected the band to say \"\(text)\"; it says \"\(status.exists ? status.label : "nothing")\"",
+                      file: file, line: line)
+    }
+
+    /// Waits until the band above says exactly this.
+    func waitStatus(_ text: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
+        let found = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text),
+                                                                   object: status)], timeout: timeout) == .completed
         XCTAssertTrue(found, "Expected the band to say \"\(text)\"; it says \"\(status.exists ? status.label : "nothing")\"",
                       file: file, line: line)
     }

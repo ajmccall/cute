@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -74,8 +75,6 @@ import md.alasdair.cute.ui.theme.CuteTheme
 /** What the online board's controls do; the screen decides when each is live. */
 class OnlineActions(
     val onMove: (Move) -> Unit = {},
-    /** Queues the draw offerer's move, once the confirmation over the board has asked first. */
-    val onQueueMove: (Move) -> Unit = {},
     val onOfferDraw: () -> Unit = {},
     val onOfferDouble: () -> Unit = {},
     val onAnswerDouble: (take: Boolean) -> Unit = {},
@@ -85,7 +84,8 @@ class OnlineActions(
     /** Resigns, once the confirmation over the board has asked first. */
     val onResign: () -> Unit = {},
     val onRetry: () -> Unit = {},
-    val onJoinAnother: () -> Unit = {},
+    /** Play again at match over, or a fresh start from a gone match: returns to Online play. */
+    val onPlayAgain: () -> Unit = {},
     val onNextGame: () -> Unit = {},
     /** Leaves the match, once the confirmation over the board has asked first. */
     val onLeaveMatch: () -> Unit = {},
@@ -93,15 +93,14 @@ class OnlineActions(
 )
 
 /** Which confirmation is open over the board. */
-private enum class OnlineConfirmation { Resign, LeaveMatch, QueueMove }
+private enum class OnlineConfirmation { Resign, LeaveMatch }
 
 /**
  * The online board (design: GameScreen, online; online-game, Screens and surfaces) from this
  * phone's point of view: the shared game screen with your strip at the bottom, and the band
  * below with the actions row, Offer draw, Resign and More, over the answer row, where
  * everything that comes to you appears. The cube is the doubling control. A move is only an
- * intent: the board shows the confirmed position until the service confirms it, and the draw
- * offerer's queued move is asked about first and never shown on the board. Resign and Leave
+ * intent: the board shows the confirmed position until the service confirms it. Resign and Leave
  * match ask first over the board; More opens as a sheet, with Leave match while the match
  * isn't over. The screen has its own tap safeguard (local-game#C32).
  */
@@ -120,45 +119,44 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val seat = state.seat ?: return
     val position = game.position ?: return
     val current = state.connection == Connection.Current
-    var selection by remember(game.id, game.revision, current) { mutableStateOf<Square?>(null) }
-    var promotion by remember(game.id, game.revision, current) {
-        mutableStateOf<List<Move>>(emptyList())
-    }
+    // What is being chosen lasts while the position and what waits on it do, so a declined draw
+    // offer, which changes neither, leaves it (online-game#C55).
+    val choosing = listOf(game.id, position, game.state, current)
+    var selection by remember(choosing) { mutableStateOf<Square?>(null) }
+    var promotion by remember(choosing) { mutableStateOf<List<Move>>(emptyList()) }
     val promoting = promotion.firstOrNull()
     var confirming by rememberSaveable { mutableStateOf<OnlineConfirmation?>(null) }
-    // The move the Queue move confirmation asks about.
-    var queueing by remember(game.id, game.revision, current) { mutableStateOf<Move?>(null) }
     val more = rememberMore()
     val unconfirmed = OnlineBoardView.of(state, promoting?.from) ?: return
     // A confirmation stays open only while its action could act on it.
     val canConfirm = when (confirming) {
         OnlineConfirmation.Resign -> unconfirmed.resignLive
         OnlineConfirmation.LeaveMatch -> current && game.canLeaveMatch
-        OnlineConfirmation.QueueMove -> queueing != null && unconfirmed.queuing
         null -> false
     }
-    val closeConfirmation = {
-        confirming = null
-        queueing = null
-    }
+    val closeConfirmation = { confirming = null }
     LaunchedEffect(canConfirm) { if (!canConfirm) closeConfirmation() }
     // Back cancels the promotion choice, as Cancel does, and closes the confirmation, as its
     // way back does, before it leaves the board.
     BackHandler(enabled = promoting != null) { promotion = emptyList() }
     BackHandler(enabled = confirming != null) { closeConfirmation() }
     val confirmOpen = confirming != null && canConfirm
-    // A chosen move is played, or on the draw offerer's board asked about before it is queued.
-    val choose = { move: Move ->
-        if (unconfirmed.queuing) {
-            queueing = move
-            confirming = OnlineConfirmation.QueueMove
-        } else {
-            actions.onMove(move)
-        }
-    }
     val view = if (confirmOpen) unconfirmed.whileConfirming() else unconfirmed
-    val above = onlineAboveText(view.above, seat)
-    val prompt = decisionAnswers(view.answers, actions)?.let { promptText(above, it) }
+    // An open draw offer is announced in full once, then only the turn and any check (C58).
+    val turnBesideOffer = view.above.withoutOffer()?.let { onlineAboveText(it, seat).spoken }
+    val offerAnnounced =
+        announcedBefore(game.pendingDraw?.offerId, view.above, says = turnBesideOffer != null)
+    val above = onlineAboveText(view.above, seat, offerAnnounced)
+    val offered = view.above.headline is OnlineHeadline.DrawOffered
+    val prompt = turnBesideOffer.takeIf { offerAnnounced }
+        ?: decisionAnswers(view.answers.takeIf { it !is OnlineAnswers.Draw || offered }, actions)
+            ?.let {
+                if (offered) {
+                    drawOfferedText("${above.headline.spoken} $turnBesideOffer", it)
+                } else {
+                    promptText(above.spoken, it)
+                }
+            }
     val targets = remember { CubeTargets() }
     val controls = cubeControls(
         view.cube,
@@ -192,7 +190,8 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         above = GameBandAbove(
             above,
             prompt,
-            promptOf = view.above,
+            // A draw offer leaves focus on the board, as play goes on.
+            promptOf = view.above.takeIf { turnBesideOffer == null },
             templates = onlineAboveTemplates(seat, game.names)
         ),
         below = GameBandBelow(
@@ -243,7 +242,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                         if (chosen.any { it.promotion != null }) {
                             promotion = chosen.filter { it.promotion != null }
                         } else {
-                            choose(chosen.first())
+                            actions.onMove(chosen.first())
                         }
                     } else {
                         selection = square.takeIf { from ->
@@ -264,28 +263,22 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 PromotionChoice(promoting.to, seat, seat) { type ->
                     val move = promotion.firstOrNull { it.promotion == type }
                     promotion = emptyList()
-                    move?.let(choose)
+                    move?.let(actions.onMove)
                 }
             }
         },
         confirmation = if (confirmOpen) {
             { panelModifier ->
-                val kind = confirming
-                val move = queueing
+                val resigning = confirming == OnlineConfirmation.Resign
                 ConfirmPanel(
-                    when (kind) {
-                        OnlineConfirmation.Resign ->
-                            resignConfirmText(seat, game.stake, game.awardEndsMatch(seat.opponent))
-                        OnlineConfirmation.QueueMove -> queueMoveText(checkNotNull(move))
-                        else -> leaveMatchText()
+                    if (resigning) {
+                        resignConfirmText(seat, game.stake, game.awardEndsMatch(seat.opponent))
+                    } else {
+                        leaveMatchText()
                     },
                     onConfirm = {
                         closeConfirmation()
-                        when (kind) {
-                            OnlineConfirmation.Resign -> actions.onResign()
-                            OnlineConfirmation.QueueMove -> move?.let(actions.onQueueMove)
-                            else -> actions.onLeaveMatch()
-                        }
+                        if (resigning) actions.onResign() else actions.onLeaveMatch()
                     },
                     onCancel = closeConfirmation,
                     panelModifier
@@ -308,15 +301,17 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     }
 }
 
-/** The Queue move confirmation (`confirmQueueMove`) for the offerer's [move]. */
+/**
+ * Whether the open draw offer [offerId] was announced by a band before [above] since the board
+ * opened, given whether this one [says] it.
+ */
 @Composable
-private fun queueMoveText(move: Move) = ConfirmText(
-    stringResource(R.string.online_queue_move),
-    stringResource(R.string.online_confirm_queue_move, moveText(move)),
-    stringResource(R.string.online_confirm_queue_move_consequence),
-    stringResource(R.string.online_queue_move),
-    wayBack = stringResource(R.string.cancel)
-)
+private fun announcedBefore(offerId: String?, above: OnlineAbove, says: Boolean): Boolean {
+    var said by remember(offerId) { mutableStateOf(false) }
+    val before = remember(offerId, above) { said }
+    SideEffect { if (says) said = true }
+    return before
+}
 
 /** The Leave match confirmation (`confirmLeaveMatch`). */
 @Composable
@@ -387,7 +382,7 @@ private fun OnlineBandBelowTemplate() = OnlineBandBelowLayout(
             false,
             listOf(
                 { modifier ->
-                    ActionButton(stringResource(R.string.online_offer_draw), {}, modifier)
+                    ActionButton(stringResource(R.string.online_draw_open), {}, modifier)
                 },
                 { modifier -> ActionButton(stringResource(R.string.resign), {}, modifier) },
                 { modifier -> MoreButton(null, modifier) }
@@ -435,15 +430,19 @@ private fun OnlineBandBelowLayout(
     }
 }
 
-/** The online game actions, in their order (online-game, Interface text: offerDraw). */
+/**
+ * The longest each online game action reads, in their order (online-game, Interface text:
+ * offerDraw), so the layout is the same whether or not a draw offer is open.
+ */
 @Composable
 private fun onlineActionLabels() =
-    listOf(R.string.online_offer_draw, R.string.resign, R.string.more).map { stringResource(it) }
+    listOf(R.string.online_draw_open, R.string.resign, R.string.more).map { stringResource(it) }
 
 /**
- * The actions row (online-game#C36): Offer draw, live only as online-game#C51 allows, Resign,
- * live only on your turn while nothing waits, each otherwise paused in place, and More, always
- * live; as [columns] of full-width buttons at the largest text sizes. Offer draw sends at once.
+ * The actions row (online-game#C36): Offer draw, live only as online-game#C51 allows and reading
+ * Draw offered while your offer is open, Resign, live on either player's turn while nothing
+ * waits, each otherwise paused in place, and More, always live; as [columns] of full-width
+ * buttons at the largest text sizes. Offer draw sends at once.
  * Each becomes a new control whenever it changes, so a touch already on it can't act on it
  * (local-game#C32).
  */
@@ -463,7 +462,13 @@ private fun ActionsRow(
             { buttonModifier ->
                 key(view.offerDrawLive) {
                     ActionButton(
-                        stringResource(R.string.online_offer_draw),
+                        stringResource(
+                            if (view.drawOfferOpen) {
+                                R.string.online_draw_open
+                            } else {
+                                R.string.online_offer_draw
+                            }
+                        ),
                         onOfferDraw,
                         buttonModifier,
                         enabled = view.offerDrawLive,
@@ -521,8 +526,8 @@ private fun AnswerRow(
 /**
  * The buttons for [answers]: Take and Decline, Continue and Stop, Accept draw and Decline draw,
  * each with its consequence;
- * Retry; Cancel during promotion; Next game and Leave match between games; or Join another
- * match and Home at match over.
+ * Retry; Cancel during promotion; Next game and Leave match between games; or Play again and
+ * Home at match over.
  */
 @Composable
 private fun onlineAnswerButtons(
@@ -558,8 +563,8 @@ private fun onlineAnswerButtons(
     OnlineAnswers.NextSteps -> listOf(
         { modifier ->
             NextStepButton(
-                stringResource(R.string.online_join_another_match),
-                actions.onJoinAnother,
+                stringResource(R.string.online_play_again),
+                actions.onPlayAgain,
                 modifier,
                 live
             )

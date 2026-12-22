@@ -7,14 +7,11 @@ import Testing
 @MainActor @Suite struct OnlineReplyTests {
     @Test(arguments: [
         ("waiting", OnlineSnapshot.State.waiting), ("playing", .playing),
-        ("awaitingDouble", .awaitingDouble), ("awaitingDraw", .awaitingDraw),
+        ("awaitingDouble", .awaitingDouble), ("awaitingAutomatic", .awaitingAutomatic),
         ("betweenGames", .betweenGames), ("matchOver", .matchOver),
     ])
     func translatesEachState(name: String, state: OnlineSnapshot.State) throws {
-        let changes = state == .awaitingDraw && name == "awaitingDraw"
-            ? ["state": json(name), "pendingDraw": #"{"offerer": "white", "responder": "black"}"#]
-            : ["state": json(name)]
-        #expect(try reply(changes).game.state == state)
+        #expect(try reply(["state": json(name)]).game.state == state)
     }
 
     @Test(arguments: [("white", PieceColor.white), ("black", .black)])
@@ -108,6 +105,19 @@ import Testing
     @Test func holdsTheStakeCap() throws {
         #expect(try reply(["stake": "32"]).game.isAtMaximumStake == false)
         #expect(try reply(["stake": "64"]).game.isAtMaximumStake == true)
+    }
+
+    @Test(arguments: [15, 7, 3, 1])
+    func translatesEachSupportedMatchTarget(target: Int) throws {
+        let match = #"{"id":"match-1","target":\#(target),"scoreHalfPoints":{"white":0,"black":0},"ready":null,"result":null}"#
+        let translated = try reply(["match": match])
+        #expect(translated.game.match.target == target)
+    }
+
+    @Test(arguments: [0, 2, 4, 5, 8, 11, 16, 30])
+    func rejectsAnUnsupportedMatchTarget(target: Int) {
+        let match = #"{"id":"match-1","target":\#(target),"scoreHalfPoints":{"white":0,"black":0},"ready":null,"result":null}"#
+        #expect(throws: OnlineServiceError.self) { try reply(["match": match]) }
     }
 
     @Test(arguments: [
@@ -218,7 +228,7 @@ private func gameJSON(seat: String = "white", _ changes: [String: String] = [:])
         "id": json("game-1"), "revision": "3", "seat": json(seat), "state": json("playing"),
         "fen": json("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"), "inCheck": "false",
         "captures": #"{"white": [], "black": []}"#, "stake": "1", "nextDoubler": "null", "pendingDouble": "null",
-        "pendingDraw": "null", "queuedMove": "null", "offerDrawAvailable": "false",
+        "pendingDraw": "null", "offerDrawAvailable": "false", "drawDeclined": "false",
         "result": "null", "legalMoves": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
         "names": #"{"white": "Ada", "black": "Grace"}"#,
     ]

@@ -18,12 +18,6 @@ enum OnlineBoardText {
     /// The tag on your strip while disconnected.
     static var pausedTag: String { String(localized: "Paused") }
 
-    /// The waiting Seat's captured name and colour.
-    static func waitingIdentity(side: PieceColor, name: String) -> String {
-        let side = BoardText.side(side)
-        return String(localized: "You are \(side) · \(name)")
-    }
-
     /// The opponent's captured name and colour, on their strip above the board.
     static func opponentIdentity(name: String, side: PieceColor) -> String {
         let side = BoardText.side(side)
@@ -133,7 +127,8 @@ enum OnlineBoardText {
 
     // MARK: Next steps and More
 
-    static var joinAnother: String { String(localized: "Join another match") }
+    static var play: String { String(localized: "Play") }
+    static var playAgain: String { String(localized: "Play again") }
     static var home: String { String(localized: "Home") }
     static var nextGame: String { String(localized: "Next game") }
     static var leaveMatch: String { String(localized: "Leave match") }
@@ -145,9 +140,21 @@ enum OnlineBoardText {
 
     // MARK: Match
 
-    /// The board's title: "Match to {target}".
+    /// The target choice's group label and option labels with point units, in the schema's order (online-game#C59).
+    static var firstTo: String { String(localized: "First to") }
+    static func targetOption(_ target: OnlineTarget) -> String {
+        BoardText.points(target.rawValue)
+    }
+
+    /// The board's title while waiting and on the board: "Match to {target}".
     static func matchTitle(target: Int) -> String {
         String(localized: "Match to \(target)")
+    }
+
+    /// The title as screen readers announce it, with point units: "Match to {target} points" (online-game#C42, C63).
+    static func matchTitleSpoken(target: Int) -> String {
+        let points = BoardText.points(target)
+        return String(localized: "Match to \(points)")
     }
 
     /// The match result's headline at match over: by reaching the target, or by concession (online-game#C48).
@@ -164,6 +171,11 @@ enum OnlineBoardText {
     /// The waiting screen's headline, and Resume's status while a seat waits.
     static var waitingForAnOpponent: String { String(localized: "Waiting for an opponent") }
 
+    /// The waiting screen's explanation of how long the search continues.
+    static var waitingExplanation: String {
+        String(localized: "We’ll keep looking for up to 24 hours, even if you leave.")
+    }
+
     /// The headline between games once your Next game is confirmed.
     static var waitingForOpponent: String { String(localized: "Waiting for your opponent") }
 
@@ -179,9 +191,11 @@ enum OnlineBoardText {
         String(localized: "You will lose the match. No points are awarded for an unfinished game.")
     }
 
-    // MARK: Draw offer and private queue
+    // MARK: Draw offer
 
     static var offerDrawAction: String { String(localized: "Offer draw") }
+    /// Offer draw's label, paused, on the offerer's phone while their offer is open.
+    static var drawOfferOpen: String { String(localized: "Draw offered") }
     static var acceptDrawAction: String { String(localized: "Accept draw") }
     static var declineDrawAction: String { String(localized: "Decline draw") }
 
@@ -191,45 +205,38 @@ enum OnlineBoardText {
         return String(localized: "\(side) offered a draw.")
     }
 
-    /// The offerer's caption while their offer waits, until they queue a move.
+    /// The recipient's line under the offer, on the opponent's turn and on their own.
+    static var drawOfferedHintTheirTurn: String { String(localized: "Answer now, or wait for your move.") }
+    static var drawOfferedHintYourTurn: String { String(localized: "Or play on: a move or a double declines it.") }
+    /// The end of a new offer's announcement.
+    static var playingOnDeclines: String { String(localized: "A move or a double also declines it.") }
+    /// Under the promotion headline while the opponent's offer is open.
+    static var promotionDeclinesDraw: String { String(localized: "Choosing a piece declines the draw.") }
+
+    /// The offerer's caption while their offer is open, before and after they move.
     static var youOfferedDraw: String { String(localized: "You offered a draw") }
+    /// The offerer's line under it before they move, and after.
+    static func youOfferedDrawHint(responder: PieceColor) -> String {
+        let side = BoardText.side(responder)
+        return String(localized: "It stands until \(side) answers or moves.")
+    }
+    static func youOfferedDrawHintMoved(responder: PieceColor) -> String {
+        let side = BoardText.side(responder)
+        return String(localized: "If \(side) moves instead, that declines it.")
+    }
+
+    /// Accept draw's consequence as a new offer's announcement reads it: "2 points each", "half a point each".
+    static func halfEach(stake: Int) -> String {
+        let half = BoardText.halfOf(stake, spoken: true)
+        return String(localized: "\(half) each")
+    }
     /// Decline draw's consequence.
     static var playOn: String { String(localized: "Play on") }
-    static var queueMoveCancel: String { String(localized: "Cancel") }
 
-    /// The Queue move confirmation's question, naming the move.
-    static func queueQuestion(_ move: Move) -> String {
-        let description = moveDescription(move)
-        return String(localized: "Queue \(description)?")
-    }
-
-    /// The offerer's own turn after the recipient declined with no queued move.
+    /// The offerer's caption once their offer is declined, until they next move, and the line under it until they can
+    /// offer again.
     static var drawDeclined: String { String(localized: "Draw declined.") }
-
-    /// A late queue request rejected after the recipient declined while the offerer can still move.
-    static var queueMoveTooLate: String { String(localized: "Draw declined. Your move wasn’t played.") }
-
-    static var queueMoveAction: String { String(localized: "Queue move") }
-    static var queueConfirmationEffect: String {
-        String(localized: "It will play if your opponent declines the draw. You can’t change it after queuing.")
-    }
-
-    /// A move by its from/to squares and, when a pawn promotes, the chosen piece.
-    static func moveDescription(_ move: Move) -> String {
-        let from = move.from.coordinate
-        let to = move.to.coordinate
-        if let promotion = move.promotion {
-            let piece = BoardText.promotionChoice(promotion)
-            return String(localized: "\(from) to \(to), \(piece)")
-        }
-        return String(localized: "\(from) to \(to)")
-    }
-
-    /// The offerer's confirmed private queued move, never shown to the recipient.
-    static func queuedMove(_ move: Move) -> String {
-        let description = moveDescription(move)
-        return String(localized: "Move queued: \(description).")
-    }
+    static var drawDeclinedHint: String { String(localized: "You can offer again on your next turn.") }
 
     // MARK: Connection
 
