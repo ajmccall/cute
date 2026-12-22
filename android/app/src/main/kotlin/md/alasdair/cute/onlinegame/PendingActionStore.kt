@@ -57,7 +57,9 @@ class SecurePendingActionStore(file: File, alias: String) :
                 json.getString("kind"),
                 if (json.isNull("decisionId")) null else json.getString("decisionId"),
                 if (json.isNull("answer")) null else json.getString("answer"),
-                json.getString("gameId")
+                json.getString("gameId"),
+                // Absent from a record saved before draw answers named their offer.
+                if (json.isNull("offerId")) null else json.getString("offerId")
             )
         )
     }
@@ -75,6 +77,7 @@ class SecurePendingActionStore(file: File, alias: String) :
             .put("promotion", action.promotion ?: JSONObject.NULL)
             .put("decisionId", action.decisionId ?: JSONObject.NULL)
             .put("answer", action.answer ?: JSONObject.NULL)
+            .put("offerId", action.offerId ?: JSONObject.NULL)
     }
 
     override fun validate(value: SavedPendingAction) {
@@ -92,12 +95,11 @@ class SecurePendingActionStore(file: File, alias: String) :
                 "nextGame",
                 "leaveMatch",
                 "offerDraw",
-                "queueMove",
                 "acceptDraw",
                 "declineDraw"
             )
         )
-        if (action.kind == "move" || action.kind == "queueMove") {
+        if (action.kind == "move") {
             require(Regex("[a-h][1-8]").matches(action.from))
             require(Regex("[a-h][1-8]").matches(action.to))
             action.promotion?.let {
@@ -107,6 +109,9 @@ class SecurePendingActionStore(file: File, alias: String) :
         if (action.kind == "answerAutomatic") {
             require(!action.decisionId.isNullOrBlank())
             require(action.answer in setOf("continue", "stop"))
+        }
+        if (action.kind == "acceptDraw" || action.kind == "declineDraw") {
+            require(!action.offerId.isNullOrBlank())
         }
     }
 }

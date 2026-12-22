@@ -60,7 +60,7 @@ internal fun drawAnswers(stake: Int, onAccept: () -> Unit, onDecline: () -> Unit
         Answer(
             stringResource(R.string.online_accept_draw),
             stringResource(R.string.draw_each, each.shown),
-            lowerFirst(stringResource(R.string.draw_each, each.spoken)),
+            stringResource(R.string.online_each, each.spoken),
             onAccept
         ),
         Answer(stringResource(R.string.online_decline_draw), play, lowerFirst(play), onDecline)
@@ -97,15 +97,15 @@ internal fun automaticAnswers(
 }
 
 /**
- * The prompt a doubling decision announces once as it arrives (`prompt`): the [band] above,
+ * The prompt a decision announces once as it arrives (`prompt`): the [band] above as spoken,
  * then each of the two [answers] with its consequence.
  */
 @Composable
-internal fun promptText(band: BandAboveText, answers: List<Answer>): String {
+internal fun promptText(band: String, answers: List<Answer>): String {
     val (first, second) = answers
     return stringResource(
         R.string.prompt,
-        band.spoken.removeSuffix("."),
+        band.removeSuffix("."),
         first.label,
         first.inPrompt,
         second.label,
