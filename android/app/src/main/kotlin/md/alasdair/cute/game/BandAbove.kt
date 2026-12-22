@@ -13,13 +13,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -29,6 +33,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import md.alasdair.cute.ui.components.CapsLabel
+import md.alasdair.cute.ui.components.QuietWords
 import md.alasdair.cute.ui.components.focusInPlace
 import md.alasdair.cute.ui.theme.CuteTheme
 
@@ -67,22 +72,31 @@ internal class BandAboveText(
  * shown, and the [prompt], or else the band, as spoken, announced as it changes. When a prompt
  * arrives, focus moves to it where it is, so the screen never scrolls by itself
  * (local-game#C35, C36); [promptOf] is what the prompt is about, and a new one moves focus again,
- * or null for one that leaves focus where it is, because play goes on beside it.
+ * or null for one that leaves focus where it is, because play goes on beside it. While [quiet],
+ * its words have changed only by what the screen announces itself, so they are read, not announced.
  */
 @Composable
-internal fun Modifier.bandHeading(text: BandAboveText, prompt: String?, promptOf: Any?): Modifier {
+internal fun Modifier.bandHeading(
+    text: BandAboveText,
+    prompt: String?,
+    promptOf: Any?,
+    quiet: Boolean
+): Modifier {
     val focus = remember { FocusRequester() }
     val key = promptOf.takeIf { prompt != null }
     LaunchedEffect(key) { if (key != null) focus.requestFocus() }
+    val words = prompt ?: text.spoken
+    var announced by remember { mutableStateOf(words) }
+    if (!quiet) announced = words
     return this
         .focusRequester(focus)
         .focusInPlace()
         .testTag("status")
         .clearAndSetSemantics {
             this.text = AnnotatedString(text.headline.shown)
-            contentDescription = prompt ?: text.spoken
+            this[SemanticsProperties.ContentDescription] = QuietWords(words, reported = announced)
             heading()
-            liveRegion = LiveRegionMode.Polite
+            if (!quiet) liveRegion = LiveRegionMode.Polite
         }
 }
 
