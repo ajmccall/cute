@@ -130,6 +130,15 @@ final class OnlineClockUITests: XCTestCase {
         XCTAssertEqual(held.label, "Your move, and your clock is running.")
         board.attachScreenshot(named: "1.4-resume", to: self)
         try board.app.performAccessibilityAudit()
+
+        // At 0:00 by this phone's count it says so no longer.
+        let last = BoardRobot()
+        try last.launchOnline(Self.game(Self.afterNf3, white: 365, black: 9, running: "black"))
+        last.app.navigationBars.buttons.firstMatch.tap()
+        let ending = last.app.descendants(matching: .any)["resumeGame"]
+        XCTAssertTrue(ending.waitForExistence(timeout: 10))
+        last.expectLabel(of: ending, "Your move, and your clock is running.", "Resume")
+        last.expectLabel(of: ending, "Your move", "Resume", within: 15)
     }
 
     // MARK: Largest text (online-game#C38, C71)

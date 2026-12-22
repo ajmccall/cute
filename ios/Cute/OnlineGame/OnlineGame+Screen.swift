@@ -92,12 +92,12 @@ extension OnlineGame {
 
     /// The confirmed game's status, as Resume shows it beside your colour: the board's own headline from this phone's
     /// point of view, whatever the connection, or Waiting for an opponent. While your Clock runs it says so instead,
-    /// also with a draw offer open (online-game#C67).
+    /// also with a draw offer open, until this phone's count reaches 0:00 (online-game#C67).
     var resumeStatus: String? {
         guard let reply else { return nil }
         if reply.game.state == .waiting { return OnlineBoardText.waitingForAnOpponent }
         guard reply.game.position != nil else { return nil }
-        return clocks.running == reply.seat ? OnlineBoardText.yourMoveClockRunning : stateBand(reply).headline
+        return clocks.running == reply.seat && !clocks.isAtZero ? OnlineBoardText.yourMoveClockRunning : stateBand(reply).headline
     }
 
     /// The band above's lines, read in order.
@@ -337,8 +337,8 @@ extension OnlineGame {
         return (offer.offerId, actionRejected ? "\(OnlineBoardText.rejectedAction) \(text)" : text)
     }
 
-    /// "1 minute left on your clock.", and the game it is for, once your own running Clock reaches 1:00 on this board
-    /// (online-game#C71). The time isn't announced as it changes.
+    /// "1 minute left on your clock.", and the game it is for, once your own running Clock goes from above 1:00 to 1:00
+    /// or below on the open board (online-game#C71). The time isn't announced as it changes.
     var lowTimeAnnouncement: (gameID: String, text: String)? {
         clocks.oneMinuteLeftIn.map { ($0, OnlineBoardText.oneMinuteLeft) }
     }

@@ -142,7 +142,7 @@ struct OnlineBoardScreen: View {
                 answerRow
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .background(ClockCountdown(clocks: game.clocks))
+            .background(ClockCountdown(clocks: game.clocks, onBoard: true))
             .announcing(game.lowTimeAnnouncement?.text, once: game.lowTimeAnnouncement?.gameID)
             .announcingBand(game.bandAbove.spoken, prompt: { game.prompt }, withoutFocus: {
                 let stillOffline = announcedOffline && game.connection == .disconnected
@@ -360,12 +360,13 @@ struct OnlineBoardScreen: View {
     }
 }
 
-/// Counts the running Clock down while the board is open, again from each reply. A view of its own, so that a reply with
-/// only newer times doesn't redraw the board.
-private struct ClockCountdown: View {
+/// Counts the running Clock down while the board or Resume is open, again from each reply. A view of its own, so that a
+/// reply with only newer times doesn't redraw the board.
+struct ClockCountdown: View {
     let clocks: OnlineClocks
+    let onBoard: Bool
 
     var body: some View {
-        Color.clear.task(id: clocks.readAt) { await clocks.countDown() }
+        Color.clear.task(id: clocks.readAt) { await clocks.countDown(onBoard: onBoard) }
     }
 }
