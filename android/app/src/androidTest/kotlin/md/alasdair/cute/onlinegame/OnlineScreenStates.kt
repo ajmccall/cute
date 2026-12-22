@@ -1,5 +1,8 @@
 package md.alasdair.cute.onlinegame
 
+import kotlin.time.Duration.Companion.ZERO
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TestTimeSource
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
@@ -190,6 +193,20 @@ internal object OnlineScreenStates {
         position = AFTER_E4,
         match = MATCH.copy(result = MatchResult(Side.White, MatchResult.Reason.Concession))
     )
+
+    /** White's running Clock reached zero on this phone, before the service says so. */
+    fun atZero() = yourMove().withClocks(
+        Clocks(ZERO, 8.minutes, Clocks.Counting(Side.White, TestTimeSource().markNow()))
+    )
+
+    /** White ran out of time: Black wins. */
+    fun lostOnTime() = game(
+        state = Snapshot.State.BetweenGames,
+        result = GameResult(Side.Black, EndReason.OutOfTime)
+    ).withClocks(Clocks(ZERO, 8.minutes))
+
+    /** This state with [clocks]. */
+    fun OnlineGameState.withClocks(clocks: Clocks) = copy(game = game?.copy(clocks = clocks))
 
     /** [state] with the longest names the service allows on both Seats. */
     fun withLongNames(state: OnlineGameState) =

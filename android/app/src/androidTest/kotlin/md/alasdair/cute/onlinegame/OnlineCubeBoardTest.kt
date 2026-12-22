@@ -6,7 +6,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -68,8 +67,7 @@ class OnlineCubeBoardTest {
         // Not this seat's turn: the cube can't be offered, but Resign is live (C46).
         board.assertCubeAction("Offer double", present = false)
         rule.onNodeWithText("Resign").assertIsEnabled()
-        tag("To move", Side.White).assertExists()
-        tag("Your move", Side.Black).assertDoesNotExist()
+        assertNoTags()
     }
 
     @Test
@@ -81,7 +79,7 @@ class OnlineCubeBoardTest {
         assertBelow("strip-White", "board")
         board.assertCubeAction("Offer double")
         board.cube().assertHasClickAction()
-        tag("Your move", Side.White).assertExists()
+        assertNoTags()
         rule.onNodeWithText("Resign").assertIsEnabled()
     }
 
@@ -120,7 +118,7 @@ class OnlineCubeBoardTest {
         rule.onNodeWithText("Take").assertDoesNotExist()
         rule.onNodeWithText("Resign").assertIsNotEnabled()
         board.square("e2").assertIsNotEnabled()
-        tag("Your move", Side.White).assertDoesNotExist()
+        assertNoTags()
     }
 
     @Test
@@ -247,7 +245,7 @@ class OnlineCubeBoardTest {
         rule.runOnIdle { model.retry() }
 
         awaitHeadline("Couldn’t confirm the latest game state.")
-        tag("Paused", Side.White).assertExists()
+        assertNoTags()
         board.assertCubeAction("Offer double", present = false)
         rule.onNodeWithText("Resign").assertIsNotEnabled()
         assertBelow("Retry", "actions")
@@ -418,9 +416,18 @@ class OnlineCubeBoardTest {
     }
 
     /** The tag [text] on [side]'s strip. */
-    private fun tag(text: String, side: Side): SemanticsNodeInteraction = rule.onNode(
-        hasContentDescription(text) and hasAnyAncestor(hasTestTag("strip-${side.name}"))
-    )
+    /** A Clock marks the side to move, so no strip has a turn tag, nor Paused offline (C39). */
+    private fun assertNoTags() {
+        for (side in Side.entries) {
+            rule.onNodeWithTag("clock-${side.name}").assertExists()
+            for (text in listOf("Your move", "To move", "Paused")) {
+                rule.onNode(
+                    hasContentDescription(text) and
+                        hasAnyAncestor(hasTestTag("strip-${side.name}"))
+                ).assertDoesNotExist()
+            }
+        }
+    }
 
     private fun bounds(tagOrText: String): Rect {
         val tagged = rule.onAllNodes(hasTestTag(tagOrText)).fetchSemanticsNodes()

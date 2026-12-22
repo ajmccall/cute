@@ -197,7 +197,8 @@ class OnlineReplyTest {
         /** A playing Game at the opening, White to move, as the service writes it. */
         val PLAYING = WireGame(
             "game-1", 3, "playing", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            false, 1, null, emptyList(), emptyList(), emptyList(), match = openingMatch("match-1")
+            false, 1, null, emptyList(), emptyList(), emptyList(), clocks = STOPPED_CLOCKS,
+            match = openingMatch("match-1")
         )
     }
 }
