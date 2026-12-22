@@ -26,7 +26,7 @@ One row per unfinished match, excluding removals, cancellations and waits at or 
 
 - `matchId` and `gameId` are UUIDs. `createdAt` is UTC ISO 8601 with milliseconds. The current Game remains the completed one between Games; starting the next Game changes `gameId`, not creation time or `matchId`.
 - `white` and `black` are current Seats. Each is `null` if vacant, otherwise exactly the captured display `name` and that Player’s Match score in `points` (including halves). `stake` is the current whole-point stake, not a proposed double.
-- `status` is one of `waiting`, `whiteToMove`, `blackToMove`, `awaitingDouble`, `awaitingAutomatic`, `betweenGames`. A Game with an open draw offer shows whose move it is; the offer itself is not reported. No identities beyond display names, authentication data, readiness, answer information or other fields are returned.
+- `status` is one of `waiting`, `whiteToMove`, `blackToMove`, `awaitingDouble`, `awaitingAutomatic`, `betweenGames`. A Game with an open draw offer shows whose move it is; the offer itself is not reported. Clocks are not reported either: a Game whose Clock has run out keeps its last committed status here until one of its Players’ phones next contacts the service. No identities beyond display names, authentication data, readiness, answer information or other fields are returned.
 
 ## `GET /api/players`
 

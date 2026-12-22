@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cute online game API",
-    "version": "6.0.0",
-    "description": "HTTPS only. All responses are no-store. Online play pairs Players at their chosen target: 15, 7, 3 or 1 points. /v1 preserves the existing routes; wire contract version 6 keeps the game in play while a draw offer is open: an answer names its offer with offerId, drawDeclined tells the offerer that their offer was declined, and there is no awaitingDraw state or queued move. Authenticate with the Player bearer token from POST /v1/sessions."
+    "version": "7.0.0",
+    "description": "HTTPS only. All responses are no-store. Online play pairs Players at their chosen target: 15, 7, 3 or 1 points. /v1 preserves the existing routes; wire contract version 7 gives each Seat a 10-minute Clock in every game: every snapshot carries clocks, and outOfTime is a new game result reason. A draw offer leaves the game in play and doesn’t stop the Clocks. Authenticate with the Player bearer token from POST /v1/sessions."
   },
   "servers": [
     {
@@ -27,7 +27,7 @@
     "/v1/sessions": {
       "post": {
         "summary": "Sign in with a Google ID token",
-        "description": "Verifies the Google ID token signature against cached Google signing keys, issuer, audience, expiry and nonce claim. The Google subject is the Player key, never email. The nonce is the idempotency key: an exact retry with the same ID token replays the original reply and playerToken without rotating the session; a different ID token using an already-used nonce is 401 invalidCredential. The newest successful sign-in owns the only active Player token; older tokens receive 401 invalidCredential. The Player credential row stores only digest(token, 32); the accepted-exchange receipt is a separate nonce-keyed record that retains the exact original reply solely for idempotent replay and cannot authenticate. Receipts are retained after supersession or sign-out, so an exact retry can still return the original reply while its old playerToken remains invalid. A removed retained match is reported as game null here; apps refresh via GET /v1/me/game for authoritative absence or removal.",
+        "description": "Verifies the Google ID token signature against cached Google signing keys, issuer, audience, expiry and nonce claim. The Google subject is the Player key, never email. The nonce is the idempotency key: an exact retry with the same ID token replays the original reply and playerToken without rotating the session; a different ID token using an already-used nonce is 401 invalidCredential. The newest successful sign-in owns the only active Player token; older tokens receive 401 invalidCredential. The Player credential row stores only digest(token, 32); the accepted-exchange receipt is a separate nonce-keyed record that retains the exact original reply solely for idempotent replay and cannot authenticate. Receipts are retained after supersession or sign-out, so an exact retry can still return the original reply while its old playerToken remains invalid. A removed retained match is reported as game null here; apps refresh via GET /v1/me/game for authoritative absence or removal. The original reply includes the game’s clocks as they were then, so look the game up before showing them.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -126,7 +126,7 @@
     "/v1/me/game": {
       "get": {
         "summary": "Look up the signed-in Player’s current match",
-        "description": "Authenticates the Player and requires a confirmed name. Returns game:null only for confirmed absence. Removal is 410 gameRemoved, gameExpired or gameCancelled, never 404. Waiting, active (including between games) and completed matches return the latest seat-specific snapshot. When the opponent joins again, the retained final board and result do not change.",
+        "description": "Authenticates the Player and requires a confirmed name. Returns game:null only for confirmed absence. Removal is 410 gameRemoved, gameExpired or gameCancelled, never 404. Waiting, active (including between games) and completed matches return the latest seat-specific snapshot. When the opponent joins again, the retained final board and result do not change. A running Clock that has reached zero ends the game before the reply is made, so the reply is never a game in play with no time left.",
         "responses": {
           "200": {
             "description": "Confirmed match snapshot or confirmed absence",
@@ -227,7 +227,7 @@
     "/v1/me/game/actions": {
       "post": {
         "summary": "Submit or retry a game or match action",
-        "description": "Authenticate and check this Player’s accepted action receipt before testing gameId or expectedRevision. An identical retry returns the original acceptedRevision and that match’s latest game and seat, possibly after a swap. The same actionId with changed content returns actionIdReused. A new action must name the current game and expected revision. answerAutomatic matches the live decisionId instead of the revision; resign matches only gameId, never expectedRevision, and is accepted from either seat on either turn while state is playing, with or without an open draw offer. In any other state of that game it changes nothing and returns 422 actionNotAllowed. nextGame is eligible once per Player for this finished game and the other Player’s readiness alone does not stale it. Both ready starts one new game with swapped seats. leaveMatch concedes an active paired match without awarding an unfinished game or revealing a private automatic answer. Retry the identical request after an uncertain response. Draw offers: offerDraw opens an offer for the seat on move in playing, once that turn and only while no offer is open. State stays playing and play goes on. The offerer’s own move leaves the offer open; the offerer cannot offerDouble until it closes. Only the responder may acceptDraw or declineDraw, on either seat’s turn. Both name the offer with offerId, which is matched instead of expectedRevision, so an answer sent before the offerer moved still counts. If that offer has closed, the answer changes nothing and returns 409 staleRevision. acceptDraw ends the game as agreedDraw on the current committed board, with half the stake to each. The responder also declines by completing a move or offerDouble, which commits together with the decline. An automatic decision, the end of the game or leaveMatch closes the offer. A declineDraw advances revision but never makes the offerer’s move out of date: a move whose expectedRevision is the one just before that decline is accepted if nothing else has changed.",
+        "description": "Authenticate and check this Player’s accepted action receipt before testing gameId or expectedRevision. An identical retry returns the original acceptedRevision and that match’s latest game and seat, possibly after a swap. The same actionId with changed content returns actionIdReused. A new action must name the current game and expected revision. answerAutomatic matches the live decisionId instead of the revision; resign matches only gameId, never expectedRevision, and is accepted from either seat on either turn while state is playing, with or without an open draw offer. In any other state of that game it changes nothing and returns 422 actionNotAllowed. nextGame is eligible once per Player for this finished game and the other Player’s readiness alone does not stale it. Both ready starts one new game with swapped seats. leaveMatch concedes an active paired match without awarding an unfinished game or revealing a private automatic answer. Retry the identical request after an uncertain response. Draw offers: offerDraw opens an offer for the seat on move in playing, once that turn and only while no offer is open. State stays playing and play goes on. The offerer’s own move leaves the offer open; the offerer cannot offerDouble until it closes. Only the responder may acceptDraw or declineDraw, on either seat’s turn. Both name the offer with offerId, which is matched instead of expectedRevision, so an answer sent before the offerer moved still counts. If that offer has closed, the answer changes nothing and returns 409 staleRevision. acceptDraw ends the game as agreedDraw on the current committed board, with half the stake to each. The responder also declines by completing a move or offerDouble, which commits together with the decline. An automatic decision, the end of the game or leaveMatch closes the offer. A declineDraw advances revision but never makes the offerer’s move out of date: a move whose expectedRevision is the one just before that decline is accepted if nothing else has changed. Clocks: the service checks the running Clock before it looks at the action or its receipt. If it has reached zero, the loss on time is committed first, as its own revision, and the action then meets a finished game. A move, offerDouble, offerDraw, acceptDraw or declineDraw returns 409 staleRevision and resign returns 422 actionNotAllowed; none is applied. Look the game up and show its outOfTime result instead of a rejected action. leaveMatch still concedes the match, whatever revision it was sent from, unless that loss ended the match, when it returns 409 staleRevision. An exact retry of an action accepted before zero still returns 200 with its original acceptedRevision, and the finished game.",
         "requestBody": {
           "required": true,
           "content": {
@@ -929,7 +929,8 @@
                       "doubleDeclined",
                       "opponentStopped",
                       "bothStopped",
-                      "agreedDraw"
+                      "agreedDraw",
+                      "outOfTime"
                     ]
                   },
                   "awardHalfPoints": {
@@ -960,7 +961,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The finished game’s outcome and award, otherwise null. outOfTime means the loser’s Clock reached zero: the loser is the seat other than winner."
           },
           "legalMoves": {
             "type": "array",
@@ -1114,6 +1116,48 @@
               }
             ]
           },
+          "clocks": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Each Seat’s Clock when the reply was made, in every snapshot. Every game starts both at 10 minutes. Count the running one down from the reply’s arrival; the service alone decides when it has run out.",
+            "properties": {
+              "remainingMs": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Time left in milliseconds, by current colour. A finished game keeps its final times, with 0 for a Seat that ran out of time.",
+                "properties": {
+                  "white": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "black": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "white",
+                  "black"
+                ]
+              },
+              "running": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "white",
+                  "black",
+                  null
+                ],
+                "description": "The Seat whose Clock is running: the seat on move in playing, with or without an open draw offer. Null until both Seats have made their first move in the game, and in every state but playing."
+              }
+            },
+            "required": [
+              "remainingMs",
+              "running"
+            ]
+          },
           "names": {
             "type": "object",
             "additionalProperties": false,
@@ -1159,6 +1203,7 @@
           "drawDeclined",
           "pendingAutomatic",
           "automaticOutcome",
+          "clocks",
           "names",
           "match"
         ]

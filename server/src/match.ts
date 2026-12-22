@@ -9,7 +9,7 @@ import { freshMilestones, spendMilestone, type Milestones } from './milestones.j
 export type Color = 'white' | 'black';
 export const targets = [15, 7, 3, 1] as const;
 export type Target = typeof targets[number];
-type GameResult = { winner: Color | null; reason: 'checkmate' | 'stalemate' | 'insufficientMaterial' | 'resignation' | 'doubleDeclined' | 'opponentStopped' | 'bothStopped' | 'agreedDraw'; awardHalfPoints: Record<Color, number> };
+type GameResult = { winner: Color | null; reason: 'checkmate' | 'stalemate' | 'insufficientMaterial' | 'resignation' | 'doubleDeclined' | 'opponentStopped' | 'bothStopped' | 'agreedDraw' | 'outOfTime'; awardHalfPoints: Record<Color, number> };
 type MatchResult = { winner: Color | null; reason: 'targetReached' | 'concession' };
 type Answer = 'continue' | 'stop';
 // Both answer slots are stored together; only the requesting seat's slot is ever serialized before resolution.
@@ -38,6 +38,8 @@ export type Match = {
   pendingAutomatic: PendingAutomatic | null;
   automaticOutcome: AutomaticOutcome | null;
   milestones: Milestones;
+  // Each Seat's remaining time as it stood at `at`. Which Clock runs follows from the Game, so it isn't stored.
+  clocks: { remainingMs: Record<Color, number>; at: number };
   match: {
     id: string;
     target: Target;
@@ -52,14 +54,15 @@ export type Action = { actionId: string; gameId: string; expectedRevision: numbe
 // The promotions an Action can name, each with chess.js's letter for it.
 export const promotion: Record<string, string> = { queen: 'q', rook: 'r', bishop: 'b', knight: 'n' };
 export type Refusal = 'staleRevision' | 'actionNotAllowed';
+export const tenMinutes = 600_000;
 
 // A Waiting match. The first Player's colour is random.
-export function newMatch(target: Target, name: string): { match: Match; member: Color } {
+export function newMatch(target: Target, name: string, clockMs: number): { match: Match; member: Color } {
   const member: Color = randomInt(2) === 0 ? 'white' : 'black';
   const names: Record<Color, string | null> = { white: null, black: null };
   names[member] = name;
   const match: Match = {
-    ...freshGame(), revision: 0, state: 'waiting',
+    ...freshGame(clockMs), revision: 0, state: 'waiting',
     match: { id: randomUUID(), target, swapped: false, names, scoreHalfPoints: { white: 0, black: 0 }, ready: null, result: null },
   };
   return { match, member };
@@ -74,9 +77,22 @@ export function pair(g: Match, name: string): Color {
   return member;
 }
 
+// Brings the match to the present, before anything reads or changes it: takes the time since `at` off the running Clock
+// and, if none is left, ends the Game on time. True only when it did, and then the match must be saved.
+export function tick(g: Match, now: number): boolean {
+  const running = runningSeat(g), { remainingMs, at } = g.clocks;
+  g.clocks.at = now;
+  if (!running) return false;
+  remainingMs[running] = Math.max(0, remainingMs[running] - (now - at));
+  if (remainingMs[running] > 0) return false;
+  finishGame(g, opposite(running), 'outOfTime');
+  g.revision++;
+  return true;
+}
+
 // A refused action leaves the match as it was; an accepted one advances the revision by exactly one.
-export function play(g: Match, member: Color, a: Action): Refusal | undefined {
-  const refusal = apply(g, convert(g, member), a);
+export function play(g: Match, member: Color, a: Action, clockMs: number): Refusal | undefined {
+  const refusal = apply(g, convert(g, member), a, clockMs);
   if (!refusal) g.revision++;
   return refusal;
 }
@@ -100,12 +116,19 @@ const opposite = (color: Color): Color => color === 'white' ? 'black' : 'white';
 // A member's Seat in the current Game, or the member in a Seat: the swap is its own inverse.
 const convert = (g: Match, color: Color): Color => g.match.swapped ? opposite(color) : color;
 const pieces: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
-function freshGame() {
+function freshGame(clockMs: number) {
   return {
     id: randomUUID(), fen: new Chess().fen(), captures: { white: [], black: [] }, stake: 1,
     nextDoubler: null, pendingDouble: null, pendingDraw: null, drawOfferUsed: false, drawDeclined: { white: false, black: false }, drawDeclinedAt: null,
     result: null, pendingAutomatic: null, automaticOutcome: null, milestones: freshMilestones(),
+    clocks: { remainingMs: { white: clockMs, black: clockMs }, at: 0 },
   };
+}
+// The Seat on move, while play is on and once both Seats have moved: the position's move number passes 1 with Black's first move.
+function runningSeat(g: Match): Color | null {
+  if (g.state !== 'playing' || !g.fen) return null;
+  const [, turn, , , , moveNumber] = g.fen.split(' ');
+  return moveNumber === '1' ? null : turn === 'w' ? 'white' : 'black';
 }
 
 function insufficientMaterial(chess: Chess): boolean {
@@ -166,7 +189,7 @@ function commitMove(g: Match, chess: Chess, seat: Color, from: string | undefine
   else if (g.stake < 64 && spendMilestone(g.milestones, chess)) { clearDraw(g); g.state = 'awaitingAutomatic'; g.automaticOutcome = null; g.pendingAutomatic = { decisionId: randomUUID(), currentStake: g.stake, proposedStake: g.stake * 2, answers: { white: null, black: null } }; }
   return undefined;
 }
-function apply(g: Match, seat: Color, a: Action): Refusal | undefined {
+function apply(g: Match, seat: Color, a: Action, clockMs: number): Refusal | undefined {
   if (g.id !== a.gameId) return 'staleRevision';
   // An answer is bound to its own decision: a live decision accepts a stale revision, and any other decision id is rejected.
   if (a.kind === 'answerAutomatic') {
@@ -194,12 +217,14 @@ function apply(g: Match, seat: Color, a: Action): Refusal | undefined {
     if (ready[opposite(member)]) {
       g.match.swapped = !g.match.swapped;
       g.match.ready = null;
-      Object.assign(g, freshGame(), { state: 'playing' });
+      Object.assign(g, freshGame(clockMs), { state: 'playing' });
     } else ready[member] = true;
     return;
   } else if (g.revision !== a.expectedRevision) {
-    const onlyDeclinedSince = g.revision === g.drawDeclinedAt && a.expectedRevision === g.revision - 1;
-    if (a.kind !== 'move' || !onlyDeclinedSince) return 'staleRevision';
+    const onlyDeclinedSince = a.kind === 'move' && g.revision === g.drawDeclinedAt && a.expectedRevision === g.revision - 1;
+    // Leave match concedes whatever the Clocks show, so a loss on time doesn't make it out of date while the match goes on.
+    const leavesAfterTime = a.kind === 'leaveMatch' && g.state === 'betweenGames' && g.result?.reason === 'outOfTime';
+    if (!onlyDeclinedSince && !leavesAfterTime) return 'staleRevision';
   }
   if (a.kind === 'leaveMatch') {
     if (g.state === 'waiting' || g.state === 'matchOver') return 'actionNotAllowed';
@@ -246,7 +271,7 @@ function snapshot(g: Match, seat: Color) {
     captures: g.captures, stake: g.stake, nextDoubler: g.nextDoubler, pendingDouble: g.pendingDouble, result: g.result,
     legalMoves, pendingDraw: g.pendingDraw, offerDrawAvailable: g.state === 'playing' && !g.pendingDraw && !g.drawOfferUsed && !!ownTurn, drawDeclined: g.drawDeclined[seat],
     pendingAutomatic: seatDecision(g.pendingAutomatic, seat), automaticOutcome: g.automaticOutcome,
-    names: bySeat(g.match.names),
+    clocks: { remainingMs: g.clocks.remainingMs, running: runningSeat(g) }, names: bySeat(g.match.names),
     match: { id, target, scoreHalfPoints: bySeat(scoreHalfPoints), ready: ready && bySeat(ready), result: result && { ...result, winner: result.winner && convert(g, result.winner) } },
   };
 }

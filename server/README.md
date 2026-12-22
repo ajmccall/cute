@@ -8,7 +8,7 @@ npm ci
 umask 077
 mkdir -p "$HOME/cute-playtest"
 PRIVATE="$HOME/cute-playtest"
-MATCH_DB="$PRIVATE/match-v7.sqlite"
+MATCH_DB="$PRIVATE/match-v8.sqlite"
 # Set to this Mac's Wi-Fi IPv4 address, reachable by both test phones.
 WIFI_IP=192.168.1.10
 # The Google web OAuth client ID (the ID token audience both apps request).
@@ -58,9 +58,21 @@ In macOS zsh, run this from `server/` in the same shell as the setup above. Ente
 
 An absent or blank password with `--admin-port` prevents startup. Open `https://127.0.0.1:8444/` in a private browser window on this Mac. Enter `operator` and the password at the browser’s **Admin** Basic authentication prompt, not a Player sign-in. The page shows **Open matches** and, below it, **Players**. Both refresh together every five seconds or on **Refresh**. Click a Match or Game ID to copy just that ID. If either read fails, the page warns once and keeps both tables' last successful rows, if any. Close all private windows to clear cached credentials and stop the service with Ctrl-C.
 
-## Player sign-in and version 7 storage
+## Short clocks for tests
 
-The service initialises a fresh SQLite database as stored-data **version 7** for online matches. Versions 1–6 are refused; there is no migration or legacy credential path. Use coordinated service and app builds and a new, empty database path for the playtest. Do not reset or overwrite the old database to start the new version. Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. `serve` requires `--google-client-id`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
+Every online game gives each Player 10 minutes. To check what happens when a Clock runs out, start the service through its test-only runner instead, with a Clock of any whole number of seconds. It takes the same options as `serve`, except `--admin-port`, plus `--clock-seconds`:
+
+```sh
+node --import tsx test-support/run-short-clock-service.ts --clock-seconds 20 \
+  --db "$PRIVATE/short-clock.sqlite" --host "$WIFI_IP" --port 8443 \
+  --key "$PRIVATE/server.key" --cert "$PRIVATE/server.pem" --google-client-id "$GOOGLE_CLIENT_ID"
+```
+
+Use a fresh database of its own, never the playtest's: a game keeps the Clock it started with. Everything else is the real service, and the apps can't tell the difference. `serve` has no such setting.
+
+## Player sign-in and version 8 storage
+
+The service initialises a fresh SQLite database as stored-data **version 8** for online matches. Versions 1–7 are refused; there is no migration or legacy credential path. Use coordinated service and app builds and a new, empty database path for the playtest. Do not reset or overwrite the old database to start the new version. Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. `serve` requires `--google-client-id`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
 
 `POST /v1/me/joins` requires the Player's chosen target, 15, 7, 3 or 1 points. Matchmaking pairs only Players seeking the same target, so different targets can wait at the same time; the confirmed target is stored with the match and returned in every snapshot.
 
