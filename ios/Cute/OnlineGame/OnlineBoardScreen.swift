@@ -52,6 +52,9 @@ struct OnlineBoardScreen: View {
                         .accessibilityLabel(game.titleSpoken)
                         .accessibilityIdentifier("matchTitle")
                         .fixedSize()
+                        // At the standard text size a 390-point-wide phone is 2 points short of the bar's own gaps round
+                        // "Match to 15", and the system then drops Back's name (home#C12). The title is drawn as wide.
+                        .padding(.horizontal, -2)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     ConnectionChip(connection: game.connection)
@@ -224,7 +227,8 @@ struct OnlineBoardScreen: View {
             position: position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
             checked: game.checkedKing, notConfirmed: game.unconfirmedMove,
-            locked: game.isBoardLocked || confirming,
+            // Dimmed behind the promotion choice too (design 2.6, 3.15).
+            locked: game.isBoardLocked || promotion != nil || confirming,
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
             promotion: promotion, interactive: !confirming,
