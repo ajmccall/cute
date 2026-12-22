@@ -49,7 +49,7 @@ enum OnlineServiceError: Error {
     case server(status: Int, code: String?)
 }
 
-/// The HTTPS routes of the shared contract (server/contract/openapi.json, version 6.0.0). One credential type:
+/// The HTTPS routes of the shared contract (server/contract/openapi.json). One credential type:
 /// the Player token from `POST /v1/sessions`.
 struct OnlineService {
     let baseURL: URL
