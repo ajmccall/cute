@@ -568,6 +568,8 @@ class OnlinePlayerRepository @Inject constructor(
     /**
      * Joins the oldest waiting game at [target] or creates one, after saving the exact request
      * and its target first (online-game#C4, C59). Every retry and replay uses the saved target.
+     * An action still unresolved is dropped: Play is offered only once the service has confirmed
+     * that its match is over or gone, so nothing can come of it.
      */
     suspend fun matchmake(target: OnlineTarget) = operations.withLock {
         try {
@@ -575,7 +577,7 @@ class OnlinePlayerRepository @Inject constructor(
             activate(signIn)
             val name = signIn.name ?: return@withLock
             val current = state.value as? OnlineStatus.SignedIn ?: return@withLock
-            if (current.pending != null || pendingActionCache != null) return@withLock
+            if (current.pending != null) return@withLock
             if (!current.game.allowsFreshJoin()) return@withLock
             val existing = withContext(dispatcher) { requests.load() }
                 ?.takeIf { it.playerKey == signIn.playerKey }
@@ -590,6 +592,10 @@ class OnlinePlayerRepository @Inject constructor(
                 target
             )
             try {
+                pendingActionCache?.let { action ->
+                    withContext(dispatcher) { actions.clear(action) }
+                    pendingActionCache = null
+                }
                 withContext(dispatcher) { requests.save(request) }
             } catch (e: CancellationException) {
                 throw e
