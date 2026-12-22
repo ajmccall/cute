@@ -30,7 +30,8 @@ import md.alasdair.cute.ui.theme.CuteTheme
  * The doubling cube as drawn (design: Cube): a square of [size] filled with its [stake]'s heat,
  * the stake as its numeral, and six ticks that fill one per double, so the stake reads without
  * colour. Its [state] reads without colour too: held is flat, live stands on a raised ink edge,
- * offered has a dashed border inside a paper halo, and an automatic double adds a second ring.
+ * offered has a dashed border inside a paper halo, raised to answer and flat while its offerer is
+ * waiting, and an automatic double adds a second ring.
  * It draws no semantics: the caller names it.
  */
 @Composable
@@ -40,6 +41,7 @@ fun Cube(stake: Int, state: CubeState, size: Dp, modifier: Modifier = Modifier) 
     val content = if (level == 6) colors.onHeat6 else colors.ink
     val radius = CuteTheme.radii.sm
     val raise = CuteTheme.sizes.cubeRaise
+    val offered = state == CubeState.Offered || state == CubeState.Waiting
     // The numeral follows the cube's size, never the font scale.
     val numeral = with(LocalDensity.current) { (size * 0.4f).toSp() }
     Box(
@@ -57,17 +59,21 @@ fun Cube(stake: Int, state: CubeState, size: Dp, modifier: Modifier = Modifier) 
                         size = this.size,
                         cornerRadius = r
                     )
-                    CubeState.Offered -> {
-                        drawRoundRect(
-                            colors.ink,
-                            topLeft = Offset(-halo, -halo + edge),
-                            size = Size(this.size.width + 2 * halo, this.size.height + 2 * halo),
-                            cornerRadius = r
-                        )
+                    CubeState.Offered, CubeState.Waiting -> {
+                        val around =
+                            Size(this.size.width + 2 * halo, this.size.height + 2 * halo)
+                        if (state == CubeState.Offered) {
+                            drawRoundRect(
+                                colors.ink,
+                                topLeft = Offset(-halo, -halo + edge),
+                                size = around,
+                                cornerRadius = r
+                            )
+                        }
                         drawRoundRect(
                             colors.paper,
                             topLeft = Offset(-halo, -halo),
-                            size = Size(this.size.width + 2 * halo, this.size.height + 2 * halo),
+                            size = around,
                             cornerRadius = r
                         )
                     }
@@ -85,7 +91,7 @@ fun Cube(stake: Int, state: CubeState, size: Dp, modifier: Modifier = Modifier) 
                 }
             }
             .background(colors.heat[level], RoundedCornerShape(radius))
-            .outline(colors.ink, CuteTheme.borders.ruleStrong, dashed = state == CubeState.Offered),
+            .outline(colors.ink, CuteTheme.borders.ruleStrong, dashed = offered),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -126,6 +132,7 @@ private fun CubePreview() {
             Cube(1, CubeState.Live, 40.dp)
             Cube(4, CubeState.Held, 40.dp)
             Cube(8, CubeState.Offered, 36.dp)
+            Cube(8, CubeState.Waiting, 36.dp)
             Cube(16, CubeState.Automatic, 40.dp)
             Cube(64, CubeState.Held, 40.dp)
         }
