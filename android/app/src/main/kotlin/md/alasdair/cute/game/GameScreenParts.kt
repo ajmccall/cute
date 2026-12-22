@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -40,6 +43,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -97,13 +101,15 @@ internal fun GameColumn(
  * when it leads, the [tag] when it has one, online the player's [clock], and the cube's place,
  * whose last 40 belong to the cube, empty or not. Screen readers hear the name as [nameSpoken],
  * which says the score too.
- * A [longName], such as an online opponent's, wraps onto the strip's next line rather than
- * being cut short; otherwise the captures give way first, and beside a [clock] they hide while
- * they and the tag don't both fit (online-game#C38). In [twoLines], at the largest text
- * sizes, the score, the captures, the tag and the clock go on a second line, kept whether or
- * not they're shown, so the first capture or a tag can't move the board or the game actions
- * (design: Largest text sizes), and a long name has the first line's width to wrap in, within
- * two lines (online-game#C32). A tag that doesn't fit there beside the clock is left out.
+ * An online opponent's name has a [shortName], without their colour, shown when [name] doesn't fit
+ * on one line, which wraps rather than being cut short, and the captures hide when it would need
+ * more than two lines beside them (online-game#C32). Otherwise the captures give way first, and
+ * beside a [clock] they hide while they and the tag don't both fit (online-game#C38).
+ * In [twoLines], at the largest text sizes, the score, the captures, the tag and the clock go on a
+ * second line, kept whether or not they're shown, so the first capture or a tag can't move the
+ * board or the game actions (design: Largest text sizes). Beside a clock, the captures have a
+ * third line, kept too, where a full strip doesn't fit on the second (online-game#C40). A tag that
+ * doesn't fit beside the clock is left out.
  */
 @Composable
 internal fun GameStrip(
@@ -115,48 +121,21 @@ internal fun GameStrip(
     cube: (@Composable (Dp) -> Unit)?,
     modifier: Modifier = Modifier,
     nameSpoken: String = name,
-    longName: Boolean = false,
+    shortName: String? = null,
     twoLines: Boolean = false,
     score: String? = null,
     clock: (@Composable () -> Unit)? = null
 ) {
-    val colors = CuteTheme.colors
     val gap = Arrangement.spacedBy(CuteTheme.spacing.space2)
     val swatch: @Composable () -> Unit = { SideSwatch(side, STRIP_SWATCH) }
     val nameText: @Composable (Modifier) -> Unit = { nameModifier ->
-        Text(
-            name.uppercase(LocalConfiguration.current.locales[0]),
-            nameModifier.semantics { contentDescription = nameSpoken },
-            style = CuteTheme.type.label,
-            color = colors.ink
-        )
-    }
-    val scoreRule = CuteTheme.borders.rule
-    val scoreText: @Composable () -> Unit = {
-        if (score != null) {
-            Text(
-                score,
-                Modifier
-                    .testTag("score-${side.name}")
-                    .semantics { hideFromAccessibility() }
-                    .drawBehind {
-                        drawRect(colors.ink, Offset.Zero, Size(scoreRule.toPx(), size.height))
-                    }
-                    .padding(start = CuteTheme.spacing.space2),
-                style = CuteTheme.type.number,
-                color = colors.ink,
-                maxLines = 1
-            )
-        }
-    }
-    val captured: @Composable (Modifier, Modifier) -> Unit = { rowModifier, piecesModifier ->
-        Row(
-            rowModifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            CapturedPieces(captures, side, piecesModifier)
-            advantage?.takeIf { it.side == side }?.let { Advantage(it) }
+        if (shortName == null) {
+            StripName(name, nameSpoken, nameModifier)
+        } else {
+            val lines = nameLines(name)
+            BoxWithConstraints(nameModifier) {
+                StripName(if (lines(constraints.maxWidth) == 1) name else shortName, nameSpoken)
+            }
         }
     }
     val cubePlace: @Composable () -> Unit = {
@@ -171,16 +150,7 @@ internal fun GameStrip(
         .padding(horizontal = CuteTheme.spacing.space3)
         .testTag("strip-${side.name}")
     if (twoLines) {
-        Column(strip) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = CuteTheme.sizes.stripH),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = gap
-            ) {
-                swatch()
-                nameText(Modifier.weight(1f))
-                cubePlace()
-            }
+        val secondLine: @Composable (Boolean) -> Unit = { holdsCaptures ->
             TallestOf(
                 templates = listOf { StripTag(TAG_TEMPLATE) },
                 modifier = Modifier.heightIn(min = STRIP_SECOND_LINE)
@@ -195,16 +165,51 @@ internal fun GameStrip(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = gap
                     ) {
-                        scoreText()
-                        captured(
-                            Modifier.weight(1f).then(besideTag),
-                            Modifier.weight(1f, fill = false)
-                        )
+                        StripScore(score, side)
+                        if (holdsCaptures) {
+                            StripCaptures(
+                                captures,
+                                advantage,
+                                side,
+                                Modifier.weight(1f).then(besideTag),
+                                Modifier.weight(1f, fill = false)
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
                         tag?.let {
                             StripTag(it, if (clock == null) Modifier else Modifier.wholeOrHidden())
                         }
                     }
                     clock?.invoke()
+                }
+            }
+        }
+        Column(strip) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = CuteTheme.sizes.stripH),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = gap
+            ) {
+                swatch()
+                nameText(Modifier.weight(1f))
+                cubePlace()
+            }
+            if (clock == null) {
+                secondLine(true)
+            } else {
+                WhenFits({ FullSecondLine(side, clock) }) { fits ->
+                    Column {
+                        secondLine(fits)
+                        if (!fits) {
+                            StripCaptures(
+                                captures,
+                                advantage,
+                                side,
+                                Modifier.height(STRIP_SECOND_LINE)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -221,12 +226,19 @@ internal fun GameStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = gap
         ) {
-            nameText(if (longName) Modifier.weight(1f, fill = false) else Modifier)
-            scoreText()
-            captured(
-                if (longName) Modifier else Modifier.weight(1f).then(besideTag),
-                if (longName) Modifier else Modifier.weight(1f, fill = false)
-            )
+            nameText(if (shortName == null) Modifier else Modifier.weight(1f, fill = false))
+            StripScore(score, side)
+            if (shortName == null) {
+                StripCaptures(
+                    captures,
+                    advantage,
+                    side,
+                    Modifier.weight(1f).then(besideTag),
+                    Modifier.weight(1f, fill = false)
+                )
+            } else {
+                StripCaptures(captures, advantage, side, besideName(shortName))
+            }
         }
         tag?.let { StripTag(it) }
         clock?.invoke()
@@ -234,14 +246,131 @@ internal fun GameStrip(
     }
 }
 
-/** Shows what this holds at its whole width, or, when there isn't room for that, nothing. */
-private fun Modifier.wholeOrHidden() = layout { measurable, constraints ->
-    val placeable = measurable.measure(Constraints(maxHeight = constraints.maxHeight))
-    if (placeable.width > constraints.maxWidth) {
-        layout(constraints.minWidth, constraints.minHeight) {}
-    } else {
-        layout(maxOf(placeable.width, constraints.minWidth), placeable.height) {
-            placeable.placeRelative(0, 0)
+/** A strip's name as [shown], in capitals, and read as [spoken]. */
+@Composable
+private fun StripName(shown: String, spoken: String, modifier: Modifier = Modifier) {
+    Text(
+        shown.uppercase(LocalConfiguration.current.locales[0]),
+        modifier.semantics { contentDescription = spoken },
+        style = CuteTheme.type.label,
+        color = CuteTheme.colors.ink
+    )
+}
+
+/** [side]'s match [score] behind its rule, or nothing without one. The name says it aloud. */
+@Composable
+private fun StripScore(score: String?, side: Side) {
+    if (score == null) return
+    val ink = CuteTheme.colors.ink
+    val rule = CuteTheme.borders.rule
+    Text(
+        score,
+        Modifier
+            .testTag("score-${side.name}")
+            .semantics { hideFromAccessibility() }
+            .drawBehind { drawRect(ink, Offset.Zero, Size(rule.toPx(), size.height)) }
+            .padding(start = CuteTheme.spacing.space2),
+        style = CuteTheme.type.number,
+        color = ink,
+        maxLines = 1
+    )
+}
+
+/** The pieces [side] has captured, then its lead when the [advantage] is its own. */
+@Composable
+private fun StripCaptures(
+    captures: Captures,
+    advantage: MaterialAdvantage?,
+    side: Side,
+    modifier: Modifier = Modifier,
+    piecesModifier: Modifier = Modifier
+) {
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        CapturedPieces(captures, side, piecesModifier)
+        advantage?.takeIf { it.side == side }?.let { Advantage(it) }
+    }
+}
+
+/**
+ * The most a strip's second line can have to hold beside its [clock], whatever it holds now
+ * (online-game#C40): a long match's total, all fifteen pieces and the lead they give.
+ */
+@Composable
+private fun FullSecondLine(side: Side, clock: @Composable () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)) {
+        StripScore("39½", side)
+        StripCaptures(ALL_CAPTURES, MaterialAdvantage(side, 39), side)
+        clock()
+    }
+}
+
+private val ALL_CAPTURES = listOf(
+    PieceType.Pawn to 8,
+    PieceType.Knight to 2,
+    PieceType.Bishop to 2,
+    PieceType.Rook to 2,
+    PieceType.Queen to 1
+).flatMap { (type, count) -> List(count) { type } }.let { Captures(white = it, black = it) }
+
+/** How many lines a strip's [name] needs in a width, or null when a letter is wider than that. */
+@Composable
+private fun nameLines(name: String): (width: Int) -> Int? {
+    val measurer = rememberTextMeasurer()
+    val shown = name.uppercase(LocalConfiguration.current.locales[0])
+    val style = CuteTheme.type.label
+    return { width ->
+        val room = Constraints(maxWidth = width.coerceAtLeast(0))
+        val layout = measurer.measure(shown, style, constraints = room)
+        layout.lineCount.takeIf { lines ->
+            (0 until lines).all { layout.getLineRight(it) - layout.getLineLeft(it) <= width }
+        }
+    }
+}
+
+/** Hides captures that would leave [name], before them, needing more than two lines. */
+@Composable
+private fun besideName(name: String): Modifier {
+    val lines = nameLines(name)
+    val gap = CuteTheme.spacing.space2
+    return Modifier.wholeOrHidden { room -> (lines(room - gap.roundToPx()) ?: 3) <= 2 }
+}
+
+/**
+ * Shows what this holds at its whole width, or nothing when the room that leaves of the width
+ * there is, below zero when it is too wide, isn't [enough].
+ */
+private fun Modifier.wholeOrHidden(enough: MeasureScope.(room: Int) -> Boolean = { it >= 0 }) =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(Constraints(maxHeight = constraints.maxHeight))
+        if (!enough(constraints.maxWidth - placeable.width)) {
+            layout(constraints.minWidth, constraints.minHeight) {}
+        } else {
+            layout(maxOf(placeable.width, constraints.minWidth), placeable.height) {
+                placeable.placeRelative(0, 0)
+            }
+        }
+    }
+
+/**
+ * Lays out [content], told whether [template] fits on one line of the width there is. The template
+ * is measured, never drawn, and has no semantics.
+ */
+@Composable
+private fun WhenFits(
+    template: @Composable () -> Unit,
+    content: @Composable (fits: Boolean) -> Unit
+) {
+    SubcomposeLayout { constraints ->
+        val fits = subcompose("template") {
+            Box(Modifier.clearAndSetSemantics {}) { template() }
+        }.all { it.measure(Constraints()).width <= constraints.maxWidth }
+        val placeables = subcompose("content") { content(fits) }.map { it.measure(constraints) }
+        layout(placeables.maxOf { it.width }, placeables.maxOf { it.height }) {
+            placeables.forEach { it.place(0, 0) }
         }
     }
 }
@@ -551,7 +680,7 @@ private fun GameStripPreview() {
                 MaterialAdvantage(Side.Black, 4),
                 tag = "To move",
                 cube = null,
-                longName = true
+                shortName = "Bartholomew Ashworth"
             )
             GameStrip(Side.White, "White", Captures.None, null, tag = null, cube = null)
         }

@@ -178,6 +178,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val moves = game.legalMoves.filter { it.from == selection }
     val advantage = position.materialAdvantage()
     val opponent = seat.opponent
+    val opponentShortName = game.names.of(opponent) ?: sideName(opponent)
     val opponentName = game.names.of(opponent)
         ?.let { stringResource(R.string.online_opponent_identity, it, sideName(opponent)) }
         ?: sideName(opponent)
@@ -234,7 +235,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 cube = cubeSlot,
                 modifier = stripModifier,
                 nameSpoken = spokenName,
-                longName = !yours,
+                shortName = opponentShortName.takeIf { !yours },
                 twoLines = twoLines,
                 score = bareTotal(total).shown,
                 clock = {

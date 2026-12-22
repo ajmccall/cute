@@ -167,8 +167,8 @@ class OnlineScreensOutsideAGameTest {
         layout.assertWhollyShown(layout.layoutInput.text.text)
         assertEquals("$name wraps onto the strip's second line", 2, layout.lineCount)
         // The match total starts the strip's second line, so the name has the first to itself.
-        val score = rule.onNodeWithTag("score-Black", useUnmergedTree = true)
-        val captures = rule.onNodeWithTag("captures-Black", useUnmergedTree = true)
+        val score = rule.onNodeWithTag("score-Black")
+        val captures = rule.onNodeWithTag("captures-Black")
         assertTrue(score.top() >= strip.bottom())
         assertTrue(score.getBoundsInRoot().left <= captures.getBoundsInRoot().left)
         assertTrue(score.bottom() <= rule.onNodeWithTag("board").getBoundsInRoot().top)
