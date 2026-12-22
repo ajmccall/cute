@@ -34,10 +34,6 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// The take this phone saw commit, shown under the turn headline until the next move. Like Pass-and-play's, it
     /// is kept only in memory: the service's game doesn't say who last took.
     private(set) var took: (taker: PieceColor, stake: Int)?
-    /// The offerer's complete legal move awaiting the Queue move confirmation. Nothing is sent until confirmed.
-    private(set) var queueCandidate: Move?
-    /// A queue request rejected because the recipient declined first, while this seat can still move normally.
-    private(set) var queueMoveTooLate = false
 
     /// `previous` is this phone's earlier copy of the same match, read again on return to Online play: the new copy
     /// keeps the take it saw, until the next move (online-game#C10).
@@ -80,52 +76,57 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     /// The square of a move this phone has sent and the service hasn't yet confirmed or rejected, marked as not
-    /// confirmed on the board, which still shows the last confirmed position, offline too (online-game#C38). A queued
-    /// move is private and not played, so it is never marked.
+    /// confirmed on the board, which still shows the last confirmed position, offline too (online-game#C38).
     var unconfirmedMove: Square? { unresolvedMove }
 
-    /// Resign is live only on your turn while nothing waits, a promotion choice included.
-    var canResign: Bool { canMove && promotionChoices.isEmpty }
+    /// Resign is live on either Player's turn while nothing waits, a promotion choice included (online-game#C46).
+    var canResign: Bool {
+        connection == .current && reply?.game.state == .playing && promotionChoices.isEmpty
+    }
 
     /// The square a pawn is promoting on, while its piece is being chosen.
     var promotionTarget: Square? { promotionChoices.isEmpty ? nil : promotionDestination }
 
+    /// Never while this seat's own draw offer is open (online-game#C35, C72), nor once a pawn is being promoted.
     var canOfferDouble: Bool {
-        guard canMove, let game = reply?.game, !game.isAtMaximumStake else { return false }
+        guard canMove, promotionChoices.isEmpty, let game = reply?.game, !game.isAtMaximumStake,
+              game.pendingDraw?.offerer != game.seat else { return false }
         return game.nextDoubler == nil || game.nextDoubler == game.seat
     }
 
     var pendingDraw: OnlineSnapshot.DrawOffer? { reply?.game.pendingDraw }
-
-    /// The requesting seat's own confirmed queued move; always nil for the recipient.
-    var queuedMove: Move? { reply?.game.queuedMove }
 
     var canOfferDraw: Bool {
         guard canMove, let game = reply?.game else { return false }
         return game.offerDrawAvailable
     }
 
-    /// Only the opponent of the offerer answers a pending draw.
+    /// Only the opponent of the offerer answers an open draw offer, on either seat's turn.
     var canAnswerDraw: Bool {
-        guard connection == .current, let game = reply?.game, game.state == .awaitingDraw else { return false }
-        return game.pendingDraw?.responder == game.seat
+        guard connection == .current, let offer = pendingDraw else { return false }
+        return offer.responder == reply?.seat
     }
 
-    /// Only the offerer may privately queue one legal move while the offer is open.
-    var canQueueMove: Bool {
-        guard connection == .current, let game = reply?.game, game.state == .awaitingDraw else { return false }
-        return game.pendingDraw?.offerer == game.seat && game.queuedMove == nil
+    /// What a draw offer has to say on this phone; `OnlineDrawContent` says how it reads.
+    enum DrawMessage: Equatable {
+        /// The opponent's offer is open: this seat may answer, or on its own turn play on.
+        case toAnswer(offerer: PieceColor, yourTurn: Bool)
+        /// This seat's own offer is open, before and after it moves.
+        case offered(responder: PieceColor, moved: Bool)
+        /// This seat's own offer was declined, and it hasn't moved since.
+        case declined(mayOfferAgain: Bool)
     }
 
-    /// The board accepts legal selection for an ordinary move or for the offerer's one queued move.
-    var canSelectMove: Bool { queueCandidate == nil && (canMove || canQueueMove) }
-
-    /// On the offerer's own turn in play, the service reports no draw offer available exactly after this
-    /// turn's offer was declined without a queued move.
-    var drawDeclined: Bool {
-        guard let game = reply?.game, game.state == .playing, game.result == nil,
-              game.position?.sideToMove == game.seat else { return false }
-        return !game.offerDrawAvailable
+    /// The draw message to show, from the service's confirmed state (online-game#C52, C55, C73). A double to answer and
+    /// an automatic double show their own message instead, and so does a take while its message lasts.
+    var drawMessage: DrawMessage? {
+        guard let game = reply?.game, game.state == .playing else { return nil }
+        if let offer = game.pendingDraw {
+            let yourTurn = game.position?.sideToMove == game.seat
+            return offer.responder == game.seat ? .toAnswer(offerer: offer.offerer, yourTurn: yourTurn)
+                : .offered(responder: offer.responder, moved: !yourTurn)
+        }
+        return game.drawDeclined && took == nil ? .declined(mayOfferAgain: game.offerDrawAvailable) : nil
     }
 
     var canStartNextGame: Bool {
@@ -156,9 +157,10 @@ enum OnlineAutomaticAnswer: String, Sendable {
         await submitDisplayedAction(take ? "take" : "decline", game: game)
     }
 
-    func resign(_ game: OnlineSnapshot) async {
-        guard canResign else { return }
-        await submitDisplayedAction("resign", game: game)
+    /// A resignation belongs to the game it was confirmed for: the opponent's move, draw offer or answer meanwhile
+    /// doesn't stop it, but a double, an automatic double or the end of the game does (online-game#C46).
+    func resign(_ displayedGame: OnlineSnapshot) async {
+        await submit("resign", for: displayedGame, while: { canResign })
     }
 
     func offerDouble() async {
@@ -172,8 +174,17 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     func answerDraw(accept: Bool) async {
-        guard canAnswerDraw, let game = reply?.game else { return }
-        await submitDisplayedAction(accept ? "acceptDraw" : "declineDraw", game: game)
+        guard canAnswerDraw, let game = reply?.game, let offer = pendingDraw else { return }
+        var action = makeAction(accept ? "acceptDraw" : "declineDraw", game: game)
+        action.offerId = offer.offerId
+        await waitForRefresh()
+        guard connection == .current else { return }
+        // The answer is to its offer, so the offerer moving meanwhile doesn't invalidate it (online-game#C57).
+        guard canAnswerDraw, pendingDraw?.offerId == offer.offerId else {
+            actionRejected = true
+            return
+        }
+        await submitAction(action)
     }
 
     func startNextGame() async {
@@ -186,15 +197,19 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     func leaveMatch(_ displayedGame: OnlineSnapshot) async {
+        await submit("leaveMatch", for: displayedGame, while: { canLeaveMatch })
+    }
+
+    /// Sends an action confirmed for a game rather than for the board it was confirmed over: a poll may have advanced
+    /// the revision since. Bind only the first send; recovery must keep the exact action saved by submitAction.
+    private func submit(_ kind: String, for displayedGame: OnlineSnapshot, while allowed: () -> Bool) async {
         await waitForRefresh()
-        guard !Task.isCancelled, canLeaveMatch, let currentGame = reply?.game else { return }
+        guard !Task.isCancelled, allowed(), let currentGame = reply?.game else { return }
         guard currentGame.id == displayedGame.id else {
             actionRejected = true
             return
         }
-        // A poll may advance the revision without changing the displayed decision. Bind only the first send;
-        // recovery must keep the exact action saved by submitAction.
-        await submitAction(makeAction("leaveMatch", game: currentGame))
+        await submitAction(makeAction(kind, game: currentGame))
     }
 
     private func makeAction(_ kind: String, game: OnlineSnapshot) -> OnlineAction {
@@ -204,8 +219,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     private func submitDisplayedAction(_ kind: String, game: OnlineSnapshot) async {
         await waitForRefresh()
-        // If a poll overtook the tap or confirmation, report a rejected action instead of applying it to
-        // a different board. These game actions are tied to the displayed revision.
+        // If a poll overtook the tap, report a rejected action instead of applying it to a different board. These
+        // game actions are tied to the displayed revision.
         guard connection == .current else { return }
         guard reply?.game.revision == game.revision, reply?.game.id == game.id else {
             actionRejected = true
@@ -215,7 +230,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     var destinations: Set<Square> {
-        guard canSelectMove, let selection, let game = reply?.game else { return [] }
+        guard canMove, let selection, let game = reply?.game else { return [] }
         return Set(game.legalMoves.filter { $0.from == selection }.map(\.to))
     }
 
@@ -364,17 +379,16 @@ enum OnlineAutomaticAnswer: String, Sendable {
         clearPendingSelection()
     }
 
-    /// Drop any in-progress selection, promotion choice or unconfirmed queued move.
+    /// Drop any in-progress selection or promotion choice.
     private func clearPendingSelection() {
         selection = nil
         cancelPromotion()
-        queueCandidate = nil
     }
 
     func move(to square: Square) async {
-        guard canSelectMove else { return }
+        guard canMove else { return }
         await waitForRefresh()
-        guard !Task.isCancelled, !busy, canSelectMove, let from = selection, let game = reply?.game else { return }
+        guard !Task.isCancelled, !busy, canMove, let from = selection, let game = reply?.game else { return }
         let moves = game.legalMoves.filter { $0.from == from && $0.to == square }
         guard !moves.isEmpty else { return }
         let promotions = Set(moves.compactMap(\.promotion))
@@ -383,11 +397,6 @@ enum OnlineAutomaticAnswer: String, Sendable {
             promotionChoices = PieceKind.promotionChoices.filter(promotions.contains)
             return
         }
-        if canQueueMove {
-            queueCandidate = Move(from: from, to: square)
-            return
-        }
-        guard canMove else { return }
         await submitAction(OnlineAction(actionId: UUID().uuidString, gameId: game.id, expectedRevision: game.revision,
                                         kind: "move", from: from.coordinate, to: square.coordinate, promotion: nil))
     }
@@ -405,38 +414,10 @@ enum OnlineAutomaticAnswer: String, Sendable {
                             kind: "move", from: from.coordinate, to: to.coordinate, promotion: kind.rawValue)
     }
 
-    /// The offerer completed a promotion choice while queueing: hold the complete move for confirmation.
-    func prepareQueuePromotion(_ kind: PieceKind) {
-        guard canQueueMove, queueCandidate == nil, promotionChoices.contains(kind), let from = selection,
-              let to = promotionDestination else { return }
-        cancelPromotion()
-        queueCandidate = Move(from: from, to: to, promotion: kind)
-    }
-
-    func cancelQueueMove() {
-        queueCandidate = nil
-        selection = nil
-    }
-
-    /// Confirms the selected move captured by the dialog, whose dismissal may clear the candidate first.
-    func confirmQueueMove(_ candidate: Move) async {
-        await waitForRefresh()
-        guard !Task.isCancelled, !busy, canQueueMove, let game = reply?.game else { return }
-        guard game.legalMoves.contains(where: { $0.from == candidate.from && $0.to == candidate.to
-                                               && $0.promotion == candidate.promotion }) else {
-            cancelQueueMove()
-            return
-        }
-        cancelQueueMove()
-        await submitAction(OnlineAction(actionId: UUID().uuidString, gameId: game.id, expectedRevision: game.revision,
-                                        kind: "queueMove", from: candidate.from.coordinate,
-                                        to: candidate.to.coordinate, promotion: candidate.promotion?.rawValue))
-    }
-
     func submitPreparedPromotion(_ action: OnlineAction) async {
         guard canMove else { return }
         await waitForRefresh()
-        guard !Task.isCancelled, !busy, canMove, let game = reply?.game, game.revision == action.expectedRevision,
+        guard !Task.isCancelled, !busy, canMove, let game = reply?.game, game.id == action.gameId,
               game.legalMoves.contains(where: { $0.from.coordinate == action.from && $0.to.coordinate == action.to
                                                 && $0.promotion?.rawValue == action.promotion }),
               action.kind == "move", action.promotion != nil else { return }
@@ -460,14 +441,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
         }
     }
 
-    private func clearNotices() {
-        actionRejected = false
-        queueMoveTooLate = false
-    }
-
     private func submitAction(_ action: OnlineAction) async {
         guard !Task.isCancelled, !busy, connection == .current, reply?.game.id == action.gameId else { return }
-        clearNotices()
+        actionRejected = false
         busy = true
         let generation = lifecycleGeneration
         defer { busy = false }
@@ -514,11 +490,6 @@ enum OnlineAutomaticAnswer: String, Sendable {
             // Said over whatever the refresh shows, until a later change replaces it.
             actionRejected = true
             connection = .current
-            if action.kind == "queueMove", canMove {
-                // The recipient declined first; the offerer can still move, but the queued move never plays.
-                actionRejected = false
-                queueMoveTooLate = true
-            }
         }
     }
 
@@ -543,14 +514,15 @@ enum OnlineAutomaticAnswer: String, Sendable {
             noteTake(from: current.game, to: next.game)
             reply = next
             actionRejected = false
-            queueMoveTooLate = false
-            clearPendingSelection()
-        } else if next.game.revision == current.game.revision, next.game.id == current.game.id,
-                  next.seat == current.seat, current.game.queuedMove == nil, next.game.queuedMove != nil {
-            // A confirmed private queue commits without advancing the shared revision.
-            reply = next
-            clearPendingSelection()
+            if !Self.isSameTurn(current.game, next.game) { clearPendingSelection() }
         }
+    }
+
+    /// Whether play stands exactly where it did, so the piece or promotion being chosen still holds: only this seat's
+    /// draw offer was declined (online-game#C55).
+    private static func isSameTurn(_ previous: OnlineSnapshot, _ next: OnlineSnapshot) -> Bool {
+        previous.id == next.id && previous.state == .playing && next.state == .playing
+            && previous.position == next.position && previous.legalMoves == next.legalMoves
     }
 
     /// A pending offer answered with the stake doubled is a take; a changed position is a move, which ends it.
@@ -563,8 +535,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
         }
     }
 
-    /// A tap on a square: one of the selection's legal destinations moves there, or holds the move for Queue move's
-    /// confirmation while the offerer waits; any other square selects or clears.
+    /// A tap on a square: one of the selection's legal destinations moves there; any other square selects or clears.
     func tapSquare(_ square: Square) async {
         if destinations.contains(square) {
             await move(to: square)
@@ -573,18 +544,14 @@ enum OnlineAutomaticAnswer: String, Sendable {
         }
     }
 
-    /// The piece chosen for a promoting pawn: the move is sent, or held for Queue move's confirmation while the
-    /// offerer waits for a draw answer.
+    /// Sends the move with the piece chosen for a promoting pawn.
     func choosePromotion(_ kind: PieceKind) async {
-        if canQueueMove {
-            prepareQueuePromotion(kind)
-        } else if let action = preparePromotion(kind) {
-            await submitPreparedPromotion(action)
-        }
+        guard let action = preparePromotion(kind) else { return }
+        await submitPreparedPromotion(action)
     }
 
     func tap(_ square: Square) {
-        guard canSelectMove, let game = reply?.game else { return }
+        guard canMove, let game = reply?.game else { return }
         if game.legalMoves.contains(where: { $0.from == square }) {
             selection = square
         } else {

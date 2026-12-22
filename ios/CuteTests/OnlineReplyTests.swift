@@ -7,14 +7,11 @@ import Testing
 @MainActor @Suite struct OnlineReplyTests {
     @Test(arguments: [
         ("waiting", OnlineSnapshot.State.waiting), ("playing", .playing),
-        ("awaitingDouble", .awaitingDouble), ("awaitingDraw", .awaitingDraw),
+        ("awaitingDouble", .awaitingDouble), ("awaitingAutomatic", .awaitingAutomatic),
         ("betweenGames", .betweenGames), ("matchOver", .matchOver),
     ])
     func translatesEachState(name: String, state: OnlineSnapshot.State) throws {
-        let changes = state == .awaitingDraw && name == "awaitingDraw"
-            ? ["state": json(name), "pendingDraw": #"{"offerer": "white", "responder": "black"}"#]
-            : ["state": json(name)]
-        #expect(try reply(changes).game.state == state)
+        #expect(try reply(["state": json(name)]).game.state == state)
     }
 
     @Test(arguments: [("white", PieceColor.white), ("black", .black)])
@@ -231,7 +228,7 @@ private func gameJSON(seat: String = "white", _ changes: [String: String] = [:])
         "id": json("game-1"), "revision": "3", "seat": json(seat), "state": json("playing"),
         "fen": json("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"), "inCheck": "false",
         "captures": #"{"white": [], "black": []}"#, "stake": "1", "nextDoubler": "null", "pendingDouble": "null",
-        "pendingDraw": "null", "queuedMove": "null", "offerDrawAvailable": "false",
+        "pendingDraw": "null", "offerDrawAvailable": "false", "drawDeclined": "false",
         "result": "null", "legalMoves": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
         "names": #"{"white": "Ada", "black": "Grace"}"#,
     ]

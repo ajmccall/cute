@@ -19,7 +19,7 @@ struct ServicePlayer {
             let scoreHalfPoints: [String: Int]
             let result: Result?
         }
-        struct Draw: Decodable, Equatable { let offerer: String; let responder: String }
+        struct Draw: Decodable, Equatable { let offerId: String; let offerer: String; let responder: String }
         struct PendingAutomatic: Decodable, Equatable {
             let decisionId: String
             let currentStake: Int
@@ -39,7 +39,7 @@ struct ServicePlayer {
         let stake: Int
         let offerDrawAvailable: Bool
         let pendingDraw: Draw?
-        let queuedMove: [String: String]?
+        let drawDeclined: Bool
         let pendingAutomatic: PendingAutomatic?
         let result: Result?
         let match: Match
@@ -62,6 +62,8 @@ struct ServicePlayer {
         body["actionId"] = UUID().uuidString
         body["gameId"] = game.id
         body["expectedRevision"] = game.revision
+        // An answer names the offer it answers.
+        if ["acceptDraw", "declineDraw"].contains(kind), body["offerId"] == nil { body["offerId"] = game.pendingDraw?.offerId }
         return try await request("v1/me/game/actions", as: player, body: body)
     }
 
@@ -126,6 +128,14 @@ struct ServicePlayer {
         let predicate = NSPredicate(format: "label CONTAINS %@", text)
         let found = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: status)],
                                    timeout: timeout) == .completed
+        XCTAssertTrue(found, "Expected the band to say \"\(text)\"; it says \"\(status.exists ? status.label : "nothing")\"",
+                      file: file, line: line)
+    }
+
+    /// Waits until the band above says exactly this.
+    func waitStatus(_ text: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
+        let found = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", text),
+                                                                   object: status)], timeout: timeout) == .completed
         XCTAssertTrue(found, "Expected the band to say \"\(text)\"; it says \"\(status.exists ? status.label : "nothing")\"",
                       file: file, line: line)
     }
