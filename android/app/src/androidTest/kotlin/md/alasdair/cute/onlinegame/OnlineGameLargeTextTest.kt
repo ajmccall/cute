@@ -237,9 +237,8 @@ class OnlineGameLargeTextTest {
     }
 
     /**
-     * Each Clock is at the right of its strip's second line, wholly shown, with the captures' own
-     * line under it, and Not confirmed is left out when it doesn't fit beside yours, as the
-     * headline says it (C38, C40, C71).
+     * Each Clock is at the right of its strip's second line, wholly shown, and Not confirmed is
+     * left out when it doesn't fit beside yours, as the headline says it (C38, C71).
      */
     @Test
     fun c71_eachClockIsWhollyShownOnItsStripsSecondLine() {
@@ -249,12 +248,7 @@ class OnlineGameLargeTextTest {
             val strip = bounds(strip(side))
             val bounds = bounds(clock)
             assertEquals("at the right", strip.right, bounds.right, 1f)
-            assertEquals(
-                "on the second line, over the captures' own",
-                strip.bottom - px(40f),
-                bounds.bottom,
-                1f
-            )
+            assertEquals("on the second line", strip.bottom, bounds.bottom, 1f)
             assertEquals("the second line's height", px(40f), bounds.height, 1f)
             assertEquals("as wide as 10:00 needs", px(103f), bounds.width, px(2f))
             clock.assertTextEquals("10:00")

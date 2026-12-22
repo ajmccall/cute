@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -39,16 +40,17 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * What gives way on a crowded strip, so that captures never move the board: the colour beside
- * the opponent's name, then their captures (online-game#C32), and at text sizes too large for a
- * full strip on one line, the captures' own line from the start (online-game#C40).
+ * What gives way on a crowded strip, so that captures never move the board or run under anything:
+ * the pieces tighten to the room there is (online-game#C6), and on the opponent's strip the colour
+ * beside their name goes first and the captures last (online-game#C32). A full strip's second line
+ * holds it all at the largest text sizes, so the captures need no line of their own (C40).
  */
 @RunWith(AndroidJUnit4::class)
 class OnlineStripTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val board = BoardHarness(rule)
     private var state by mutableStateOf(OnlineGameState())
-    private var phone by mutableStateOf(DpSize.Zero)
+    private var phone by mutableStateOf(DpSize(390.dp, 844.dp))
     private var fontScale by mutableStateOf(1f)
 
     @Before fun checkAccessibility() = board.enableAccessibilityChecks()
@@ -56,17 +58,23 @@ class OnlineStripTest {
     @After fun cleanUp() = board.cleanUp()
 
     @Test
-    fun c32_atDefaultText_capturesNeverMoveTheBoardOrMakeAStripTaller_whateverTheName() {
+    fun c6_c32_atDefaultText_capturesNeverMoveTheBoardOrRunUnderAnything_whateverTheName() {
         launch(crowded(Side.Black, "Koa"))
         for (width in listOf(360, 390, 411)) {
-            for (name in listOf(LONG_BLACK, WIDEST_NAME, "Koa")) {
+            for (name in listOf(LONG_BLACK, WIDEST_NAME, "Koa", "J")) {
                 for (side in Side.entries) {
                     show(crowded(side, name, count = 0), DpSize(width.dp, 844.dp))
                     val before = place()
                     assertEquals("$name, $side, $width", px(48f), bounds(strip(side)).height, 1f)
                     for (count in listOf(1, 8, 9, ALL_PIECES.size)) {
+                        val case = "$name, $side, $width, $count captures"
                         show(crowded(side, name, count))
-                        assertEquals("$name, $side, $width, $count captures", before, place())
+                        assertEquals(case, before, place())
+                        assertNameWhollyShown(name)
+                        // Yours are always shown, with no tag beside them (C38).
+                        if (side == Side.White || isShown(captures(side))) {
+                            assertCapturesClear(case, side, count)
+                        }
                     }
                 }
             }
@@ -74,91 +82,77 @@ class OnlineStripTest {
     }
 
     @Test
-    fun c32_aNameThatDoesntFitWithItsColour_isShownAlone_andReadInFull() {
-        launch(crowded(Side.Black, "Koa", count = 0))
+    fun c32_onTheOpponentsStrip_theColourGivesWay_thenThePieces_thenTheNamesLine() {
+        launch(crowded(Side.Black, "Koa", count = 1))
         name("Koa").assertTextEquals("KOA IS BLACK")
+        assertEquals("at normal spacing", px(22f), bounds(captures(Side.Black)).width, 1f)
 
-        // Beside all fifteen pieces and no lead, only the name is left room.
-        val captured = crowded(Side.Black, "Koa", count = 0)
-        show(
-            captured.copy(
-                game = captured.game?.copy(
-                    captures = crowded(Side.Black, "Koa").game!!.captures,
-                    match = OnlineScreenStates.MATCH
-                )
-            )
-        )
+        show(crowded(Side.Black, "Koa"))
         name("Koa").assertTextEquals("KOA")
-        captures(Side.Black).assertIsDisplayed()
+        assertEquals("on one line", 1, name("Koa").textLayout().lineCount)
+        assertCapturesClear("tightened", Side.Black, ALL_PIECES.size)
+        assertTrue("tightened", bounds(captures(Side.Black)).width < fullWidth())
 
-        show(crowded(Side.Black, LONG_BLACK, count = 0))
+        show(crowded(Side.Black, LONG_BLACK, count = 1))
         name(LONG_BLACK).assertTextEquals("BARTHOLOMEW ASHWORTH")
-    }
-
-    @Test
-    fun c32_capturesTheNameHasNoRoomBeside_areHiddenWithTheLead() {
-        launch(crowded(Side.Black, LONG_BLACK, count = 1))
-        captures(Side.Black).assertIsDisplayed()
-        assertNameWhollyShown(LONG_BLACK)
+        assertEquals("on two lines", 2, name(LONG_BLACK).textLayout().lineCount)
+        assertEquals("at normal spacing", px(22f), bounds(captures(Side.Black)).width, 1f)
 
         show(crowded(Side.Black, LONG_BLACK))
         captures(Side.Black).assertIsNotDisplayed()
         rule.onNodeWithTag("advantage-Black").assertIsNotDisplayed()
         name(LONG_BLACK).assertTextEquals("BARTHOLOMEW ASHWORTH")
-        assertNameWhollyShown(LONG_BLACK)
-
-        // However short the name, it keeps its room.
-        show(crowded(Side.Black, "J"), NARROW)
-        captures(Side.Black).assertIsNotDisplayed()
-        assertNameWhollyShown("J")
     }
 
-    /** At 200% on the narrowest phone, a full strip's second line can't hold it all. */
     @Test
-    fun c40_atTheLargestText_theCapturesHaveALineOfTheirOwnFromTheStart() {
-        launch(crowded(Side.Black, LONG_BLACK, count = 0), NARROW, scale = 2f)
-        for (side in Side.entries) {
-            show(crowded(side, LONG_BLACK, count = 0))
-            val before = place()
-            show(crowded(side, LONG_BLACK))
-            assertEquals("$side: nothing moves", before, place())
-
-            val clock = bounds(rule.onNodeWithTag("clock-${side.name}"))
-            val pieces = bounds(captures(side).assertIsDisplayed())
-            val lead = bounds(rule.onNodeWithTag("advantage-${side.name}").assertIsDisplayed())
-            assertTrue("$side: under the Clock", pieces.top >= clock.bottom)
-            assertTrue("$side: the lead after the pieces", lead.left >= pieces.right)
-            assertEquals("$side: at their whole width", fullWidth(), pieces.width, px(1f))
+    fun c40_atLargeText_aFullStripFitsOnItsSecondLine_soCapturesNeverMoveTheBoard() {
+        launch(crowded(Side.Black, "Koa"))
+        for (width in listOf(360, 390, 411)) {
+            for (scale in listOf(1.3f, 1.5f, 1.8f, 2f)) {
+                for (side in Side.entries) {
+                    show(crowded(side, LONG_BLACK, count = 0), DpSize(width.dp, 844.dp), scale)
+                    val before = place()
+                    for (count in listOf(1, 8, ALL_PIECES.size)) {
+                        val case = "$side, $width at $scale, $count captures"
+                        show(crowded(side, LONG_BLACK, count))
+                        assertEquals(case, before, place())
+                        assertCapturesClear(case, side, count)
+                    }
+                }
+            }
         }
-        // The name has its own line too, and further lines when it needs them.
-        name(LONG_BLACK).assertTextEquals("BARTHOLOMEW ASHWORTH")
-        captures(Side.White).assertIsDisplayed()
-        show(crowded(Side.Black, "Koa"))
-        name("Koa").assertTextEquals("KOA IS BLACK")
     }
 
-    /** Where a full strip's second line holds it all, the captures stay on it. */
-    @Test
-    fun c40_whereAFullStripFits_theCapturesStayBesideTheClock() {
-        launch(crowded(Side.White, "Koa"), DpSize(411.dp, 844.dp), scale = 1.3f)
+    /**
+     * [side]'s [count] pieces are whole and on the Clock's line, none past the captures' own
+     * bounds, and those, the lead and the Clock follow each other without touching.
+     */
+    private fun assertCapturesClear(case: String, side: Side, count: Int) {
+        val captured = bounds(captures(side).assertIsDisplayed())
+        val lead = bounds(rule.onNodeWithTag("advantage-${side.name}").assertIsDisplayed())
+        val clock = bounds(rule.onNodeWithTag("clock-${side.name}"))
+        assertTrue("$case: before the lead", captured.right <= lead.left)
+        assertTrue("$case: before the Clock", lead.right <= clock.left)
+        assertTrue("$case: on its line", captured.top > clock.top && captured.bottom < clock.bottom)
 
-        val clock = bounds(rule.onNodeWithTag("clock-White"))
-        val pieces = bounds(captures(Side.White))
-        val lead = bounds(rule.onNodeWithTag("advantage-White"))
-        assertTrue("on the Clock's line", pieces.top > clock.top && pieces.bottom < clock.bottom)
-        assertTrue("before the Clock", lead.left >= pieces.right && lead.right <= clock.left)
+        val pieces = rule.onNodeWithTag("captures-${side.name}", useUnmergedTree = true)
+            .onChildren().fetchSemanticsNodes().map { Rect(it.positionInRoot, it.size.toSize()) }
+        assertEquals(case, count, pieces.size)
+        for (piece in pieces) {
+            assertEquals("$case: whole", px(if (count > 8) 16f else 22f), piece.width, 1f)
+            assertTrue("$case: $piece in $captured", piece.left >= captured.left)
+            // Offsets and sizes each round to a pixel.
+            assertTrue("$case: $piece in $captured", piece.right <= captured.right + 1f)
+        }
     }
 
     private fun assertNameWhollyShown(name: String) {
         val layout = name(name).textLayout()
-        assertTrue("within two lines", layout.lineCount <= 2)
         layout.assertWhollyShown(layout.layoutInput.text.text)
     }
 
-    private fun launch(initial: OnlineGameState, size: DpSize = PHONE, scale: Float = 1f) {
+    private fun launch(initial: OnlineGameState) {
         state = initial
-        phone = size
-        fontScale = scale
         rule.setContent {
             val density = Density(LocalDensity.current.density, fontScale)
             CompositionLocalProvider(LocalDensity provides density) {
@@ -172,10 +166,11 @@ class OnlineStripTest {
         rule.waitForIdle()
     }
 
-    private fun show(next: OnlineGameState, size: DpSize = phone) {
+    private fun show(next: OnlineGameState, size: DpSize = phone, scale: Float = fontScale) {
         rule.runOnUiThread {
             state = next
             phone = size
+            fontScale = scale
         }
         rule.waitForIdle()
     }
@@ -188,6 +183,9 @@ class OnlineStripTest {
     ).map { bounds(it) }
 
     private fun strip(side: Side) = rule.onNodeWithTag("strip-${side.name}")
+
+    private fun isShown(node: SemanticsNodeInteraction) =
+        node.fetchSemanticsNode().layoutInfo.isPlaced
 
     private fun captures(side: Side) = rule.onNodeWithTag("captures-${side.name}")
 
@@ -203,13 +201,10 @@ class OnlineStripTest {
 
     private fun px(dp: Float) = with(rule.density) { dp.dp.toPx() }
 
-    /** All fifteen pieces, overlapped as far as they go. */
+    /** All fifteen pieces at their normal spacing. */
     private fun fullWidth() = px(159.3f)
 
     private companion object {
-        val PHONE = DpSize(390.dp, 844.dp)
-        val NARROW = DpSize(360.dp, 640.dp)
-
         /** Twenty letters, the most a name has, each two wide in capitals. */
         val WIDEST_NAME = "ß".repeat(20)
     }

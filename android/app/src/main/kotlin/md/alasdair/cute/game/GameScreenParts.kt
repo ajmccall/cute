@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,9 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -43,10 +46,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.Piece
@@ -101,15 +106,15 @@ internal fun GameColumn(
  * when it leads, the [tag] when it has one, online the player's [clock], and the cube's place,
  * whose last 40 belong to the cube, empty or not. Screen readers hear the name as [nameSpoken],
  * which says the score too.
- * An online opponent's name has a [shortName], without their colour, shown when [name] doesn't fit
- * on one line, which wraps rather than being cut short, and the captures hide when it would need
- * more than two lines beside them (online-game#C32). Otherwise the captures give way first, and
- * beside a [clock] they hide while they and the tag don't both fit (online-game#C38).
+ * Captures tighten to the room there is. Beside a [clock] they hide instead while they and the tag
+ * don't both fit (online-game#C38), and an online opponent's give way as [besideName] says to
+ * their name, which has a [shortName], without their colour, for when [name] doesn't fit on one
+ * line (online-game#C32).
  * In [twoLines], at the largest text sizes, the score, the captures, the tag and the clock go on a
  * second line, kept whether or not they're shown, so the first capture or a tag can't move the
- * board or the game actions (design: Largest text sizes). Beside a clock, the captures have a
- * third line, kept too, where a full strip doesn't fit on the second (online-game#C40). A tag that
- * doesn't fit beside the clock is left out.
+ * board or the game actions (design: Largest text sizes). It is wide enough for a full strip with
+ * its pieces tightened, so the captures need no line of their own (online-game#C40). A tag that
+ * doesn't fit there beside the clock is left out.
  */
 @Composable
 internal fun GameStrip(
@@ -132,9 +137,10 @@ internal fun GameStrip(
         if (shortName == null) {
             StripName(name, nameSpoken, nameModifier)
         } else {
-            val lines = nameLines(name)
+            val layout = nameLayout(name)
             BoxWithConstraints(nameModifier) {
-                StripName(if (lines(constraints.maxWidth) == 1) name else shortName, nameSpoken)
+                val fits = layout(Constraints.Infinity).size.width <= constraints.maxWidth
+                StripName(if (fits) name else shortName, nameSpoken)
             }
         }
     }
@@ -150,7 +156,16 @@ internal fun GameStrip(
         .padding(horizontal = CuteTheme.spacing.space3)
         .testTag("strip-${side.name}")
     if (twoLines) {
-        val secondLine: @Composable (Boolean) -> Unit = { holdsCaptures ->
+        Column(strip) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = CuteTheme.sizes.stripH),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = gap
+            ) {
+                swatch()
+                nameText(Modifier.weight(1f))
+                cubePlace()
+            }
             TallestOf(
                 templates = listOf { StripTag(TAG_TEMPLATE) },
                 modifier = Modifier.heightIn(min = STRIP_SECOND_LINE)
@@ -166,50 +181,17 @@ internal fun GameStrip(
                         horizontalArrangement = gap
                     ) {
                         StripScore(score, side)
-                        if (holdsCaptures) {
-                            StripCaptures(
-                                captures,
-                                advantage,
-                                side,
-                                Modifier.weight(1f).then(besideTag),
-                                Modifier.weight(1f, fill = false)
-                            )
-                        } else {
-                            Spacer(Modifier.weight(1f))
-                        }
+                        StripCaptures(
+                            captures,
+                            advantage,
+                            side,
+                            Modifier.weight(1f).then(besideTag)
+                        )
                         tag?.let {
                             StripTag(it, if (clock == null) Modifier else Modifier.wholeOrHidden())
                         }
                     }
                     clock?.invoke()
-                }
-            }
-        }
-        Column(strip) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = CuteTheme.sizes.stripH),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = gap
-            ) {
-                swatch()
-                nameText(Modifier.weight(1f))
-                cubePlace()
-            }
-            if (clock == null) {
-                secondLine(true)
-            } else {
-                WhenFits({ FullSecondLine(side, clock) }) { fits ->
-                    Column {
-                        secondLine(fits)
-                        if (!fits) {
-                            StripCaptures(
-                                captures,
-                                advantage,
-                                side,
-                                Modifier.height(STRIP_SECOND_LINE)
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -228,17 +210,16 @@ internal fun GameStrip(
         ) {
             nameText(if (shortName == null) Modifier else Modifier.weight(1f, fill = false))
             StripScore(score, side)
-            if (shortName == null) {
-                StripCaptures(
-                    captures,
-                    advantage,
-                    side,
-                    Modifier.weight(1f).then(besideTag),
-                    Modifier.weight(1f, fill = false)
-                )
-            } else {
-                StripCaptures(captures, advantage, side, besideName(shortName))
-            }
+            StripCaptures(
+                captures,
+                advantage,
+                side,
+                if (shortName == null) {
+                    Modifier.weight(1f).then(besideTag)
+                } else {
+                    Modifier.besideName(nameLayout(name), nameLayout(shortName))
+                }
+            )
         }
         tag?.let { StripTag(it) }
         clock?.invoke()
@@ -276,101 +257,72 @@ private fun StripScore(score: String?, side: Side) {
     )
 }
 
-/** The pieces [side] has captured, then its lead when the [advantage] is its own. */
+/**
+ * The pieces [side] has captured, tightened to the room there is, then its lead when the
+ * [advantage] is its own.
+ */
 @Composable
 private fun StripCaptures(
     captures: Captures,
     advantage: MaterialAdvantage?,
     side: Side,
-    modifier: Modifier = Modifier,
-    piecesModifier: Modifier = Modifier
+    modifier: Modifier = Modifier
 ) {
     Row(
         modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        CapturedPieces(captures, side, piecesModifier)
+        CapturedPieces(captures, side, Modifier.weight(1f, fill = false))
         advantage?.takeIf { it.side == side }?.let { Advantage(it) }
     }
 }
 
-/**
- * The most a strip's second line can have to hold beside its [clock], whatever it holds now
- * (online-game#C40): a long match's total, all fifteen pieces and the lead they give.
- */
+/** A strip's [name] as laid out in a width, to tell what it leaves room for beside it. */
 @Composable
-private fun FullSecondLine(side: Side, clock: @Composable () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(CuteTheme.spacing.space2)) {
-        StripScore("39½", side)
-        StripCaptures(ALL_CAPTURES, MaterialAdvantage(side, 39), side)
-        clock()
-    }
-}
-
-private val ALL_CAPTURES = listOf(
-    PieceType.Pawn to 8,
-    PieceType.Knight to 2,
-    PieceType.Bishop to 2,
-    PieceType.Rook to 2,
-    PieceType.Queen to 1
-).flatMap { (type, count) -> List(count) { type } }.let { Captures(white = it, black = it) }
-
-/** How many lines a strip's [name] needs in a width, or null when a letter is wider than that. */
-@Composable
-private fun nameLines(name: String): (width: Int) -> Int? {
+private fun nameLayout(name: String): (maxWidth: Int) -> TextLayoutResult {
     val measurer = rememberTextMeasurer()
     val shown = name.uppercase(LocalConfiguration.current.locales[0])
     val style = CuteTheme.type.label
-    return { width ->
-        val room = Constraints(maxWidth = width.coerceAtLeast(0))
-        val layout = measurer.measure(shown, style, constraints = room)
-        layout.lineCount.takeIf { lines ->
-            (0 until lines).all { layout.getLineRight(it) - layout.getLineLeft(it) <= width }
-        }
-    }
+    return { measurer.measure(shown, style, constraints = Constraints(maxWidth = it)) }
 }
 
-/** Hides captures that would leave [name], before them, needing more than two lines. */
+/**
+ * How the opponent's captures share a line with the name before them (online-game#C32), as the
+ * first of these that fits: beside the [full] name on one line, at normal spacing; beside the
+ * [short] one on one line, tightened as far as it needs; beside the short one on two lines, at
+ * normal spacing; or hidden.
+ */
 @Composable
-private fun besideName(name: String): Modifier {
-    val lines = nameLines(name)
+private fun Modifier.besideName(
+    full: (maxWidth: Int) -> TextLayoutResult,
+    short: (maxWidth: Int) -> TextLayoutResult
+): Modifier {
     val gap = CuteTheme.spacing.space2
-    return Modifier.wholeOrHidden { room -> (lines(room - gap.roundToPx()) ?: 3) <= 2 }
+    return layout { captures, constraints ->
+        val room = constraints.maxWidth - gap.roundToPx()
+        val normal = captures.maxIntrinsicWidth(constraints.maxHeight)
+        val besideShort = room - short(Constraints.Infinity).size.width
+        val width = when {
+            full(Constraints.Infinity).size.width + normal <= room -> normal
+            captures.minIntrinsicWidth(constraints.maxHeight) <= besideShort ->
+                minOf(normal, besideShort)
+            normal < room && short(room - normal).lineCount <= 2 -> normal
+            else -> return@layout layout(0, 0) {}
+        }
+        val placeable = captures.measure(Constraints(maxWidth = width))
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
 }
 
-/**
- * Shows what this holds at its whole width, or nothing when the room that leaves of the width
- * there is, below zero when it is too wide, isn't [enough].
- */
-private fun Modifier.wholeOrHidden(enough: MeasureScope.(room: Int) -> Boolean = { it >= 0 }) =
-    layout { measurable, constraints ->
-        val placeable = measurable.measure(Constraints(maxHeight = constraints.maxHeight))
-        if (!enough(constraints.maxWidth - placeable.width)) {
-            layout(constraints.minWidth, constraints.minHeight) {}
-        } else {
-            layout(maxOf(placeable.width, constraints.minWidth), placeable.height) {
-                placeable.placeRelative(0, 0)
-            }
-        }
-    }
-
-/**
- * Lays out [content], told whether [template] fits on one line of the width there is. The template
- * is measured, never drawn, and has no semantics.
- */
-@Composable
-private fun WhenFits(
-    template: @Composable () -> Unit,
-    content: @Composable (fits: Boolean) -> Unit
-) {
-    SubcomposeLayout { constraints ->
-        val fits = subcompose("template") {
-            Box(Modifier.clearAndSetSemantics {}) { template() }
-        }.all { it.measure(Constraints()).width <= constraints.maxWidth }
-        val placeables = subcompose("content") { content(fits) }.map { it.measure(constraints) }
-        layout(placeables.maxOf { it.width }, placeables.maxOf { it.height }) {
-            placeables.forEach { it.place(0, 0) }
+/** Shows what this holds at its normal width, or, when there isn't room for that, nothing. */
+private fun Modifier.wholeOrHidden() = layout { measurable, constraints ->
+    if (measurable.maxIntrinsicWidth(constraints.maxHeight) > constraints.maxWidth) {
+        layout(constraints.minWidth, constraints.minHeight) {}
+    } else {
+        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(maxOf(placeable.width, constraints.minWidth), placeable.height) {
+            placeable.placeRelative(0, 0)
         }
     }
 }
@@ -412,7 +364,8 @@ private fun StripTag(text: String, modifier: Modifier = Modifier) {
 
 /**
  * The opponent's pieces [side] has captured (design: Captures), as piece icons grouped by kind,
- * pawn to queen, the same kind overlapping, with no count; announced as text with counts.
+ * pawn to queen, the same kind overlapping, with no count; announced as text with counts. Without
+ * room for that they all overlap more, down to one piece's width.
  */
 @Composable
 internal fun CapturedPieces(captures: Captures, side: Side, modifier: Modifier = Modifier) {
@@ -448,20 +401,50 @@ internal fun CapturedPieces(captures: Captures, side: Side, modifier: Modifier =
             }
         }
     }
-    // With none, a sliver keeps the announcement's place in the strip without drawing anything.
-    val width = offsets.lastOrNull()?.plus(size) ?: 1.dp
     val kinds = groups.flatMap { (type, _, count) -> List(count) { type } }
-    Box(
-        modifier
-            .width(width)
-            .height(size)
+    Layout(
+        content = { kinds.forEach { PieceImage(Piece(side.opponent, it), Modifier.size(size)) } },
+        modifier = modifier
             .testTag("captures-${side.name}")
-            .clearAndSetSemantics { contentDescription = spoken }
-    ) {
-        kinds.forEachIndexed { index, type ->
-            PieceImage(Piece(side.opponent, type), Modifier.offset(x = offsets[index]).size(size))
+            .clearAndSetSemantics { contentDescription = spoken },
+        measurePolicy = CapturedPiecesLayout(size, offsets)
+    )
+}
+
+/**
+ * Pieces [size] across at their [offsets], or, with less room than that takes, at the same share
+ * of each: the most they take is their width at those, and the least is one piece's.
+ */
+private data class CapturedPiecesLayout(val size: Dp, val offsets: List<Dp>) : MeasurePolicy {
+    // With none, a sliver keeps the announcement's place in the strip without drawing anything.
+    private val most = offsets.lastOrNull()?.plus(size) ?: 1.dp
+    private val least = if (offsets.isEmpty()) 1.dp else size
+
+    override fun MeasureScope.measure(
+        measurables: List<Measurable>,
+        constraints: Constraints
+    ): MeasureResult {
+        val width = constraints.constrainWidth(most.roundToPx())
+        val one = least.roundToPx()
+        val spare = most.roundToPx() - one
+        val share = if (spare > 0) ((width - one) / spare.toFloat()).coerceIn(0f, 1f) else 1f
+        val pieces = measurables.map { it.measure(Constraints()) }
+        return layout(width, size.roundToPx()) {
+            pieces.forEachIndexed { index, piece ->
+                piece.placeRelative((offsets[index] * share).roundToPx(), 0)
+            }
         }
     }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurables: List<IntrinsicMeasurable>,
+        height: Int
+    ) = least.roundToPx()
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurables: List<IntrinsicMeasurable>,
+        height: Int
+    ) = most.roundToPx()
 }
 
 /** The kinds a side can capture, in the order they are shown and announced. */
