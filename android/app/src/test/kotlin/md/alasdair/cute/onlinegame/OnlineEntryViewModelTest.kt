@@ -103,6 +103,22 @@ class OnlineEntryViewModelTest {
     }
 
     @Test
+    fun `leaving the app while a join is being checked still opens its match`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        phone.service.matchAnswer = {
+            entry.refreshOnReturn()
+            gameReply(state = Snapshot.State.Waiting, revision = 0)
+        }
+
+        entry.matchmake()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
+    }
+
+    @Test
     fun `a pending join waits for Resume, which sends it and opens the game`() = runTest {
         phone.signIns.saved = SIGN_IN
         phone.requests.saved = PendingRequest.Join(
@@ -220,6 +236,21 @@ class OnlineEntryViewModelTest {
             OnlineEntryState.SignedOut(SignedOutReason.SignInFailed),
             entry.uiState.value
         )
+    }
+
+    @Test
+    fun `leaving the app after a sign-in outage keeps its Retry`() = runTest {
+        phone.google.result = GoogleSignInResult.SignedIn(googleIdToken())
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        entry.signIn()
+        advanceUntilIdle()
+        assertEquals(OnlineEntryState.SignInUnreachable, entry.uiState.value)
+
+        entry.refreshOnReturn()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.SignInUnreachable, entry.uiState.value)
     }
 
     @Test

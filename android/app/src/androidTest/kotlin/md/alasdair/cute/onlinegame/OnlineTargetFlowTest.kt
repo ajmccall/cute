@@ -284,6 +284,40 @@ class OnlineTargetFlowTest {
         rule.onNodeWithText("Resume online match").assertDoesNotExist()
     }
 
+    /** The join is still being checked while the app is in the background, and when it is back. */
+    @Test
+    fun aJoinConfirmedAfterComingBackToTheAppOpensItsMatch() {
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, """{"game":null}""")
+                method == "POST" && url.endsWith("/v1/me/joins") -> {
+                    asked.countDown()
+                    answer.await()
+                    HttpResponse(200, "${waitingAtSeven()}")
+                }
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        try {
+            screen(onlinePlayerRepository(transport = transport))
+            rule.onNodeWithText("Online play").performClick()
+            await("Play")
+            tap("Play")
+            asked.await()
+
+            rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            rule.waitForIdle()
+        } finally {
+            answer.countDown()
+        }
+
+        await("Cancel waiting")
+    }
+
     private fun openWaitingMatch() {
         rule.onNodeWithText("Online play").performClick()
         await("Resume online match")
