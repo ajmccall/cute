@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.Collections
@@ -138,6 +139,54 @@ class OnlineCubeBoardTest {
         assertEquals("offerDouble", posted.single().getString("kind"))
         assertEquals(listOf(HapticFeedbackType.Confirm), haptics.toList())
     }
+
+    @Test
+    fun theCubeGoesBackWhenTheConnectionDropsMidDragAndDragsAgainOnReconnecting() {
+        val game = playing(Side.White)
+        val model = show(game) { offered(game) }
+        awaitHeadline("Your move")
+        disconnect(model)
+        val atHome = listOf("cube", "board").map(::picture)
+        reconnect(model)
+
+        val overBoard = board.centreOf("board") - board.centreOf("cube")
+        board.cube().performTouchInput {
+            down(center)
+            repeat(10) { moveBy(overBoard / 10f) }
+        }
+        rule.waitForIdle()
+        assertFalse("the cube follows the finger", atHome[0].contentEquals(picture("cube")))
+        disconnect(model)
+
+        assertTrue("the cube is on its strip", atHome[0].contentEquals(picture("cube")))
+        assertTrue("nothing is over the board", atHome[1].contentEquals(picture("board")))
+        board.cube().performTouchInput { up() }
+        rule.waitForIdle()
+        assertTrue("nothing was offered", posted.isEmpty())
+        assertTrue("no haptic", haptics.isEmpty())
+
+        reconnect(model)
+        board.dragCube(board.centreOf("board"))
+        board.awaitStatus("Waiting for Black. You doubled to 2.")
+    }
+
+    private fun disconnect(model: OnlineGameViewModel) {
+        failing = true
+        rule.runOnIdle { model.retry() }
+        awaitHeadline("Couldn’t confirm the latest game state.")
+        rule.waitForIdle()
+    }
+
+    private fun reconnect(model: OnlineGameViewModel) {
+        failing = false
+        rule.runOnIdle { model.retry() }
+        awaitHeadline("Your move")
+        rule.waitForIdle()
+    }
+
+    /** What is drawn where the element tagged [tag] is, including anything over it. */
+    private fun picture(tag: String): IntArray =
+        rule.onNodeWithTag(tag).captureToImage().toPixelMap().buffer
 
     @Test
     fun theResponderSeesTheOfferWithTakeAndDeclineInTheAnswerRowAndOnTheCube() {
