@@ -20,7 +20,7 @@ This is a choice of play mode, not platform. Both native apps still follow the s
 - `GLOSSARY.md`: use its terms in the schema, the code and the tests. Game and match are different things.
 - `docs/scenarios.md`: Cute's own interaction scenarios, beside the checks in `docs/testing.md`.
 - `docs/pr-checks.md`: what informational PR checks run, what they skip, and how to see runner use.
-- **Manual Android playtest:** when the product owner asks to try a build on Android, follow [`docs/android-manual-playtest.md`](docs/android-manual-playtest.md) for the persistent emulator and matching local service.
+- **Manual playtest:** when the product owner asks to try a build on iPhone, Android or both, follow [`docs/android-manual-playtest.md`](docs/android-manual-playtest.md) for the permanent simulator and emulator, `scripts/run-both` and the matching local service.
 
 ## Agent skills
 
