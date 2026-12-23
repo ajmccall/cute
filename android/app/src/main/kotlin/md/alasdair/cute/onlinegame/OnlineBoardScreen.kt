@@ -117,7 +117,7 @@ fun OnlineBoardScreen(
 private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, modifier: Modifier) {
     val game = state.game ?: return
     val seat = state.seat ?: return
-    val position = game.position ?: return
+    val latest = game.position ?: return
     val current = state.connection == Connection.Current
     // What is being chosen lasts while the position and what waits on it do, so a declined draw
     // offer, which changes neither, leaves it (online-game#C55). A running Clock at zero ends it,
@@ -130,7 +130,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val ranOutBefore = remember(game.id, offline) { ranOut }
     val newLine = stringResource(R.string.online_offline_zero)
         .takeIf { offline && ranOut && !ranOutBefore }
-    val choosing = listOf(game.id, position, game.state, current, ranOut)
+    val choosing = listOf(game.id, latest, game.state, current, ranOut)
     var selection by remember(choosing) { mutableStateOf<Square?>(null) }
     var promotion by remember(choosing) { mutableStateOf<List<Move>>(emptyList()) }
     val promoting = promotion.firstOrNull()
@@ -176,7 +176,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         onDecline = { actions.onAnswerDouble(false) }
     )
     val movesFrom = { from: Square -> game.legalMoves.filter { it.from == from } }
-    val advantage = position.materialAdvantage()
+    val advantage = latest.materialAdvantage()
     val opponent = seat.opponent
     val opponentShortName = game.names.of(opponent) ?: sideName(opponent)
     val opponentName = game.names.of(opponent)
@@ -251,7 +251,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         },
         board = {
             ChessBoard(
-                position = view.position,
+                position = view.shown.position,
                 bottomSide = seat,
                 selection = selection,
                 destinations = selection?.let(movesFrom).orEmpty().map { it.to }.toSet(),
@@ -270,9 +270,9 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
-                check = view.check,
+                check = view.shown.check,
                 locked = view.locked,
-                summary = boardSummary(seat, above.summaryHeadline, view.position),
+                summary = boardSummary(seat, above.summaryHeadline, view.shown.position),
                 unconfirmed = view.unconfirmed,
                 movesFrom = movesFrom,
                 onSelectionCleared = { selection = null }

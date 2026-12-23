@@ -19,12 +19,8 @@ import md.alasdair.cute.localgame.data.MatchScore
  * The screen words these; nothing here is text.
  */
 data class OnlineBoardView(
-    /**
-     * The position the board shows: the last confirmed one, or, until the service replies to a
-     * move this phone sent, the one that move makes. That one is only ever shown, never kept
-     * (online-game#C38).
-     */
-    val position: Position,
+    /** What the board alone shows. Everything else here is about the latest position. */
+    val shown: ShownPosition,
     val above: OnlineAbove,
     val cube: CubeView,
     /** Whether the cube in the centre answers the offer: only the responder's, while current. */
@@ -51,11 +47,6 @@ data class OnlineBoardView(
     val canMove: Boolean,
     /** Whether the board is dimmed: while a doubling decision waits, and during promotion. */
     val locked: Boolean,
-    /**
-     * The king marked in check while the game is played, or the mated king on the result; none
-     * while a move of yours waits for its reply.
-     */
-    val check: Square?,
     /**
      * Where the move this phone sent that isn't confirmed goes: its destination is marked, also
      * offline, where the board shows the last confirmed position (online-game#C38).
@@ -115,7 +106,11 @@ data class OnlineBoardView(
             val sent = state.unconfirmedMove
                 ?.takeIf { state.connection == Connection.ActionPending && it in game.legalMoves }
             return OnlineBoardView(
-                position = sent?.let(position::play) ?: position,
+                shown = if (sent == null) {
+                    ShownPosition(position, check = game.checkedKing())
+                } else {
+                    ShownPosition(position.play(sent), check = null)
+                },
                 above = aboveOf(state, game, seat, promotion, ranOut),
                 cube = game.cubeView(seat, mayDouble = playingNow && game.mayDouble(seat)),
                 cubeAnswers = current && offer?.responder == seat,
@@ -134,7 +129,6 @@ data class OnlineBoardView(
                 locked = offer != null ||
                     game.state == Snapshot.State.AwaitingAutomatic ||
                     promotion != null,
-                check = game.checkedKing().takeIf { sent == null },
                 unconfirmed = state.unconfirmedMove?.let { setOf(it.to) }.orEmpty(),
                 yourTotal = game.match.score.halvesOf(seat),
                 opponentTotal = game.match.score.halvesOf(seat.opponent)
@@ -403,6 +397,20 @@ data class OnlineBoardView(
         }
     }
 }
+
+/**
+ * The position on the board, with the marks that belong to it: the last confirmed one, or, until
+ * the service replies to a move this phone sent, the one that move makes. That one is only ever
+ * shown, never kept (online-game#C38).
+ */
+data class ShownPosition(
+    val position: Position,
+    /**
+     * The king marked in check while the game is played, or the mated king on the result; none
+     * while a move of yours waits for its reply.
+     */
+    val check: Square?
+)
 
 /**
  * Whether [winner] winning this game's stake now takes them to the match's target or past it,

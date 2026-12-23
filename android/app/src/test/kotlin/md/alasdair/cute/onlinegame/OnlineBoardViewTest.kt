@@ -1007,8 +1007,8 @@ class OnlineBoardViewTest {
         assertEquals(OnlineAbove(headline = OnlineHeadline.CheckingAction), view.above)
         assertTrue(view.notConfirmed)
         // The piece is shown on its new square, the only one marked.
-        assertNull(view.position[Square.of("e2")])
-        assertEquals(Piece(Side.White, PieceType.Pawn), view.position[Square.of("e4")])
+        assertNull(view.shown.position[Square.of("e2")])
+        assertEquals(Piece(Side.White, PieceType.Pawn), view.shown.position[Square.of("e4")])
         assertEquals(setOf(Square.of("e4")), view.unconfirmed)
         assertFalse(view.canMove)
         assertFalse(view.resignLive)
@@ -1026,7 +1026,7 @@ class OnlineBoardViewTest {
             )
         )
 
-        assertEquals(played, view.position)
+        assertEquals(played, view.shown.position)
     }
 
     /** Disconnected with an action already sent, only the strip and the square say more (C38). */
@@ -1042,7 +1042,7 @@ class OnlineBoardViewTest {
             )
         )
 
-        assertEquals(Position.Opening, waiting.position)
+        assertEquals(Position.Opening, waiting.shown.position)
         assertTrue(waiting.notConfirmed)
         assertEquals(setOf(Square.of("e4")), waiting.unconfirmed)
         val nothingSent = checkNotNull(OnlineBoardView.of(offline))
