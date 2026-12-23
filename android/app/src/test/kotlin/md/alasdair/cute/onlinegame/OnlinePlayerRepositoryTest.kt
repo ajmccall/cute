@@ -375,10 +375,12 @@ class OnlinePlayerRepositoryTest {
         val phone = OnlinePhone(Dispatchers.IO)
         val asked = CountDownLatch(1)
         val answer = CountDownLatch(1)
+        val answered = CountDownLatch(1)
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ ->
             asked.countDown()
             answer.await()
+            answered.countDown()
             GAME_REPLY
         }
         val online = phone.launch()
@@ -388,6 +390,9 @@ class OnlinePlayerRepositoryTest {
             check.cancel()
 
             withTimeout(5.seconds) { online.signOut() }
+            answer.countDown()
+            withContext(Dispatchers.IO) { answered.await() }
+            check.join()
 
             assertEquals(OnlineStatus.SignedOut(), online.status.value)
             assertNull(phone.signIns.saved)
