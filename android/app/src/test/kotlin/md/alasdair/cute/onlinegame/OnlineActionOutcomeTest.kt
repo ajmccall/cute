@@ -20,7 +20,7 @@ import org.junit.Test
 
 /**
  * What one phone shows of its own action until the service settles it (online-game#C8, C38):
- * the move it sent, marked as not confirmed and never played, and a rejected action, said over
+ * the move it sent, not confirmed over the last confirmed game, and a rejected action, said over
  * the position as it was until the game moves on.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -30,7 +30,7 @@ class OnlineActionOutcomeTest {
     private val phone = OnlinePhone(StandardTestDispatcher(main.dispatcher.scheduler))
 
     @Test
-    fun `the move sent is unconfirmed, on the position as it was, until the service confirms it`() =
+    fun `the move sent is unconfirmed, over the last confirmed game, until the service replies`() =
         runTest {
             val game = open(playing(Position.Opening))
             phone.service.actAnswer = { ServiceReply.Uncertain }

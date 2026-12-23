@@ -75,5 +75,5 @@ test_installed=yes
 "${adb[@]}" shell am instrument -w -r \
   -e class md.alasdair.cute.onlinegame.OnlineMatchServiceTest \
   md.alasdair.cute.test/androidx.test.runner.AndroidJUnitRunner | tee "$dir/result"
-grep -Fxq 'OK (33 tests)' "$dir/result"
+grep -Fxq 'OK (34 tests)' "$dir/result"
 grep -Fxq 'INSTRUMENTATION_STATUS_CODE: 0' "$dir/result"

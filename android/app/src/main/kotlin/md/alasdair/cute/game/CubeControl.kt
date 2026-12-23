@@ -154,7 +154,7 @@ fun CubeControl(
                     var moved = false
                     var lifted = false
                     try {
-                        while (!lifted) {
+                        do {
                             val change = awaitPointerEvent().changes
                                 .firstOrNull { it.id == down.id } ?: break
                             position = change.position
@@ -169,7 +169,8 @@ fun CubeControl(
                                 change.consume()
                                 drag = position - down.position
                             }
-                        }
+                            // A touch the system cancels, as for a back swipe, ends without lifting.
+                        } while (change.pressed)
                         val controls = current
                         when {
                             !lifted || controls == null -> Unit
@@ -253,10 +254,10 @@ private fun isSecondTap(lastTapUp: Long?, downAt: Long): Boolean =
 internal val CUBE_DROP_MARGIN = 24.dp
 
 /** A drag starts once the finger has moved this far (design: Input timing). */
-private val DRAG_START = 6.dp
+internal val DRAG_START = 6.dp
 
 /** A cube let go elsewhere returns to its place over this time. */
-private const val RETURN_MILLIS = 200
+internal const val RETURN_MILLIS = 200
 
 @Preview
 @Composable

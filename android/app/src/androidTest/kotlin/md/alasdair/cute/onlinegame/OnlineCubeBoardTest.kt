@@ -149,12 +149,7 @@ class OnlineCubeBoardTest {
         val atHome = listOf("cube", "board").map(::picture)
         reconnect(model)
 
-        val overBoard = board.centreOf("board") - board.centreOf("cube")
-        board.cube().performTouchInput {
-            down(center)
-            repeat(10) { moveBy(overBoard / 10f) }
-        }
-        rule.waitForIdle()
+        holdCubeOverBoard()
         assertFalse("the cube follows the finger", atHome[0].contentEquals(picture("cube")))
         disconnect(model)
 
@@ -168,6 +163,38 @@ class OnlineCubeBoardTest {
         reconnect(model)
         board.dragCube(board.centreOf("board"))
         board.awaitStatus("Waiting for Black. You doubled to 2.")
+    }
+
+    /** As when Android takes the drag as a back swipe, which the player then cancels. */
+    @Test
+    fun theCubeGoesBackWhenAndroidCancelsTheDragAndTheNextDragOffers() {
+        val game = playing(Side.White)
+        show(game) { offered(game) }
+        awaitHeadline("Your move")
+        rule.waitForIdle()
+        val atHome = listOf("cube", "board").map(::picture)
+
+        holdCubeOverBoard()
+        board.cube().performTouchInput { cancel() }
+        rule.waitForIdle()
+
+        assertTrue("the cube is on its strip", atHome[0].contentEquals(picture("cube")))
+        assertTrue("nothing is over the board", atHome[1].contentEquals(picture("board")))
+        assertTrue("nothing was offered", posted.isEmpty())
+        assertTrue("no haptic", haptics.isEmpty())
+
+        board.dragCube(board.centreOf("board"))
+        board.awaitStatus("Waiting for Black. You doubled to 2.")
+    }
+
+    /** Drags the cube to the middle of the board and keeps the finger down. */
+    private fun holdCubeOverBoard() {
+        val overBoard = board.centreOf("board") - board.centreOf("cube")
+        board.cube().performTouchInput {
+            down(center)
+            repeat(10) { moveBy(overBoard / 10f) }
+        }
+        rule.waitForIdle()
     }
 
     private fun disconnect(model: OnlineGameViewModel) {
@@ -513,7 +540,6 @@ class OnlineCubeBoardTest {
         rule.onAllNodes(hasTestTag("status") and hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }
 
-    /** The tag [text] on [side]'s strip. */
     /** A Clock marks the side to move, so no strip has a turn tag, nor Paused offline (C39). */
     private fun assertNoTags() {
         for (side in Side.entries) {

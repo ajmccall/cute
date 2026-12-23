@@ -48,6 +48,7 @@ import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.legalMovesFrom
 import md.alasdair.cute.game.ActionButton
 import md.alasdair.cute.game.Answer
 import md.alasdair.cute.game.BandAboveText
@@ -100,6 +101,7 @@ fun BoardRoute(onHome: () -> Unit, viewModel: LocalGameViewModel = hiltViewModel
         state = state,
         actions = BoardActions(
             onSquareTapped = viewModel::onSquareTapped,
+            onSelectionCleared = viewModel::onSelectionCleared,
             onPromotionChosen = viewModel::onPromotionChosen,
             onPromotionCancelled = viewModel::onPromotionCancelled,
             onNewMatch = viewModel::onNewMatchRequested,
@@ -121,6 +123,7 @@ fun BoardRoute(onHome: () -> Unit, viewModel: LocalGameViewModel = hiltViewModel
 
 class BoardActions(
     val onSquareTapped: (Square) -> Unit = {},
+    val onSelectionCleared: () -> Unit = {},
     val onPromotionChosen: (PieceType) -> Unit = {},
     val onPromotionCancelled: () -> Unit = {},
     val onNewMatch: () -> Unit = {},
@@ -260,7 +263,16 @@ private fun PassAndPlayGame(
                 modifier = Modifier.fillMaxSize(),
                 check = screen.check,
                 locked = screen.locked || state.confirmation != null,
-                summary = boardSummary(bottom, above.summaryHeadline, game.position)
+                summary = boardSummary(bottom, above.summaryHeadline, game.position),
+                destinationsFrom = { from ->
+                    if (state.promotion == null) {
+                        game.position.legalMovesFrom(from).map { it.to }.toSet()
+                    } else {
+                        // The board does nothing while a promotion is chosen.
+                        emptySet()
+                    }
+                },
+                onSelectionCleared = actions.onSelectionCleared
             )
         },
         promotion = {

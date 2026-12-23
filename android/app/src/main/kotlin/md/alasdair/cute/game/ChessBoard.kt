@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +63,11 @@ import md.alasdair.cute.ui.theme.IbmPlexMono
  * never by colour alone. [summary], when given, is the board's one description of the position
  * for screen readers, read before the squares. A [locked] board takes the `board-dim` wash.
  * When [enabled] is false the board can't be played. The squares of a move sent but not yet
- * confirmed, [unconfirmed], are marked as not confirmed; the move itself is never shown.
+ * confirmed, [unconfirmed], are marked as not confirmed.
+ *
+ * A piece on a square with [destinationsFrom] it can also be dragged to one of them, through the
+ * same [onSquareTapped] and [onSelectionCleared] ([dragsPieces]). While it is dragged its square
+ * is empty, and the square under the finger is ringed when letting go there would make a move.
  */
 @Composable
 fun ChessBoard(
@@ -76,11 +81,18 @@ fun ChessBoard(
     check: Square? = null,
     locked: Boolean = false,
     summary: String? = null,
-    unconfirmed: Set<Square> = emptySet()
+    unconfirmed: Set<Square> = emptySet(),
+    destinationsFrom: (Square) -> Set<Square> = { emptySet() },
+    onSelectionCleared: () -> Unit = {}
 ) {
     val colors = CuteTheme.colors
     val ranks = if (bottomSide == Side.White) (7 downTo 0) else (0..7)
     val files = if (bottomSide == Side.White) (0..7) else (7 downTo 0)
+    val drag = rememberPieceDrag()
+    // Its move is still being played while a piece let go on a new square is the selected one.
+    val landing = drag.landed != null && drag.from == selection
+    val lifted = drag.from.takeIf { drag.landed == null || landing }
+    LaunchedEffect(drag.landed, landing) { if (drag.landed != null && !landing) drag.settle() }
     val described = if (summary != null) {
         Modifier.semantics { contentDescription = summary }
     } else {
@@ -93,6 +105,15 @@ fun ChessBoard(
             .then(described)
             .border(CuteTheme.borders.ruleStrong, colors.ink)
             .padding(CuteTheme.borders.ruleStrong)
+            .dragsPieces(
+                drag,
+                position,
+                bottomSide,
+                enabled,
+                destinationsFrom,
+                onSquareTapped,
+                onSelectionCleared
+            )
     ) {
         val squareSize = maxWidth / 8
         Column(Modifier.fillMaxSize()) {
@@ -103,8 +124,10 @@ fun ChessBoard(
                         BoardSquare(
                             square = square,
                             piece = position[square],
+                            lifted = square == lifted || (landing && square == drag.landed),
                             marks = SquareMarks(
                                 selected = square == selection,
+                                underFinger = square == drag.over,
                                 destination = square in destinations,
                                 check = square == check,
                                 unconfirmed = square in unconfirmed,
@@ -125,12 +148,17 @@ fun ChessBoard(
         if (wash > 0f) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = wash }.background(colors.boardDim))
         }
+        lifted?.let(position::get)?.let { DraggedPiece(drag, it, bottomSide, squareSize) }
     }
 }
+
+/** A piece's size on its square, as a fraction of the square. */
+internal const val PIECE_SIZE = 0.9f
 
 /** What a square shows besides its piece, and whether it carries a rank or file coordinate. */
 private data class SquareMarks(
     val selected: Boolean,
+    val underFinger: Boolean,
     val destination: Boolean,
     val check: Boolean,
     val unconfirmed: Boolean,
@@ -142,6 +170,7 @@ private data class SquareMarks(
 private fun BoardSquare(
     square: Square,
     piece: Piece?,
+    lifted: Boolean,
     marks: SquareMarks,
     enabled: Boolean,
     size: Dp,
@@ -172,8 +201,9 @@ private fun BoardSquare(
         contentAlignment = Alignment.Center
     ) {
         Coordinates(square, marks, size)
-        if (piece != null) PieceImage(piece, Modifier.fillMaxSize(0.9f))
-        if (marks.selected) Box(Modifier.fillMaxSize().border(3.dp, colors.ink))
+        if (piece != null && !lifted) PieceImage(piece, Modifier.fillMaxSize(PIECE_SIZE))
+        val ringed = marks.selected || marks.underFinger
+        if (ringed) Box(Modifier.fillMaxSize().border(3.dp, colors.ink))
         if (marks.unconfirmed) Box(Modifier.fillMaxSize().unconfirmedMark())
         if (marks.destination) {
             if (piece == null) {
