@@ -46,6 +46,7 @@ import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.toFen
+import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.boardAccessibilityValidator
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
@@ -661,6 +662,42 @@ class OnlineMatchServiceTest {
             assertEquals(MatchScore(1, 1), over.match.score)
             assertEquals(moved.revision + 1, over.revision)
             assertEquals(AFTER_E4, over.position?.toFen())
+        }
+    }
+
+    /**
+     * A dragged move whose reply is lost counts once. Until Retry, the board shows the last
+     * confirmed position with the move's new square marked as not confirmed (C38, C74).
+     */
+    @Test
+    fun aLostReplyToADraggedMoveIsRetriedOnce_andTheBoardIsRightBeforeAndAfter() {
+        val transport = DropAcceptedActionReply(HttpsServiceTransport())
+        drawMatch(46, transport) {
+            val board = BoardHarness(rule)
+            on(white)
+            awaitStatus("Your move.")
+            val before = lookup(client, white).game
+
+            transport.arm("move")
+            board.dragPiece("e2", "e4")
+            awaitStatus(OFFLINE, substring = true)
+            board.assertSquare("e2", "e2, White pawn")
+            board.assertSquare("e4", "e4, Empty", "Not confirmed")
+
+            tapAnswer("Retry")
+            awaitStatus("Black to move.")
+            transport.assertRetriedExactly()
+            board.assertSquare("e2", "e2, Empty")
+            board.assertSquare("e4", "e4, White pawn")
+            val moved = lookup(client, white).game
+            assertEquals(before.revision + 1, moved.revision)
+            assertEquals(AFTER_E4, moved.position?.toFen())
+
+            play(client, black, "e7", "e5")
+            awaitStatus("Your move.")
+            board.dragPiece("g1", "f3")
+            awaitStatus("Black to move.")
+            assertEquals(moved.revision + 2, lookup(client, white).game.revision)
         }
     }
 

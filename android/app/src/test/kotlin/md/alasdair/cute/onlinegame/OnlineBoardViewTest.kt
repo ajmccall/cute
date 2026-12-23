@@ -7,9 +7,12 @@ import kotlin.time.TestTimeSource
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.Piece
+import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.game.CubePlace
 import md.alasdair.cute.game.CubeState
 import md.alasdair.cute.game.CubeView
@@ -994,20 +997,36 @@ class OnlineBoardViewTest {
     @Test
     fun `an unconfirmed action says Checking your action, Not confirmed, and marks its square`() {
         val move = Move(Square.of("e2"), Square.of("e4"))
+        val game = snapshot().copy(legalMoves = listOf(move))
         val view = checkNotNull(
             OnlineBoardView.of(
-                state(snapshot(), Side.White, Connection.ActionPending)
-                    .copy(unconfirmedMove = move)
+                state(game, Side.White, Connection.ActionPending).copy(unconfirmedMove = move)
             )
         )
 
         assertEquals(OnlineAbove(headline = OnlineHeadline.CheckingAction), view.above)
         assertTrue(view.notConfirmed)
-        // The destination only, as the design draws it (2.4); the piece stays on its square.
+        // The piece is shown on its new square, the only one marked.
+        assertNull(view.position[Square.of("e2")])
+        assertEquals(Piece(Side.White, PieceType.Pawn), view.position[Square.of("e4")])
         assertEquals(setOf(Square.of("e4")), view.unconfirmed)
         assertFalse(view.canMove)
         assertFalse(view.resignLive)
         assertNull(view.answers)
+    }
+
+    /** As on reopening the match after the service played the move and its reply was lost. */
+    @Test
+    fun `a saved move that the confirmed game already holds changes nothing on the board`() {
+        val played = positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
+        val view = checkNotNull(
+            OnlineBoardView.of(
+                state(snapshot(position = played), Side.White, Connection.ActionPending)
+                    .copy(unconfirmedMove = Move(Square.of("e2"), Square.of("e4")))
+            )
+        )
+
+        assertEquals(played, view.position)
     }
 
     /** Disconnected with an action already sent, only the strip and the square say more (C38). */
@@ -1023,6 +1042,7 @@ class OnlineBoardViewTest {
             )
         )
 
+        assertEquals(Position.Opening, waiting.position)
         assertTrue(waiting.notConfirmed)
         assertEquals(setOf(Square.of("e4")), waiting.unconfirmed)
         val nothingSent = checkNotNull(OnlineBoardView.of(offline))

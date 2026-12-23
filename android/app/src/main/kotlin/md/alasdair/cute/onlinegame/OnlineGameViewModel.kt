@@ -22,8 +22,9 @@ import md.alasdair.cute.game.Took
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
 
 /**
- * Only confirmed snapshots are rendered. An unresolved action is saved before it is sent. The
- * repository gives this Game its Seat, its route to the service and the storage for that action.
+ * The game is always the last confirmed snapshot. An unresolved action is saved before it is
+ * sent. The repository gives this Game its Seat, its route to the service and the storage for
+ * that action.
  */
 @HiltViewModel(assistedFactory = OnlineGameViewModel.Factory::class)
 class OnlineGameViewModel @AssistedInject constructor(
@@ -452,8 +453,8 @@ data class OnlineGameState(
      */
     val actionUnconfirmed: Boolean = false,
     /**
-     * The move this phone sent that the service hasn't confirmed: marked on the board as not
-     * confirmed, never shown as played (online-game#C38).
+     * The move this phone sent that the service hasn't confirmed, marked on the board as not
+     * confirmed (online-game#C38). [game] stays the last confirmed one.
      */
     val unconfirmedMove: Move? = null,
     /**
@@ -479,5 +480,12 @@ enum class Connection {
 }
 
 /** The move this action sends, or null for any other action. */
-private fun OnlineAction.asMove(): Move? =
-    if (kind == "move") Move(Square.of(from), Square.of(to)) else null
+private fun OnlineAction.asMove(): Move? = if (kind == "move") {
+    Move(
+        Square.of(from),
+        Square.of(to),
+        promotion?.let(OnlineReply::promotion)
+    )
+} else {
+    null
+}

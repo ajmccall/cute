@@ -40,8 +40,10 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
+import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
@@ -69,6 +71,7 @@ class OnlineClockTest {
     private val board = BoardHarness(rule)
     private val time = TestTimeSource()
     private var state by mutableStateOf(OnlineGameState())
+    private val moves = mutableListOf<Move>()
 
     @Before fun checkAccessibility() = board.enableAccessibilityChecks()
 
@@ -129,6 +132,28 @@ class OnlineClockTest {
         board.status().assertTextEquals("Your move")
         pass(5.seconds)
         clock(Side.White).assertTextEquals("0:00")
+    }
+
+    @Test
+    fun c75_atZeroAHeldPieceGoesBackAndLettingGoPlaysNothing() {
+        launch(yourMove().withClocks(whiteRunning(left = 5.seconds)))
+        board.holdPiece("e2", over = "e4")
+        rule.onNodeWithTag("dragged-piece").assertExists()
+
+        pass(5.seconds)
+
+        clock(Side.White).assertTextEquals("0:00")
+        rule.onNodeWithTag("dragged-piece").assertDoesNotExist()
+        board.assertSquare("e2", "e2, White pawn")
+        board.assertSquare("e4", "e4, Empty")
+        board.letGo()
+        rule.waitForIdle()
+        assertEquals(emptyList<Move>(), moves)
+
+        // The next game, say: the board can be played again.
+        show(yourMove().withClocks(whiteRunning(left = 5.minutes)))
+        board.dragPiece("e2", "e4")
+        rule.runOnIdle { assertEquals(listOf(Move(Square.of("e2"), Square.of("e4"))), moves) }
     }
 
     @Test
@@ -338,7 +363,9 @@ class OnlineClockTest {
                     } else {
                         Modifier.requiredSize(viewport)
                     }
-                ) { OnlineBoardScreen(state, OnlineActions(onHome = {})) }
+                ) {
+                    OnlineBoardScreen(state, OnlineActions(onMove = { moves += it }, onHome = {}))
+                }
             }
         }
         rule.waitForIdle()

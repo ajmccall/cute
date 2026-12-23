@@ -1,9 +1,15 @@
 package md.alasdair.cute.onlinegame
 
+import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import java.util.Base64
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import md.alasdair.cute.chess.Side
+import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.onlinegame.data.ClientOnlineGameService
 import md.alasdair.cute.onlinegame.data.GoogleSignIn
 import md.alasdair.cute.onlinegame.data.GoogleSignInResult
@@ -88,6 +94,61 @@ internal const val YOU_OFFERED_AND_MOVED =
     "Black to move. You offered a draw. If Black moves instead, that declines it."
 
 internal const val TEST_PLAYER_KEY = "fixture-new-player"
+
+/**
+ * A stand-in service holding [game], which every read gives. An action moves it on to the game
+ * [react] answers, or is rejected as too late when that is null.
+ */
+internal class StandInService : ServiceTransport {
+    @Volatile var game = JSONObject()
+
+    @Volatile var react: (JSONObject) -> JSONObject? = { null }
+
+    /** While true, no reply arrives, though an action is still sent. */
+    @Volatile var offline = false
+
+    /** Counted down once the service may answer an action. */
+    @Volatile var mayAnswer = CountDownLatch(0)
+
+    /** Each action sent, in order. */
+    val posted: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf())
+
+    override fun request(
+        method: String,
+        url: String,
+        credential: String?,
+        body: String?
+    ): HttpResponse {
+        if (method == "POST") {
+            val action = JSONObject(checkNotNull(body))
+            posted += action
+            mayAnswer.await(BoardHarness.TIMEOUT, TimeUnit.MILLISECONDS)
+            if (offline) throw IOException("reply lost")
+            val after =
+                react(action) ?: return HttpResponse(409, "{\"error\":\"staleRevision\"}")
+            game = after
+            return HttpResponse(
+                200,
+                JSONObject().put("seat", after.getString("seat"))
+                    .put("acceptedRevision", after.getLong("revision"))
+                    .put("game", after).toString()
+            )
+        }
+        if (offline) throw IOException("offline")
+        return HttpResponse(200, JSONObject().put("game", game).toString())
+    }
+}
+
+/**
+ * The contract's opening position, White to move at one point, as [seat]'s phone reads it: with
+ * every legal move on White's.
+ */
+internal fun openingGame(seat: Side = Side.White): JSONObject = JSONObject(
+    InstrumentationRegistry.getInstrumentation().context.assets.open("lookup-playing.json")
+        .bufferedReader().use { it.readText() }
+).getJSONObject("response").getJSONObject("game")
+    .put("seat", seat.name.lowercase())
+    .also { if (seat == Side.Black) it.put("legalMoves", JSONArray()) }
 
 /** A Google ID token carrying [subject] in its payload, as the repository reads it locally. */
 internal fun googleIdToken(subject: String = TEST_PLAYER_KEY): String {

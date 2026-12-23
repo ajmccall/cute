@@ -71,6 +71,8 @@ A game that ends awards its stake to the winner, or half its stake to each colou
 - **Nothing happens** on a single tap of the cube at any time, on a drag let go anywhere else (the cube returns to its place), or on any gesture on a cube that isn't live. A double-tap is two taps close together in time and place, as the design source defines it; a drag starts once the finger has moved, as it defines.
 - **Haptics:** one light haptic when a cube gesture acts: a double, a take, or a decline by drag. None for a button, a screen-reader action or a drag let go elsewhere.
 
+**Dragging a piece.** The side to move can also move a piece by dragging it, under [Online game, Dragging a piece](online-game.md#states).
+
 **Automatic doubles.** With the switch on, check the resulting position only when completing a legal move, including any promotion, and only if the game continues. No check on reopening, toggling the switch or answering a voluntary offer. Turning the switch on in an existing game uses the same check on its next completed move; do not replay past positions or infer past milestones. With the switch off, do not check automatic milestones or present a new automatic decision.
 
 - **Opening milestone:** At least six of the eight knight and bishop starting squares no longer hold a piece of the starting colour and kind for that square. A matching piece on the square counts as not cleared, regardless of which piece moved there. Castling is not required.
@@ -189,6 +191,7 @@ Tablet support is outside the playtest scope; this does not block Android instal
 ## Links to other features
 
 - [Home](home.md): owns launch and mode selection, the app's name, its one fixed theme and its native Back. Choosing Pass-and-play opens this board; native back returns Home without replacing the saved match. About shows Home's `title`.
+- [Online game](online-game.md): owns Dragging a piece, in its States, and online-game#C74 to online-game#C76, which this board follows for the side to move.
 
 ## Acceptance criteria
 
@@ -231,3 +234,4 @@ Tablet support is outside the playtest scope; this does not block Android instal
 - **C37.** The board shall give screen readers one summary of the position, “Board, {side} at the bottom.”, the headline and the pieces, never the moves, then one element per square by coordinate and occupant with its state. Half points shall be read as halves: “nine and a half points”, or “half a point” alone.
 - **C38.** While the side to move is in check, the band above shall show “Check” under the turn headline, read with it, and the checked king's square shall be marked without relying on colour and announced “In check”. A mated king's square shall keep that mark on the result.
 - **C39.** When a game ends, the band above shall show “Game over”, a headline with the points, “{winner} wins {stake}” or “Draw: {half stake} each”, and a reason line saying how it ended, with “{winner} reaches {total} of 15.” after a win below 15. The cube shall show the final stake, on the winner's strip after a win, and be labelled with it. The board shall stay visible and no longer playable.
+- **C40.** The side to move shall be able to move a piece by dragging it as well as by tapping, as online-game#C74, online-game#C75 and online-game#C76 say, and the move shall be saved as a tapped one is.
