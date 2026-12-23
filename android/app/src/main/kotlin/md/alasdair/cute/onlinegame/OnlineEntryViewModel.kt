@@ -110,7 +110,9 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
             (
                 shown is OnlineEntryState.Checking ||
                     shown is OnlineEntryState.SignedOut ||
-                    shown is OnlineEntryState.SigningIn
+                    shown is OnlineEntryState.SigningIn ||
+                    shown is OnlineEntryState.SignInUnreachable ||
+                    shown is OnlineEntryState.Joined
                 )
         ) {
             return
@@ -120,8 +122,9 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
             repository.status.value is OnlineStatus.ChoosingName
         away = false
         nameOpened = false
-        openWhenActive = false
+        // Skipped while a join is being checked, so that it still opens its match.
         step {
+            openWhenActive = false
             if (abandonedName) repository.abandonFirstNameChoice()
             repository.load()
         }
