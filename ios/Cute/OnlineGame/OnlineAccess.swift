@@ -553,7 +553,8 @@ import Security
                 joined = try await service.join(joinID: join.joinID, target: join.target,
                                                 playerToken: signIn.playerToken).game
             } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "activeGame" {
-                // The Player is already in a match. The join stays saved until the lookup finds it, so Retry can too.
+                // The Player is already in a match. The join stays saved until the lookup below finds that match, so
+                // Retry still works if the lookup fails.
                 joined = nil
             }
             let snapshot: OnlineSnapshot
