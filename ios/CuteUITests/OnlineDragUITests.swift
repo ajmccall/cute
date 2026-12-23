@@ -293,4 +293,65 @@ final class OnlineDragUITests: XCTestCase {
             board.expectValue(of: "e4", mark)
         }
     }
+
+    // MARK: Against a real service
+
+    /// Opt-in, with the service, proxy and Players of the draw checks (ios/ONLINE-CHECKPOINT.md).
+    @MainActor func testRealServiceDraggedMovesCountOnceThroughALostReplyAnInterruptionAndAnOutage() async throws {
+        let match = try await ServiceMatch(name: "real-drag")
+        let phone = match.phone, board = match.board, retry = match.app.buttons["Retry"]
+        let offline = "Last confirmed position. Couldn’t confirm the latest game state."
+        match.open(as: "White")
+        phone.waitStatus("Your move.")
+        let opening = try await match.current("White").revision
+
+        // The service plays the move and its reply is lost, as it restarts on the same data.
+        try await match.arm("lose", "move")
+        board.dragPiece("e2", to: "e4")
+        phone.waitStatus(offline)
+        board.expectSquare("e2", "e2, White pawn")
+        board.expectSquare("e4", "e4, Empty")
+        board.expectValue(of: "e4", "Not confirmed")
+        try await match.expectRevision(opening + 1, "The service played it")
+        phone.capture("online-game-C38-lost-reply-offline", to: self)
+        phone.reveal(retry)
+        retry.tap()
+        phone.waitStatus("Black to move.")
+        board.expectSquare("e4", "e4, White pawn")
+        board.expectSquare("e2", "e2, Empty")
+        board.expectValue(of: "e4", "")
+        try await match.expectRevision(opening + 1, "One move")
+        phone.capture("online-game-C38-lost-reply-retried", to: self)
+
+        // Left while a dragged move is on its way, then relaunched: it is still one move.
+        try await match.play("e7e5")
+        phone.waitStatus("Your move.")
+        try await match.arm("hold", "move")
+        board.dragPiece("g1", to: "f3")
+        phone.waitStatus("Checking your action…")
+        board.expectSquare("f3", "f3, White knight")
+        XCUIDevice.shared.press(.home)
+        match.app.activate()
+        phone.waitStatus("Black to move.", timeout: 25)
+        board.expectSquare("f3", "f3, White knight")
+        match.open(as: "White")
+        phone.waitStatus("Black to move.")
+        board.expectSquare("f3", "f3, White knight")
+        try await match.expectRevision(opening + 3, "One move each")
+
+        // With the service unreachable nothing lifts, and once it is back the next drag works.
+        try await match.play("b8c6")
+        phone.waitStatus("Your move.")
+        try await match.connect(false)
+        phone.waitStatus("\(offline) Your clock is still running.")
+        board.dragPiece("d2", to: "d4")
+        board.expectSquare("d2", "d2, White pawn")
+        board.expectLegalDestinations([])
+        try await match.connect(true)
+        phone.waitStatus("Your move.")
+        try await match.expectRevision(opening + 4, "Nothing sent")
+        board.dragPiece("d2", to: "d4")
+        phone.waitStatus("Black to move.")
+        try await match.expectRevision(opening + 5, "One move")
+    }
 }
