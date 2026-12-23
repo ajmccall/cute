@@ -534,10 +534,10 @@ struct BoardRobot {
         throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.budgetExhausted
     }
 
-    /// Where a scrolling drag starts across the viewport: clear of its middle, where the stacked screen's board can
-    /// hold the offered cube, which a drag would move instead.
+    /// Where a scrolling drag starts across the viewport: on the left of the full-width board's frame, clear of its
+    /// pieces and the offered cube, which a drag would move instead, and of the scroll indicator on the right.
     static func scrollX(in viewport: CGRect) -> CGFloat {
-        viewport.minX + viewport.width * 0.15
+        viewport.minX + 6
     }
 
     /// Whether the label is, from start to end, a spoken form of the text with this identifier that says a half.
