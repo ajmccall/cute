@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -203,6 +204,29 @@ class OnlineTargetFlowTest {
 
         tap("7 points")
         tap("Play")
+        await("Waiting for an opponent")
+        rule.onNodeWithTag("title").assertTextEquals("Match to 7")
+    }
+
+    /** A match joined on another phone while this one is in the background, after its own went. */
+    @Test
+    fun comingBackToTheAppAfterTheMatchIsRemovedOpensTheOneFoundSince() {
+        val lookup = AtomicReference(HttpResponse(200, "${fixtureResponse("lookup-waiting")}"))
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") -> lookup.get()
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        screen(onlinePlayerRepository(transport = transport))
+        openWaitingMatch()
+        lookup.set(HttpResponse(410, """{"error":"gameRemoved"}"""))
+        await("This match is no longer available.")
+
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        lookup.set(HttpResponse(200, "${waitingAtSeven()}"))
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
         await("Waiting for an opponent")
         rule.onNodeWithTag("title").assertTextEquals("Match to 7")
     }
