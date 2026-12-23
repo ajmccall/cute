@@ -308,13 +308,31 @@ class OnlineMoveBoardTest {
         board.awaitStatus("Promote pawn.")
         rule.onNodeWithTag("promotion").assertExists()
         board.tapText("Cancel: keep the pawn on a7")
-        board.awaitStatus("Your move.")
-        board.assertSquare("a7", "a7, White pawn")
+        assertPawnStillChosen()
         assertNothingSent()
 
         board.dragPiece("a7", "a8")
         rule.onNodeWithContentDescription("Knight").performClick()
         board.awaitStatus("Black to move.")
+        board.assertSquare("a8", "a8, White knight")
+        assertMovedOnce("a7", "a8", promotion = "knight")
+    }
+
+    /** Local game's choosing promotion, Cancel, which online play shares. */
+    @Test
+    fun c5_aCancelledPromotionKeepsThePawnSelected_andATapAsksAgain() {
+        launch(promotion()) { moved("N6k/8/8/8/8/8/8/7K b - - 0 1") }
+
+        board.tap("a7", "a8")
+        board.awaitStatus("Promote pawn.")
+        board.tapText("Cancel: keep the pawn on a7")
+        assertPawnStillChosen()
+        assertNothingSent()
+
+        board.tap("a8")
+        rule.onNodeWithContentDescription("Knight").performClick()
+        board.awaitStatus("Black to move.")
+        board.assertSquare("a7", "a7, Empty")
         board.assertSquare("a8", "a8, White knight")
         assertMovedOnce("a7", "a8", promotion = "knight")
     }
@@ -674,6 +692,13 @@ class OnlineMoveBoardTest {
         board.awaitStatus("Black to move.")
         for (square in squares) board.assertSquare(square.take(2), square)
         assertMovedOnce(move.first, move.second)
+    }
+
+    /** The pawn on a7 is as it was before its promotion was asked about. */
+    private fun assertPawnStillChosen() {
+        board.awaitStatus("Your move.")
+        board.assertSquare("a7", "a7, White pawn", "Selected")
+        board.assertSquare("a8", "a8, Empty", "Legal destination")
     }
 
     private fun assertNothingSent() = assertEquals(emptyList<JSONObject>(), posted.toList())

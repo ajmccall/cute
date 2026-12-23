@@ -261,13 +261,12 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 onSquareTapped = { square ->
                     // Read as it is now: a drag can lift a piece and let go within one frame.
                     val chosen = game.legalMoves.filter { it.from == selection && it.to == square }
-                    if (chosen.isNotEmpty()) {
+                    if (chosen.any { it.promotion != null }) {
+                        // The pawn stays selected, for if the choice is cancelled.
+                        promotion = chosen.filter { it.promotion != null }
+                    } else if (chosen.isNotEmpty()) {
                         selection = null
-                        if (chosen.any { it.promotion != null }) {
-                            promotion = chosen.filter { it.promotion != null }
-                        } else {
-                            actions.onMove(chosen.first())
-                        }
+                        actions.onMove(chosen.first())
                     } else {
                         selection = square.takeIf { from ->
                             game.legalMoves.any { it.from == from }
@@ -289,6 +288,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 PromotionChoice(promoting.to, seat, seat) { type ->
                     val move = promotion.firstOrNull { it.promotion == type }
                     promotion = emptyList()
+                    selection = null
                     move?.let(actions.onMove)
                 }
             }
