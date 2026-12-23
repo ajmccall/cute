@@ -120,14 +120,23 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val position = game.position ?: return
     val current = state.connection == Connection.Current
     // What is being chosen lasts while the position and what waits on it do, so a declined draw
-    // offer, which changes neither, leaves it (online-game#C55).
-    val choosing = listOf(game.id, position, game.state, current)
+    // offer, which changes neither, leaves it (online-game#C55). A running Clock at zero ends it,
+    // as the board pauses until the service decides (online-game#C69).
+    val clocks = rememberOnlineClockState(game.clocks, seat, game.id)
+    val ranOut = clocks.ranOut
+    // Zero reached offline changes the band's last line alone, so that alone is announced
+    // (online-game#C38).
+    val offline = state.connection == Connection.Disconnected
+    val ranOutBefore = remember(game.id, offline) { ranOut }
+    val newLine = stringResource(R.string.online_offline_zero)
+        .takeIf { offline && ranOut && !ranOutBefore }
+    val choosing = listOf(game.id, position, game.state, current, ranOut)
     var selection by remember(choosing) { mutableStateOf<Square?>(null) }
     var promotion by remember(choosing) { mutableStateOf<List<Move>>(emptyList()) }
     val promoting = promotion.firstOrNull()
     var confirming by rememberSaveable { mutableStateOf<OnlineConfirmation?>(null) }
     val more = rememberMore()
-    val unconfirmed = OnlineBoardView.of(state, promoting?.from) ?: return
+    val unconfirmed = OnlineBoardView.of(state, promoting?.from, ranOut) ?: return
     // A confirmation stays open only while its action could act on it.
     val canConfirm = when (confirming) {
         OnlineConfirmation.Resign -> unconfirmed.resignLive
@@ -169,6 +178,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val moves = game.legalMoves.filter { it.from == selection }
     val advantage = position.materialAdvantage()
     val opponent = seat.opponent
+    val opponentShortName = game.names.of(opponent) ?: sideName(opponent)
     val opponentName = game.names.of(opponent)
         ?.let { stringResource(R.string.online_opponent_identity, it, sideName(opponent)) }
         ?: sideName(opponent)
@@ -192,7 +202,8 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
             prompt,
             // A draw offer leaves focus on the board, as play goes on.
             promptOf = view.above.takeIf { turnBesideOffer == null },
-            templates = onlineAboveTemplates(seat, game.names)
+            templates = onlineAboveTemplates(seat, game.names),
+            quiet = newLine != null
         ),
         below = GameBandBelow(
             template = { OnlineBandBelowTemplate() },
@@ -219,13 +230,23 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 name = if (yours) you else opponentName,
                 captures = game.captures,
                 advantage = advantage,
-                tag = (if (yours) view.yourTag else view.opponentTag)?.let { onlineTagText(it) },
+                tag = stringResource(R.string.online_not_confirmed)
+                    .takeIf { yours && view.notConfirmed },
                 cube = cubeSlot,
                 modifier = stripModifier,
                 nameSpoken = spokenName,
-                longName = !yours,
+                shortName = opponentShortName.takeIf { !yours },
                 twoLines = twoLines,
-                score = bareTotal(total).shown
+                score = bareTotal(total).shown,
+                clock = {
+                    OnlineClock(
+                        clocks,
+                        side,
+                        if (yours) view.yourClock else view.opponentClock,
+                        newLine,
+                        large = twoLines
+                    )
+                }
             )
         },
         board = {

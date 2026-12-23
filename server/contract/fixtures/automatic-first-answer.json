@@ -41,6 +41,13 @@
         "yourAnswer": "continue"
       },
       "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 596000,
+          "black": 596000
+        },
+        "running": null
+      },
       "seat": "white",
       "names": {
         "white": "Ada",

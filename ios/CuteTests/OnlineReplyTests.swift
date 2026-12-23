@@ -153,6 +153,8 @@ import Testing
         Untranslatable("a move from no square", ["legalMoves": #"[{"from": "z9", "to": "a8"}]"#]),
         Untranslatable("a position that isn't FEN", ["fen": json("not a position")]),
         Untranslatable("no position once the game has started", ["fen": "null"]),
+        Untranslatable("an unknown running Clock", ["clocks": #"{"remainingMs": {"white": 1, "black": 1}, "running": "red"}"#]),
+        Untranslatable("a negative time", ["clocks": #"{"remainingMs": {"white": -1, "black": 1}, "running": null}"#]),
         Untranslatable("an empty game ID", ["id": json("")]),
         Untranslatable("a negative revision", ["revision": "-1"]),
     ])
@@ -230,6 +232,7 @@ private func gameJSON(seat: String = "white", _ changes: [String: String] = [:])
         "captures": #"{"white": [], "black": []}"#, "stake": "1", "nextDoubler": "null", "pendingDouble": "null",
         "pendingDraw": "null", "offerDrawAvailable": "false", "drawDeclined": "false",
         "result": "null", "legalMoves": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
+        "clocks": #"{"remainingMs": {"white": 600000, "black": 600000}, "running": null}"#,
         "names": #"{"white": "Ada", "black": "Grace"}"#,
     ]
     game.merge(changes) { $1 }

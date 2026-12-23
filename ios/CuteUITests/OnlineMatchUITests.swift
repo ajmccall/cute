@@ -167,7 +167,7 @@ final class OnlineMatchUITests: XCTestCase {
         for (before, arriving, status) in [
             (waiting,
              try BoardRobot.onlineFixtureGame("move-accepted", ["seat": "black", "legalMoves": [["from": "e7", "to": "e5"]]]),
-             "Your move."),
+             "Your move. Clocks start after your first move."),
             (waiting,
              try BoardRobot.onlineFixtureGame("draw-recipient-read"),
              "White offered a draw. White to move. Answer now, or wait for your move."),

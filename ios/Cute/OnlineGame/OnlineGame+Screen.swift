@@ -3,6 +3,8 @@ import Foundation
 /// A strip's name as shown, and as screen readers read it.
 nonisolated struct StripName: Equatable, Sendable {
     let text: String
+    /// The opponent's name without their colour, shown where both don't fit on one line (online-game#C32).
+    var alone: String?
     let spoken: String
 }
 
@@ -52,7 +54,7 @@ extension OnlineGame {
         }
         switch connection {
         case .disconnected:
-            return Band(eyebrow: OnlineBoardText.lastConfirmed, headline: OnlineBoardText.disconnected).content
+            return Band(eyebrow: OnlineBoardText.lastConfirmed, headline: OnlineBoardText.disconnected, reason: offlineClockLine).content
         case .checking:
             // A cached board is never presented as current while it is checked (online-game#C8).
             return Band(eyebrow: OnlineBoardText.lastConfirmed, headline: OnlineBoardText.checking).content
@@ -66,6 +68,13 @@ extension OnlineGame {
         }
         let band = stateBand(reply)
         return (actionRejected ? notingRejection(over: band, state: reply.game.state) : band).content
+    }
+
+    /// What a running Clock does while this phone is offline (online-game#C67): yours goes on, and at 0:00, either
+    /// Player's, the result waits for the service.
+    private var offlineClockLine: String? {
+        if clocks.isAtZero { return OnlineBoardText.resultWhenReconnected }
+        return clocks.running != nil && clocks.running == reply?.seat ? OnlineBoardText.yourClockStillRunning : nil
     }
 
     /// "Action not applied." is the headline over a turn, with only your own draw message still under it. Over what
@@ -84,12 +93,13 @@ extension OnlineGame {
     }
 
     /// The confirmed game's status, as Resume shows it beside your colour: the board's own headline from this phone's
-    /// point of view, whatever the connection, or Waiting for an opponent.
+    /// point of view, whatever the connection, or Waiting for an opponent. While your Clock runs it says so instead,
+    /// also with a draw offer open, until this phone's count reaches 0:00 (online-game#C67).
     var resumeStatus: String? {
         guard let reply else { return nil }
         if reply.game.state == .waiting { return OnlineBoardText.waitingForAnOpponent }
         guard reply.game.position != nil else { return nil }
-        return stateBand(reply).headline
+        return clocks.running == reply.seat && !clocks.isAtZero ? OnlineBoardText.yourMoveClockRunning : stateBand(reply).headline
     }
 
     /// The band above's lines, read in order.
@@ -163,7 +173,12 @@ extension OnlineGame {
         }
         let tookCaption = took.map { OnlineBoardText.took($0.taker, stake: $0.stake, seat: game.seat) }
         let bothContinued = game.automaticOutcome?.outcome == .bothContinued ? OnlineBoardText.automaticBothContinued : nil
-        return Band(headline: turn.headline, captions: [turn.check, tookCaption, bothContinued].compactMap { $0 }.map { [$0] })
+        var captions = [turn.check, tookCaption, bothContinued].compactMap { $0 }
+        // White moves first, so no Clock runs on Black's turn only until Black's own first move (online-game#C65).
+        if captions.isEmpty, game.seat == .black, game.position?.sideToMove == .black, clocks.running == nil {
+            captions = [OnlineBoardText.clocksStart]
+        }
+        return Band(headline: turn.headline, captions: captions.map { [$0] })
     }
 
     /// Whose turn it is, as this phone says it, and Check while the side to move is in check.
@@ -202,7 +217,8 @@ extension OnlineGame {
         let yourOffer = OnlineDrawContent.band(.offered(responder: .white, moved: true), turn: turn, check: BoardText.check)
         let theirOffer = OnlineDrawContent.band(.toAnswer(offerer: .white, yourTurn: true), turn: turn, check: BoardText.check)
         return [
-            Band(eyebrow: OnlineBoardText.lastConfirmed, headline: OnlineBoardText.disconnected),
+            Band(eyebrow: OnlineBoardText.lastConfirmed, headline: OnlineBoardText.disconnected,
+                 reason: OnlineBoardText.resultWhenReconnected),
             Band(eyebrow: OnlineBoardText.automaticPrivate, signal: true, headline: OnlineBoardText.waitingFor(.white),
                  captions: [[OnlineBoardText.ownChoice(.continuePlay)]], reason: BoardText.automaticOnlyOne(stake: 32)),
             Band(eyebrow: BoardText.gameOver, headline: BoardText.wins(.white, stake: 32),
@@ -323,6 +339,12 @@ extension OnlineGame {
         return (offer.offerId, actionRejected ? "\(OnlineBoardText.rejectedAction) \(text)" : text)
     }
 
+    /// "1 minute left on your clock.", and the game it is for, once your own running Clock goes from above 1:00 to 1:00
+    /// or below on the open board (online-game#C71). The time isn't announced as it changes.
+    var lowTimeAnnouncement: (gameID: String, text: String)? {
+        clocks.oneMinuteLeftIn.map { ($0, OnlineBoardText.oneMinuteLeft) }
+    }
+
     /// The board shows as locked, and accepts no moves, while either kind of doubling decision waits. A draw offer
     /// leaves it live (online-game#C72).
     var isBoardLocked: Bool {
@@ -335,24 +357,24 @@ extension OnlineGame {
         return BoardText.boardSummary(position, sideAtBottom: reply.seat, headline: bandAbove.headline)
     }
 
-    /// The tag on a side's strip: Your move on yours and To move on the opponent's, by turn.
-    /// Not confirmed on yours while your action is unconfirmed, and Paused while disconnected.
-    /// Every tag a strip can show: To move on the opponent's; Your move, Not confirmed or Paused on yours.
-    static func tags(on side: PieceColor, seat: PieceColor) -> [String] {
-        side == seat ? [OnlineBoardText.yourMoveTag, OnlineBoardText.notConfirmedTag, OnlineBoardText.pausedTag]
-            : [BoardText.toMoveTag]
+    /// The Clock on a side's strip: its time, and the mark that says whose turn it is while the game is under way
+    /// (online-game#C39, C64).
+    func clock(on side: PieceColor) -> ClockContent? {
+        guard let game = reply?.game, let position = game.position, let seconds = clocks.secondsLeft[side] else { return nil }
+        let underWay = [.playing, .awaitingDouble, .awaitingAutomatic].contains(game.state)
+        let look: ClockContent.Look = if underWay, position.sideToMove == side {
+            clocks.running == side && !clocks.isAtZero ? .filled : .outlined
+        } else {
+            .plain
+        }
+        return ClockContent(time: OnlineBoardText.clock(seconds: seconds), look: look,
+                            label: OnlineBoardText.clockSpoken(on: side, seat: game.seat, seconds: seconds))
     }
 
+    /// The tag on a side's strip: Not confirmed on yours while an action you sent is unconfirmed, offline too
+    /// (online-game#C38). The Clocks say whose turn it is.
     func tag(on side: PieceColor) -> String? {
-        guard let reply else { return nil }
-        switch connection {
-        case .unconfirmed: return side == reply.seat ? OnlineBoardText.notConfirmedTag : nil
-        case .disconnected: return side == reply.seat ? OnlineBoardText.pausedTag : nil
-        case .checking: return nil
-        case .current, .unavailable: break
-        }
-        guard reply.game.state == .playing, reply.game.position?.sideToMove == side else { return nil }
-        return side == reply.seat ? OnlineBoardText.yourMoveTag : BoardText.toMoveTag
+        hasUnresolvedAction && side == reply?.seat ? OnlineBoardText.notConfirmedTag : nil
     }
 
     /// Your strip is You, read "You, {side}"; the opponent's carries their captured name and colour. Each is read with
@@ -369,7 +391,7 @@ extension OnlineGame {
             return StripName(text: colour, spoken: String(localized: "\(colour), \(total)"))
         }
         let identity = OnlineBoardText.opponentIdentity(name: name, side: side)
-        return StripName(text: identity, spoken: String(localized: "\(identity), \(total)"))
+        return StripName(text: identity, alone: name, spoken: String(localized: "\(identity), \(total)"))
     }
 
     /// The match total of the Player on this side, after the name on their strip, without units: "9", "4½", "½".

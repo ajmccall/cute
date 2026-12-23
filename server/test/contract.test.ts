@@ -101,11 +101,13 @@ async function check(app: App, google: TestGoogle, tokens: Record<string, string
   return actual;
 }
 
-type Context = { dir: string; db: string; app: App; google: TestGoogle; tokens: Record<string, string>; live: Live; close(): Promise<void> };
+// Time stands still unless a test moves it, so the fixtures' Clocks are exact.
+type Context = { dir: string; db: string; time: { now: number }; app: App; google: TestGoogle; tokens: Record<string, string>; live: Live; close(): Promise<void> };
 async function context(): Promise<Context> {
   const dir = mkdtempSync(join(tmpdir(), 'contract-')), db = join(dir, 'db'), google = createTestGoogle();
-  const app = createServer(db, Date.now, undefined, google.verifier);
-  return { dir, db, app, google, tokens: {}, live: { gameIds: [], matchIds: [], offerIds: [], googleTokens: {} }, async close() { await app.close(); rmSync(dir, { recursive: true, force: true }); } };
+  const time = { now: Date.now() };
+  const app = createServer(db, () => time.now, undefined, google.verifier);
+  return { dir, db, time, app, google, tokens: {}, live: { gameIds: [], matchIds: [], offerIds: [], googleTokens: {} }, async close() { await app.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 async function whiteWaitingContext(): Promise<Context> {
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -220,9 +222,10 @@ test('automatic double and match progression fixtures match the live API for bot
   } finally { await ctx.close(); }
 });
 
-// Play moves that no fixture covers, from White, and return the revision they leave.
+// Play moves that no fixture covers, from White, one a second, and return the revision they leave.
 async function playMoves(ctx: Context, plies: string[], revision = 1) {
   for (const [i, squares] of plies.entries()) {
+    ctx.time.now += 1000;
     const reply = await ctx.app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(ctx.tokens[i % 2 ? 'black' : 'white']), payload: { actionId: randomUUID(), gameId: ctx.live.gameIds[0], expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) } });
     assert.equal(reply.statusCode, 200, reply.body);
     revision = reply.json().game.revision;
@@ -314,4 +317,21 @@ test('cancellation and removed-game lookup fixtures match the live API', async (
     return;
   }
   throw new Error('could not create a white-seated waiting game');
+});
+
+test('Clock fixtures match the live API while running, stopped and out of time', async () => {
+  // Each name can follow a wait in milliseconds.
+  for (const steps of [
+    ['move-accepted', 'clock-none-running', 'clock-white-running', 12_345, 'clock-black-running', 10_000, 'clock-stopped-by-double', 60_000, 'clock-running-after-take',
+      590_000, 'clock-move-too-late', 'clock-lost-by-black', 'clock-retry-after-loss', 'clock-leave-after-loss'],
+    ['move-accepted', 'clock-white-running', 10_000, 'clock-draw-offer-open', 5_000, 'clock-draw-offer-open-opponent-read', 585_000, 'clock-resign-too-late', 'clock-lost-by-white'],
+  ]) {
+    const ctx = await matchedWhiteContext();
+    try {
+      for (const step of steps) {
+        if (typeof step === 'number') ctx.time.now += step;
+        else await check(ctx.app, ctx.google, ctx.tokens, step, ctx.live);
+      }
+    } finally { await ctx.close(); }
+  }
 });

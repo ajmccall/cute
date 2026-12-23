@@ -20,12 +20,15 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private var lifecycleGeneration = 0
     private var visits = 0
     private(set) var reply: OnlineGameReply?
+    /// The Clocks, from the latest reply at the revision shown.
+    let clocks: OnlineClocks
     private(set) var connection: Connection = .checking
     private(set) var expired = false
     private(set) var cancelled = false
     private(set) var selection: Square?
     private(set) var actionRejected = false
-    private var hasUnresolvedAction: Bool
+    /// An action this phone sent isn't confirmed or rejected yet, across offline, Retry and reopening.
+    private(set) var hasUnresolvedAction: Bool
     /// Where a move this phone has sent goes, until the service confirms or rejects it, across offline, Retry and
     /// reopening (online-game#C38).
     private var unresolvedMove: Square?
@@ -40,7 +43,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
     init(service: OnlineService, matchID: String, playerToken: String, pendingStore: any OnlinePendingStore,
          initialReply: OnlineGameReply? = nil, previous: OnlineGame? = nil, hasUnresolvedAction: Bool = false,
          onInvalidCredential: (@MainActor () -> Void)? = nil,
-         onRemoved: (@MainActor (String?) -> Void)? = nil) {
+         onRemoved: (@MainActor (String?) -> Void)? = nil,
+         clock: some Clock<Duration> = ContinuousClock()) {
         self.service = service
         self.id = matchID
         self.playerToken = playerToken
@@ -48,6 +52,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
         self.hasUnresolvedAction = hasUnresolvedAction
         self.onInvalidCredential = onInvalidCredential
         self.onRemoved = onRemoved
+        clocks = OnlineClocks(clock: clock)
+        clocks.reachedZero = { [weak self] in self?.clearPendingSelection() }
         if let initialReply { try? accept(initialReply) }
         if let previous, previous.id == matchID, let earlier = previous.reply?.game, let now = reply?.game {
             // As if the earlier copy had read this reply.
@@ -58,7 +64,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     var position: Position? { reply?.game.position }
     var canMove: Bool {
-        connection == .current && reply?.game.state == .playing && position?.sideToMove == reply?.seat
+        isInPlay && position?.sideToMove == reply?.seat
+    }
+    /// Play goes on, as far as this phone knows. Once the running Clock is at 0:00 here, everything but leaving the
+    /// match waits for the service's result (online-game#C69).
+    private var isInPlay: Bool {
+        connection == .current && reply?.game.state == .playing && !clocks.isAtZero
     }
     var canAnswerDouble: Bool {
         connection == .current && reply?.game.state == .awaitingDouble && reply?.game.pendingDouble?.responder == reply?.seat
@@ -81,7 +92,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// Resign is live on either Player's turn while nothing waits, a promotion choice included (online-game#C46).
     var canResign: Bool {
-        connection == .current && reply?.game.state == .playing && promotionChoices.isEmpty
+        isInPlay && promotionChoices.isEmpty
     }
 
     /// The square a pawn is promoting on, while its piece is being chosen.
@@ -103,7 +114,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// Only the opponent of the offerer answers an open draw offer, on either seat's turn.
     var canAnswerDraw: Bool {
-        guard connection == .current, let offer = pendingDraw else { return false }
+        guard isInPlay, let offer = pendingDraw else { return false }
         return offer.responder == reply?.seat
     }
 
@@ -218,12 +229,18 @@ enum OnlineAutomaticAnswer: String, Sendable {
         })
     }
 
+    /// The game shown was lost on time, so an action that didn't count was only too late: the board shows the loss and
+    /// no rejection (online-game#C69).
+    private var endedOnTime: Bool {
+        if case .win(_, .outOfTime) = reply?.game.result { true } else { false }
+    }
+
     /// If a poll overtook the tap, report a rejected action instead of applying it to a different board.
     private func submitAction(_ action: OnlineAction, ifStill stands: () -> Bool) async {
         await waitForRefresh()
         guard connection == .current else { return }
         guard stands() else {
-            actionRejected = true
+            actionRejected = !endedOnTime
             return
         }
         await submitAction(action)
@@ -490,7 +507,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
             guard generation == lifecycleGeneration else { return }
             try accept(next)
             // Said over whatever the refresh shows, until a later change replaces it.
-            actionRejected = true
+            actionRejected = !endedOnTime
             connection = .current
         }
     }
@@ -508,10 +525,14 @@ enum OnlineAutomaticAnswer: String, Sendable {
         guard let current = reply else {
             noteTake(from: nil, to: next.game)
             reply = next
+            clocks.read(next.game)
             actionRejected = false
             clearPendingSelection()
             return
         }
+        // A reply at the same revision has nothing new but its times; an older one has nothing to say.
+        guard next.game.revision >= current.game.revision else { return }
+        clocks.read(next.game)
         if next.game.revision > current.game.revision {
             noteTake(from: current.game, to: next.game)
             reply = next

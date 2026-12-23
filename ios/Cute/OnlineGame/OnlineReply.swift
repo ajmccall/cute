@@ -47,6 +47,16 @@ struct OnlineSnapshot: Equatable {
         let outcome: Outcome
     }
 
+    /// The time each Seat had left when the reply was made, and the Seat whose Clock runs, if any. Which Clock runs
+    /// changes only with the revision; the times are newer in every reply.
+    struct Clocks: Equatable {
+        let white: Duration
+        let black: Duration
+        let running: PieceColor?
+
+        subscript(color: PieceColor) -> Duration { color == .white ? white : black }
+    }
+
     /// The names captured on each occupied Seat when it was taken. An open Seat is nil.
     struct CapturedNames: Equatable {
         let white: String?
@@ -85,6 +95,7 @@ struct OnlineSnapshot: Equatable {
     /// Whether this seat's own latest draw offer was declined, however it was, until the seat next moves or offers. It
     /// stays through a double and a take.
     let drawDeclined: Bool
+    let clocks: Clocks
     /// How the game ended, once it has. It comes with `award`.
     let result: GameResult?
     let award: PointAward?
@@ -216,6 +227,7 @@ extension OnlineSnapshot: Decodable {
         }
         offerDrawAvailable = wire.offerDrawAvailable
         drawDeclined = wire.drawDeclined
+        clocks = try Translate.clocks(wire.clocks)
         if let wireResult = wire.result {
             let ending = try Translate.result(winner: wireResult.winner, reason: wireResult.reason)
             result = ending
@@ -320,6 +332,12 @@ private enum Translate {
         }
     }
 
+    static func clocks(_ wire: WireGame.Clocks) throws -> OnlineSnapshot.Clocks {
+        guard wire.remainingMs.white >= 0, wire.remainingMs.black >= 0 else { throw OnlineServiceError.invalidResponse }
+        return OnlineSnapshot.Clocks(white: .milliseconds(wire.remainingMs.white),
+                                     black: .milliseconds(wire.remainingMs.black), running: try wire.running.map(color))
+    }
+
     static func match(_ wire: WireGame.Match, state: OnlineSnapshot.State) throws -> OnlineMatch {
         guard !wire.id.isEmpty, OnlineTarget(rawValue: wire.target) != nil, wire.scoreHalfPoints.white >= 0,
               wire.scoreHalfPoints.black >= 0, (wire.ready != nil) == (state == .betweenGames),
@@ -359,6 +377,7 @@ private enum Translate {
         case "resignation": return .win(color, .resignation)
         case "doubleDeclined": return .win(color, .doubleDeclined)
         case "opponentStopped": return .win(color, .automaticDouble)
+        case "outOfTime": return .win(color, .outOfTime)
         default: throw OnlineServiceError.invalidResponse
         }
     }
@@ -450,6 +469,14 @@ private struct WireGame: Decodable {
         let choices: Choices
         let outcome: String
     }
+    struct Clocks: Decodable {
+        struct Remaining: Decodable {
+            let white: Int
+            let black: Int
+        }
+        let remainingMs: Remaining
+        let running: String?
+    }
     struct Names: Decodable {
         let white: String?
         let black: String?
@@ -483,6 +510,7 @@ private struct WireGame: Decodable {
     let pendingDraw: DrawOffer?
     let offerDrawAvailable: Bool
     let drawDeclined: Bool
+    let clocks: Clocks
     let result: Result?
     let legalMoves: [Move]
     let pendingAutomatic: AutomaticDecision?

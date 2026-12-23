@@ -98,7 +98,7 @@ struct BoardScreen: View {
                            captures: game.captures, lead: game.materialLead,
                            tag: toMove ? BoardText.toMoveTag : nil,
                            // The board faces the side to move, so only the bottom strip is ever tagged.
-                           reservingTags: side == game.sideAtBottom ? [BoardText.toMoveTag] : [],
+                           reservingTag: side == game.sideAtBottom ? BoardText.toMoveTag : nil,
                            cube: cube, performCube: performCube)
     }
 

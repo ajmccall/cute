@@ -65,6 +65,7 @@
     <string name="online_lose_match">Lose %1$s and the match</string>
     <string name="online_you_win">You win %1$s</string>
     <string name="online_you_resigned">You resigned.</string>
+    <string name="online_you_ran_out_of_time">You ran out of time.</string>
     <string name="online_declined_yours">%1$s declined your double.</string>
     <string name="online_you_declined">You declined the double.</string>
     <string name="online_you_continued">Automatic double: you continued, %1$s stopped.</string>
@@ -73,7 +74,24 @@
     <string name="online_you_chose">You chose %1$s</string>
     <string name="online_both_continued">Both continued</string>
     <string name="online_not_confirmed">Not confirmed</string>
-    <string name="online_paused">Paused</string>
+    <!-- A Clock as screen readers read it: “Your clock, 8 minutes 42 seconds left”. A part that
+         is zero is left out. -->
+    <string name="clock_yours">Your clock, %1$s left</string>
+    <string name="clock_theirs">%1$s\'s clock, %2$s left</string>
+    <plurals name="clock_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="clock_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <!-- Announced once a game; never shown. -->
+    <string name="clock_low_time">1 minute left on your clock.</string>
+    <string name="online_first_move">Clocks start after your first move</string>
+    <string name="online_resume_clock">Your move, and your clock is running.</string>
+    <string name="online_offline_clock">Your clock is still running.</string>
+    <string name="online_offline_zero">The result comes when you reconnect.</string>
     <string name="online_cube_yours">Doubling cube at %1$d, on your side.</string>
     <string name="online_cube_yours_automatic">Doubling cube at %1$d, on your side, about to double automatically.</string>
     <string name="online_cube_final_yours">Final stake %1$d, to you.</string>
@@ -237,6 +255,7 @@
     <string name="ended_agreed">Draw agreed.</string>
     <string name="ended_one_stopped">Automatic double: %1$s continued, %2$s stopped.</string>
     <string name="ended_both_stopped">Automatic double: you both stopped.</string>
+    <string name="ended_out_of_time">%1$s ran out of time.</string>
     <string name="reaches">%1$s reaches %2$s of 15.</string>
     <string name="reaches_match">%1$s reaches %2$s.</string>
     <string name="match_winner">%1$s wins the match</string>

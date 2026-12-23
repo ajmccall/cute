@@ -1,5 +1,7 @@
 package md.alasdair.cute.onlinegame
 
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
@@ -47,7 +49,9 @@ data class Snapshot(
     /** The most recent resolved decision, kept until the next one replaces it. */
     val automaticOutcome: AutomaticOutcome? = null,
     /** The names captured on each occupied Seat when it was taken. */
-    val names: SeatNames = SeatNames.None
+    val names: SeatNames = SeatNames.None,
+    /** Both Players' time left, counted down from this reply. */
+    val clocks: Clocks = Clocks.Full
 ) {
     enum class State {
         Waiting,
@@ -159,7 +163,16 @@ internal data class WireGame(
     val pendingAutomatic: WireAutomatic? = null,
     val automaticOutcome: WireOutcome? = null,
     val names: WireNames = WireNames(null, null),
+    val clocks: WireClocks,
     val match: OnlineMatch
+)
+
+/** Both Clocks as the reply that arrived at [arrived] measured them. */
+internal data class WireClocks(
+    val whiteMs: Long,
+    val blackMs: Long,
+    val running: String?,
+    val arrived: TimeMark
 )
 
 internal data class WireNames(val white: String?, val black: String?)
@@ -259,7 +272,8 @@ internal object OnlineReply {
                     outcome(it.outcome)
                 )
             },
-            names = SeatNames(wire.names.white, wire.names.black)
+            names = SeatNames(wire.names.white, wire.names.black),
+            clocks = clocks(wire.clocks)
         )
     }
 
@@ -284,6 +298,15 @@ internal object OnlineReply {
             MatchResult(winner?.let(::side), resultReason)
         }
         return OnlineMatch(id, target, score, ready, result)
+    }
+
+    private fun clocks(wire: WireClocks): Clocks {
+        ensure(wire.whiteMs >= 0 && wire.blackMs >= 0) { "A Clock below zero" }
+        return Clocks(
+            wire.whiteMs.milliseconds,
+            wire.blackMs.milliseconds,
+            wire.running?.let { Clocks.Counting(side(it), wire.arrived) }
+        )
     }
 
     private fun side(name: String): Side = when (name) {
@@ -326,6 +349,7 @@ internal object OnlineReply {
             "resignation" -> EndReason.Resignation
             "doubleDeclined" -> EndReason.DoubleDeclined
             "opponentStopped" -> EndReason.OpponentStopped
+            "outOfTime" -> EndReason.OutOfTime
             "bothStopped" -> EndReason.BothStopped
             "stalemate" -> EndReason.Stalemate
             "insufficientMaterial" -> EndReason.InsufficientMaterial

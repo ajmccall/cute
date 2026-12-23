@@ -158,7 +158,8 @@ class OnlineBoardTest {
         rule.waitUntil(5000) { model.uiState.value.connection == Connection.Disconnected }
         board.status().assertTextEquals("Couldn’t confirm the latest game state.")
             .assert(hasContentDescription("Last confirmed position", substring = true))
-        rule.onNodeWithContentDescription("Paused").assertExists()
+        rule.onNodeWithTag("clock-White").assertExists()
+        rule.onNodeWithContentDescription("Paused").assertDoesNotExist()
         rule.onNodeWithText("Retry").assertExists()
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
     }

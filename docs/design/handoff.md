@@ -45,7 +45,7 @@ This handoff specifies the Scoresheet design of Chess Up to 11 for portrait phon
 
 The references it describes:
 
-- Design canvas. Build from two pages: Scoresheet screens and Prototype (scripted states; press Play). Scoresheet screens holds rows 1–6 on the reference phone, the name sheet 1.9 and About 5.7; row 7, iOS at the largest text size; 8, online matches (built later); 9, other phone heights; 10, Android at 200% text; 11, states the app already has; 12, the specs for Home, the screens outside a game, the board marks and the artwork. Cube in play still shows the cube’s model, but its band below the board is superseded. The other pages record earlier explorations.
+- Design canvas. Build from two pages: Scoresheet screens and Prototype (scripted states; press Play). Scoresheet screens holds rows 1–6 on the reference phone, the name sheet 1.9 and About 5.7; row 7, iOS at the largest text size; 8, online matches (built later); 9, other phone heights; 10, Android at 200% text; 11, states the app already has; 12, the specs for Home, the screens outside a game, the board marks, the artwork and the clock. Cube in play still shows the cube’s model, but its band below the board is superseded. The other pages record earlier explorations.
 - Design system: tokens (each type style with its platform text style), 16 components, the guide, the lockup, the iOS and Android launch and icon artwork, the brand marks and the 12 pieces.
 - Reference images: the design system’s Screens group holds a PNG of every Scoresheet screens frame at 2×, named by screen number (2.1-your-move.png), for comparing builds against.
 
@@ -70,6 +70,7 @@ The annotated references and the prototype illustrate this spec; they add no req
 | 12.2 Screens outside a game | Spec sheet | Layout specification: Screens outside a game |
 | 12.3 Board marks | Spec sheet | Design values: Board marks |
 | 12.4 Artwork | Every artwork file | Assets, fonts and licences: Artwork files; Native differences (launch screen, app icon) |
+| 12.5 The clock | Spec sheet | Layout specification: Rules; Online clocks: Showing the turn |
 
 ## Behaviour changes and decisions
 
@@ -104,7 +105,7 @@ These changes alter behaviour, game rules or platform conventions. Feature names
 | In an online match, colours swap each game. | Neither player keeps the first move. | Next game (8.6). | Online matches | Approved |
 | Leaving an online match between games forfeits it: the other player wins the match and is told who left. A seat that expires between games counts the same as leaving. Going Home only keeps your seat. | A match can’t wait indefinitely for a player who has gone. | Leave match (8.8, 8.9); Away (8.5). | Online matches | Approved |
 | Answer buttons ignore taps for their first 500 ms on screen. | Not going ahead: the app adds no input delay. | — | — | Rejected |
-| Every online game, standalone or in a match, is timed: each player has 10 minutes a game. A clock runs only on its player’s move, once both have made a first move. Both stop while a double or an automatic double waits; a draw offer doesn’t stop them, and going offline doesn’t either. Running out loses the game at the current stake. Online, the clock takes the turn tag’s place (Online clocks). | Games finish in a known time and pace becomes part of the game. The strip has no room for a clock beside the tag. | Every online game screen with player strips: rows 2 to 5, their largest-text and other-height versions (rows 7, 9 and 10) and the online states in row 11; a new lost-on-time result beside 5.2 and 11.8–11.10; Offline (5.4) and Resume (1.4); online matches when they are built (8.2–8.7); the online game service. Not Pass-and-play. | Online clocks (#214) | Proposed |
+| Every online game, standalone or in a match, is timed: each player has 10 minutes a game. A clock runs only on its player’s move, once both have made a first move. Both stop while a double or an automatic double waits; a draw offer doesn’t stop them, and going offline doesn’t either. Running out loses the game at the current stake. Online, the clock takes the turn tag’s place (Online clocks). | Games finish in a known time and pace becomes part of the game. The strip has no room for a clock beside the tag. | Every online game screen with player strips: rows 2 to 5, their largest-text and other-height versions (rows 7, 9 and 10) and the online states in row 11; a new lost-on-time result beside 5.2 and 11.8–11.10; Offline (5.4) and Resume (1.4); online matches when they are built (8.2–8.7); the online game service. Not Pass-and-play. | Online clocks (#214) | Approved |
 | Online draw offers, two changes to the approved rows. You can offer only on your own turn, once a turn. After a decline, you can offer again on your next turn, without having to move first. An offer still stands while play goes on, and there is no Queue move (Online draw offers). | One limit, once a turn, is the simplest rule, and an offer can’t arrive while the other player is making their move. | States 2.3 and 3.5–3.9; the draw-offer announcement; the online game service; Online clocks. Not Pass-and-play. | Online draw offers (#227) | Approved |
 
 Source for the draw-offer rule: [FIDE Online Chess Regulations, Article 5.3](https://handbook.fide.com/chapter/OnlineChessRegulations).
@@ -133,7 +134,7 @@ Values on the 390 × 844 reference phone, in points from the top:
 | Status bar (system) | 0–54 | 0–54 | — |
 | Nav bar | 54–98 | 54–98 | Back, title; online the connection chip |
 | Band above | 98–192 (94) | 98–238 (140) | Headline; eyebrow, caption or reason line; Pass-and-play adds the one-line match score |
-| Opponent’s strip | 192–240 | 238–286 | Colour, name, captures and material, tag, cube place |
+| Opponent’s strip | 192–240 | 238–286 | Colour, name, captures and material, clock (online) or tag (Pass-and-play), cube place |
 | Board frame | 244–634 | 290–680 | 6 ink frame round a 378 board |
 | Your strip | 638–686 | 684–732 | As the opponent’s |
 | Band below | 686–844 (158) | 732–844 (112) | Online: actions row 694–738, answer row ending at 810. Pass-and-play: one row, actions or answers. 34 safe bottom included |
@@ -146,7 +147,7 @@ Values on the 390 × 844 reference phone, in points from the top:
 - The band above is bottom-aligned, 8 above the opponent’s strip. Side margin 12 in both bands and on the strips.
 - The board frame runs the full screen width: 6 of ink on every side, a 2 ink rule inside, squares 46.75. Hinge marks 6 × 2 in 50% paper sit on both sides at the board’s middle.
 - Strips are 48 high, 4 from the frame. Their last 40 always belong to the cube, empty or not.
-- Cube on a strip: 40 square at x 338, 4 below the strip’s top. Cube offered: 36 square centred on the board’s centre (top-left x 177; y 421 online, 467 in Pass-and-play).
+- Cube on a strip: 40 square at x 338, 4 below the strip’s top. Cube offered: 36 square centred on the board’s centre (top-left x 177; y 421 online, 467 in Pass-and-play). Clock on a strip, online: 65 × 28 at x 265, 10 below the strip’s top, on both strips; NOT CONFIRMED or AWAY sits 8 to its left. If NOT CONFIRMED and the captures don’t both fit, the captures hide until it goes.
 - Confirmation dialog: inset 24 from the screen edges, laid over the dimmed board, its top 104 below the frame’s top.
 - More sheet: from the bottom edge, white, 2 ink top rule, over the screen washed in paper at 72%. Its lowest row opens About (5.7).
 - Promotion picker: one square wide plus 4, four squares tall from the promotion square, over that file.
@@ -157,7 +158,7 @@ Values on the 390 × 844 reference phone, in points from the top:
 - When either band’s tallest content no longer fits its band, both bands move below the board: nav bar, opponent’s strip, board, your strip, the game actions, what’s happening, the answers. The screen scrolls; the board is 348 on a 360 screen and never shrinks further.
 - The game actions stay as full-width buttons, at least 80 high (85 at AX5), stacked right under your strip: Offer draw, Resign, More online; Agree draw, Resign, More in Pass-and-play. Nothing above them changes height, so they never move and an answer never appears in their place. They pause in place while anything waits.
 - A prompt’s headline then starts below the first screen of a 360 × 640 phone; the board’s dim wash and the cube landing in the centre show on it, and screen readers announce the prompt and read the headline first.
-- The opponent’s strip always keeps a second 40 line for captures and its tag, so the first capture can’t push the board down.
+- The opponent’s strip always keeps a second 40 line for captures and its tag, so the first capture can’t push the board down. Online, your strip always has that line too, because each clock sits at the right of it. If NOT CONFIRMED doesn’t fit beside the clock, it’s left out: the headline already says it.
 - Sizes follow each style’s platform text style (Design values, Text sizes). iOS at AX5: headline 56, reason 49, game actions 49, primary buttons 53, answer labels 56, consequences 44, labels 43, cube on a strip 52. Android at 200%: headline 40, reason 27, game actions 27, primary buttons 29, answer labels 30, consequences 25, labels 24, cube 48. Answers stack full width below the headline.
 - The nav bar title keeps its standard size, as system bars do.
 
@@ -232,7 +233,7 @@ All values come from the design system’s tokens; one fixed theme, paper, whate
 
 Not scaled: the nav bar title (the platform’s own), the lockup (artwork), board coordinates, and the cube’s numeral, which follows the cube: 52 on iOS at the largest sizes, 48 on Android.
 
-**Sizes**: tap target 44 minimum (48 dp on Android) · primary button 52 · answer button 64 minimum · frame edge 6 · board 378 · strip 48 · cube 40 on a strip, 36 in the centre · raised edge 3 · captured piece 22 (16 when more than eight).
+**Sizes**: tap target 44 minimum (48 dp on Android) · primary button 52 · answer button 64 minimum · frame edge 6 · board 378 · strip 48 · clock 65 × 28 · cube 40 on a strip, 36 in the centre · raised edge 3 · captured piece 22 (16 when more than eight).
 
 **Spacing and edges**: 4, 8, 12, 16, 20, 24, 32; safe bottom 34. Borders 1, 1.5, 2; corners 2 on controls and the cube, square elsewhere. No shadows, gradients or blur: the only hard edges are the cube’s raised edge and its 3 paper halo in the centre.
 
@@ -288,7 +289,7 @@ The numbers match the Scoresheet screens page; online you play Black and your se
 | 1.1 | Launch | Cold start | — | Opens Home |
 | 1.2 | Home | Fresh launch; Back from a mode | — | The lockup over the modes (12.1) · Pass-and-play → saved match or a fresh board · Online play → 1.3, or 1.4 when you hold a seat |
 | 1.3 | Join | Online play, no seat | — | Join game → 1.5 |
-| 1.4 | Resume | Online play, seat held | — | Resume game → the screen you left, a waiting answer included |
+| 1.4 | Resume | Online play, seat held | — | Resume game → the screen you left, a waiting answer included · on your turn it says “Your move, and your clock is running.” |
 | 1.5 | Joining | Join game tapped | — | Waits → 1.6 seated, 1.7 no answer, 1.8 refused |
 | 1.6 | Waiting for an opponent | Seated, no opponent | — | Cancel waiting → seat given up, Home · Back keeps the seat |
 | 1.7 | Join not confirmed | No answer from the service | — | Retry → the same request; never a second seat |
@@ -299,6 +300,7 @@ The numbers match the Scoresheet screens page; online you play Black and your se
 | 2.4 | Sending your move | Move made | Flat | Actions paused → 2.3 when confirmed, 2.5 when not |
 | 2.5 | Move not sent | No confirmation | Flat | Retry, in the answer row → 2.4 with the same move; actions paused |
 | 2.6 | Promotion | A pawn reaches the last rank | Flat | Pick on the board → 2.4 · Cancel, in the answer row → pawn back, 2.1 |
+| 2.7 | First moves | A new game, until both players have made their first move | As 2.1 or 2.3 | As 2.1 or 2.3, with both clocks stopped at 10:00. When the other player has already moved, the caption is CLOCKS START AFTER YOUR FIRST MOVE; the player who moves first sees no caption about clocks |
 | 3.1 | You doubled, waiting | You doubled | Centre, dashed, next stake | Actions paused, More live → 3.4 if taken, 5.2 if declined |
 | 3.2 | Answer a double | Opponent doubled | Centre, dashed, live for you | Actions paused in place; Take or cube gesture → 3.3 · Decline or drag back → result, you lose the old stake |
 | 3.3 | You took | You took | Your strip, new stake | Opponent still moves → 2.3 |
@@ -322,10 +324,11 @@ The numbers match the Scoresheet screens page; online you play Black and your se
 | 5.1 | Confirm resign | Resign tapped | Flat | Dialog over the board: Resign → result · Keep playing → back |
 | 5.2 | Result: double declined | Your double declined | Final stake | Join another game · Home |
 | 5.3 | Loading | Opening a saved game | — | Paused until the position is confirmed |
-| 5.4 | Offline | Connection lost | Flat, PAUSED tag | Retry now, in the answer row; last confirmed position shown; nothing is queued |
+| 5.4 | Offline | Connection lost | Flat | Retry now, in the answer row; last confirmed position shown; nothing is queued · a running clock keeps counting; when it’s yours, the reason line is “Your clock is still running.” · at 0:00 → 5.8 |
 | 5.5 | Game unavailable | The game ended or was closed | — | Join another game · Home |
 | 5.6 | More | More tapped | Unchanged | Automatic doubles: always on online · About → 5.7 · Done or Back closes |
 | 5.7 | About | About, from More | — | The lockup at 160, VERSION 1.0 (1), and a row per font with its licence (SIL Open Font License 1.1 and the copyright line); a row opens the full licence text · Back → More |
+| 5.8 | Offline at 0:00 | The running clock reaches 0:00 while offline | Flat | As 5.4, with “The result comes when you reconnect.” and that clock outlined at 0:00. On reconnecting → 11.12, 11.13 or whatever result the game service gives |
 | 6.1 | Pass-and-play: to move (scene 2) | Black to move, holds the cube | Black’s strip, live | As 2.1; a move turns the board to the next player · Agree draw (asks first) · More → 6.9 |
 | 6.2 | Pass-and-play: answer (scene 3) | Black doubled | Centre; board faces White | Take → board back to Black, cube on White’s strip · Decline → 6.6 when it ends the match |
 | 6.3 | Automatic double: White privately | Milestone; board faces White | Ringed | Continue or Stop → 6.4 at once: no handover screen, nothing about White’s answer |
@@ -346,6 +349,8 @@ The numbers match the Scoresheet screens page; online you play Black and your se
 | 11.9 | Result: stalemate | The side to move has no legal move and isn’t in check | Final stake | “Draw: 2 points each” · “Stalemate.”: half the stake each · Join another game · Home |
 | 11.10 | Result: they resigned | The other player resigned | Final stake | “You win 4 points” · “White resigned.” · Join another game · Home |
 | 11.11 | Confirm agreed draw (Pass-and-play) | Agree draw tapped | Flat | Dialog over the board, “Agree a draw?” · “You each get 2 points, half the stake of 4.”: Agree draw → result · Keep playing → back |
+| 11.12 | Result: you ran out of time | Your clock reached 0:00 | Final stake | “White wins 4 points” · “You ran out of time.”; both clocks plain, at their final times · Join another game · Home |
+| 11.13 | Result: they ran out of time | Their clock reached 0:00 | Final stake | “You win 4 points” · “White ran out of time.”; as 11.12 |
 
 The largest-text versions (row 7, iOS; row 10, Android) and the other phone heights (row 9) are the same states. In Pass-and-play, a cube either player may use sits on the strip of whoever is to move.
 
@@ -372,6 +377,7 @@ Online play today is a single game. Row 8 designs matches to 15 for when the ser
 | 8.7 | Match over | A player reaches 15 | New match · Home |
 | 8.8 | Confirm leaving | Leave match tapped | Leave match → you forfeit and the other player wins the match; Home · Stay → back |
 | 8.9 | They left: you win | The other player left the match between games, or their seat expired | “You win the match” · Join another match · Home |
+| 8.10 | Later in a game | Your turn, with captures on both strips | As 8.2; score, captures and clock on each strip |
 
 ## Online draw offers
 
@@ -382,7 +388,7 @@ Play goes on while an online draw offer stands (feature #227, Proposed). The cri
 - The player to move can offer a draw once a turn. It sends at once, with no confirmation.
 - They then move as usual, and their move leaves the offer open. No move is queued.
 - The offer can’t be withdrawn and has no time limit.
-- While their offer is open they can resign on their turn but can’t double, and Offer draw is paused for both players.
+- While their offer is open they can resign at any time, on either player’s turn, but can’t double, and Offer draw is paused for both players.
 
 **Answering**
 
@@ -427,20 +433,20 @@ Every online game, standalone or in a match, gives each player 10 minutes on a c
 
 - When the running clock reaches zero, that player loses the game at the current stake, whatever material the opponent has left (on purpose, for now: in standard chess it would be a draw if the opponent couldn’t checkmate). A match then goes on, or ends, as after any other result.
 - The service’s time decides. A move, double, draw offer, answer to a draw offer or resignation that reaches the service after zero isn’t applied, whichever player sent it: the game is lost on time instead. Network delay counts against the player to move.
-- If time runs out while a draw offer is open, the player to move loses on time as usual, whoever made the offer. The offer closes, and both phones show the loss on time, without “Draw declined.”
-- An acceptance that reaches the service before zero is a draw, even if a phone already shows 0:00. One that reaches it after zero is too late, and the loss on time stands: a player who accepts just after their own clock hits zero loses, and one who accepts just after the other player’s clock hits zero wins.
+- If time runs out while a draw offer is open, the player to move loses on time as usual, whoever made the offer. The offer closes, and both phones show the loss on time, without “Draw declined.” (Decided by Alasdair.)
+- An acceptance that reaches the service before zero is a draw, even if a phone already shows 0:00. One that reaches it after zero is too late, and the loss on time stands: a player who accepts just after their own clock hits zero loses, and one who accepts just after the other player’s clock hits zero wins. (Decided by Alasdair.)
 - Time can’t run out while a double or an automatic double waits: both clocks are stopped. If the move that would trigger an automatic double reaches the service after zero, the game is lost on time and no automatic double follows.
 - Resigning scores as before, whatever time is left. Leave match concedes the match whatever the clocks show.
 
 **Offline and reconnecting**
 
 - Going offline, leaving the app, locking the phone or signing out never pauses a clock: the service’s clock keeps running.
-- While offline or checking, the phone keeps counting the running clock down from the last confirmed time, beside the existing Last confirmed position and Paused states. At 0:00 it stops and waits for the service; it never shows a result on its own.
+- While offline or checking, the phone keeps counting the running clock down from the last confirmed time, beside the existing Last confirmed position state; there’s no PAUSED tag (decided by Alasdair, 21 December). At 0:00 it stops and waits for the service; it never shows a result on its own.
 - On reconnecting, the phone shows the service’s times, which may differ a little from its own count. If the player ran out while away, the phone opens on the finished game with the loss on time.
 
 **Showing the turn**
 
-- Online, the clock replaces the YOUR MOVE and TO MOVE tags: the clock of the player to move is marked and the other’s isn’t, also while no clock runs (before both first moves, and while a double or an automatic double waits). While a draw offer is open, the mark stays with the player to move, whoever has to answer. On a finished board neither is marked. NOT CONFIRMED and PAUSED stay. How the mark looks is Design’s.
+- Online, the clock replaces the YOUR MOVE and TO MOVE tags: the clock of the player to move is marked and the other’s isn’t, also while no clock runs (before both first moves, and while a double or an automatic double waits). While a draw offer is open, the mark stays with the player to move, whoever has to answer. On a finished board neither is marked. NOT CONFIRMED stays; PAUSED goes, because offline the clock is still running (decided by Alasdair, 21 December). The mark (12.5): filled while the clock runs, outlined while it’s stopped; an unmarked clock is plain.
 - No sound, haptic or colour change for low time. Screen readers announce once, when your own clock reaches 1 minute left (lowTime); nothing for the opponent’s clock.
 
 **Pass-and-play**
@@ -455,6 +461,10 @@ Every online game, standalone or in a match, gives each player 10 minutes on a c
 | clockLabel | Your clock, {minutes} minutes {seconds} seconds left / {side}’s clock, {minutes} minutes {seconds} seconds left | Screen readers, read when the clock is focused and never announced as it ticks; “minute” and “second” for one; a part that is zero is left out: “Your clock, 10 minutes left” |
 | reason | {side} ran out of time. / You ran out of time. | Reason line on the finished board |
 | lowTime | 1 minute left on your clock. | Screen readers only, announced once per game when your own running clock reaches 1:00 |
+| firstMove | Clocks start after your first move | Caption on your first move, once the other player has made theirs (2.7) |
+| offline | Your clock is still running. | Reason line while offline, when your clock is running (5.4) |
+| offlineZero | The result comes when you reconnect. | Reason line while offline, once the running clock is at 0:00 (5.8) |
+| resume | Your move, and your clock is running. | Resume, on your turn, when your clock is running (1.4) |
 
 **Open questions**
 
@@ -465,7 +475,7 @@ Every online game, standalone or in a match, gives each player 10 minutes on a c
 
 ## Motion and feedback
 
-Motion is limited to the cube travelling and pieces sliding; nothing pulses, counts down or loops, and every cue also shows without motion.
+Motion is limited to the cube travelling and pieces sliding; nothing pulses or loops, and every cue also shows without motion. The only thing that counts down is a clock: its digits change in place once a second, with no animation.
 
 | Trigger | Motion | Timing | Reduce Motion | Feedback |
 | --- | --- | --- | --- | --- |
@@ -511,7 +521,7 @@ Every consequential action has a button, every cue shows without colour or motio
 - The board is one element with a summary of the position, never the moves (the app keeps no move history): “Board, Black at the bottom. White to move. Pawns on e4 and e5; every other piece on its starting square.” Then one element per square: “e7, black pawn”, “e5, empty, legal move”, “e8, black king, in check”.
 - Touch targets are 44 or larger on iOS and 48 dp or larger on Android. The cube on a strip is drawn at 40; its touch area is 44 (48 dp), centred, and nothing changes visually.
 
-**Cues beyond colour**: offered = dashed border; live = raised edge; automatic double = second ring; stake = numeral plus six ticks; paused = dashed border and grey label; unconfirmed = dashed square and NOT CONFIRMED.
+**Cues beyond colour**: offered = dashed border; live = raised edge; automatic double = second ring; stake = numeral plus six ticks; paused = dashed border and grey label; unconfirmed = dashed square and NOT CONFIRMED; clock = filled while it runs, outlined when it’s that player’s turn and it’s stopped, plain otherwise.
 
 **Text size and contrast**: text follows the system size to the largest accessibility size, each style by its platform text style (Design values, Text sizes); nothing truncates; the screen scrolls instead. Text contrast is 4.8:1 or more on paper (Design values).
 

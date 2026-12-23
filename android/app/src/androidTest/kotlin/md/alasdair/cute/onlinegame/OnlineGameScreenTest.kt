@@ -46,6 +46,7 @@ import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
+import md.alasdair.cute.onlinegame.OnlineScreenStates.atZero
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.bothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declined
@@ -53,6 +54,7 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.declinedEndingTheMatch
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclinedInCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.inCheck
+import md.alasdair.cute.onlinegame.OnlineScreenStates.lostOnTime
 import md.alasdair.cute.onlinegame.OnlineScreenStates.matchWon
 import md.alasdair.cute.onlinegame.OnlineScreenStates.mated
 import md.alasdair.cute.onlinegame.OnlineScreenStates.promoting
@@ -403,6 +405,7 @@ class OnlineGameScreenTest {
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
+                actionUnconfirmed = true,
                 unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
             )
         )
@@ -426,7 +429,7 @@ class OnlineGameScreenTest {
         board.awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
         rule.onNode(
             hasContentDescription("Paused") and hasAnyAncestor(hasTestTag("strip-White"))
-        ).assertExists()
+        ).assertDoesNotExist()
         actionButton("Resign").assertIsNotEnabled()
         board.square("e2").assertIsNotEnabled()
         board.assertCubeAction("Offer double", present = false)
@@ -444,9 +447,6 @@ class OnlineGameScreenTest {
         board.awaitStatus("Action not applied.")
         board.assertSquare("e2", "e2, White pawn")
         board.square("e2").assertIsEnabled()
-        rule.onNode(
-            hasContentDescription("Your move") and hasAnyAncestor(hasTestTag("strip-White"))
-        ).assertExists()
         actionButton("Resign").assertIsEnabled()
     }
 
@@ -600,11 +600,14 @@ class OnlineGameScreenTest {
         rule.onNodeWithText("Done").performClick()
         show(yourMove().copy(connection = Connection.Disconnected))
         check("offline")
+        show(atZero().copy(connection = Connection.Disconnected))
+        check("offline, with your Clock at zero")
         show(yourMove().copy(connection = Connection.Checking))
         check("checking")
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
+                actionUnconfirmed = true,
                 unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
             )
         )
@@ -619,6 +622,10 @@ class OnlineGameScreenTest {
         check("a finished game")
         show(stopped())
         check("an automatic double's result")
+        show(lostOnTime())
+        check("a loss on time")
+        show(theirMove().copy(seat = Side.Black))
+        check("the first move, from Black's phone")
         show(tookInCheckAfterBothContinued())
         check("in check after a take, with both continued")
         show(youOfferedDraw())
