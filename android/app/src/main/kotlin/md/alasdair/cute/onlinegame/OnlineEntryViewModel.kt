@@ -110,11 +110,12 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
     }
 
     /**
-     * The screen resumed. If it is coming back, read the sign-in and confirmed game again; it
-     * also resumes once it has finished opening, by when it has already read them.
+     * The screen resumed. If it is coming back, read the sign-in and confirmed game again, even
+     * if the next screen hadn't finished opening over it. It also resumes once it has finished
+     * opening itself, by when it has already read them.
      */
     fun refreshOnReturn() {
-        if (!left) return
+        if (!left && !away) return
         left = false
         val shown = state.value
         if (!away &&

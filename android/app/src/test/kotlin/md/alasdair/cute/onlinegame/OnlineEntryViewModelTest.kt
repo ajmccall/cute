@@ -52,6 +52,12 @@ class OnlineEntryViewModelTest {
         entry.comeBack()
         advanceUntilIdle()
         assertEquals(2, phone.service.lookups.size)
+
+        // Back before the name screen has finished opening, so this one never stopped.
+        entry.nameOpened()
+        entry.refreshOnReturn()
+        advanceUntilIdle()
+        assertEquals(3, phone.service.lookups.size)
     }
 
     @Test

@@ -311,6 +311,36 @@ class OnlineTargetFlowTest {
         assertEquals("Ada", signIns.load()?.name)
     }
 
+    /** Online play is still on screen under the name screen, so it has never stopped. */
+    @Test
+    fun goingBackBeforeTheNameScreenHasOpenedLeavesOnlinePlayWorking() {
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, """{"game":null}""")
+                method == "POST" && url.endsWith("/v1/me/joins") ->
+                    HttpResponse(200, "${waitingAtSeven()}")
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        screen(onlinePlayerRepository(transport = transport))
+        rule.onNodeWithText("Online play").performClick()
+        await("Play")
+        rule.onNodeWithText("Change name").performScrollTo()
+        rule.waitForIdle()
+
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Change name").performClick()
+        rule.mainClock.advanceTimeBy(300)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        await("Play")
+        tap("Play")
+
+        await("Cancel waiting")
+    }
+
     private fun cancelABackSwipe() {
         val back = rule.activity.onBackPressedDispatcher
         fun at(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
