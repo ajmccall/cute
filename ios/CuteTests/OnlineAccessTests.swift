@@ -939,9 +939,13 @@ import Testing
 
         access.beginRename()
         #expect(!access.savingName)
+        await access.saveName("Ada")
+        #expect(access.signedInName == "Ada")
+
         backend.releaseLookup()
         await save.value
         #expect(!access.savingName)
+        #expect(access.signedInName == "Ada", "The first name's check changes nothing")
     }
 
     @Test func pendingRequestsAreNeverShownOrReplayedUnderAnotherPlayer() async throws {
