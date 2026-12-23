@@ -301,6 +301,7 @@ import Security
             let previousGame: GameState = choice.isInitial ? .checking : (renameReturn?.game ?? .checking)
             let previous = SignedIn(name: name, game: previousGame, outage: false)
             renameReturn = nil
+            savingName = false
             status = .signedIn(previous)
             await lookup(updated, previous: previous, generation: g, savedSignInCheck: false)
         } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "nameTaken" {

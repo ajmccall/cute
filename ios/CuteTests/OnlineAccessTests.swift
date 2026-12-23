@@ -927,6 +927,23 @@ import Testing
         #expect(access.signedInName == "Grace")
     }
 
+    @Test func aNameCanBeChangedAgainWhileTheMatchIsChecked() async {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.entryAppeared()
+        access.beginRename()
+        backend.holdLookup = true
+        let save = Task { await access.saveName("Grace") }
+        while backend.lookupGate == nil { await Task.yield() }
+
+        access.beginRename()
+        #expect(!access.savingName)
+        backend.releaseLookup()
+        await save.value
+        #expect(!access.savingName)
+    }
+
     @Test func pendingRequestsAreNeverShownOrReplayedUnderAnotherPlayer() async throws {
         let store = OnlinePlayerStore.inMemory()
         let backend = FakeBackend()
