@@ -384,7 +384,7 @@ internal object OnlineReply {
         else -> untranslatable("captured piece kind", name)
     }
 
-    private fun promotion(name: String): PieceType = when (name) {
+    fun promotion(name: String): PieceType = when (name) {
         "queen" -> PieceType.Queen
         "rook" -> PieceType.Rook
         "bishop" -> PieceType.Bishop
