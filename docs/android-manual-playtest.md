@@ -38,3 +38,14 @@ service_pid=$!
 Record the PID and checkout revision privately. Check that this process owns the listener, then run `curl --cacert "$PRIVATE/ca.pem" -sS -o /dev/null -w '%{http_code}\n' https://127.0.0.1:18443/v1/me/game`; an unauthenticated request should get **401**. Use the branch’s [contract and service notes](online-game-service.md) for compatibility. If the existing database may be incompatible, ask the operator before proceeding and offer a separate fresh database. Never delete or reset the existing one as part of a handoff.
 
 On first use, the operator adds their Google account and installs the public CA certificate from Downloads as described in the [Android online checkpoint](android-online-checkpoint.md). Renew an expired leaf with the same CA if it is still valid. Use normal TLS verification throughout. The HTTP check confirms the service listener, not live Google sign-in or matchmaking.
+
+## Both apps
+
+`scripts/run-both <branch>` hands over both apps on permanent devices: this emulator, through the script above, and one iPhone simulator, also named `cute-private-playtest`. It creates the simulator on its first run. A new build replaces the app and keeps its data and Google sign-in. `scripts/run-both --stop <branch>` removes only the branch's worktree. Never erase or delete either device without asking the operator, and never use them for automated checks.
+
+Two private files outside the repository, under `~/Library/Application Support/Cute`, are used when they exist:
+
+- `iPhone Playtest/Local.xcconfig`: the iPhone's settings from [the iOS checkpoint](../ios/ONLINE-CHECKPOINT.md), with `ONLINE_SERVER_ADDRESS` as `https:/$()/127.0.0.1:18443`.
+- `Android Playtest/service/ca.pem`: the service's public CA certificate, or the file `CUTE_PLAYTEST_CA` names. The simulator trusts it at once. On Android the operator installs it once.
+
+The script doesn't start the service. Start it as Online service says.
