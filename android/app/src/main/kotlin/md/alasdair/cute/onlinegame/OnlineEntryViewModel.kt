@@ -22,6 +22,7 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
     val uiState = state.asStateFlow()
     private var job: Job? = null
     private var away = false
+    private var left = false
     private var openWhenActive = false
     private var nameOpened = false
 
@@ -103,8 +104,18 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
         away = true
     }
 
-    /** The screen returned to the foreground; read the sign-in and confirmed game again. */
+    /** The screen stopped, or another one covered it: when it next resumes, it is coming back. */
+    fun screenLeft() {
+        left = true
+    }
+
+    /**
+     * The screen resumed. If it is coming back, read the sign-in and confirmed game again; it
+     * also resumes once it has finished opening, by when it has already read them.
+     */
     fun refreshOnReturn() {
+        if (!left) return
+        left = false
         val shown = state.value
         if (!away &&
             (

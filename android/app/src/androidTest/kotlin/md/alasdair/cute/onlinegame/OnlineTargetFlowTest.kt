@@ -1,5 +1,6 @@
 package md.alasdair.cute.onlinegame
 
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -21,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import md.alasdair.cute.CuteNavigation
@@ -233,6 +235,93 @@ class OnlineTargetFlowTest {
         rule.onNodeWithTag("title").assertTextEquals("Match to 7")
     }
 
+    /** The answer is there before the screen has finished opening, as on a quick connection. */
+    @Test
+    fun openingOnlinePlayChecksTheMatchOnce() {
+        val checks = AtomicInteger()
+        val transport = ServiceTransport { method, url, _, _ ->
+            if (method == "GET" && url.endsWith("/v1/me/game")) {
+                checks.incrementAndGet()
+                HttpResponse(200, "${fixtureResponse("lookup-waiting")}")
+            } else {
+                HttpResponse(500, "{}")
+            }
+        }
+        screen(onlinePlayerRepository(transport = transport))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Online play").performClick()
+        rule.waitUntil(10_000) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.onAllNodes(hasText("Resume online match")).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        await("Resume online match")
+        assertEquals(1, checks.get())
+    }
+
+    /** A back swipe shows Online play behind the match before it has gone back (home#C12). */
+    @Test
+    fun aCancelledBackSwipeKeepsTheWaitingScreen() {
+        val offline = AtomicBoolean()
+        val answer = CountDownLatch(1)
+        val transport = ServiceTransport { method, url, _, _ ->
+            if (method == "GET" && url.endsWith("/v1/me/game")) {
+                if (offline.get()) answer.await()
+                HttpResponse(200, "${fixtureResponse("lookup-waiting")}")
+            } else {
+                HttpResponse(500, "{}")
+            }
+        }
+        try {
+            screen(onlinePlayerRepository(transport = transport))
+            openWaitingMatch()
+            offline.set(true)
+
+            cancelABackSwipe()
+
+            rule.onNodeWithText("Cancel waiting").assertExists()
+        } finally {
+            answer.countDown()
+        }
+    }
+
+    @Test
+    fun aCancelledBackSwipeWhileChoosingAFirstNameKeepsTheSignIn() {
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "PUT" && url.endsWith("/v1/me/name") ->
+                    HttpResponse(200, """{"player":{"name":"Ada"},"game":null}""")
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, """{"game":null}""")
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        val signIns = MemorySignInStore(signedInPlayer(name = null, suggestedName = "Ada"))
+        screen(onlinePlayerRepository(signIns = signIns, transport = transport))
+        rule.onNodeWithText("Online play").performClick()
+        await("Choose your name")
+
+        cancelABackSwipe()
+        tap("Save name")
+
+        await("Play")
+        assertEquals("Ada", signIns.load()?.name)
+    }
+
+    private fun cancelABackSwipe() {
+        val back = rule.activity.onBackPressedDispatcher
+        fun at(progress: Float) = BackEventCompat(0f, 0f, progress, BackEventCompat.EDGE_LEFT)
+        rule.waitForIdle()
+        rule.runOnUiThread { back.dispatchOnBackStarted(at(0f)) }
+        rule.runOnUiThread { back.dispatchOnBackProgressed(at(0.4f)) }
+        rule.waitForIdle()
+        rule.runOnUiThread { back.dispatchOnBackCancelled() }
+        rule.waitForIdle()
+    }
+
     @Test
     fun signOutWorksAfterAWaitIsCancelled() {
         val transport = ServiceTransport { method, url, _, _ ->
@@ -283,33 +372,6 @@ class OnlineTargetFlowTest {
         rule.waitForIdle()
         rule.onNodeWithText("Sign in with Google").assertExists()
         rule.onNodeWithText("Resume online match").assertDoesNotExist()
-    }
-
-    /** The answer is there before the screen has finished sliding in, as on a quick connection. */
-    @Test
-    fun openingOnlinePlayChecksTheMatchOnce() {
-        val checks = AtomicInteger()
-        val transport = ServiceTransport { method, url, _, _ ->
-            if (method == "GET" && url.endsWith("/v1/me/game")) {
-                checks.incrementAndGet()
-                HttpResponse(200, "${fixtureResponse("lookup-waiting")}")
-            } else {
-                HttpResponse(500, "{}")
-            }
-        }
-        screen(onlinePlayerRepository(transport = transport))
-        rule.waitForIdle()
-        rule.mainClock.autoAdvance = false
-        rule.onNodeWithText("Online play").performClick()
-        rule.waitUntil(10_000) {
-            rule.mainClock.advanceTimeByFrame()
-            rule.onAllNodes(hasText("Resume online match")).fetchSemanticsNodes().isNotEmpty()
-        }
-
-        rule.mainClock.autoAdvance = true
-        rule.waitForIdle()
-        await("Resume online match")
-        assertEquals(1, checks.get())
     }
 
     private fun openWaitingMatch() {
