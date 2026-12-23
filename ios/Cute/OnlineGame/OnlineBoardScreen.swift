@@ -226,7 +226,7 @@ struct OnlineBoardScreen: View {
         return GameBoard(
             position: position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
-            checked: game.checkedKing, notConfirmed: game.unconfirmedMove,
+            checked: game.checkedKing, notConfirmed: game.unconfirmedMove?.to,
             // Dimmed behind the promotion choice too (design 2.6, 3.15).
             locked: game.isBoardLocked || promotion != nil || confirming,
             summary: game.boardSummary,
@@ -234,7 +234,7 @@ struct OnlineBoardScreen: View {
             promotion: promotion, interactive: !confirming,
             tap: safeguard.screened { square in Task.immediate { await game.tapSquare(square) } },
             dragging: GameBoard.Dragging(
-                movable: confirming ? [] : game.movableSquares, destinations: { game.destinations }, select: game.tap,
+                movable: game.movableSquares, destinations: { game.destinations }, select: game.tap,
                 move: { square in Task.immediate { await game.tapSquare(square) } }, clearSelection: game.clearPendingSelection))
     }
 

@@ -35,8 +35,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// A move this phone has sent, until the service confirms or rejects it, across offline, Retry and reopening
     /// (online-game#C38).
     private var unresolvedMove: Move?
-    /// A move just made that waits for a routine check already on its way before it is sent. Whatever would clear the
-    /// selection drops it unsent.
+    /// A move just made that waits for a routine check already on its way before it is sent, even if that check fails.
+    /// Only a check that ends the turn, or leaving the board, drops it unsent.
     private var waitingMove: Move?
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
@@ -59,7 +59,11 @@ enum OnlineAutomaticAnswer: String, Sendable {
         self.onInvalidCredential = onInvalidCredential
         self.onRemoved = onRemoved
         clocks = OnlineClocks(clock: clock)
-        clocks.reachedZero = { [weak self] in self?.clearPendingSelection() }
+        clocks.reachedZero = { [weak self] in
+            // A move already made still goes, for the service to decide (online-game#C69).
+            self?.selection = nil
+            self?.cancelPromotion()
+        }
         if let initialReply { try? accept(initialReply) }
         if let previous, previous.id == matchID, let earlier = previous.reply?.game, let now = reply?.game {
             // As if the earlier copy had read this reply.
@@ -92,16 +96,16 @@ enum OnlineAutomaticAnswer: String, Sendable {
         connection == .current && reply?.game.state == .awaitingAutomatic && pendingAutomatic?.yourAnswer == nil
     }
 
-    /// The new square of a move the service hasn't yet confirmed or rejected, marked as not confirmed on the board,
-    /// offline too (online-game#C38).
-    var unconfirmedMove: Square? { (waitingMove ?? unresolvedMove)?.to }
+    /// A move the service hasn't yet confirmed or rejected, whose new square the board marks as not confirmed, offline
+    /// too (online-game#C38).
+    var unconfirmedMove: Move? { waitingMove ?? unresolvedMove }
 
     /// The position the board shows: the last confirmed one, with a move being confirmed already on its new square
     /// (online-game#C38). Only shown, never saved or counted: play, captures and material go by `position`.
     var shownPosition: Position? {
         guard let game = reply?.game, let position = game.position else { return nil }
         // The service has already played a saved move that is no longer legal, so there is nothing to add.
-        guard connection == .unconfirmed, let move = waitingMove ?? unresolvedMove, game.legalMoves.contains(move)
+        guard connection == .unconfirmed, let move = unconfirmedMove, game.legalMoves.contains(move)
         else { return position }
         return position.applying(move)
     }
@@ -333,6 +337,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
             onInvalidCredential?()
         } catch {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            // A move waiting for this check still goes, and shows whether the service can be reached.
+            guard waitingMove == nil else { return }
             clearPendingSelection()
             link = .disconnected
         }
@@ -445,9 +451,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
         clearPendingSelection()
         waitingMove = move
         await waitForRefresh()
-        guard let move = waitingMove else { return }
+        guard let move = waitingMove, let game = reply?.game else { return }
         waitingMove = nil
-        guard canMove, let game = reply?.game else { return }
         await submitAction(OnlineAction(actionId: UUID().uuidString, gameId: game.id, expectedRevision: game.revision,
                                         kind: "move", from: move.from.coordinate, to: move.to.coordinate,
                                         promotion: move.promotion?.rawValue))

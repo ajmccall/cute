@@ -79,9 +79,10 @@ struct PieceDragGesture: UIGestureRecognizerRepresentable {
             other === navigation(of: recognizer)?.interactiveContentPopGestureRecognizer || (from != nil && isScroll(other))
         }
 
+        /// On a piece that can't lift this only holds off going Back: the screen scrolls, and a tap that slides counts.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            from == nil && isScroll(other)
+            from == nil
         }
 
         private func isScroll(_ recognizer: UIGestureRecognizer) -> Bool {

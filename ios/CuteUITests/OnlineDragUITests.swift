@@ -69,6 +69,7 @@ final class OnlineDragUITests: XCTestCase {
             board.expectStatus("Black to move.")
             for (square, label) in shown { board.expectSquare(square, "\(square), \(label)") }
             board.expectSent(["move \(from) \(to)"])
+            try board.auditAccessibility()
         }
     }
 
@@ -100,7 +101,7 @@ final class OnlineDragUITests: XCTestCase {
 
     @MainActor func testOneFingerDragsAtATime() throws {
         let board = BoardRobot()
-        try board.launchOnline(Self.game(Self.pinned, "a2a4 h2h4", ["fen": "4k3/8/8/8/8/8/P6P/4K3 w - - 0 1"]),
+        try board.launchOnline(Self.game("4k3/8/8/8/8/8/P6P/4K3 w - - 0 1", "a2a4 h2h4"),
                                environment: ["CUTE_UITEST_HOLD_ACTION": "1"])
         board.expectStatus("Your move.")
         func centre(_ square: String) -> CGPoint { Fingers.centre(of: board.square(square)) }
@@ -110,6 +111,7 @@ final class OnlineDragUITests: XCTestCase {
         let first = board.square("a4").label == "a4, White pawn" ? "a" : "h"
         board.expectSquare("\(first)4", "\(first)4, White pawn")
         board.expectSent(["move \(first)2 \(first)4"])
+        try board.auditAccessibility()
     }
 
     @MainActor func testOnlyAPieceThatCanMoveLifts() throws {
@@ -117,9 +119,9 @@ final class OnlineDragUITests: XCTestCase {
         try board.launchOnline(Self.game(Self.pinned, Self.pinnedMoves))
         board.expectStatus("Your move.")
         board.tap("a2")
-        // The pinned knight and an opponent's pawn: a2 stays selected.
+        // The pinned knight and an opponent's pawn, each dragged too far to be a tap: a2 stays selected.
         board.dragPiece("e2", to: "c3")
-        board.dragPiece("h7", to: "h6")
+        board.dragPiece("h7", to: "h5")
         board.expectValue(of: "a2", "Selected")
         board.expectLegalDestinations(["a3", "a4"])
         board.expectSent([])
@@ -128,6 +130,22 @@ final class OnlineDragUITests: XCTestCase {
         board.expectStatus("Black to move.")
         board.dragPiece("d2", to: "d4")
         expectPutBack(board, "d2", "White pawn")
+        try board.auditAccessibility()
+    }
+
+    /// Past the drag distance, within the square of a piece that can't lift: still a tap, as anywhere else.
+    @MainActor func testATapThatSlidesOnAnOpponentsPieceStillCapturesIt() throws {
+        let board = BoardRobot()
+        try board.launchOnline(Self.game("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5"),
+                               action: Self.after("4k3/8/8/3P4/8/8/8/4K3 b - - 0 1"))
+        board.expectStatus("Your move.")
+        board.tap("e4")
+        board.expectValue(of: "e4", "Selected")
+        board.dragPiece("d5", to: board.square("d5").coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+        board.expectStatus("Black to move.")
+        board.expectSquare("d5", "d5, White pawn")
+        board.expectSent(["move e4 d5"])
+        try board.auditAccessibility()
     }
 
     // MARK: Putting back (online-game#C75)
@@ -149,6 +167,7 @@ final class OnlineDragUITests: XCTestCase {
         board.expectStatus("Black to move.")
         board.expectSent(["move e2 e4"])
         board.expectHaptics(0)
+        try board.auditAccessibility()
     }
 
     @MainActor func testLettingGoOnItsOwnSquareKeepsThePieceSelectedAndATapThenMovesIt() throws {
@@ -163,6 +182,7 @@ final class OnlineDragUITests: XCTestCase {
         board.tap("e4")
         board.expectStatus("Black to move.")
         board.expectSent(["move e2 e4"])
+        try board.auditAccessibility()
     }
 
     @MainActor func testLosingTheConnectionInMidDragPutsThePieceBackAndTheNextDragWorks() throws {
@@ -177,6 +197,7 @@ final class OnlineDragUITests: XCTestCase {
         board.dragPiece("e2", to: "e4")
         board.expectStatus("Black to move.")
         board.expectSent(["move e2 e4"])
+        try board.auditAccessibility()
     }
 
     @MainActor func testTheClockReachingZeroInMidDragPutsThePieceBackAndTheNextDragWorks() throws {
@@ -194,6 +215,7 @@ final class OnlineDragUITests: XCTestCase {
         board.dragPiece("a2", to: "a4")
         board.expectStatus("Black to move.")
         board.expectSent(["move a2 a4"])
+        try board.auditAccessibility()
     }
 
     @MainActor func testTheSystemTakingTheTouchPutsThePieceBackAndTheNextDragWorks() throws {
@@ -212,6 +234,7 @@ final class OnlineDragUITests: XCTestCase {
         board.dragPiece("e2", to: "e4")
         board.expectStatus("Black to move.")
         board.expectSent(["move e2 e4"])
+        try board.auditAccessibility()
     }
 
     // MARK: Going Back (online-game#C76)
@@ -226,6 +249,7 @@ final class OnlineDragUITests: XCTestCase {
         XCTAssertFalse(board.app.staticTexts["Online play"].waitForExistence(timeout: 2))
         board.expectStatus("Your move.")
         expectPutBack(board, "a2", "White pawn")
+        try board.auditAccessibility()
 
         // From the edge of the screen, beside a2.
         let row = board.square("a2").frame.midY, window = board.app.windows.firstMatch
@@ -256,6 +280,7 @@ final class OnlineDragUITests: XCTestCase {
         board.expectStatus("Black to move.")
         XCTAssertEqual(board.boardFrame, place, "Moving the piece didn't scroll")
         board.expectSent(["move a2 a4"])
+        try board.auditAccessibility()
     }
 
     // MARK: Unconfirmed (online-game#C38)
@@ -291,6 +316,7 @@ final class OnlineDragUITests: XCTestCase {
             board.expectSquare("e2", "e2, White pawn")
             board.expectSquare("e4", "e4, Empty")
             board.expectValue(of: "e4", mark)
+            try board.auditAccessibility()
         }
     }
 
@@ -353,5 +379,6 @@ final class OnlineDragUITests: XCTestCase {
         board.dragPiece("d2", to: "d4")
         phone.waitStatus("Black to move.")
         try await match.expectRevision(opening + 5, "One move")
+        try board.auditAccessibility()
     }
 }

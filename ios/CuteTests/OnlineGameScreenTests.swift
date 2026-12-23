@@ -503,7 +503,7 @@ import Testing
         let move = Task { await game.move(to: Square("e4")!) }
         await service.actionArrived()
         #expect(game.connection == .unconfirmed)
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(game.shownPosition?[Square("e2")!] == nil)
         #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
         #expect(game.boardSummary == "Board, White at the bottom. Checking your action… White pawn on e4; "
@@ -535,7 +535,7 @@ import Testing
         }
         await service.actionArrived()
         #expect(game.shownPosition?.fen == shown)
-        #expect(game.unconfirmedMove == move.to)
+        #expect(game.unconfirmedMove?.to == move.to)
         #expect(game.checkedKing == nil, "No check mark until the reply")
         #expect(game.position == Position(fen: fen), "Captures and material go by the confirmed position")
         #expect(game.reply?.game.captures == .empty)
@@ -552,7 +552,7 @@ import Testing
         game.tap(Square("e2")!)
         await game.move(to: Square("e4")!)
         #expect(game.connection == .disconnected)
-        #expect(game.unconfirmedMove == Square("e4")!, "The move is still unresolved, so still marked")
+        #expect(game.unconfirmedMove?.to == Square("e4")!, "The move is still unresolved, so still marked")
         #expect(game.shownPosition == .opening, "The last confirmed position")
         #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
         #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
@@ -566,7 +566,7 @@ import Testing
         #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
         #expect(game.bandAbove.headline == "Checking your action…")
         #expect(game.tag(on: .white) == "Not confirmed")
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         service.releaseAction()
         await retry.value
         #expect(game.unconfirmedMove == nil)
@@ -594,7 +594,7 @@ import Testing
         #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
         #expect(game.tag(on: .black) == nil)
         #expect(game.answerRow == .retry)
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(game.reply?.game.position?[Square("e4")!] == nil, "Never shown as played")
 
         await game.refresh() // Retry
@@ -623,7 +623,7 @@ import Testing
         await transport.actionArrived()
         #expect(game.connection == .unconfirmed)
         #expect(game.bandAbove.headline == "Checking your action…")
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         transport.releaseAction()
         await reopen.value
         #expect(game.unconfirmedMove == nil)
@@ -648,7 +648,7 @@ import Testing
         await transport.actionArrived()
         #expect(game.connection == .unconfirmed)
         #expect(game.shownPosition?.fen == "R3k3/8/8/8/8/8/8/b3K3 w - -")
-        #expect(game.unconfirmedMove == Square("a8")!)
+        #expect(game.unconfirmedMove?.to == Square("a8")!)
         transport.releaseAction()
         await reopen.value
     }
@@ -666,7 +666,7 @@ import Testing
         let move = Task { await game.tapSquare(Square("e4")!) }
         await Task.yield()
         #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(game.selection == nil)
         #expect(game.connection == .unconfirmed)
         #expect(game.bandAbove.headline == "Checking your action…")
@@ -681,6 +681,62 @@ import Testing
         #expect(game.unconfirmedMove == nil)
     }
 
+    /// The check is lost with a move waiting for it: the move still goes, once.
+    @Test func aMoveMadeDuringARoutineCheckThatFailsIsStillSent() async throws {
+        let (game, service, move) = try await moveWaitingForACheck()
+        service.releaseLookup(.lost)
+        await move.value
+        #expect(service.actionsReceived == 1)
+        #expect(game.connection == .current)
+        #expect(game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.unconfirmedMove == nil)
+    }
+
+    /// The service can't be reached at all: the move is saved and sent once, and the board is offline as after any lost
+    /// reply, until Retry sends the same action again.
+    @Test func aMoveMadeDuringARoutineCheckIsKeptForRetryWhenNeitherGetsThrough() async throws {
+        let (game, service, move) = try await moveWaitingForACheck()
+        service.failing = true
+        service.releaseLookup(.lost)
+        await move.value
+        #expect(service.actionBodies.count == 1)
+        #expect(game.connection == .disconnected)
+        #expect(game.shownPosition == .opening, "The last confirmed position")
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
+        #expect(game.tag(on: .white) == "Not confirmed")
+        #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
+        #expect(game.answerRow == .retry)
+
+        service.failing = false
+        await game.refresh() // Retry
+        #expect(service.actionsReceived == 1)
+        let sent = try service.actionBodies.map { try #require(JSONSerialization.jsonObject(with: $0) as? NSDictionary) }
+        #expect(sent.count == 2 && sent[0] == sent[1], "The same action")
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+    }
+
+    @Test func aMoveMadeDuringARoutineCheckThatFailsCanStillBeRejected() async throws {
+        let (game, service, move) = try await moveWaitingForACheck()
+        service.rejecting = true
+        service.releaseLookup(.lost)
+        await move.value
+        #expect(service.actionsReceived == 1)
+        #expect(game.connection == .current)
+        #expect(game.bandAbove.headline == "Action not applied.")
+        #expect(game.shownPosition == .opening)
+        #expect(game.unconfirmedMove == nil)
+    }
+
+    @Test func aMoveMadeDuringARoutineCheckThatFindsTheMatchGoneIsNotSent() async throws {
+        let (game, service, move) = try await moveWaitingForACheck()
+        service.releaseLookup(.removed)
+        await move.value
+        #expect(service.actionBodies.isEmpty)
+        #expect(game.connection == .unavailable)
+        #expect(game.unconfirmedMove == nil)
+    }
+
     @Test func aMoveMadeDuringARoutineCheckThatEndsTheGameGoesBackUnsent() async throws {
         let (game, service) = try await boardAndService()
         service.holdingLookups = true
@@ -691,7 +747,7 @@ import Testing
         game.tap(Square("e2")!)
         let move = Task { await game.tapSquare(Square("e4")!) }
         await Task.yield()
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         service.releaseLookup()
         await poll.value
         await move.value
@@ -958,6 +1014,23 @@ import Testing
         return (game, transport)
     }
 
+    /// White's e2 to e4, just made while a routine check is on its way.
+    private func moveWaitingForACheck() async throws -> (game: OnlineGame, service: ScreenTransport, move: Task<Void, Never>) {
+        let (game, service) = try await boardAndService(action: [
+            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            "legalMoves": [[String: String]](),
+        ])
+        service.holdingLookups = true
+        Task { await game.refresh(polling: true) }
+        await service.lookupArrived()
+        game.tap(Square("e2")!)
+        let move = Task { await game.tapSquare(Square("e4")!) }
+        await Task.yield()
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
+        #expect(service.actionsReceived == 0)
+        return (game, service, move)
+    }
+
     /// Overrides that end the game between games of the contract's match, with its award as the match score.
     private func betweenGames(_ overrides: [String: Any], award: [String: Int],
                               ready: [String: Bool] = ["white": false, "black": false]) throws -> [String: Any] {
@@ -1012,15 +1085,17 @@ private final class ScreenFixtureBundle: NSObject {}
     var rejecting = false
     /// Actions wait for `releaseAction()` before they're answered.
     var holdingActions = false
-    /// Lookups wait for `releaseLookup()` before they're answered.
+    /// Lookups wait for `releaseLookup(_:)` before they're answered.
     var holdingLookups = false
+    /// What becomes of a held lookup: answered as usual, lost on the way, or refused because the match is gone.
+    enum LookupOutcome { case answered, lost, removed }
     /// Actions that reached the service.
     private(set) var actionsReceived = 0
     /// Every action's body as this phone sent it, including those lost offline.
     private(set) var actionBodies: [Data] = []
     private var held: CheckedContinuation<Void, Never>?
     private var arrival: CheckedContinuation<Void, Never>?
-    private var heldLookup: CheckedContinuation<Void, Never>?
+    private var heldLookup: CheckedContinuation<LookupOutcome, Never>?
     private var lookupArrival: CheckedContinuation<Void, Never>?
 
     init(game: [String: Any]) { self.game = game }
@@ -1042,9 +1117,9 @@ private final class ScreenFixtureBundle: NSObject {}
         await withCheckedContinuation { lookupArrival = $0 }
     }
 
-    func releaseLookup() {
+    func releaseLookup(_ outcome: LookupOutcome = .answered) {
         holdingLookups = false
-        heldLookup?.resume()
+        heldLookup?.resume(returning: outcome)
         heldLookup = nil
     }
 
@@ -1053,10 +1128,17 @@ private final class ScreenFixtureBundle: NSObject {}
         if failing { throw URLError(.notConnectedToInternet) }
         if request.httpMethod == "POST" { actionsReceived += 1 }
         if holdingLookups, request.httpMethod == "GET" {
-            await withCheckedContinuation { continuation in
+            let outcome = await withCheckedContinuation { continuation in
                 heldLookup = continuation
                 lookupArrival?.resume()
                 lookupArrival = nil
+            }
+            switch outcome {
+            case .answered: break
+            case .lost: throw URLError(.timedOut)
+            case .removed:
+                return (Data(#"{"error":"gameRemoved"}"#.utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 410, httpVersion: nil, headerFields: nil)!)
             }
         }
         if holdingActions, request.httpMethod == "POST" {
