@@ -318,6 +318,24 @@ class OnlineMoveBoardTest {
         assertMovedOnce("a7", "a8", promotion = "knight")
     }
 
+    /** On Black's phone the board is drawn the other way round, with Black at the bottom. */
+    @Test
+    fun c74_withBlackAtTheBottomAPieceIsDraggedToTheSquareUnderTheFinger() {
+        launch(at(AFTER_E4, "b8c6", "b8a6", "e7e5", "e7e6").put("seat", "black")) {
+            moved("r1bqkbnr/pppppppp/2n5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2")
+        }
+        assertTrue("Black's side is lower", top("square-b8") > top("square-c6"))
+
+        board.holdPiece("b8", over = "c6")
+        assertTrue("the square under the finger is ringed", isRinged("c6"))
+        board.letGo()
+
+        board.awaitStatus("White to move.")
+        board.assertSquare("b8", "b8, Empty")
+        board.assertSquare("c6", "c6, Black knight")
+        assertMovedOnce("b8", "c6")
+    }
+
     /** Local game's choosing promotion, Cancel, which online play shares. */
     @Test
     fun c5_aCancelledPromotionKeepsThePawnSelected_andATapAsksAgain() {
