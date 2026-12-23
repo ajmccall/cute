@@ -117,18 +117,18 @@ struct OnlineBoardScreen: View {
     /// The game screen from this phone's point of view (online-game#C40; design 2.1–5.6): your strip at the bottom, the
     /// band above, and the band below's two rows, the actions right under your strip and the answer row at the bottom.
     @ViewBuilder private var boardContent: some View {
-        if let reply = game.reply, let position = reply.game.position {
+        if let reply = game.reply, let latest = reply.game.position, let shown = game.shown {
             GameScreenLayout(sideAtBottom: reply.seat, arena: cubeArena) {
                 BandAbove(content: game.bandAbove, reserving: game.reservedBands, focus: $headlineFocused) {
                     EmptyView()
                 }
             } strip: { side in
                 PlayerStrip(side: side, name: game.stripName(side), score: game.stripScore(side), captures: reply.game.captures,
-                            lead: MaterialLead(in: position), tag: game.tag(on: side),
+                            lead: MaterialLead(in: latest), tag: game.tag(on: side),
                             tagIdentifier: "tag-\(side.rawValue)", clock: { game.clock(on: side) },
                             cube: shownCube.flatMap { $0.place == .strip(side) ? $0 : nil }, performCube: performCube)
             } board: { width in
-                board(position: game.shownPosition ?? position, seat: reply.seat)
+                board(shown, seat: reply.seat)
                     .frame(width: width, height: width)
                     .confirmationOver(confirming) {
                         SafeguardedControls(safeguard, key: [confirmingResignation != nil, leavingMatch != nil]) { guarded in
@@ -217,16 +217,16 @@ struct OnlineBoardScreen: View {
         return true
     }
 
-    private func board(position: Position, seat: PieceColor) -> some View {
+    private func board(_ shown: OnlineGame.ShownBoard, seat: PieceColor) -> some View {
         let promotion = game.promotionTarget.map { target in
             GameBoard.Promotion(target: target, color: seat, choose: safeguard.screened { kind in
                 Task.immediate { await game.choosePromotion(kind) }
             })
         }
         return GameBoard(
-            position: position, sideAtBottom: seat, selection: game.selection,
+            position: shown.position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
-            checked: game.checkedKing, notConfirmed: game.unconfirmedMove?.to,
+            checked: shown.checkedKing, notConfirmed: shown.notConfirmed,
             // Dimmed behind the promotion choice too (design 2.6, 3.15).
             locked: game.isBoardLocked || promotion != nil || confirming,
             summary: game.boardSummary,

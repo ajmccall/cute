@@ -72,6 +72,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
         }
     }
 
+    /// The latest position, after the last confirmed move. Everything goes by it but the board, which shows `shown`.
     var position: Position? { reply?.game.position }
     var canMove: Bool {
         isInPlay && position?.sideToMove == reply?.seat
@@ -99,16 +100,6 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// A move the service hasn't yet confirmed or rejected, whose new square the board marks as not confirmed, offline
     /// too (online-game#C38).
     var unconfirmedMove: Move? { waitingMove ?? unresolvedMove }
-
-    /// The position the board shows: the last confirmed one, with a move being confirmed already on its new square
-    /// (online-game#C38). Only shown, never saved or counted: play, captures and material go by `position`.
-    var shownPosition: Position? {
-        guard let game = reply?.game, let position = game.position else { return nil }
-        // The service has already played a saved move that is no longer legal, so there is nothing to add.
-        guard connection == .unconfirmed, let move = unconfirmedMove, game.legalMoves.contains(move)
-        else { return position }
-        return position.applying(move)
-    }
 
     /// Resign is live on either Player's turn while nothing waits, a promotion choice included (online-game#C46).
     var canResign: Bool {

@@ -353,8 +353,8 @@ extension OnlineGame {
 
     /// The board's one summary for screen readers, your seat at the bottom.
     var boardSummary: String {
-        guard let reply, let position = shownPosition else { return "" }
-        return BoardText.boardSummary(position, sideAtBottom: reply.seat, headline: bandAbove.headline)
+        guard let reply, let shown else { return "" }
+        return BoardText.boardSummary(shown.position, sideAtBottom: reply.seat, headline: bandAbove.headline)
     }
 
     /// The Clock on a side's strip: its time, and the mark that says whose turn it is while the game is under way
@@ -436,10 +436,31 @@ extension OnlineGame {
                            control: canOfferDouble ? .double : .none)
     }
 
+    /// What the board shows: a position and its marks. Only the board and its summary read it. Everything else on the
+    /// screen, and what the player may do, goes by the latest position.
+    struct ShownBoard: Equatable {
+        let position: Position
+        /// The square of a king in check.
+        var checkedKing: Square?
+        /// Where a move that isn't confirmed goes (online-game#C38).
+        var notConfirmed: Square?
+    }
+
+    /// The latest position, with a move being confirmed already on its new square and no check mark until the service
+    /// confirms it (online-game#C38).
+    var shown: ShownBoard? {
+        guard let game = reply?.game, let latest = game.position else { return nil }
+        // The service has already played a saved move that is no longer legal, so there is nothing to add.
+        if connection == .unconfirmed, let move = unconfirmedMove, game.legalMoves.contains(move) {
+            return ShownBoard(position: latest.applying(move), notConfirmed: move.to)
+        }
+        return ShownBoard(position: latest, checkedKing: Self.checkedKing(in: game), notConfirmed: unconfirmedMove?.to)
+    }
+
     /// The king's square marked In check: the side to move's while the service says it is in check, and a mated
-    /// king's on the result. None while an unconfirmed move is shown (online-game#C38).
-    var checkedKing: Square? {
-        guard let game = reply?.game, let position = game.position, shownPosition == position else { return nil }
+    /// king's on the result.
+    private static func checkedKing(in game: OnlineSnapshot) -> Square? {
+        guard let position = game.position else { return nil }
         switch game.result {
         case nil:
             guard game.inCheck == true else { return nil }
