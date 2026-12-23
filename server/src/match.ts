@@ -1,4 +1,4 @@
-import { Chess, type Square } from 'chess.js';
+import { Chess, type Move as ChessMove, type Square } from 'chess.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { freshMilestones, spendMilestone, type Milestones } from './milestones.js';
 
@@ -15,6 +15,8 @@ type Answer = 'continue' | 'stop';
 // Both answer slots are stored together; only the requesting seat's slot is ever serialized before resolution.
 type PendingAutomatic = { decisionId: string; currentStake: number; proposedStake: number; answers: Record<Color, Answer | null> };
 type AutomaticOutcome = { decisionId: string; currentStake: number; proposedStake: number; choices: Record<Color, Answer>; outcome: 'bothContinued' | 'whiteContinued' | 'blackContinued' | 'bothStopped' };
+// A move as Players see it, legal now or already played. Castling is the king's move.
+type Move = { from: string; to: string; promotion?: string };
 // The stored record. Callers save it whole and read it through view and summary. The exception is the operator's SQL in
 // the store, which reads state and match.result.winner by name.
 export type Match = {
@@ -24,6 +26,8 @@ export type Match = {
   state: 'waiting' | 'playing' | 'awaitingDouble' | 'awaitingAutomatic' | 'betweenGames' | 'matchOver';
   fen: string | null;
   captures: Record<Color, string[]>;
+  // The current Game's confirmed moves, for Players to look back through. The position is never derived from them.
+  moveHistory: Move[];
   stake: number;
   nextDoubler: Color | null;
   pendingDouble: { offerer: Color; responder: Color } | null;
@@ -116,9 +120,10 @@ const opposite = (color: Color): Color => color === 'white' ? 'black' : 'white';
 // A member's Seat in the current Game, or the member in a Seat: the swap is its own inverse.
 const convert = (g: Match, color: Color): Color => g.match.swapped ? opposite(color) : color;
 const pieces: Record<string, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+const wireMove = (m: ChessMove): Move => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: pieces[m.promotion] } : {}) });
 function freshGame(clockMs: number) {
   return {
-    id: randomUUID(), fen: new Chess().fen(), captures: { white: [], black: [] }, stake: 1,
+    id: randomUUID(), fen: new Chess().fen(), captures: { white: [], black: [] }, moveHistory: [], stake: 1,
     nextDoubler: null, pendingDouble: null, pendingDraw: null, drawOfferUsed: false, drawDeclined: { white: false, black: false }, drawDeclinedAt: null,
     result: null, pendingAutomatic: null, automaticOutcome: null, milestones: freshMilestones(),
     clocks: { remainingMs: { white: clockMs, black: clockMs }, at: 0 },
@@ -179,6 +184,7 @@ function commitMove(g: Match, chess: Chess, seat: Color, from: string | undefine
   if (!selected) return 'actionNotAllowed';
   const moved = chess.move({ from: from as Square, to: to as Square, ...(choice ? { promotion: promotion[choice] } : {}) });
   if (moved.captured) g.captures[seat].push(pieces[moved.captured]);
+  g.moveHistory.push(wireMove(moved));
   g.fen = chess.fen();
   g.drawOfferUsed = false;
   g.drawDeclined[seat] = false;
@@ -263,12 +269,12 @@ function snapshot(g: Match, seat: Color) {
   const chess = g.fen ? new Chess(g.fen) : null;
   const ownTurn = chess?.turn() === (seat === 'white' ? 'w' : 'b');
   const legalMoves = chess && g.state === 'playing' && ownTurn
-    ? chess.moves({ verbose: true }).map(m => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: pieces[m.promotion] } : {}) })) : [];
+    ? chess.moves({ verbose: true }).map(wireMove) : [];
   const bySeat = <T>(values: Record<Color, T>): Record<Color, T> => ({ white: values[convert(g, 'white')], black: values[convert(g, 'black')] });
   const { id, target, scoreHalfPoints, ready, result } = g.match;
   return {
     id: g.id, revision: g.revision, seat, state: g.state, fen: g.fen, inCheck: chess ? chess.isCheck() : null,
-    captures: g.captures, stake: g.stake, nextDoubler: g.nextDoubler, pendingDouble: g.pendingDouble, result: g.result,
+    captures: g.captures, moveHistory: g.moveHistory, stake: g.stake, nextDoubler: g.nextDoubler, pendingDouble: g.pendingDouble, result: g.result,
     legalMoves, pendingDraw: g.pendingDraw, offerDrawAvailable: g.state === 'playing' && !g.pendingDraw && !g.drawOfferUsed && !!ownTurn, drawDeclined: g.drawDeclined[seat],
     pendingAutomatic: seatDecision(g.pendingAutomatic, seat), automaticOutcome: g.automaticOutcome,
     clocks: { remainingMs: g.clocks.remainingMs, running: runningSeat(g) }, names: bySeat(g.match.names),

@@ -10,16 +10,16 @@ import { createServer } from '../src/server.js';
 import { createTestGoogle } from '../test-support/google.js';
 import { namedPlayer, signIn } from '../test-support/players.js';
 
-test('a fresh store starts at version 8 and older database versions are refused without migration', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'store-v8-')), db = join(dir, 'db');
+test('a fresh store starts at version 9 and older database versions are refused without migration', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'store-v9-')), db = join(dir, 'db');
   try {
     const app = createServer(db);
     app.close();
     const sqlite = new DatabaseSync(db);
-    assert.equal((sqlite.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 8);
+    assert.equal((sqlite.prepare('PRAGMA user_version').get() as { user_version: number }).user_version, 9);
     const tables = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row: any) => row.name).sort();
     assert.deepEqual(tables, ['cancellations', 'exchanges', 'joins', 'matches', 'matchmaking', 'players', 'receipts']);
-    sqlite.exec('PRAGMA user_version=7'); sqlite.close();
+    sqlite.exec('PRAGMA user_version=8'); sqlite.close();
     assert.throws(() => createServer(db), /Unsupported database version/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

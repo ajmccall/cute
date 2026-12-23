@@ -18,6 +18,7 @@
         "white": [],
         "black": []
       },
+      "moveHistory": [],
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
