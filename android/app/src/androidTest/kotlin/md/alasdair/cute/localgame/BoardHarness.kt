@@ -272,6 +272,45 @@ class BoardHarness(private val rule: BoardRule) {
         }
     }
 
+    /**
+     * Drags the piece on [from] to [point] in the root, moving in small steps as a finger does,
+     * and keeps the finger down there until [letGo].
+     */
+    fun holdPiece(from: String, point: Offset) {
+        val start = centreOf("square-$from")
+        square(from).performTouchInput {
+            down(center)
+            val step = (point - start) / DRAG_STEPS.toFloat()
+            repeat(DRAG_STEPS) { moveBy(step) }
+        }
+        rule.waitForIdle()
+    }
+
+    fun holdPiece(from: String, over: String) = holdPiece(from, centreOf("square-$over"))
+
+    /** Moves the finger that holds a piece to [point] in the root. */
+    fun moveHeldPiece(point: Offset) {
+        val board = rule.onNodeWithTag("board")
+        val origin = board.fetchSemanticsNode().positionInRoot
+        board.performTouchInput { moveTo(point - origin) }
+        rule.waitForIdle()
+    }
+
+    fun moveHeldPiece(over: String) = moveHeldPiece(centreOf("square-$over"))
+
+    /** Lifts the finger from where it holds a piece. */
+    fun letGo() {
+        rule.onNodeWithTag("board").performTouchInput { up() }
+    }
+
+    /** Drags the piece on [from] and lets go at [point] in the root. */
+    fun dragPiece(from: String, point: Offset) {
+        holdPiece(from, point)
+        letGo()
+    }
+
+    fun dragPiece(from: String, to: String) = dragPiece(from, centreOf("square-$to"))
+
     /** Performs the cube's screen-reader action [label], as TalkBack's actions menu does. */
     fun performCubeAction(label: String) {
         val actions = cube().fetchSemanticsNode().config[SemanticsActions.CustomActions]

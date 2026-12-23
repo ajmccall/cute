@@ -175,7 +175,9 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         onTake = { actions.onAnswerDouble(true) },
         onDecline = { actions.onAnswerDouble(false) }
     )
-    val moves = game.legalMoves.filter { it.from == selection }
+    val destinationsFrom = { from: Square ->
+        game.legalMoves.filter { it.from == from }.map { it.to }.toSet()
+    }
     val advantage = position.materialAdvantage()
     val opponent = seat.opponent
     val opponentShortName = game.names.of(opponent) ?: sideName(opponent)
@@ -254,10 +256,11 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 position = view.position,
                 bottomSide = seat,
                 selection = selection,
-                destinations = moves.map { it.to }.toSet(),
+                destinations = selection?.let(destinationsFrom).orEmpty(),
                 enabled = view.canMove,
                 onSquareTapped = { square ->
-                    val chosen = moves.filter { it.to == square }
+                    // Read as it is now: a drag can lift a piece and let go within one frame.
+                    val chosen = game.legalMoves.filter { it.from == selection && it.to == square }
                     if (chosen.isNotEmpty()) {
                         selection = null
                         if (chosen.any { it.promotion != null }) {
@@ -275,7 +278,9 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 check = view.check,
                 locked = view.locked,
                 summary = boardSummary(seat, above.summaryHeadline, view.position),
-                unconfirmed = view.unconfirmed
+                unconfirmed = view.unconfirmed,
+                destinationsFrom = destinationsFrom,
+                onSelectionCleared = { selection = null }
             )
         },
         modifier = modifier.background(CuteTheme.colors.paper),

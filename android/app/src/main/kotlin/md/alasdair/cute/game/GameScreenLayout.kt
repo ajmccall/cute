@@ -80,10 +80,10 @@ internal class GameBandBelow(
  * (local-game#C30). When the bands can't fit round the full-width board, both stack below it,
  * and the band above is still read first (local-game#C35). The [bottom] side's strip is at the
  * bottom; [strip] draws each, with the cube when it is there. The cube travels between the
- * strips and the centre, and is drawn over the rest while it is dragged. The [board] goes in the
- * frame with the cube in the centre and the [promotion] choice over it; a [confirmation] opens
- * over the board. The game actions, [actionLabels], go full width, one under another, once they
- * no longer fit one row.
+ * strips and the centre, and is drawn over the rest while it is dragged, as a piece dragged on
+ * the board is. The [board] goes in the frame with the cube in the centre and the [promotion]
+ * choice over it; a [confirmation] opens over the board. The game actions, [actionLabels], go
+ * full width, one under another, once they no longer fit one row.
  */
 @Composable
 internal fun GameScreenLayout(
@@ -132,14 +132,15 @@ internal fun GameScreenLayout(
             side,
             twoLines,
             cubeControl.takeIf { cubeOn(side) },
-            place.zIndex(if (cubeDragging && cubeOn(side)) 1f else 0f)
+            place.zIndex(if (cubeDragging && cubeOn(side)) 2f else 0f)
         )
     }
     var frameTop by remember { mutableIntStateOf(0) }
     val frame: @Composable () -> Unit = {
         BoardFrame(
             Modifier
-                .zIndex(if (cubeDragging && cubeOn(null)) 1f else 0f)
+                // Over the strips and the bands, for a piece or the centre cube dragged past it.
+                .zIndex(1f)
                 .onPlaced {
                     frameTop = it.positionInParent().y.roundToInt()
                     targets.frame = it
