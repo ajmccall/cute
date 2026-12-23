@@ -436,6 +436,35 @@ import Testing
         }
     }
 
+    @Test func resumingAJoinLeftWhileItWasCheckedSendsItAgain() async {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.entryAppeared()
+        backend.holdJoin = true
+        let join = Task { await access.join(target: .seven) }
+        while backend.joinGate == nil { await Task.yield() }
+        await access.retryJoin()
+        #expect(backend.requests.filter { $0.path == "/v1/me/joins" }.count == 1, "It is still being checked")
+
+        // Back to Online play, which checks again as the join's screen goes, then Resume before that check answers.
+        backend.holdLookup = true
+        let check = Task { await access.entryAppeared() }
+        while backend.lookupGate == nil { await Task.yield() }
+        join.cancel()
+        backend.releaseJoin()
+        await join.value
+        await access.retryJoin()
+
+        let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
+        #expect(joins.count == 2)
+        #expect(joins.first?.body?["joinId"] as? String == joins.last?.body?["joinId"] as? String)
+        #expect(access.signedInGame != nil)
+        backend.releaseLookup()
+        await check.value
+        #expect(access.signedInGame != nil)
+    }
+
     @Test func aFreshJoinNeverReplacesASavedPendingJoin() async throws {
         let store = OnlinePlayerStore.inMemory(signIn: signIn())
         let backend = FakeBackend()
@@ -1112,12 +1141,19 @@ private extension OnlineAccess.GameState {
     var joinOutcomes: [JoinOutcome] = []
     var joinFails = false
     var whenJoinArrives: () -> Void = {}
+    var holdJoin = false
+    var joinGate: CheckedContinuation<Void, Never>?
     var cancelFails = false
     var cancelMatched: (seat: String, game: [String: Any])?
     var actionFails = false
     var acceptedAction: (revision: Int, game: [String: Any])?
     var actionRejectStatus: Int?
     var signOutFails = false
+
+    func releaseJoin() {
+        joinGate?.resume()
+        joinGate = nil
+    }
 
     func releaseLookup() {
         lookupGate?.resume()
@@ -1167,6 +1203,11 @@ private extension OnlineAccess.GameState {
             return respond(request, 200, ["player": ["name": normalized], "game": lookupGame.map { $0 as Any } ?? NSNull()])
         case ("POST", "/v1/me/joins"):
             whenJoinArrives()
+            if holdJoin {
+                holdJoin = false
+                await withCheckedContinuation { joinGate = $0 }
+                if Task.isCancelled { throw URLError(.cancelled) }
+            }
             if joinFails { throw URLError(.cannotConnectToHost) }
             let outcome = joinOutcomes.isEmpty ? JoinOutcome.reply(seat: "white", game: snapshot(state: "waiting", names: ("Ada", nil))) : joinOutcomes.removeFirst()
             switch outcome {

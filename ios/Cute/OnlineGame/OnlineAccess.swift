@@ -144,6 +144,10 @@ import Security
             status = .signedOut(nil)
             return
         }
+        if case .signedIn(let signed) = status, case .pendingJoin(.checking) = signed.game {
+            // Its screen has gone and this check replaces it, so Resume sends the join again.
+            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.notSent), outage: signed.outage))
+        }
         let previous: SignedIn? = if case .signedIn(let signed) = status { signed } else { nil }
         await lookup(saved, previous: previous, generation: g, savedSignInCheck: false)
     }
