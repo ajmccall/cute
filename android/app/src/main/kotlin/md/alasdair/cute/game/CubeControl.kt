@@ -154,7 +154,7 @@ fun CubeControl(
                     var moved = false
                     var lifted = false
                     try {
-                        while (!lifted) {
+                        do {
                             val change = awaitPointerEvent().changes
                                 .firstOrNull { it.id == down.id } ?: break
                             position = change.position
@@ -169,7 +169,8 @@ fun CubeControl(
                                 change.consume()
                                 drag = position - down.position
                             }
-                        }
+                            // A touch the system cancels, as for a back swipe, ends without lifting.
+                        } while (change.pressed)
                         val controls = current
                         when {
                             !lifted || controls == null -> Unit
