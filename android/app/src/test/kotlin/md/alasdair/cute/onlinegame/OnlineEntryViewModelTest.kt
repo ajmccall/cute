@@ -24,6 +24,11 @@ class OnlineEntryViewModelTest {
 
     private val phone = OnlinePhone(StandardTestDispatcher(main.dispatcher.scheduler))
 
+    private fun OnlineEntryViewModel.comeBack() {
+        screenLeft()
+        refreshOnReturn()
+    }
+
     @Test
     fun `opening Online play checks first, then offers Sign in with Google when signed out`() =
         runTest {
@@ -34,6 +39,26 @@ class OnlineEntryViewModelTest {
 
             assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
         }
+
+    @Test
+    fun `Online play checks once as it opens and again each time it comes back`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        entry.refreshOnReturn()
+        advanceUntilIdle()
+        assertEquals(1, phone.service.lookups.size)
+
+        entry.comeBack()
+        advanceUntilIdle()
+        assertEquals(2, phone.service.lookups.size)
+
+        // Back before the name screen has finished opening, so this one never stopped.
+        entry.nameOpened()
+        entry.refreshOnReturn()
+        advanceUntilIdle()
+        assertEquals(3, phone.service.lookups.size)
+    }
 
     @Test
     fun `a saved sign-in with no game offers Join game`() = runTest {
@@ -108,7 +133,7 @@ class OnlineEntryViewModelTest {
         val entry = OnlineEntryViewModel(phone.launch())
         advanceUntilIdle()
         phone.service.matchAnswer = {
-            entry.refreshOnReturn()
+            entry.comeBack()
             gameReply(state = Snapshot.State.Waiting, revision = 0)
         }
 
@@ -118,7 +143,7 @@ class OnlineEntryViewModelTest {
         assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
 
         // Confirmed while the app was away, before the screen could open it.
-        entry.refreshOnReturn()
+        entry.comeBack()
         advanceUntilIdle()
         assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
     }
@@ -252,7 +277,7 @@ class OnlineEntryViewModelTest {
         advanceUntilIdle()
         assertEquals(OnlineEntryState.SignInUnreachable, entry.uiState.value)
 
-        entry.refreshOnReturn()
+        entry.comeBack()
         advanceUntilIdle()
 
         assertEquals(OnlineEntryState.SignInUnreachable, entry.uiState.value)
@@ -287,7 +312,7 @@ class OnlineEntryViewModelTest {
             advanceUntilIdle()
             assertEquals(true, name.uiState.value.done)
 
-            entry.refreshOnReturn()
+            entry.comeBack()
             advanceUntilIdle()
             assertEquals(
                 OnlineEntryState.SignedIn("Ada", SignedInGame.None),
@@ -307,7 +332,7 @@ class OnlineEntryViewModelTest {
             advanceUntilIdle()
             entry.nameOpened()
 
-            entry.refreshOnReturn()
+            entry.comeBack()
             advanceUntilIdle()
 
             assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
@@ -381,7 +406,7 @@ class OnlineEntryViewModelTest {
             gameReply(state = Snapshot.State.MatchOver, revision = 4)
         }
 
-        entry.refreshOnReturn()
+        entry.comeBack()
         assertEquals(OnlineEntryState.Checking, entry.uiState.value)
         advanceUntilIdle()
 
@@ -514,7 +539,7 @@ class OnlineEntryViewModelTest {
                 (entry.uiState.value as OnlineEntryState.SignedIn).target
             )
 
-            entry.refreshOnReturn()
+            entry.comeBack()
             advanceUntilIdle()
 
             assertEquals(
