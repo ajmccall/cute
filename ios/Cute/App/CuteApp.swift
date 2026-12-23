@@ -54,6 +54,7 @@ struct CuteApp: App {
         let folder = URL.applicationSupportDirectory
         #if DEBUG
         if let harness = UITestHarness(environment: ProcessInfo.processInfo.environment, folder: folder) {
+            harness.takeTouchesWhenAsked()
             return harness.makeStore()
         }
         #endif

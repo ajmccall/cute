@@ -232,7 +232,10 @@ struct OnlineBoardScreen: View {
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
             promotion: promotion, interactive: !confirming,
-            tap: safeguard.screened { square in Task.immediate { await game.tapSquare(square) } })
+            tap: safeguard.screened { square in Task.immediate { await game.tapSquare(square) } },
+            dragging: GameBoard.Dragging(
+                movable: confirming ? [] : game.movableSquares, destinations: { game.destinations }, select: game.tap,
+                move: { square in Task.immediate { await game.tapSquare(square) } }, clearSelection: game.clearPendingSelection))
     }
 
     /// The confirmation open over the board: Resign or Leave match.

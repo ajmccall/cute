@@ -64,4 +64,26 @@ final class FirstHandoffUITests: XCTestCase {
         board.expectSquare("e5", "e5, Black pawn")
         XCTAssertTrue(board.isAtBottom("White"))
     }
+
+    /// local-game#C40: online play's tests cover dragging in full.
+    @MainActor
+    func testADraggedMoveIsPlayedAndSavedAndACancelledDragChangesNothing() throws {
+        let board = BoardRobot()
+        board.launch()
+        board.expectStatus("White to move.")
+        board.dragPiece("e2", to: "e5")
+        board.expectSquare("e2", "e2, White pawn")
+        board.expectLegalDestinations([])
+        board.expectStatus("White to move.")
+        board.dragPiece("e2", to: "e4")
+        board.expectStatus("Black to move.")
+        board.expectHaptics(0)
+
+        board.launch()
+        board.expectStatus("Black to move.")
+        board.expectSquare("e4", "e4, White pawn")
+        board.expectSquare("e2", "e2, Empty")
+        XCTAssertTrue(board.isAtBottom("Black"))
+        try board.auditAccessibility()
+    }
 }

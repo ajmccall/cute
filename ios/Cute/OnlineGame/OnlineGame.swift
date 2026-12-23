@@ -262,6 +262,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
         await submitAction(action)
     }
 
+    /// The squares with a piece this seat can move now, which a drag can lift (online-game#C74).
+    var movableSquares: Set<Square> {
+        guard canMove, promotionChoices.isEmpty, let game = reply?.game else { return [] }
+        return Set(game.legalMoves.map(\.from))
+    }
+
     var destinations: Set<Square> {
         guard canMove, let selection, let game = reply?.game else { return [] }
         return Set(game.legalMoves.filter { $0.from == selection }.map(\.to))
@@ -415,7 +421,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     /// Drop any in-progress selection or promotion choice, and a move not sent yet.
-    private func clearPendingSelection() {
+    func clearPendingSelection() {
         selection = nil
         cancelPromotion()
         waitingMove = nil
