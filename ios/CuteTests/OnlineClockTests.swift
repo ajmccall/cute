@@ -207,6 +207,30 @@ import Testing
         #expect(game.canMove && game.canResign)
     }
 
+    /// A move made in time waits for a routine check already on its way, and the phone counts to 0:00 meanwhile: it is
+    /// still sent, for the service to decide.
+    @Test func aMoveMadeBefore000DuringARoutineCheckIsStillSent() async throws {
+        let (game, service, store) = try await openFixture(
+            "clock-draw-offer-open", Self.times(white: 1_000, black: 600_000, running: "white"), clock: time)
+        let counting = Task { await game.clocks.countDown() }
+        defer { counting.cancel() }
+        service.holdingLookups = true
+        let poll = Task { await game.refresh(polling: true) }
+        await service.lookupArrived()
+        let move = try #require(game.reply?.game.legalMoves.first)
+        game.tap(move.from)
+        let sending = Task { await game.tapSquare(move.to) }
+        await settle()
+        await advance(.seconds(1))
+        #expect(game.clock(on: .white)?.time == "0:00")
+        #expect(game.unconfirmedMove == move.to)
+        #expect(!game.canMove)
+        service.releaseLookup(.lost)
+        await poll.value
+        await sending.value
+        #expect(store.sent.map(\.to) == [move.to.coordinate])
+    }
+
     @Test func at000OnTheOpponentsTurnResignationAndTheDrawAnswersPause() async throws {
         let game = try await openFixture("clock-draw-offer-open-opponent-read",
                                          Self.times(white: 1_000, black: 600_000, running: "white"), clock: time).game
