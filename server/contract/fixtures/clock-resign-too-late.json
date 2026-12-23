@@ -1,0 +1,18 @@
+{
+  "description": "White’s Clock reaches zero with the draw offer open. A resignation that arrives after that changes nothing.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "black",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000448",
+      "expectedRevision": 4,
+      "kind": "resign"
+    }
+  },
+  "status": 422,
+  "response": {
+    "error": "actionNotAllowed"
+  }
+}

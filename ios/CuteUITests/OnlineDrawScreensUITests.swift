@@ -1,7 +1,7 @@
 import XCTest
 
 /// The draw offer screens as the design draws them (docs/design, screens 2.3, 3.3, 3.5 to 3.15, 4.3, 7.7 and 9.6), in
-/// each image's own position and from Black's phone: the words, which buttons are live, the cube and the tags
+/// each image's own position and from Black's phone: the words, which buttons are live, the cube and the Clocks
 /// (online-game#C35, C36, C39, C52, C55), with the board in one place throughout (local-game#C30). Each screen is
 /// captured under its image's name, for comparing by eye.
 final class OnlineDrawScreensUITests: XCTestCase {
@@ -21,8 +21,6 @@ final class OnlineDrawScreensUITests: XCTestCase {
         var offerLive = false
         var resignLive = true
         var cubeLive = false
-        /// The strip with the turn's tag.
-        var tagged: String? = "white"
         var answers: [String] = []
     }
 
@@ -34,35 +32,35 @@ final class OnlineDrawScreensUITests: XCTestCase {
             Screen(name: "2.3-opponents-move", game: try Self.game(Self.afterE5), status: "White to move."),
             Screen(name: "3.5-you-offered-a-draw", game: try Self.game(Self.afterE4, yourOffer),
                    status: "Your move. You offered a draw. It stands until White answers or moves.",
-                   offer: "Draw offered", tagged: "black"),
+                   offer: "Draw offered"),
             Screen(name: "3.6-your-offer-stands", game: try Self.game(Self.afterE5, yourOffer),
                    status: "White to move. You offered a draw. If White moves instead, that declines it.",
                    offer: "Draw offered"),
             Screen(name: "3.7-answer-a-draw-offer", game: try Self.game(Self.afterNf3, theirOffer),
                    status: "White offered a draw. Your move. Or play on: a move or a double declines it.",
-                   cubeLive: true, tagged: "black", answers: answers),
+                   cubeLive: true, answers: answers),
             Screen(name: "3.8-draw-declined", game: try Self.game(Self.afterE5, ["drawDeclined": true]),
                    status: "White to move. Draw declined. You can offer again on your next turn."),
             Screen(name: "3.9-declined-by-their-move",
                    game: try Self.game(Self.afterNf3, ["drawDeclined": true, "offerDrawAvailable": true]),
-                   status: "Your move. Draw declined.", offerLive: true, cubeLive: true, tagged: "black"),
+                   status: "Your move. Draw declined.", offerLive: true, cubeLive: true),
             Screen(name: "3.10-draw-agreed", game: try betweenGames(Self.game(Self.afterE5, [
                 "result": ["winner": NSNull(), "reason": "agreedDraw", "awardHalfPoints": ["white": 4, "black": 4]],
             ]), award: ["white": 4, "black": 4]),
                    status: "Game over. Draw: 2 points each. Draw agreed. Ada not ready, Grace not ready.",
-                   resignLive: false, tagged: nil, answers: ["Next game", "Leave match"]),
+                   resignLive: false, answers: ["Next game", "Leave match"]),
             Screen(name: "3.11-declined-before-you-moved", game: try Self.game(Self.afterE4, ["drawDeclined": true]),
                    status: "Your move. Draw declined. You can offer again on your next turn.",
-                   cubeLive: true, tagged: "black"),
+                   cubeLive: true),
             Screen(name: "3.12-declined-with-check",
                    game: try Self.game(Self.checked, ["inCheck": true, "drawDeclined": true, "offerDrawAvailable": true]),
-                   status: "Your move. Check. Draw declined.", offerLive: true, cubeLive: true, tagged: "black"),
+                   status: "Your move. Check. Draw declined.", offerLive: true, cubeLive: true),
             Screen(name: "3.13-answer-before-their-move", game: try Self.game(Self.afterE5, theirOffer),
                    status: "White offered a draw. White to move. Answer now, or wait for your move.", answers: answers),
             Screen(name: "3.14-answer-a-draw-offer-in-check",
                    game: try Self.game(Self.checked, theirOffer.merging(["inCheck": true]) { $1 }),
                    status: "White offered a draw. Your move. Check. Or play on: a move or a double declines it.",
-                   cubeLive: true, tagged: "black", answers: answers),
+                   cubeLive: true, answers: answers),
             Screen(name: "4.3-both-continued", game: try Self.game("r2qr1k1/pp2bppp/2p2n2/8/2BP4/2P2N2/PP1N2PP/R2QR1K1 w - - 4 16", [
                 "stake": 16, "nextDoubler": "white",
                 "captures": ["white": ["pawn", "pawn", "knight", "bishop"], "black": ["pawn", "pawn", "bishop"]],
@@ -94,7 +92,7 @@ final class OnlineDrawScreensUITests: XCTestCase {
         ]) { $1 }))
         board.tap("b2", "b1")
         expect(Screen(name: "3.15-promotion-with-an-offer-open", game: [:],
-                      status: "Promote pawn. Choosing a piece declines the draw.", resignLive: false, tagged: "black",
+                      status: "Promote pawn. Choosing a piece declines the draw.", resignLive: false,
                       answers: ["Cancel: keep the pawn on b2"]), on: board, place: &place)
     }
 
@@ -154,9 +152,7 @@ final class OnlineDrawScreensUITests: XCTestCase {
         XCTAssertEqual(board.resign.isEnabled, screen.resignLive, "\(screen.name): Resign", file: file, line: line)
         XCTAssertTrue(board.moreButton.isEnabled, "\(screen.name): More", file: file, line: line)
         XCTAssertEqual(board.cube.isEnabled, screen.cubeLive, "\(screen.name): the cube", file: file, line: line)
-        for strip in ["white", "black"] {
-            XCTAssertEqual(board.tag(strip).exists, screen.tagged == strip, "\(screen.name): \(strip)'s tag", file: file, line: line)
-        }
+        board.expectClocksAndNoTag(file: file, line: line)
         for answer in ["Accept draw", "Decline draw"] where !screen.answers.contains(answer) {
             XCTAssertFalse(board.app.buttons[answer].exists, "\(screen.name): \(answer)", file: file, line: line)
         }

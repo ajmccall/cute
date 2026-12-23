@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
@@ -47,7 +48,9 @@ class OnlineGameViewModel @AssistedInject constructor(
     private var pending: OnlineAction? = null
         set(value) {
             field = value
-            state.update { it.copy(unconfirmedMove = value?.asMove()) }
+            state.update {
+                it.copy(actionUnconfirmed = value != null, unconfirmedMove = value?.asMove())
+            }
         }
 
     /**
@@ -395,6 +398,8 @@ class OnlineGameViewModel @AssistedInject constructor(
             if (state.value.actionRejected) {
                 val at = rejectedAt
                 when {
+                    // It came too late, so the loss on time says it (online-game#C69).
+                    reply.game.result?.reason == EndReason.OutOfTime -> rejected(false)
                     at == null -> rejectedAt = reply.game.revision
                     reply.game.revision > at -> rejected(false)
                 }
@@ -441,6 +446,11 @@ data class OnlineGameState(
     val seat: Side? = null,
     val connection: Connection = Connection.Checking,
     val actionRejected: Boolean = false,
+    /**
+     * An action this phone sent that the service hasn't confirmed, also while disconnected
+     * (online-game#C38).
+     */
+    val actionUnconfirmed: Boolean = false,
     /**
      * The move this phone sent that the service hasn't confirmed: marked on the board as not
      * confirmed, never shown as played (online-game#C38).

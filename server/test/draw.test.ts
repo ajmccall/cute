@@ -19,7 +19,9 @@ const fenAfter = (...moves: Array<{ from: string; to: string }>) => {
   return chess.fen();
 };
 
-async function provision(clock?: () => number): Promise<DrawMatch> {
+// Time stands still unless a test moves it, so a running Clock never changes a compared snapshot.
+const still = () => 1_000_000;
+async function provision(clock = still): Promise<DrawMatch> {
   const dir = mkdtempSync(join(tmpdir(), 'draw-')), db = join(dir, 'db'), google = createTestGoogle();
   const app = createServer(db, clock, undefined, google.verifier);
   const { white, black } = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
@@ -27,7 +29,7 @@ async function provision(clock?: () => number): Promise<DrawMatch> {
 }
 const token = (m: DrawMatch, who: Who) => who === 'ada' ? m.ada : m.grace;
 const close = async (m: DrawMatch) => { await m.app.close(); rmSync(m.dir, { recursive: true, force: true }); };
-const restart = async (m: DrawMatch, clock?: () => number) => { await m.app.close(); m.app = createServer(m.db, clock, undefined, m.google.verifier); };
+const restart = async (m: DrawMatch, clock = still) => { await m.app.close(); m.app = createServer(m.db, clock, undefined, m.google.verifier); };
 const read = async (m: DrawMatch, who: Who) => {
   const reply = await m.app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(token(m, who)) });
   assert.equal(reply.statusCode, 200, reply.body);
@@ -648,7 +650,7 @@ function httpClient(base: string) {
 
 async function lossyMatch() {
   const dir = mkdtempSync(join(tmpdir(), 'draw-reply-loss-')), db = join(dir, 'db'), google = createTestGoogle();
-  let app = createServer(db, Date.now, undefined, google.verifier);
+  let app = createServer(db, still, undefined, google.verifier);
   const { white, black, game } = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
   const tokens: Record<Who, string> = { ada: white.token, grace: black.token };
   const target = { url: await app.listen({ host: '127.0.0.1', port: 0 }) };
@@ -661,7 +663,7 @@ async function lossyMatch() {
     proxy.dropNext();
     await assert.rejects(send(who, request));
     await app.close();
-    app = createServer(db, Date.now, undefined, google.verifier);
+    app = createServer(db, still, undefined, google.verifier);
     target.url = await app.listen({ host: '127.0.0.1', port: 0 });
     const recovered = await send(who, request);
     assert.equal(recovered.status, 200, JSON.stringify(recovered.body));

@@ -1,6 +1,6 @@
-# Online match wire contract (6.0.0)
+# Online match wire contract (7.0.0)
 
-[`openapi.json`](openapi.json) defines HTTPS JSON `/v1` routes for both phone clients. Use the Player bearer token from `POST /v1/sessions`. The [technical spec](../../docs/online-game-service.md) describes the state transitions and errors; the [online game schema](../../docs/schema/online-game.md) owns player-facing behaviour and copy. Version 6.0.0 keeps the game in play while a draw offer is open (see [Draw offers](#draw-offers)): it adds `offerId` and `drawDeclined`, and removes the `awaitingDraw` state, `queuedMove` and `queueMove`. It also accepts `resign` on either Player’s turn. It requires coordinated service and app updates and uses stored-data version 7; existing online games need not be preserved and running playtest data remains the operator’s to reset.
+[`openapi.json`](openapi.json) defines HTTPS JSON `/v1` routes for both phone clients. Use the Player bearer token from `POST /v1/sessions`. The [technical spec](../../docs/online-game-service.md) describes the state transitions and errors; the [online game schema](../../docs/schema/online-game.md) owns player-facing behaviour and copy. Version 7.0.0 gives each Player a 10-minute Clock in every game (see [Clocks](#clocks)): it adds `clocks` to every snapshot and `outOfTime` to the game result reasons. It requires coordinated service and app updates and uses stored-data version 8; existing online games need not be preserved and running playtest data remains the operator’s to reset.
 
 ## Snapshot and actions
 
@@ -38,15 +38,49 @@ An offer closes in one of these ways, and each commits as one revision:
 - **`declineDraw`** changes nothing on the board. The offerer cannot offer again until a later turn of theirs, but can double again.
 - **The responder’s `move` or `offerDouble`** commits together with the decline.
 - **A move by either Player that triggers an automatic decision** closes the offer. `drawDeclined` is `false` for both.
-- **The game or match ending in any other way** closes the offer. That result stands, and `drawDeclined` is `false` for both.
+- **The game or match ending in any other way**, including a loss on time, closes the offer. That result stands, and `drawDeclined` is `false` for both.
 
 An offer has no deadline and cannot be withdrawn. It survives restart.
 
 **An answer names its offer, not a revision.** Send the displayed `pendingDraw.offerId` with `acceptDraw` or `declineDraw`. `expectedRevision` is still required, but it is not compared, so an answer sent before the offerer’s move arrived still counts. If that offer has closed, the answer changes nothing and gets `409 staleRevision`, even if a later offer is open. Refresh to see what happened; do not send the answer again for another offer.
 
-**A decline alone never makes the offerer’s move out of date.** `declineDraw` raises `revision` by one but leaves `fen` and `legalMoves` as they were, so a piece or promotion the offerer is choosing is still good. A `move` whose `expectedRevision` is the one just before the decline is accepted if nothing else has changed. The same `move` gets `409 staleRevision` if the offer was accepted instead. Only `move` has this allowance: `leaveMatch` sent from before the decline gets `409 staleRevision` as usual. `resign` needs none, because it is never compared with a revision.
+**A decline alone never makes the offerer’s move out of date.** `declineDraw` raises `revision` by one but leaves `fen` and `legalMoves` as they were, so a piece or promotion the offerer is choosing is still good. A `move` whose `expectedRevision` is the one just before the decline is accepted if nothing else has changed. The same `move` gets `409 staleRevision` if the offer was accepted instead. Only `move` has this allowance: `leaveMatch` sent from before the decline gets `409 staleRevision` as usual, unless the game has since ended on time (see [Clocks](#clocks)). `resign` needs none, because it is never compared with a revision.
 
 **Retries** are as for every action. Retrying an accepted `offerDraw` returns its original `acceptedRevision` with the latest snapshot; it never reopens an offer that has closed. An accepted `actionId` sent with a different `offerId` gets `409 actionIdReused`.
+
+## Clocks
+
+Each Seat has a Clock that starts every game at 10 minutes. The service keeps both, in every online game at every target, and it alone decides when one has run out. Every snapshot has `clocks`:
+
+```json
+"clocks": { "remainingMs": { "white": 587655, "black": 600000 }, "running": "black" }
+```
+
+- **`remainingMs`** is the time each Seat had left when the reply was made, in whole milliseconds, by the colours of the reported game. In `betweenGames` and `matchOver` these are the final times, with `0` for a Seat that ran out.
+- **`running`** is the Seat whose Clock is running, or `null`. It is the Seat on move whenever `state` is `playing` and both Seats have made their first move in the game, with or without an open draw offer. It is `null` until then, and in every other state: `waiting`, `awaitingDouble`, `awaitingAutomatic`, `betweenGames` and `matchOver`.
+
+Count the running Clock down from the reply’s arrival, and replace both times with each newer snapshot. A new reply at the same `revision` has newer times. When the count reaches zero, look the game up: the count started after the service measured it, so by then the service has normally reached zero too. If time is left, count down from the new value.
+
+**A Player’s own first move, once the other Player has made theirs,** can only be Black’s. It is when `seat` is `black`, `state` is `playing`, and `fen` has Black to move (`b`) on move number `1`, its last field. White always moves first, so White has no such moment.
+
+**Only a double and an automatic decision stop the Clocks during play.** `take`, or the second `answerAutomatic` when both continue, starts the Clock of the Seat on move from the time it had. `offerDraw` and `declineDraw` change neither Clock, nor does a refused action. Nothing adds time, and `nextGame` starts a game with both Clocks full.
+
+**Loss on time.** When the running Clock reaches zero, that Seat loses the game at the current `stake`, as of that moment. The result is `reason: "outOfTime"` with the other Seat as `winner`, and the match goes on as after any other result. It raises `revision` by one. It is committed once, before the service replies to the next request about the match from either Player. Nothing happens in the background, so keep refreshing as usual. An open draw offer closes, and `drawDeclined` is `false` for both. Being offline, signed out or away does not stop a Clock, nor does stopping the service.
+
+**What an action gets back.** The service’s time when the request arrives decides. Before zero, an action counts as usual, even if a phone already shows 0:00. At zero or later, from either Player, the loss on time is committed first and the action then finds a finished game:
+
+| Action | Reply at zero or later |
+|---|---|
+| `move`, `offerDouble`, `offerDraw`, `acceptDraw`, `declineDraw` | `409 staleRevision`, not applied |
+| `resign` | `422 actionNotAllowed`, not applied |
+| `leaveMatch`, while the match goes on | `200`: concedes the match, after the loss on time. It counts from any earlier revision of that game |
+| `leaveMatch`, if that loss ended the match | `409 staleRevision`: the match result stands |
+
+These are the same errors as for any action that arrives after the game has ended, and repeating the request gets the same error. After either error, look the game up. If that game’s `result.reason` is `outOfTime`, show the finished board and not a rejected-action message.
+
+**An exact retry of an action that was accepted before zero** still returns `200` with its original `acceptedRevision`. The action stands, and `game` is the latest snapshot, which can be the finished game. Retries never add or remove time or repeat the award.
+
+**An exact sign-in retry** returns the original reply, including `clocks` as they were then. Look the game up before showing them.
 
 ## Lookup and sign-in
 
@@ -61,6 +95,20 @@ The nonce is the sign-in idempotency key. An exact retry of an accepted exchange
 The fixtures are request/reply examples with no real credentials. `request.seat` is a test-only bearer selector (such as `ada`, `grace`, `white`, `black`, `seven` or `other`), not a wire field. `white` and `black` name the Players by their **first-game** seats; their later snapshot seats can differ. Session fixtures have test-only `google` claims and an ID-token placeholder. The test harness substitutes live game, decision and offer IDs in requests, and normalises live tokens, game IDs, match IDs, decision IDs and offer IDs in replies. A `204` sign-out has no body.
 
 The progression sequence is `automatic-resolution`, `lookup-between-games`, `next-game-ready`, `next-game-started`, `previous-game-action`, `next-game-retry`, `leave-match`, and `lookup-match-over`. The target matchmaking sequence is `join-seven-waiting`, `join-changed-target`, `join-unsupported-target`, `join-missing-target`, `join-seven-retry`, and `join-seven-matched`; the one-point completion sequence is `join-one-waiting`, `join-one-matched`, and `resign-one-point-match-over`. The resignation sequences, each in a match of its own, are `resign-on-opponents-turn` then `resign-too-late`, and `move-accepted` then `resign-sent-before-move`. `npm test` in `server/` exercises these and the other fixtures through the real service with isolated SQLite files and controlled Google verification inputs.
+
+The Clock fixtures are these. Time stands still between requests except where a wait is given. Each row continues the match of the row above unless it says it starts a new one.
+
+| What it shows | Fixtures, in order |
+|---|---|
+| No Clock running: White has moved, Black hasn’t (new match) | `move-accepted`, `clock-none-running` |
+| White’s Clock running, then Black’s | `clock-white-running`, 12.345 s, `clock-black-running` |
+| Both stopped by a double, then running on | 10 s, `clock-stopped-by-double`, 60 s, `clock-running-after-take` |
+| Black loses on time at a stake of 2; a late move | 590 s, `clock-move-too-late`, `clock-lost-by-black` |
+| An exact retry of `clock-black-running` after that loss | `clock-retry-after-loss` |
+| Leave match sent from before that loss | `clock-leave-after-loss` |
+| Running with a draw offer open (new match) | `move-accepted`, `clock-white-running`, 10 s, `clock-draw-offer-open` (offerer), 5 s, `clock-draw-offer-open-opponent-read` |
+| White loses on time with that offer open; a late resignation | 585 s, `clock-resign-too-late`, `clock-lost-by-white` |
+| Both stopped by an automatic decision, before and after one answer (new match) | `automatic-triggered`, `automatic-first-answer`, after ten moves one second apart |
 
 The draw-offer fixtures are these. The first six rows are one sequence in one match; each later row starts a new match.
 

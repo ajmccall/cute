@@ -1,6 +1,7 @@
 package md.alasdair.cute.onlinegame
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -30,12 +31,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import java.security.KeyStore
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
@@ -118,8 +122,10 @@ class OnlineMatchServiceTest {
             if (initial.seat == Side.Black) {
                 client.move(peer.playerToken, action(paired, "move").copy(from = "e2", to = "e4"))
                     as ServiceReply.Game
+                awaitStatus("Your move. Clocks start after your first move.")
+            } else {
+                awaitStatus("Your move.")
             }
-            awaitStatus("Your move.")
             tapAction("Resign")
             await("Resign as ${initial.seat}?")
             await("${initial.seat.opponent} wins 1 point and the game.")
@@ -689,6 +695,267 @@ class OnlineMatchServiceTest {
         awaitTotals(Side.Black, you = "½", opponent = "½")
     }
 
+    /**
+     * No Clock runs until both have moved; then only that of the Player to move, switching on
+     * each move. A double stops both, and a draw offer stops neither (C64 to C66).
+     */
+    @Test
+    fun clocksStartAfterBothFirstMovesAndStopOnlyForDoubles() = drawMatch(42) {
+        on(white)
+        awaitStatus("Your move.")
+        assertClocksStopped("10:00", "10:00")
+        tapSquare("e2")
+        tapSquare("e4")
+        awaitStatus("Black to move.")
+        assertClocksStopped("10:00", "10:00")
+
+        on(black)
+        awaitStatus("Your move. Clocks start after your first move.")
+        tapSquare("e7")
+        tapSquare("e5")
+        awaitStatus("White to move.")
+        awaitRunning(Side.White)
+        clock(Side.Black).assertTextEquals("10:00")
+
+        play(client, white, "g1", "f3")
+        awaitStatus("Your move.")
+        awaitRunning(Side.Black)
+
+        act(client, black, "offerDraw")
+        awaitStatus("Your move. You offered a draw.", substring = true)
+        awaitRunning(Side.Black)
+        act(client, white, "declineDraw")
+        awaitStatus("Your move. Draw declined.", substring = true)
+        awaitRunning(Side.Black)
+
+        act(client, black, "offerDouble")
+        awaitStatus("Waiting for White. You doubled to 2.")
+        assertClocksStopped()
+        act(client, white, "take")
+        awaitStatus("Your move. White took 2.")
+        awaitRunning(Side.Black)
+
+        onEntry(black)
+        await("Your move, and your clock is running.")
+    }
+
+    /** The Clock runs on from the time it had once the automatic double is settled (C66). */
+    @Test
+    fun anAutomaticDoubleStopsBothClocksUntilBothHaveChosen() = drawMatch(44) {
+        playMoves("$BEFORE_AUTOMATIC c1g5")
+        on(white)
+        awaitStatus("Your choice is private. Automatic double.", substring = true)
+        assertClocksStopped()
+        tapAnswer("Continue")
+        awaitStatus("Your choice is private. Waiting for Black.", substring = true)
+        assertClocksStopped()
+        act(client, black, "answerAutomatic")
+        awaitStatus("Black to move. Both continued.")
+        awaitRunning(Side.Black)
+    }
+
+    @Test
+    fun whiteRunsOutOnTheOpenBoardAndTheNextGameStartsBothClocksAgain() = shortClockMatch(0) {
+        playMoves("e2e4 e7e5")
+        on(white)
+        awaitStatus("Your move.")
+        assertLossOnTime(loser = white)
+        assertEquals(MatchScore(0, 2), lookup(client, white).game.match.score)
+        awaitTotals(Side.White, you = "0", opponent = "1")
+
+        on(black)
+        awaitStatus("Game over. You win 1 point. White ran out of time.", substring = true)
+        clock(Side.White).assertTextEquals("0:00")
+        tapAnswer("Next game")
+        awaitStatus("Game over. Waiting for your opponent.", substring = true)
+        act(client, white, "nextGame")
+        // The colours swap, and Black was at the bottom.
+        awaitStatus("Your move.")
+        assertClocksStopped(FULL_SHORT_CLOCK, FULL_SHORT_CLOCK)
+    }
+
+    /** With White's draw offer open, which closes without "Draw declined." (C68). */
+    @Test
+    fun blackRunsOutOnTheOpenBoardWithADrawOfferOpen() = shortClockMatch(2) {
+        playMoves("e2e4 e7e5")
+        act(client, white, "offerDraw")
+        play(client, white, "g1", "f3")
+        on(black)
+        awaitStatus(WHITE_OFFERED_AND_MOVED)
+        assertLossOnTime(loser = black)
+        on(white)
+        awaitStatus("Game over. You win 1 point. Black ran out of time.", substring = true)
+        clock(Side.Black).assertTextEquals("0:00")
+        assertNoDrawSaid()
+    }
+
+    /** The offerer runs out before they move, with their own offer open (C68). */
+    @Test
+    fun theOffererRunsOutWithTheirOwnDrawOfferOpen() = shortClockMatch(4) {
+        playMoves("e2e4 e7e5")
+        on(white)
+        awaitStatus("Your move.")
+        tapAction("Offer draw")
+        awaitStatus(YOU_OFFERED)
+        assertLossOnTime(loser = white)
+    }
+
+    @Test
+    fun runningOutInTheBackgroundShowsTheLossOnComingBack() = shortClockMatch(6) {
+        playMoves("e2e4 e7e5 g1f3")
+        on(black)
+        awaitStatus("Your move.")
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        awaitDecision(white)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        assertLossOnTime(loser = black)
+    }
+
+    /** Offline the Clock counts on, and at zero the phone shows no result of its own (C67). */
+    @Test
+    fun offlineTheClockCountsToZeroAndTheResultComesOnRetry() {
+        val transport = LateTransport(HttpsServiceTransport())
+        shortClockMatch(8, transport) {
+            playMoves("e2e4 e7e5")
+            for ((player, line) in listOf(black to "", white to " Your clock is still running.")) {
+                transport.offline = false
+                on(player)
+                awaitRunning(Side.White)
+                transport.offline = true
+                awaitStatus(OFFLINE + line)
+            }
+            awaitStatus("$OFFLINE The result comes when you reconnect.", timeout = CLOCK_OUT)
+            clock(Side.White).assertTextEquals("0:00")
+            awaitDecision(black)
+            awaitStatus("$OFFLINE The result comes when you reconnect.")
+            transport.offline = false
+            tapAnswer("Retry")
+            assertLossOnTime(loser = white)
+        }
+    }
+
+    @Test
+    fun aMoveThatComesTooLateIsNotPlayed() = tooLate(10, sender = { white }) {
+        tapSquare("g1")
+        tapSquare("f3")
+    }
+
+    @Test
+    fun aDoubleThatComesTooLateIsNotOffered() = tooLate(12, sender = { white }) {
+        rule.onNodeWithTag("cube").performScrollTo().performTouchInput { doubleClick() }
+    }
+
+    @Test
+    fun aResignationThatComesTooLateDoesNotCount() = tooLate(14, sender = { black }) {
+        tapAction("Resign")
+        rule.onNodeWithTag("confirm-action").performClick()
+    }
+
+    @Test
+    fun acceptingADrawTooLateLeavesTheLossOnTime() =
+        tooLate(16, sender = { black }, before = { act(client, white, "offerDraw") }) {
+            tapAnswer("Accept draw")
+        }
+
+    /**
+     * [send]s an action from [sender]'s phone while White's Clock runs, and lets it reach the
+     * service only once White has run out: Black wins, once, and nothing says that the action
+     * wasn't applied (C69, C70).
+     */
+    private fun tooLate(
+        pairAt: Int,
+        sender: DrawMatch.() -> PlayerSignIn,
+        before: DrawMatch.() -> Unit = {},
+        send: DrawMatch.() -> Unit
+    ) {
+        val transport = LateTransport(HttpsServiceTransport(), holdsActions = true)
+        shortClockMatch(pairAt, transport) {
+            playMoves("e2e4 e7e5")
+            before()
+            on(sender())
+            awaitRunning(Side.White)
+            send()
+            awaitStatus("Checking your action…")
+            val board = lookup(client, white).game.position
+            awaitDecision(white)
+            transport.release()
+            if (sender() == white) {
+                assertLossOnTime(loser = white)
+            } else {
+                awaitStatus("Game over. You win 1 point. White ran out of time.", substring = true)
+            }
+            rule.onAllNodes(hasContentDescription("Action not applied.", substring = true))
+                .assertCountEquals(0)
+            val over = lookup(client, white).game
+            assertEquals(GameResult(Side.Black, EndReason.OutOfTime), over.result)
+            assertEquals(MatchScore(0, 2), over.match.score)
+            assertEquals(board, over.position)
+        }
+    }
+
+    /** A move that counted, its reply lost until Black ran out, is played and won once (C70). */
+    @Test
+    fun aLostMoveReplyRetriedAfterTheLossOnTimeAwardsItOnce() {
+        val transport = DropAcceptedActionReply(HttpsServiceTransport())
+        shortClockMatch(18, transport) {
+            playMoves("e2e4 e7e5")
+            on(white)
+            awaitRunning(Side.White)
+            transport.arm("move")
+            tapSquare("g1")
+            tapSquare("f3")
+            await("Retry")
+            awaitDecision(black)
+            tapAnswer("Retry")
+            awaitStatus("Game over. You win 1 point. Black ran out of time.", substring = true)
+            transport.assertRetriedExactly()
+            assertEquals(MatchScore(2, 0), lookup(client, black).game.match.score)
+        }
+    }
+
+    /** Waits, without a reading of its own, until the service has decided, as [player] sees it. */
+    private fun DrawMatch.awaitDecision(player: PlayerSignIn) =
+        rule.waitUntil(CLOCK_OUT) { lookup(client, player).game.result != null }
+
+    /** [loser]'s phone shows their loss on time: Clock at zero, reason, and nothing of a draw. */
+    private fun DrawMatch.assertLossOnTime(loser: PlayerSignIn) {
+        val side = if (loser == white) Side.White else Side.Black
+        awaitStatus(
+            "Game over. ${side.opponent} wins 1 point. You ran out of time.",
+            substring = true,
+            timeout = CLOCK_OUT
+        )
+        clock(side).assertTextEquals("0:00")
+            .assertContentDescriptionEquals("Your clock, 0 seconds left")
+        assertNoDrawSaid()
+    }
+
+    private fun clock(side: Side) = rule.onNodeWithTag("clock-${side.name}")
+
+    private fun clockText(side: Side): String = clock(side).fetchSemanticsNode()
+        .config[SemanticsProperties.Text].joinToString { it.text }
+
+    /** Waits for [side]'s Clock to count down by two seconds while the other keeps its time. */
+    private fun awaitRunning(side: Side) {
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag("clock-${side.name}")).fetchSemanticsNodes().isNotEmpty()
+        }
+        val seen = mutableSetOf(clockText(side))
+        val other = clockText(side.opponent)
+        rule.waitUntil(15_000) { seen.add(clockText(side)) && seen.size > 2 }
+        assertEquals(other, clockText(side.opponent))
+    }
+
+    /** Neither Clock changes for two seconds; [white] and [black] are what they read, if given. */
+    private fun assertClocksStopped(white: String? = null, black: String? = null) {
+        val before = clockText(Side.White) to clockText(Side.Black)
+        if (white != null) assertEquals(white, before.first)
+        if (black != null) assertEquals(black, before.second)
+        SystemClock.sleep(2_100)
+        rule.waitForIdle()
+        assertEquals(before, clockText(Side.White) to clockText(Side.Black))
+    }
+
     /** One match on the real service, seen from either Player's phone. */
     private inner class DrawMatch(
         val client: OnlineServiceClient,
@@ -701,9 +968,14 @@ class OnlineMatchServiceTest {
 
         /** Opens [player]'s phone and resumes the match on it. */
         fun on(player: PlayerSignIn) {
+            onEntry(player)
+            tap("Resume online match")
+        }
+
+        /** Opens [player]'s phone at Online play. */
+        fun onEntry(player: PlayerSignIn) {
             rule.runOnIdle { repository = phone(player) }
             openEntry()
-            tap("Resume online match")
         }
 
         /** Plays [moves], such as `e2e4 e7e5`, through the service, White first. */
@@ -713,10 +985,18 @@ class OnlineMatchServiceTest {
         }
     }
 
+    /** [drawMatch] on the service that gives each Player [FULL_SHORT_CLOCK]. */
+    private fun shortClockMatch(
+        pairAt: Int,
+        transport: ServiceTransport = HttpsServiceTransport(),
+        check: DrawMatch.() -> Unit
+    ) = drawMatch(pairAt, transport, shortClock = true, check)
+
     /** Runs [check] in a new match between the Players at [pairAt] and after it. */
     private fun drawMatch(
         pairAt: Int,
         transport: ServiceTransport = HttpsServiceTransport(),
+        shortClock: Boolean = false,
         check: DrawMatch.() -> Unit
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -724,6 +1004,7 @@ class OnlineMatchServiceTest {
         assumeTrue("Run check-online-match for the isolated HTTPS fixture", input.isFile)
         rule.enableAccessibilityChecks(boardAccessibilityValidator())
         val json = JSONObject(input.readText())
+            .let { if (shortClock) it.getJSONObject("shortClock") else it }
         val players = testPlayers(json)
         val client = OnlineServiceClient(json.getString("baseUrl"))
         val (white, black) = pair(client, players[pairAt], players[pairAt + 1])
@@ -749,6 +1030,14 @@ class OnlineMatchServiceTest {
         /** Moves after which White's bishop to g5 triggers the Opening milestone. */
         const val BEFORE_AUTOMATIC =
             "g1f3 g8f6 b1c3 b8c6 e2e4 e7e5 f1c4 d7d6 d2d3 h7h6"
+
+        /** Both Players' whole time on the short-Clock service. */
+        const val FULL_SHORT_CLOCK = "0:12"
+
+        /** Long enough for a short Clock to run out and the phone to hear of it. */
+        const val CLOCK_OUT = 30_000L
+        const val OFFLINE =
+            "Last confirmed position. Couldn’t confirm the latest game state."
 
         /** White's king's pawn opening, which the draw checks play. */
         const val AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
@@ -792,7 +1081,10 @@ class OnlineMatchServiceTest {
                 kind = kind,
                 gameId = view.game.id,
                 offerId = view.game.pendingDraw?.offerId
-                    ?.takeIf { kind == "acceptDraw" || kind == "declineDraw" }
+                    ?.takeIf { kind == "acceptDraw" || kind == "declineDraw" },
+                decisionId = view.game.pendingAutomatic?.decisionId
+                    ?.takeIf { kind == "answerAutomatic" },
+                answer = "continue".takeIf { kind == "answerAutomatic" }
             )
         ) as ServiceReply.Game
     }
@@ -822,8 +1114,8 @@ class OnlineMatchServiceTest {
     }
 
     /** Waits for the band above to read [spoken], whole or, with [substring], in part. */
-    private fun awaitStatus(spoken: String, substring: Boolean = false) {
-        rule.waitUntil(15_000) {
+    private fun awaitStatus(spoken: String, substring: Boolean = false, timeout: Long = 15_000) {
+        rule.waitUntil(timeout) {
             rule.onAllNodes(hasTestTag("status")).fetchSemanticsNodes().any { node ->
                 val said = node.config.getOrNull(SemanticsProperties.ContentDescription)
                     ?.joinToString().orEmpty()
@@ -984,6 +1276,30 @@ private class DropAcceptedActionReply(private val live: ServiceTransport) : Serv
             retry = body
         }
         return reply
+    }
+}
+
+/** A connection that can be lost, and that can hold actions back until they come too late. */
+private class LateTransport(
+    private val live: ServiceTransport,
+    private val holdsActions: Boolean = false
+) : ServiceTransport {
+    @Volatile var offline = false
+    private val released = CountDownLatch(1)
+
+    fun release() = released.countDown()
+
+    override fun request(
+        method: String,
+        url: String,
+        credential: String?,
+        body: String?
+    ): HttpResponse {
+        if (offline) throw IOException("Test has no connection")
+        if (holdsActions && url.endsWith("/actions")) {
+            check(released.await(60, TimeUnit.SECONDS)) { "The action was never let go" }
+        }
+        return live.request(method, url, credential, body)
     }
 }
 

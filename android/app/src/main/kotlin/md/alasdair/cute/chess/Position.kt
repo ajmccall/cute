@@ -92,6 +92,7 @@ enum class EndReason(val decisive: Boolean) {
     Resignation(decisive = true),
     DoubleDeclined(decisive = true),
     OpponentStopped(decisive = true),
+    OutOfTime(decisive = true),
     Stalemate(decisive = false),
     InsufficientMaterial(decisive = false),
     Agreement(decisive = false),

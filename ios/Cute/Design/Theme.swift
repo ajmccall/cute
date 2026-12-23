@@ -57,6 +57,9 @@ enum Theme {
     static let frameEdge: CGFloat = 6
     static let board: CGFloat = 378
     static let stripHeight: CGFloat = 48
+    /// A Clock's height on a strip; at the largest text sizes it grows with its digits, and its border is heavier.
+    static let clockHeight: CGFloat = 28
+    static let clockBorderLargeText: CGFloat = 3
     static let cubeStrip: CGFloat = 40
     /// The cube on a strip at accessibility text sizes (design Largest text sizes: 52 at AX5).
     static let cubeStripLargeText: CGFloat = 52

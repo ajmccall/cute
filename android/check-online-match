@@ -22,10 +22,11 @@ fi
 
 umask 077
 dir=$(mktemp -d "$PWD/.online-match-check.XXXXXX")
-service_pid= port= app_installed= test_installed= forwarding=
+service_pid= app_installed= test_installed=
+forwarded=()
 cleanup() {
   set +e
-  if [[ "$forwarding" ]]; then "${adb[@]}" reverse --remove "tcp:$port"; fi
+  for port in ${forwarded[@]+"${forwarded[@]}"}; do "${adb[@]}" reverse --remove "tcp:$port"; done
   if [[ "$test_installed" ]]; then "${adb[@]}" uninstall md.alasdair.cute.test; fi
   if [[ "$app_installed" ]]; then "${adb[@]}" uninstall md.alasdair.cute; fi
   if [[ "$service_pid" ]]; then
@@ -54,13 +55,14 @@ XML
 (cd ../server && exec "$node" --import tsx ../android/online-match-test-service.mjs "$dir") &
 service_pid=$!
 for ((attempt=0; attempt<100; attempt++)); do
-  [[ ! -s "$dir/port" ]] || break
+  [[ ! -s "$dir/ports" ]] || break
   kill -0 "$service_pid"
   sleep .1
 done
-port=$(cat "$dir/port")
-"${adb[@]}" reverse --no-rebind "tcp:$port" "tcp:$port"
-forwarding=yes
+for port in $(cat "$dir/ports"); do
+  "${adb[@]}" reverse --no-rebind "tcp:$port" "tcp:$port"
+  forwarded+=("$port")
+done
 ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" -PcuteLostJoinTrust="$dir/trust/res" \
   assembleDebug assembleDebugAndroidTest
 apk_dir="$dir/trust/android-build/outputs/apk"
@@ -73,5 +75,5 @@ test_installed=yes
 "${adb[@]}" shell am instrument -w -r \
   -e class md.alasdair.cute.onlinegame.OnlineMatchServiceTest \
   md.alasdair.cute.test/androidx.test.runner.AndroidJUnitRunner | tee "$dir/result"
-grep -Fxq 'OK (21 tests)' "$dir/result"
+grep -Fxq 'OK (33 tests)' "$dir/result"
 grep -Fxq 'INSTRUMENTATION_STATUS_CODE: 0' "$dir/result"

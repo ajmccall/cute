@@ -5,22 +5,24 @@ import Testing
 /// What the online board shows, derived from this phone's confirmed game: the band above, the strips' names and tags,
 /// the cube's place and state, and the two rows below the board (docs/schema/online-game.md, C9, C10, C35, C36, C39).
 @MainActor @Suite struct OnlineGameScreenTests {
-    // MARK: Headline and tags (online-game#C39)
+    // MARK: Headline, and the Clock of the side to move (online-game#C39)
 
-    @Test func yourTurnReadsYourMoveWithTheTagOnYourStrip() async throws {
+    @Test func yourTurnReadsYourMoveWithYourClockMarkedAndNoTag() async throws {
         let game = try await board()
         #expect(game.bandAbove.headline == "Your move")
         #expect(game.bandAbove.caption == nil)
-        #expect(game.tag(on: .white) == "Your move")
-        #expect(game.tag(on: .black) == nil)
+        #expect(game.clock(on: .white)?.look == .outlined)
+        #expect(game.clock(on: .black)?.look == .plain)
+        #expect(game.tag(on: .white) == nil && game.tag(on: .black) == nil)
     }
 
-    @Test func theOpponentsTurnNamesTheirColourWithToMoveOnTheirStrip() async throws {
+    @Test func theOpponentsTurnNamesTheirColourWithTheirClockMarkedAndNoTag() async throws {
         let game = try await board(["fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
                                     "legalMoves": [[String: String]]()])
         #expect(game.bandAbove.headline == "Black to move")
-        #expect(game.tag(on: .black) == "To move")
-        #expect(game.tag(on: .white) == nil)
+        #expect(game.clock(on: .black)?.look == .outlined)
+        #expect(game.clock(on: .white)?.look == .plain)
+        #expect(game.tag(on: .white) == nil && game.tag(on: .black) == nil)
     }
 
     @Test func checkIsTheCaptionUnderTheHeadlineAndReadWithIt() async throws {
@@ -37,7 +39,7 @@ import Testing
     @Test func yourStripIsYouAndTheOpponentsCarriesTheirCapturedName() async throws {
         let game = try await board(seat: "black")
         #expect(game.stripName(.black) == StripName(text: "You", spoken: "You, Black, 0 points"))
-        #expect(game.stripName(.white) == StripName(text: "Ada is White", spoken: "Ada is White, 0 points"))
+        #expect(game.stripName(.white) == StripName(text: "Ada is White", alone: "Ada", spoken: "Ada is White, 0 points"))
     }
 
     // MARK: Match score (online-game#C42)
@@ -242,14 +244,14 @@ import Testing
         #expect(game.bandAbove.caption == "You took 8")
         #expect(game.cube?.place == .strip(.black))
         #expect(game.cube?.label == "Doubling cube at 8, on your side.")
-        // White moves: the caption lasts only until then.
+        // White moves: the caption lasts only until then, and Black's own first move has its own.
         var moved = service.game
         moved["revision"] = 3
         moved["fen"] = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
         service.game = moved
         await game.refresh(polling: true)
         #expect(game.bandAbove.headline == "Your move")
-        #expect(game.bandAbove.caption == nil)
+        #expect(game.bandAbove.caption == "Clocks start after your first move")
     }
 
     @Test func theOfferersPhoneSaysTheResponderTookOnItsNextRead() async throws {
@@ -521,7 +523,8 @@ import Testing
         #expect(game.connection == .disconnected)
         #expect(game.unconfirmedMove == Square("e4")!, "The move is still unresolved, so still marked")
         #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
-        #expect(game.tag(on: .white) == "Paused")
+        #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
+        #expect(game.tag(on: .black) == nil)
 
         service.failing = false
         service.holdingActions = true
@@ -555,7 +558,8 @@ import Testing
         #expect(service.actionsReceived == sent, "A poll doesn't resend the saved move")
         #expect(game.connection == .disconnected)
         #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
-        #expect(game.tag(on: .white) == "Paused")
+        #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
+        #expect(game.tag(on: .black) == nil)
         #expect(game.answerRow == .retry)
         #expect(game.unconfirmedMove == Square("e4")!)
         #expect(game.reply?.game.position?[Square("e4")!] == nil, "Never shown as played")
@@ -627,10 +631,27 @@ import Testing
         #expect(game.bandAbove.eyebrow == "Last confirmed position")
         #expect(game.bandAbove.headline == "Checking game…")
         #expect(game.bandAbove.spoken == "Last confirmed position. Checking game…")
-        #expect(game.tag(on: .white) == nil, "A board being checked isn't presented as your move")
+        #expect(game.tag(on: .white) == nil, "Only your own action is not confirmed")
         service.releaseLookup()
         await check.value
         #expect(game.bandAbove.headline == "Your move")
+    }
+
+    @Test func offlineYourStripIsTaggedOnlyWhileAnActionYouSentIsUnconfirmed() async throws {
+        let (game, service) = try await boardAndService(seat: "black", Self.offered)
+        service.failing = true
+        await game.refresh(polling: true)
+        #expect(game.connection == .disconnected)
+        #expect(game.tag(on: .black) == nil, "Nothing was sent")
+
+        service.failing = false
+        await game.refresh(polling: true)
+        service.failing = true
+        await game.answerDouble(take: true)
+        #expect(game.connection == .disconnected)
+        #expect(game.tag(on: .black) == "Not confirmed", "Taking the double was sent")
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.bandAbove.spoken == "Last confirmed position. Couldn’t confirm the latest game state.")
     }
 
     @Test func aDoubleWaitingForConfirmationMarksNoSquare() async throws {
@@ -765,10 +786,10 @@ import Testing
                     && (reserved.note?.count ?? 0) >= (band.note?.count ?? 0)
             }
         }
-        let offline = try await boardAndService()
+        let offline = try await openFixture("clock-draw-offer-open")
         offline.service.failing = true
         await offline.game.refresh()
-        #expect(isReserved(offline.game), "Offline")
+        #expect(isReserved(offline.game), "Offline, with your Clock still running")
         let finished = try await board(try betweenGames(Self.blackResigned, award: ["white": 2, "black": 0]))
         #expect(isReserved(finished), "A result between games")
         let answered = try await board(Self.automatic(answered: "stop"))

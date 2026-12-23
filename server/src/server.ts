@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { Store, type ErrorCode } from './store.js';
-import { promotion, targets, type Action, type Target } from './match.js';
+import { promotion, targets, tenMinutes, type Action, type Target } from './match.js';
 import { operatorServer } from './operator.js';
 import { responses } from './schemas.js';
 import { InvalidGoogleCredential, type GoogleVerifier } from './google.js';
@@ -25,8 +25,8 @@ const unconfiguredGoogleVerifier: GoogleVerifier = { async verify() { throw new 
 const send = (reply: FastifyReply, outcome: object) => reply.code('error' in outcome ? statuses[outcome.error as ErrorCode] : 200).send(outcome);
 const bearer = (authorization: string | undefined) => /^Bearer ([A-Za-z0-9_-]+)$/.exec(authorization ?? '')?.[1] ?? '';
 
-export function createServer(path = ':memory:', now: () => number = Date.now, tls?: { key: Buffer; cert: Buffer }, google?: GoogleVerifier) {
-  const store = new Store(path, now);
+export function createServer(path = ':memory:', now: () => number = Date.now, tls?: { key: Buffer; cert: Buffer }, google?: GoogleVerifier, clockMs = tenMinutes) {
+  const store = new Store(path, now, clockMs);
   const verifier = google ?? unconfiguredGoogleVerifier;
   const options = { logger: false, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } };
   const app: FastifyInstance = tls ? Fastify({ ...options, https: tls }) as unknown as FastifyInstance : Fastify(options);

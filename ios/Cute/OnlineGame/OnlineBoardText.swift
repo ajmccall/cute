@@ -11,12 +11,8 @@ enum OnlineBoardText {
 
     // MARK: Strips
 
-    /// The tag on your strip on your turn.
-    static var yourMoveTag: String { String(localized: "Your move") }
     /// The tag on your strip while your action is unconfirmed.
     static var notConfirmedTag: String { String(localized: "Not confirmed") }
-    /// The tag on your strip while disconnected.
-    static var pausedTag: String { String(localized: "Paused") }
 
     /// The opponent's captured name and colour, on their strip above the board.
     static func opponentIdentity(name: String, side: PieceColor) -> String {
@@ -120,7 +116,9 @@ enum OnlineBoardText {
             return winner == seat
                 ? String(localized: "Automatic double: you continued, \(opponent) stopped.")
                 : String(localized: "Automatic double: you stopped, \(opponent) continued.")
-        case .win(_, .checkmate), .draw:
+        case let .win(winner, .outOfTime) where winner != seat:
+            return String(localized: "You ran out of time.")
+        case .win(_, .checkmate), .win(_, .outOfTime), .draw:
             return BoardText.reason(result)
         }
     }
@@ -237,6 +235,35 @@ enum OnlineBoardText {
     /// offer again.
     static var drawDeclined: String { String(localized: "Draw declined.") }
     static var drawDeclinedHint: String { String(localized: "You can offer again on your next turn.") }
+
+    // MARK: Clocks
+
+    /// A Clock's time as its strip shows it: minutes, then seconds as two digits.
+    static func clock(seconds: Int) -> String {
+        "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)"
+    }
+
+    /// A Clock as screen readers read it: "Your clock, 8 minutes 42 seconds left", or the opponent's by colour. A part
+    /// that is zero is left out, and no time at all is "0 seconds".
+    static func clockSpoken(on side: PieceColor, seat: PieceColor, seconds: Int) -> String {
+        let minutes = seconds / 60, rest = seconds % 60
+        var parts: [String] = []
+        if minutes > 0 { parts.append(minutes == 1 ? String(localized: "1 minute") : String(localized: "\(minutes) minutes")) }
+        if rest > 0 || minutes == 0 {
+            parts.append(rest == 1 ? String(localized: "1 second") : String(localized: "\(rest) seconds"))
+        }
+        let time = parts.joined(separator: " ")
+        if side == seat { return String(localized: "Your clock, \(time) left") }
+        let side = BoardText.side(side)
+        return String(localized: "\(side)'s clock, \(time) left")
+    }
+
+    static var oneMinuteLeft: String { String(localized: "1 minute left on your clock.") }
+    static var clocksStart: String { String(localized: "Clocks start after your first move") }
+    static var yourClockStillRunning: String { String(localized: "Your clock is still running.") }
+    static var resultWhenReconnected: String { String(localized: "The result comes when you reconnect.") }
+    /// Resume's status in place of Your move, while your Clock runs.
+    static var yourMoveClockRunning: String { String(localized: "Your move, and your clock is running.") }
 
     // MARK: Connection
 

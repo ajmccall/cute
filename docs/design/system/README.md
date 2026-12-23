@@ -29,7 +29,7 @@ Only design (Claude in Alasdair's design chat) changes this design system, after
 - **The outcome is on the button.** Each answer button carries its consequence under its label. When a Decline ends the match, say so: "Black wins 4 and the match". An outcome that belongs to neither button goes in the reason line under the headline: "If only one of you continues, they win 8."
 - **A draw splits the stake.** Agreed, stalemate, or both stopping at an automatic double: each player gets half the stake. Say the share, not the total: "Draw: 2 points each", and "Draw: ½ point each" at a stake of 1. On a Stop button: "Both stop: draw, 4 each".
 - **Results say how.** The headline gives the points, the reason line how it ended: "Checkmate." · "Stalemate." · "White resigned." · "Black declined your double."
-- **Casing.** Sentence case for headlines and buttons ("Offer draw", "Retry now"). Uppercase only in mono labels (`label`, `label-sm`): WHITE TO ANSWER, MATCH TO, TO MOVE, PAUSED, WHITE TOOK 8, CHECK.
+- **Casing.** Sentence case for headlines and buttons ("Offer draw", "Retry now"). Uppercase only in mono labels (`label`, `label-sm`): WHITE TO ANSWER, MATCH TO, TO MOVE (Pass-and-play only), NOT CONFIRMED, WHITE TOOK 8, CHECK.
 - **Numbers as digits**, always: 4, 8, 15.
 - **Private choices stay private.** After a private answer, name only your own: "Waiting for White · YOU CHOSE CONTINUE". Never "White has answered".
 - **Say what the game said.** When the service refuses something, show its reason under THE GAME SAID; never guess one.
@@ -45,7 +45,7 @@ Only design (Claude in Alasdair's design chat) changes this design system, after
 
 ### Type
 - Two families: `display` (Space Grotesk) for words, `mono` (IBM Plex Mono) for numbers and labels. **Both are bundled with the app**, weights 400–700, under the SIL Open Font License 1.1, which About credits. Take the font files from each family's own release (Space Grotesk: github.com/floriankarsten/space-grotesk; IBM Plex Mono: github.com/IBM/plex). These previews load the same faces from Google Fonts only to draw the cards.
-- By role: `status` for what's happening above the board, `body-sm` for the reason line under it, `action` for game actions and secondary buttons, `button` for primary buttons and the nav bar title (18 on answer buttons), `consequence` under an answer's label, `decision` for a confirmation's headline, `label` / `label-sm` for uppercase captions, `number` in the ledger and on strips in online matches, `cube` for the cube's numeral.
+- By role: `status` for what's happening above the board, `body-sm` for the reason line under it, `action` for game actions and secondary buttons, `button` for primary buttons and the nav bar title (18 on answer buttons), `consequence` under an answer's label, `decision` for a confirmation's headline, `label` / `label-sm` for uppercase captions, `number` in the ledger, for the clocks, and for match scores on strips, `cube` for the cube's numeral.
 - **Text sizes.** Every style follows one platform text style, so it grows with the system setting. iOS uses Dynamic Type; Android scales by the font-size setting, nonlinearly, up to 200%:
 
 | Style | Default | iOS text style | iOS largest (AX5) | Android at 200% |
@@ -109,11 +109,12 @@ All ink, never colour: heat only ever means the stake. Values at the reference b
 - **Offered:** the cube waits in the centre of the board at the next stake, dashed. The offerer sees "Waiting for White" and paused actions; the responder sees "White doubles to 8.", the paused actions and the answer buttons below them, and the centre cube is live for them.
 - **Draw offered:** online, you can offer only on your own turn, once a turn, so Offer draw is paused while the other player is to move. The offerer's Offer draw becomes a paused "Draw offered", their cube lies flat while the offer stands and the caption says YOU OFFERED A DRAW; play goes on and Resign stays live. The other player sees "White offered a draw." with whose turn it is as the caption (YOUR MOVE, or YOUR MOVE · CHECK) and Accept draw · Decline draw in the answer row, while the board stays live: a move or a double declines it. However it was declined, the offerer sees DRAW DECLINED. as the caption until their next move (CHECK · DRAW DECLINED. when in check). The offer can't be withdrawn. A double or automatic double to answer replaces the whole message.
 - **Automatic double:** the cube takes a second ink ring (3px offset) where it sits while both choose, then turns in place.
-- **Offline:** LAST CONFIRMED POSITION over "You're offline", the cube and actions paused, Retry now below the board. Nothing is queued: a move or offer needs the connection.
+- **Clocks, online only:** each strip shows its player's time (Clock). Filled: their turn, time running. Outlined: their turn, clocks stopped. Plain: not their turn, or the game is over. Clocks replace the YOUR MOVE and TO MOVE tags; Pass-and-play has no clock and keeps its tags. Low time changes nothing: no colour, sound or movement.
+- **Offline:** LAST CONFIRMED POSITION over "You're offline", with "Your clock is still running." when it's your turn, the cube flat and the actions paused, Retry now below the board. There's no PAUSED tag, because the clock isn't paused. At 0:00 the line becomes "The result comes when you reconnect." and the clock is outlined. Nothing is queued: a move or offer needs the connection.
 - **Refused:** THE GAME SAID over the service's reason ("Double not made" · "It isn't your turn to double."); the position stays as it was.
 
 ### Motion and feedback
-- Moves slide 120 ms. The cube travels strip → centre → taker's strip in 200 ms; a doubled numeral and its heat crossfade in 150 ms. Under Reduce Motion the cube fades out and appears in its new place; numerals swap instantly. Nothing pulses, counts down or loops.
+- Moves slide 120 ms. The cube travels strip → centre → taker's strip in 200 ms; a doubled numeral and its heat crossfade in 150 ms. Under Reduce Motion the cube fades out and appears in its new place; numerals swap instantly. Nothing pulses or loops. The only thing that counts down is a clock: its digits change in place once a second, with no animation.
 - **Haptics, one list:** a light impact when a cube gesture acts (a double, a take, a decline by drag). Nothing for buttons, and nothing when a drag is let go anywhere else. iOS: UIImpactFeedbackGenerator, light. Android: HapticFeedbackConstants.CONFIRM, falling back to a light tick where it isn't available.
 
 ## The cube
