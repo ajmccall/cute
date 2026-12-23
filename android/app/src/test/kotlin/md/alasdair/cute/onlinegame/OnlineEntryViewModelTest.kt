@@ -116,6 +116,11 @@ class OnlineEntryViewModelTest {
         advanceUntilIdle()
 
         assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
+
+        // Confirmed while the app was away, before the screen could open it.
+        entry.refreshOnReturn()
+        advanceUntilIdle()
+        assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
     }
 
     @Test
@@ -251,6 +256,12 @@ class OnlineEntryViewModelTest {
         advanceUntilIdle()
 
         assertEquals(OnlineEntryState.SignInUnreachable, entry.uiState.value)
+
+        phone.service.exchangeAnswer = { SessionReply.SignedIn("player-token", "Ada", null) }
+        entry.retry()
+        advanceUntilIdle()
+        assertEquals(OnlineEntryState.SignedIn("Ada", SignedInGame.None), entry.uiState.value)
+        assertEquals("Retry doesn't go through Google again", 1, phone.google.nonces.size)
     }
 
     @Test

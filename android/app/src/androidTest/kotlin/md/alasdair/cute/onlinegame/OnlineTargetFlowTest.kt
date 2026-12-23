@@ -25,6 +25,8 @@ import java.util.concurrent.atomic.AtomicReference
 import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
+import md.alasdair.cute.onlinegame.data.OnlineStatus
+import md.alasdair.cute.onlinegame.data.SignedInGame
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.After
@@ -284,9 +286,15 @@ class OnlineTargetFlowTest {
         rule.onNodeWithText("Resume online match").assertDoesNotExist()
     }
 
-    /** The join is still being checked while the app is in the background, and when it is back. */
     @Test
-    fun aJoinConfirmedAfterComingBackToTheAppOpensItsMatch() {
+    fun aJoinConfirmedAfterComingBackToTheAppOpensItsMatch() =
+        leaveTheAppDuringAJoin(confirmedWhileAway = false)
+
+    @Test
+    fun aJoinConfirmedWhileTheAppIsAwayOpensItsMatch() =
+        leaveTheAppDuringAJoin(confirmedWhileAway = true)
+
+    private fun leaveTheAppDuringAJoin(confirmedWhileAway: Boolean) {
         val asked = CountDownLatch(1)
         val answer = CountDownLatch(1)
         val transport = ServiceTransport { method, url, _, _ ->
@@ -301,14 +309,22 @@ class OnlineTargetFlowTest {
                 else -> HttpResponse(500, "{}")
             }
         }
+        val repository = onlinePlayerRepository(transport = transport)
         try {
-            screen(onlinePlayerRepository(transport = transport))
+            screen(repository)
             rule.onNodeWithText("Online play").performClick()
             await("Play")
             tap("Play")
             asked.await()
 
             rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            if (confirmedWhileAway) {
+                answer.countDown()
+                rule.waitUntil(10_000) {
+                    val status = repository.status.value as? OnlineStatus.SignedIn
+                    status?.game is SignedInGame.Active
+                }
+            }
             rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
             rule.waitForIdle()
         } finally {
