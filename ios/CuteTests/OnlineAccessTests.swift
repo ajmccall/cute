@@ -621,6 +621,37 @@ import Testing
         #expect(access.signedInGame?.reply?.game.revision == 3)
     }
 
+    /// The Player is already in a match this phone doesn't know about, such as one joined on another phone.
+    @Test(arguments: [false, true])
+    func aJoinRefusedForAnActiveGameCanBeRetriedAfterAFailedLookup(fromRetry: Bool) async throws {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        if fromRetry {
+            backend.joinFails = true
+            await access.join(target: .seven)
+            backend.joinFails = false
+        }
+        backend.joinOutcomes = [.refusal(status: 409, code: "activeGame"), .refusal(status: 409, code: "activeGame")]
+        backend.lookupFails = true
+        if fromRetry { await access.retryJoin() } else { await access.join(target: .seven) }
+        if case .signedIn(let signed) = access.status, case .pendingJoin(.noAnswer) = signed.game {} else {
+            Issue.record("The screen offers Retry")
+        }
+        let saved = try store.pendingJoin(for: "ada-sub")
+        #expect(saved?.target == .seven, "Retry still has the join to check")
+
+        backend.lookupFails = false
+        backend.lookupGame = snapshot(id: "joined-elsewhere", revision: 3)
+        await access.retryJoin()
+        #expect(access.signedInGame?.id == "joined-elsewhere")
+        #expect(try store.pendingJoin(for: "ada-sub") == nil)
+        let joinIDs = backend.requests.filter { $0.path == "/v1/me/joins" }.map { $0.body?["joinId"] as? String }
+        #expect(joinIDs.count == (fromRetry ? 3 : 2))
+        #expect(Set(joinIDs) == [saved?.joinID])
+    }
+
     @Test func anExpiredJoinShowsExpiryAllowsJoinAgainAndClearsThePendingJoin() async {
         let store = OnlinePlayerStore.inMemory(signIn: signIn())
         let backend = FakeBackend()

@@ -548,23 +548,33 @@ import Security
         status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.checking), outage: false))
         let service = OnlineService(baseURL: join.endpoint, transport: transport)
         do {
-            let reply = try await service.join(joinID: join.joinID, target: join.target, playerToken: signIn.playerToken)
-            var snapshot = reply.game
-            if retrying {
+            let joined: OnlineSnapshot?
+            do {
+                joined = try await service.join(joinID: join.joinID, target: join.target,
+                                                playerToken: signIn.playerToken).game
+            } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "activeGame" {
+                // The Player is already in a match. The join stays saved until the lookup below finds that match, so
+                // Retry still works if the lookup fails.
+                joined = nil
+            }
+            let snapshot: OnlineSnapshot
+            if let joined, !retrying {
+                snapshot = joined
+            } else {
                 // A join receipt can refer to an older match. The current lookup takes precedence across matches.
                 guard let current = try await service.lookupGame(playerToken: signIn.playerToken) else {
                     throw OnlineServiceError.invalidResponse
                 }
-                if current.match.id != snapshot.match.id || current.revision > snapshot.revision { snapshot = current }
+                if let joined, joined.match.id == current.match.id, joined.revision >= current.revision {
+                    snapshot = joined
+                } else {
+                    snapshot = current
+                }
             }
             guard g == generation else { return }
             let game = try makeGame(snapshot, signIn: signIn, generation: g)
             try store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
             status = .signedIn(SignedIn(name: signed.name, game: .game(game), outage: false))
-        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "activeGame" {
-            guard g == generation else { return }
-            try? store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
-            await lookup(signIn, previous: signed, generation: g, savedSignInCheck: false)
         } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 401 && code == "invalidCredential" {
             guard g == generation else { return }
             invalidateSignIn()
