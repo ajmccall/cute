@@ -392,6 +392,45 @@ class LocalGameBoardTest {
         board.assertSquare("d3", "d3, Empty")
     }
 
+    /** The gesture itself is online-game#C74 to C76, checked in OnlineMoveBoardTest. */
+    @Test
+    fun c40_aDraggedMoveIsPlayedAndSaved_andACancelledDragChangesNothing() {
+        board.launch()
+        board.awaitText("White to move")
+
+        board.dragPiece("g1", "g4")
+        rule.waitForIdle()
+        status().assertTextEquals("White to move")
+        board.assertSquare("g1", "g1, White knight")
+        board.assertSquare("f3", "f3, Empty")
+
+        board.dragPiece("g1", "f3")
+        board.awaitText("Black to move")
+        board.relaunch()
+        board.awaitText("Black to move")
+        board.assertSquare("f3", "f3, White knight")
+        board.assertSquare("g1", "g1, Empty")
+    }
+
+    @Test
+    fun c40_noPieceLiftsWhileAPromotionIsChosen() {
+        board.seed("4k3/P7/8/8/8/8/8/4K3 w - - 0 1")
+        board.launch()
+        board.awaitText("White to move")
+
+        board.dragPiece("a7", "a8")
+        rule.onNodeWithTag("promotion").assertExists()
+        board.holdPiece("e1", over = "e2")
+        rule.onNodeWithTag("dragged-piece").assertDoesNotExist()
+        board.letGo()
+
+        board.tapText("Cancel: keep the pawn on a7")
+        board.dragPiece("e1", "e2")
+        board.awaitText("Black to move")
+        board.assertSquare("e2", "e2, White king")
+        board.assertSquare("a7", "a7, White pawn")
+    }
+
     private fun status() = board.status()
 
     private fun assertBottomLeft(bottomLeft: String, topRight: String) {
