@@ -403,7 +403,7 @@ class OnlinePlayerRepositoryTest {
     }
 
     @Test
-    fun `a board that leaves the screen doesn't wait for its check`() = runBlocking {
+    fun `a board that comes back checks at once while its last check waits`() = runBlocking {
         val phone = OnlinePhone(Dispatchers.IO)
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
@@ -413,15 +413,20 @@ class OnlinePlayerRepositoryTest {
         val asked = CountDownLatch(1)
         val answer = CountDownLatch(1)
         phone.service.lookupAnswer = { _, _ ->
-            asked.countDown()
-            answer.await()
+            if (asked.count > 0) {
+                asked.countDown()
+                answer.await()
+            }
             GAME_REPLY
         }
         try {
             val check = launch(Dispatchers.IO) { board.fetch() }
             withContext(Dispatchers.IO) { asked.await() }
 
-            withTimeout(5.seconds) { check.cancelAndJoin() }
+            withTimeout(5.seconds) {
+                check.cancelAndJoin()
+                assertEquals(GAME_REPLY, board.fetch())
+            }
         } finally {
             answer.countDown()
         }
