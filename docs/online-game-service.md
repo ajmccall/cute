@@ -6,13 +6,13 @@ Technical spec for the online game service under `server/`. The [online-game sch
 
 - One Node.js 24 LTS process (24.15 or newer in that major), TypeScript, npm lockfile, and [Fastify](https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/) with explicit request and response schemas. Start with the bundled [`node:sqlite`](https://nodejs.org/docs/latest-v24.x/api/sqlite.html) driver (`DatabaseSync`); its release-candidate API avoids a separate native dependency for this playtest. Use prepared statements and short transactions. No separate database process, Docker requirement, cloud dependency, timer or background worker.
 - The service is authoritative. Use [chess.js](https://jhlywa.github.io/chess.js/) for legal moves and check detection; implement the schema's specific endings and voluntary cube rules explicitly. Do not use the library's aggregate draw or game-over checks: Cute does not end play for repetition or move count. The native apps render the server's legal destinations and submit player intent, never a position, result, stake or claimed colour.
-- Use one durable SQLite file at a configured path, initialised as stored-data **version 8**. Online matches require a fresh database; versions 1–7 are refused and no migration is provided. Store Player rows keyed by Google’s stable subject, matches with stable membership, target, score and latest game, matchmaking by target, join/cancellation/action receipts keyed by Player, removal evidence, and accepted-exchange receipts. Reopening the file preserves matches, chosen targets and retry outcomes. No public history or event-sourced model.
+- Use one durable SQLite file at a configured path, initialised as stored-data **version 9**. Online matches require a fresh database; versions 1–8 are refused and no migration is provided. Store Player rows keyed by Google’s stable subject, matches with stable membership, target, score and latest game, matchmaking by target, join/cancellation/action receipts keyed by Player, removal evidence, and accepted-exchange receipts. Reopening the file preserves matches, chosen targets and retry outcomes. The current game keeps its moves for Players to look back through (Move history, below), but there is no history of earlier games or matches and no event-sourced model.
 
 ## Phone API: HTTPS and JSON v1
 
 The base URL is configured for test installs. Calls use `application/json` for bodies and `Cache-Control: no-store` for responses. Requests and responses never put secrets or names in URLs, and names never reach logs or error messages. Authenticated routes use `Authorization: Bearer <Player token>`. There is one credential type: the Player token returned by `POST /v1/sessions`; installation, seat, join and invite credentials and their routes are removed.
 
-The authoritative wire shapes and fixtures are `server/contract/openapi.json` (contract version 7.0.0) and `server/contract/fixtures/`.
+The authoritative wire shapes and fixtures are `server/contract/openapi.json` (contract version 8.0.0) and `server/contract/fixtures/`.
 
 | Request | Body or input | Success |
 |---|---|---|
@@ -37,6 +37,7 @@ Every route that returns a board uses the same seat-specific `game` shape. `game
 | `state` | `waiting`, `playing`, `awaitingDouble`, `awaitingAutomatic`, `betweenGames`, or `matchOver`. Removal is an error response, not a playable snapshot. |
 | `fen`, `inCheck` | FEN string and boolean for whether the side to move is in check. A waiting match already carries the standard opening position and `false`, with no legal moves. |
 | `captures` | `{ "white": [], "black": [] }`, each array listing the piece kinds that seat has taken, in capture order: `pawn`, `knight`, `bishop`, `rook`, `queen`. |
+| `moveHistory` | The current game’s confirmed moves, oldest first, each in the form of `legalMoves`. The same for both seats; `[]` at the opening position (Move history, below). |
 | `stake`, `nextDoubler` | Current stake in whole points and `white`, `black` or `null` if neither has sole offer rights. At 64 there is no offer regardless of the stored right. |
 | `pendingDouble` | `{ "offerer": <colour>, "responder": <colour> }` or `null`. The current `stake` is the old stake until Take commits. |
 | `pendingDraw` | `{ "offerId": <uuid>, "offerer": <colour>, "responder": <colour> }` or `null`. The open draw offer, the same for both seats, before and after the offerer moves. `state` stays `playing` while it is open. |
@@ -161,6 +162,14 @@ There is no timer or background work. Each request takes the service's time once
 
 `createServer` takes the length of the Clock, for the test-only short-clock runner. `serve` has no option for it.
 
+## Move history (#300)
+
+The schema owns what a Player sees while looking back, in online-game#C77 through online-game#C84. The [contract](../server/contract/README.md#move-history) says what each snapshot carries and when the list is empty, kept and dropped. This section holds what the service keeps and why.
+
+The stored game keeps its confirmed moves beside its position, as the Players see them. The one step that commits a move adds it, in the same transaction as the position, captures and action receipt, so a retry never adds it twice and a restart loses nothing. The one step that starts a game fresh empties the list, so moves of earlier games aren’t kept. The exception is the accepted-exchange receipt (Players, sign-in and names, above), whose original reply holds the game as it was at that sign-in.
+
+The stored position stays the only source for the latest position, legal moves and endings: the service never replays the list. Looking back is on the phone only, so the service has no request for it.
+
 ## Chosen match targets (#202)
 
 The schema owns player-facing target choice, waiting, scoring and match outcomes in online-game#C2–C4, online-game#C12–C15, online-game#C32, online-game#C41–C43, online-game#C48 and online-game#C60–C62. `POST /v1/me/joins` requires `target` of 15, 7, 3 or 1 whole points on every request; a missing or unsupported target is `400 invalidRequest` without allocating a Seat, creating a match or changing an existing receipt. The join receipt binds the original target: an exact retry with the same target replays the original outcome across restart, while the same `joinId` with a changed target returns `409 joinIdReused` without changing the match or invalidating the original retry.
@@ -169,7 +178,7 @@ Matchmaking considers only unexpired waiting matches at the requested target, ol
 
 ## Run it on the Mac
 
-Node 24.15+ within major 24 and npm are required. Start with a fresh SQLite database file: the service initialises version 8 and refuses earlier versions; no migration or legacy credential path is supported. The service listens only on the supplied address and serves HTTPS only. Do not expose it to the Internet. Keep the database, CA, private key and Player tokens and ID tokens out of this repository, issue comments, logs and chat.
+Node 24.15+ within major 24 and npm are required. Start with a fresh SQLite database file: the service initialises version 9 and refuses earlier versions; no migration or legacy credential path is supported. The service listens only on the supplied address and serves HTTPS only. Do not expose it to the Internet. Keep the database, CA, private key and Player tokens and ID tokens out of this repository, issue comments, logs and chat.
 
 ```sh
 cd server
@@ -177,7 +186,7 @@ npm ci
 umask 077
 mkdir -p "$HOME/cute-playtest"
 PRIVATE="$HOME/cute-playtest"
-MATCH_DB="$PRIVATE/match-v8.sqlite"
+MATCH_DB="$PRIVATE/match-v9.sqlite"
 # Set to this Mac's Wi-Fi IPv4 address, reachable by both test phones.
 WIFI_IP=192.168.1.10
 # The Google web OAuth client ID: the ID token audience both apps request.
@@ -201,4 +210,4 @@ Players are created only by signing in with Google and choosing a name in the ap
 
 ## Tests and evidence
 
-Automated service tests drive the service through its HTTPS contract with isolated SQLite files and controlled Google signing keys and ID-token inputs; CI never calls a live Google login. They cover first and exact-retry sign-in, invalid tokens, newest-sign-in replacement, idempotent sign-out, name rules and collisions, waiting/active/completed match lookup, absence versus removal, concurrent sign-ins and joins, chosen-target matchmaking with independent waits and the 15/7/15/7 scenario, invalid and changed-target joins, matching/cancellation atomicity, game and match receipts, resignation from each seat on each turn and from an older view, one-point and target-three draws, declines and resignations, awards past the target, confirmed target across reopen, new phone, colour swap and restart, simultaneous readiness, colour swaps, private-answer concession, loss of scoring/readiness/concession replies, draw offers with play going on (acceptance before and after the offerer’s move and from the older view, declines by answer, move and double, refused doubles and second offers, automatic doubles, checkmate, resignation and concession with an offer open, late answers, a move racing a decline, lost replies, exact retries, restarts and isolation), Clocks under a controlled time (starting, switching, stopping and running on, every action from each Seat just before and at zero, losses on time at a raised stake and at the end of a match, retries, simultaneous requests, restarts and isolation), and restarts against the same database. The checked-in fixtures in `server/contract/fixtures/` are shared by both apps. Run the suite with `npm ci && npm test` in `server/`. Device and playtest evidence remains the platform tickets' responsibility; automated tests do not establish spoken VoiceOver/TalkBack output or two-phone TLS/playtest setup.
+Automated service tests drive the service through its HTTPS contract with isolated SQLite files and controlled Google signing keys and ID-token inputs; CI never calls a live Google login. They cover first and exact-retry sign-in, invalid tokens, newest-sign-in replacement, idempotent sign-out, name rules and collisions, waiting/active/completed match lookup, absence versus removal, concurrent sign-ins and joins, chosen-target matchmaking with independent waits and the 15/7/15/7 scenario, invalid and changed-target joins, matching/cancellation atomicity, game and match receipts, resignation from each seat on each turn and from an older view, one-point and target-three draws, declines and resignations, awards past the target, confirmed target across reopen, new phone, colour swap and restart, simultaneous readiness, colour swaps, private-answer concession, loss of scoring/readiness/concession replies, draw offers with play going on (acceptance before and after the offerer’s move and from the older view, declines by answer, move and double, refused doubles and second offers, automatic doubles, checkmate, resignation and concession with an offer open, late answers, a move racing a decline, lost replies, exact retries, restarts and isolation), Clocks under a controlled time (starting, switching, stopping and running on, every action from each Seat just before and at zero, losses on time at a raised stake and at the end of a match, retries, simultaneous requests, restarts and isolation), the move history (the same list for both Players after each kind of move, replayed to the snapshot’s position; what adds nothing to it; every game ending, match over and the next game; lost replies, exact retries, simultaneous requests, restarts, another phone and isolation), and restarts against the same database. The checked-in fixtures in `server/contract/fixtures/` are shared by both apps. Run the suite with `npm ci && npm test` in `server/`. Device and playtest evidence remains the platform tickets' responsibility; automated tests do not establish spoken VoiceOver/TalkBack output or two-phone TLS/playtest setup.

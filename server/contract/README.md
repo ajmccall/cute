@@ -1,6 +1,6 @@
-# Online match wire contract (7.0.0)
+# Online match wire contract (8.0.0)
 
-[`openapi.json`](openapi.json) defines HTTPS JSON `/v1` routes for both phone clients. Use the Player bearer token from `POST /v1/sessions`. The [technical spec](../../docs/online-game-service.md) describes the state transitions and errors; the [online game schema](../../docs/schema/online-game.md) owns player-facing behaviour and copy. Version 7.0.0 gives each Player a 10-minute Clock in every game (see [Clocks](#clocks)): it adds `clocks` to every snapshot and `outOfTime` to the game result reasons. It requires coordinated service and app updates and uses stored-data version 8; existing online games need not be preserved and running playtest data remains the operator’s to reset.
+[`openapi.json`](openapi.json) defines HTTPS JSON `/v1` routes for both phone clients. Use the Player bearer token from `POST /v1/sessions`. The [technical spec](../../docs/online-game-service.md) describes the state transitions and errors; the [online game schema](../../docs/schema/online-game.md) owns player-facing behaviour and copy. Version 8.0.0 adds `moveHistory`, the current game’s confirmed moves, to every snapshot (see [Move history](#move-history)). It requires coordinated service and app updates and uses stored-data version 9; existing online games need not be preserved and running playtest data remains the operator’s to reset.
 
 ## Snapshot and actions
 
@@ -10,6 +10,33 @@
 - Send `gameId: game.id` alongside `actionId`, `expectedRevision` and `kind` on **every** action. `nextGame`, `leaveMatch` and `offerDraw` take no extra fields; `acceptDraw` and `declineDraw` carry `offerId`. Either Player can submit `nextGame` from that game’s same final revision; the first readiness alone does not invalidate the other’s. `leaveMatch` concedes the match, not the game, without adding points. An unresolved automatic answer never becomes public through concession. `answerAutomatic` still binds to its live decision rather than requiring the other seat’s revision.
 - `resign` is accepted from either Player, on either Player’s turn, whenever `state` is `playing`, with or without an open draw offer. It belongs to its `gameId`, not to a revision: `expectedRevision` is still required, but it is not compared. A move, a draw offer or a draw answer that commits first does not make it out of date. In any other state of that game it changes nothing and gets `422 actionNotAllowed`: in `awaitingDouble` or `awaitingAutomatic` the double is still there to answer, and in `betweenGames` or `matchOver` the result that committed first stands, such as a checkmate or an agreed draw. Once the next game has started it gets `409 staleRevision`, like any action for a previous game.
 - After a transport failure or `5xx`, retry the identical request. An accepted action returns its original `acceptedRevision` and the latest seat-specific snapshot of the receipt’s match, possibly a new game after a colour swap. Top-level `seat` agrees with `game.seat`. Join and matched-cancellation retries also return that original match’s latest snapshot, not a different match the Player later joined. An unaccepted action for a previous game gets `409 staleRevision`; an already accepted ID with changed content gets `409 actionIdReused`.
+
+## Move history
+
+Every snapshot has `moveHistory`, the current game’s confirmed moves, oldest first. Both Players get the same list. After 1 e4 d5 2 exd5:
+
+```json
+"moveHistory": [{ "from": "e2", "to": "e4" }, { "from": "d7", "to": "d5" }, { "from": "e4", "to": "d5" }]
+```
+
+- **Each move has the form of a move in `legalMoves`:** `from`, `to`, and `promotion` with the piece chosen, only when a pawn promotes. White made the first and the Seats alternate. Castling is the king’s move alone, such as `e1` to `g1`, and en passant is the capturing pawn’s move; the rook’s move and the captured pawn follow from the rules of chess.
+- **Earlier positions aren’t sent.** Play the list from the standard opening, up to the move you want.
+- **`fen` stays the only source for the latest position,** as `captures`, `legalMoves` and `result` are for theirs. Playing the whole list always gives the position in `fen`, but never decide anything from a position you rebuilt. If a test compares the two as text, note that `fen` names an en passant square only when a capture there is legal.
+- **Within one `game.id` the list only grows,** so a position counted from the start of the game stays the same one when a move arrives.
+
+| When | `moveHistory` |
+|---|---|
+| `waiting`, and the opening position | `[]` |
+| A `move` is accepted, including one that triggers an automatic decision or ends the game | One more move, committed with its position |
+| Any other action is accepted, except the second `nextGame`; a Clock runs out; or an action is refused | Unchanged |
+| `betweenGames` and `matchOver`, however the game or match ended | Kept, also while one Player is ready |
+| The second `nextGame` starts the next game | `[]`. Moves of earlier games are neither kept nor sent |
+
+**Retries never add a move twice.** An exact retry of an accepted `move` returns the latest snapshot, as every retry does: the move is in its list once, followed by any moves since. If the next game has started, the list is that game’s.
+
+**An exact sign-in retry** is the one exception: it returns the original reply, with `moveHistory` as it was then, which can be an earlier game’s. Look the game up before showing it.
+
+**Looking back is on the phone only.** There is no request for it, and the service and the opponent never hear about it.
 
 ## Draw offers
 
@@ -95,6 +122,19 @@ The nonce is the sign-in idempotency key. An exact retry of an accepted exchange
 The fixtures are request/reply examples with no real credentials. `request.seat` is a test-only bearer selector (such as `ada`, `grace`, `white`, `black`, `seven` or `other`), not a wire field. `white` and `black` name the Players by their **first-game** seats; their later snapshot seats can differ. Session fixtures have test-only `google` claims and an ID-token placeholder. The test harness substitutes live game, decision and offer IDs in requests, and normalises live tokens, game IDs, match IDs, decision IDs and offer IDs in replies. A `204` sign-out has no body.
 
 The progression sequence is `automatic-resolution`, `lookup-between-games`, `next-game-ready`, `next-game-started`, `previous-game-action`, `next-game-retry`, `leave-match`, and `lookup-match-over`. The target matchmaking sequence is `join-seven-waiting`, `join-changed-target`, `join-unsupported-target`, `join-missing-target`, `join-seven-retry`, and `join-seven-matched`; the one-point completion sequence is `join-one-waiting`, `join-one-matched`, and `resign-one-point-match-over`. The resignation sequences, each in a match of its own, are `resign-on-opponents-turn` then `resign-too-late`, and `move-accepted` then `resign-sent-before-move`. `npm test` in `server/` exercises these and the other fixtures through the real service with isolated SQLite files and controlled Google verification inputs.
+
+In every fixture with a game, `moveHistory` leads from the standard opening to that fixture’s `fen`. These show each kind of move and when the list is empty, kept and dropped. The castling, en passant and promotion fixtures continue the match of the row above them, and moves without a fixture are made one second apart.
+
+| What it shows | Fixtures, in order |
+|---|---|
+| Empty while waiting and at the opening position | `join-waiting`, `lookup-playing` |
+| The middle of a game, after a capture (new match) | `move-history-middle`, after eight moves |
+| Castling | `move-history-castling` |
+| En passant | `move-history-en-passant`, after one more move |
+| A promotion that captures | `move-history-promotion`, after three more moves |
+| An exact retry of `move-accepted` | `lost-reply-retry` |
+| A finished game, then the next game | `lookup-between-games`, `next-game-ready`, `next-game-started` |
+| Match over | `clock-leave-after-loss` |
 
 The Clock fixtures are these. Time stands still between requests except where a wait is given. Each row continues the match of the row above unless it says it starts a new one.
 
