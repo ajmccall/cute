@@ -417,8 +417,8 @@ private fun TargetChoicePreview() {
 
 /**
  * The Player's game, as Resume shows it: your colour and the game's headline as the board words
- * it from your Seat, naming you as You and the opponent by colour (online-game#C32), between
- * rules.
+ * it from your Seat, naming you as You and the opponent by colour (online-game#C32), or, on your
+ * turn while your Clock runs, that it runs (online-game#C67), between rules.
  */
 @Composable
 private fun ResumeBlock(game: SignedInGame.Active) {
@@ -439,7 +439,13 @@ private fun ResumeBlock(game: SignedInGame.Active) {
                 Column(Modifier.weight(1f)) {
                     val board = OnlineGameState(snapshot, game.seat, Connection.Current)
                     OnlineBoardView.of(board)?.let { view ->
-                        SeatLine(onlineHeadlineText(view.above.headline).shown)
+                        SeatLine(
+                            if (view.yourClock == ClockLook.Filled) {
+                                stringResource(R.string.online_resume_clock)
+                            } else {
+                                onlineHeadlineText(view.above.headline).shown
+                            }
+                        )
                     }
                 }
             }

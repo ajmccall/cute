@@ -43,6 +43,13 @@
         "yourAnswer": null
       },
       "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 596000,
+          "black": 596000
+        },
+        "running": null
+      },
       "names": {
         "white": "Ada",
         "black": "Grace"

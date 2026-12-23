@@ -997,6 +997,7 @@ private func snapshot(id: String = "game-example", state: String = "playing", re
         "pendingDraw": NSNull(), "offerDrawAvailable": false, "drawDeclined": false,
         "result": NSNull(), "legalMoves": [[String: String]](),
         "pendingAutomatic": NSNull(), "automaticOutcome": NSNull(),
+        "clocks": ["remainingMs": ["white": 600_000, "black": 600_000], "running": NSNull()],
         "match": ["id": id, "target": target, "scoreHalfPoints": ["white": 0, "black": 0],
                   "ready": NSNull(), "result": NSNull()],
         "names": ["white": names.0.map { $0 as Any } ?? NSNull(), "black": names.1.map { $0 as Any } ?? NSNull()],

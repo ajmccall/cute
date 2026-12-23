@@ -5,6 +5,8 @@ import java.io.IOException
 import java.net.URL
 import javax.inject.Inject
 import javax.net.ssl.HttpsURLConnection
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.data.MatchScore
 import org.json.JSONException
@@ -13,7 +15,8 @@ import org.json.JSONObject
 /** Synchronous wire client. Call on an IO dispatcher, never the main thread. */
 class OnlineServiceClient(
     baseUrl: String,
-    private val transport: ServiceTransport = HttpsServiceTransport()
+    private val transport: ServiceTransport = HttpsServiceTransport(),
+    private val time: TimeSource = PhoneTime
 ) {
     private val base = baseUrl.trimEnd('/')
 
@@ -147,6 +150,7 @@ class OnlineServiceClient(
     }
 
     private fun decode(response: HttpResponse, allowAbsentGame: Boolean = false): ServiceReply {
+        val arrived = time.markNow()
         if (response.status >= 500) return ServiceReply.Uncertain
         val json = JSONObject(response.body)
         if (response.status != 200) {
@@ -202,6 +206,7 @@ class OnlineServiceClient(
                         if (it.isNull("yourAnswer")) null else it.getString("yourAnswer")
                     )
                 },
+                clocks = clocks(game.getJSONObject("clocks"), arrived),
                 match = match(game.getJSONObject("match")),
                 automaticOutcome = game.optJSONObject("automaticOutcome")?.let {
                     val choices = it.getJSONObject("choices")
@@ -227,6 +232,16 @@ class OnlineServiceClient(
             json.getString("promotion")
         }
     )
+
+    private fun clocks(json: JSONObject, arrived: TimeMark): WireClocks {
+        val left = json.getJSONObject("remainingMs")
+        return WireClocks(
+            left.getLong("white"),
+            left.getLong("black"),
+            if (json.isNull("running")) null else json.getString("running"),
+            arrived
+        )
+    }
 
     private fun match(json: JSONObject): OnlineMatch {
         val score = json.getJSONObject("scoreHalfPoints")

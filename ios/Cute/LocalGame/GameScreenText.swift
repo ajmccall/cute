@@ -76,6 +76,9 @@ extension BoardText {
             let loser = side(winner.opponent)
             return String(localized: "Automatic double: \(winnerSide) continued, \(loser) stopped.")
         case .draw(.automaticDouble): return String(localized: "Automatic double: you both stopped.")
+        case let .win(winner, .outOfTime):
+            let loser = side(winner.opponent)
+            return String(localized: "\(loser) ran out of time.")
         }
     }
 

@@ -47,14 +47,16 @@ internal class GameCube(
 /**
  * The band above on a game screen: its [text], the [prompt] it announces when a decision comes
  * to the player at the bottom, [promptOf] what that prompt is about, or null when it leaves focus
- * where it is, its [templates], the tallest things it ever holds, and a [footer] under it, such
- * as Pass-and-play's ledger, in rows at the largest text sizes.
+ * where it is, its [templates], the tallest things it ever holds, whether it is [quiet], because
+ * the screen announces what is new in it itself, and a [footer] under it, such as Pass-and-play's
+ * ledger, in rows at the largest text sizes.
  */
 internal class GameBandAbove(
     val text: BandAboveText,
     val prompt: String?,
     val promptOf: Any?,
     val templates: List<BandAboveText>,
+    val quiet: Boolean = false,
     val footer: @Composable (rows: Boolean) -> Unit = {}
 )
 
@@ -150,7 +152,7 @@ internal fun GameScreenLayout(
             promotion()
         }
     }
-    val heading = Modifier.bandHeading(above.text, above.prompt, above.promptOf)
+    val heading = Modifier.bandHeading(above.text, above.prompt, above.promptOf, above.quiet)
     val aboveTemplates = above.templates.map { text ->
         @Composable { BandAboveContent(text, footer = { above.footer(false) }) }
     }

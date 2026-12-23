@@ -228,15 +228,15 @@ struct BoardRobot {
         expectEventually(expected, "legal destinations", file: file, line: line) { legalDestinations }
     }
 
-    func expectLabel(of element: XCUIElement, _ expected: String, _ name: String,
+    func expectLabel(of element: XCUIElement, _ expected: String, _ name: String, within timeout: TimeInterval = settleTimeout,
                      file: StaticString = #filePath, line: UInt = #line) {
-        expectEventually(expected, name, file: file, line: line) { element.exists ? element.label : Self.missing }
+        expectEventually(expected, name, within: timeout, file: file, line: line) { element.exists ? element.label : Self.missing }
     }
 
     /// Reads until the value is the expected one or the timeout passes, then fails with both values if it isn't.
-    private func expectEventually<Value: Equatable>(_ expected: Value, _ name: String, file: StaticString, line: UInt,
-                                                    read: () -> Value) {
-        let deadline = Date(timeIntervalSinceNow: Self.settleTimeout)
+    private func expectEventually<Value: Equatable>(_ expected: Value, _ name: String, within timeout: TimeInterval = settleTimeout,
+                                                    file: StaticString, line: UInt, read: () -> Value) {
+        let deadline = Date(timeIntervalSinceNow: timeout)
         var actual = read()
         while actual != expected, Date() < deadline {
             Thread.sleep(forTimeInterval: 0.1)

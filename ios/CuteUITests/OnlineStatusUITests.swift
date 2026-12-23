@@ -55,7 +55,8 @@ final class OnlineStatusUITests: XCTestCase {
 
         board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state.")
         board.expectLabel(of: board.connectionChip, "Offline", "the connection chip")
-        board.expectLabel(of: board.tag("white"), "Paused", "your tag")
+        board.expectLabel(of: board.tag("white"), "Not confirmed", "your tag")
+        XCTAssertFalse(board.tag("black").exists)
         board.expectSquare("e2", "e2, White pawn")
         // The move isn't resolved: it stays marked on its destination, and is never shown as played.
         board.expectValue(of: "e4", "Not confirmed")

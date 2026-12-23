@@ -189,6 +189,15 @@ extension View {
     }
 }
 
+extension View {
+    /// Announces this once whenever `key` changes, leaving focus where it is.
+    func announcing(_ text: String?, once key: some Equatable) -> some View {
+        onChange(of: key) {
+            if let text { announceFirst(text) }
+        }
+    }
+}
+
 /// Announces this so that other speech doesn't cut it off.
 private func announceFirst(_ text: String) {
     var announcement = AttributedString(text)

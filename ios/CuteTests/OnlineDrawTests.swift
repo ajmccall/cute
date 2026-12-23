@@ -45,7 +45,7 @@ import Testing
         #expect(!game.canAnswerDraw, "Only the opponent answers")
         #expect(game.canLeaveMatch)
         #expect(!game.isBoardLocked)
-        #expect(game.tag(on: .white) == "Your move")
+        #expect(game.clock(on: .white)?.look == .outlined)
 
         service.actionGame = try fixtureGame("draw-offer-moved")
         await game.tapSquare(Square("g1")!)
@@ -55,7 +55,7 @@ import Testing
         #expect(store.sent.map(\.kind) == ["move"], "The move is sent at once")
         #expect(game.position?.sideToMove == .black)
         #expect(game.pendingDraw?.offerer == .white, "The offer stays open on the new board")
-        #expect(game.tag(on: .black) == "To move")
+        #expect(game.clock(on: .black)?.look == .outlined)
     }
 
     @Test func beforeTheOffererMovesTheRecipientCanOnlyAnswer() async throws {
@@ -64,7 +64,7 @@ import Testing
         #expect(!game.canMove)
         #expect(game.actions == OnlineGame.GameActions(offerDraw: false, resign: true))
         #expect(!game.canOfferDouble)
-        #expect(game.tag(on: .white) == "To move")
+        #expect(game.clock(on: .white)?.look == .outlined)
     }
 
     @Test func onTheirTurnTheRecipientCanAnswerMoveDoubleOrResignButNotOffer() async throws {
@@ -76,7 +76,7 @@ import Testing
         #expect(game.actions == OnlineGame.GameActions(offerDraw: false, resign: true))
         #expect(game.canLeaveMatch)
         #expect(!game.isBoardLocked)
-        #expect(game.tag(on: .black) == "Your move")
+        #expect(game.clock(on: .black)?.look == .outlined)
     }
 
     @Test func theOffererCanDoubleAgainOnceTheOfferIsDeclined() async throws {
@@ -592,18 +592,20 @@ import Testing
 }
 
 /// A board showing a contract fixture's game, current with the service, with the actions it saves recorded.
-@MainActor func openFixture(_ name: String, _ overrides: [String: Any] = [:]) async throws
+@MainActor func openFixture(_ name: String, _ overrides: [String: Any] = [:],
+                            clock: some Clock<Duration> = ContinuousClock()) async throws
     -> (game: OnlineGame, service: ScreenTransport, store: DrawPendingStore) {
     let service = ScreenTransport(game: try fixtureGame(name, overrides))
     let store = DrawPendingStore()
-    return (try await reopen(service, store), service, store)
+    return (try await reopen(service, store, clock: clock), service, store)
 }
 
 /// The match's board as a fresh launch opens it, from what the service and this phone's store hold.
-@MainActor private func reopen(_ service: ScreenTransport, _ store: DrawPendingStore) async throws -> OnlineGame {
+@MainActor func reopen(_ service: ScreenTransport, _ store: DrawPendingStore,
+                       clock: some Clock<Duration> = ContinuousClock()) async throws -> OnlineGame {
     let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: service),
                           matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat",
-                          pendingStore: store)
+                          pendingStore: store, clock: clock)
     await game.refresh()
     return game
 }

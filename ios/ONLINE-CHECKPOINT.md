@@ -26,7 +26,7 @@ Team ID, client IDs, player tokens or private service files.
 ## Service and certificate
 
 Follow [`server/README.md`](../server/README.md) to create a private CA and an IP-matched server
-certificate, start a fresh version 7 database and the HTTPS service bound to the Mac's Wi-Fi address
+certificate, start a fresh version 8 database and the HTTPS service bound to the Mac's Wi-Fi address
 with `--google-client-id <web client ID>`. Start with an empty database: Players are created by
 signing in and choosing a name; there is no provisioning or invite step. Trust only the public CA
 on the device and keep normal system TLS validation; never disable ATS or hostname verification.
@@ -110,10 +110,10 @@ the same worktree, by the scenarios in `docs/scenarios.md`: `testRealServiceDraw
 `testRealServiceDrawOffersAfterATakeAndAfterBothContinue` (Online draw offer), `testRealServiceResignationOnEitherTurn`
 (Online resignation on either turn) and
 `testRealServiceDrawInterruptionAndConcession` (Online draw interruption and concession). Before each one start the
-service on a fresh version 7 database and seed two confirmed Players named Ada and Grace. In front of it put a disposable
+service on a fresh version 8 database and seed two confirmed Players named Ada and Grace. In front of it put a disposable
 TLS proxy that forwards every request, except that `POST /proxy` with `{"do": "lose" | "hold", "kind": <action kind>}`
 arms it for the app's next action of that kind: `lose` drops the reply once the service has committed the action and
-restarts the service on the same database, and `hold` keeps the action on its way for five seconds. Trust only that
+restarts the service on the same database, and `hold` keeps the action on its way for eight seconds. Trust only that
 disposable public CA on the session's simulator, and keep normal hostname and certificate verification.
 
 Supply `TEST_RUNNER_CUTE_DRAW_ENDPOINT` (proxy), `TEST_RUNNER_CUTE_DRAW_PEER_ENDPOINT` (service),
@@ -122,3 +122,29 @@ Supply `TEST_RUNNER_CUTE_DRAW_ENDPOINT` (proxy), `TEST_RUNNER_CUTE_DRAW_PEER_END
 inputs the scenarios skip. Spoken VoiceOver output for the offer, its answers, the draw messages, the paused and live
 actions, and results, and that a new offer leaves focus where it was, is checked by a person at acceptance or skipped
 explicitly there.
+
+### Online clock device checks
+
+`OnlineClockTests` checks each Clock's time and look, the countdown, 0:00, late actions and the Clock's own lines from
+the shared contract fixtures, on a time the tests control. `OnlineClockUITests` checks them on the board, with the largest
+text size, the announcements and that Pass-and-play has no Clock, and captures each clock screen in the position of its
+image in `docs/design/system/assets/Screens/`, under the image's name. For the comparison run it on a phone at least 884
+points tall.
+
+The opt-in `OnlineClockServiceUITests` drives the real iOS app in both roles through the Online clocks scenario in
+`docs/scenarios.md`. Before each one start the service on a fresh version 8 database with the Clock length below, using
+the short-clock runner in `server/README.md`, and seed two confirmed Players named Ada and Grace:
+
+| Test | Clock, in seconds |
+| --- | --- |
+| `testRealServiceClocksStartSwitchAndStopInBothRoles` | 600 |
+| `testRealServiceALossOnTimeOnTheBoardInTheBackgroundAndOffline` | 30 |
+| `testRealServiceWhatArrivesAfterZeroIsNotApplied` | 20 |
+| `testRealServiceOneMinuteLeftIsAnnouncedOnceForYourOwnClockOnly` | 75 |
+
+Put the disposable TLS proxy of the draw checks in front of it. It also takes `{"do": "offline"}`, which drops every
+request until `{"do": "online"}`. Supply `TEST_RUNNER_CUTE_CLOCK_ENDPOINT` (proxy), `TEST_RUNNER_CUTE_CLOCK_PEER_ENDPOINT`
+(service), `TEST_RUNNER_CUTE_CLOCK_ADA` and `TEST_RUNNER_CUTE_CLOCK_GRACE` (disposable Player tokens) to `xcodebuild`. The
+rules above for trust, tokens and evidence apply. Without those inputs the scenarios skip. How VoiceOver reads a focused
+Clock, that it says nothing as the Clock ticks, and “1 minute left on your clock.” are checked by a person at acceptance
+or skipped explicitly there.

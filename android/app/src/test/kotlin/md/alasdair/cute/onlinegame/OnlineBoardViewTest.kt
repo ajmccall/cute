@@ -1,5 +1,9 @@
 package md.alasdair.cute.onlinegame
 
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
@@ -23,6 +27,8 @@ import org.junit.Test
  * this phone's Seat and the connection (online-game, Screens and surfaces and Interface text).
  */
 class OnlineBoardViewTest {
+    private val time = TestTimeSource()
+
     @Test
     fun `at the start each phone shows the cube at 1, free, on its own strip, live on its turn`() {
         val start = snapshot()
@@ -148,38 +154,184 @@ class OnlineBoardViewTest {
     }
 
     @Test
-    fun `the strip of the side to move carries Your move or To move`() {
-        val whiteToMove = viewOf(snapshot(), Side.White)
-        assertEquals(StripTag.YourMove, whiteToMove.yourTag)
-        assertNull(whiteToMove.opponentTag)
-
-        val blackToMove = viewOf(snapshot(), Side.Black)
-        assertNull(blackToMove.yourTag)
-        assertEquals(StripTag.ToMove, blackToMove.opponentTag)
-
-        val offeredView = viewOf(offered(), Side.Black)
-        assertNull(offeredView.yourTag)
-        assertNull(offeredView.opponentTag)
+    fun `the Clock of the side to move is outlined until both Players have moved`() {
+        for ((position, onMove) in listOf(
+            Position.Opening to Side.White,
+            AFTER_E4 to Side.Black
+        )) {
+            assertClockMarked(snapshot(position = position), onMove, ClockLook.Outlined)
+        }
     }
 
-    /**
-     * A cached board is not presented as current (online-game, Checking or retry status): no
-     * strip says whose move it is until the game is current again, only your strip's status.
-     */
     @Test
-    fun `a board that isn't current carries no turn tag`() {
+    fun `the Clock of the side to move is filled while it runs, whoever has to answer a draw`() {
+        val blackToMove = snapshot(position = AFTER_E4).running(Side.Black)
+
+        assertClockMarked(blackToMove, Side.Black, ClockLook.Filled)
+        assertClockMarked(
+            whiteOfferedDraw(AFTER_E4).running(Side.Black),
+            Side.Black,
+            ClockLook.Filled
+        )
+        assertClockMarked(whiteOfferedDraw().running(Side.White), Side.White, ClockLook.Filled)
+    }
+
+    @Test
+    fun `the Clock of the side to move is outlined while a double or an automatic double waits`() {
+        assertClockMarked(offered(), Side.White, ClockLook.Outlined)
+        assertClockMarked(
+            snapshot(
+                state = Snapshot.State.AwaitingAutomatic,
+                position = AFTER_E4,
+                pendingAutomatic = PendingAutomatic("decision", 1, 2, null)
+            ),
+            Side.Black,
+            ClockLook.Outlined
+        )
+    }
+
+    @Test
+    fun `a running Clock at zero is outlined until the service decides`() {
+        val whiteToMove = snapshot().running(Side.White, left = 8.seconds)
+
+        time += 8.seconds
+
+        assertClockMarked(whiteToMove, Side.White, ClockLook.Outlined)
+    }
+
+    @Test
+    fun `both Clocks are plain on a finished board`() {
+        val lost = GameResult(Side.Black, EndReason.OutOfTime)
+        for (game in listOf(finished(lost), matchOver(lost))) {
+            for (seat in Side.entries) {
+                assertEquals(ClockLook.Plain, viewOf(game, seat).yourClock)
+                assertEquals(ClockLook.Plain, viewOf(game, seat).opponentClock)
+            }
+        }
+    }
+
+    @Test
+    fun `a running Clock stays filled while the board isn't current`() {
+        for (connection in listOf(
+            Connection.Checking,
+            Connection.Disconnected,
+            Connection.ActionPending
+        )) {
+            assertClockMarked(
+                snapshot().running(Side.White),
+                Side.White,
+                ClockLook.Filled,
+                connection
+            )
+        }
+    }
+
+    @Test
+    fun `Black is told that Clocks start after their first move, and White never is`() {
+        assertEquals(
+            OnlineAbove(
+                headline = OnlineHeadline.YourMove,
+                lines = listOf(OnlineLine.ClocksStartAfterYourMove)
+            ),
+            aboveOf(snapshot(position = AFTER_E4), Side.Black)
+        )
+        assertEquals(emptyList<OnlineLine>(), lines(snapshot(position = AFTER_E4), Side.White))
         for (seat in Side.entries) {
-            val checking = viewOf(snapshot(), seat, Connection.Checking)
-            assertNull(checking.yourTag)
-            assertNull(checking.opponentTag)
+            assertEquals(emptyList<OnlineLine>(), lines(snapshot(), seat))
+            // Both have moved: White's second move, then Black's.
+            for (position in listOf(AFTER_E4_E5, AFTER_NF3)) {
+                assertEquals(emptyList<OnlineLine>(), lines(snapshot(position = position), seat))
+            }
+        }
+    }
 
-            val offline = viewOf(snapshot(), seat, Connection.Disconnected)
-            assertEquals(StripTag.Paused, offline.yourTag)
-            assertNull(offline.opponentTag)
+    @Test
+    fun `any other caption replaces the one about the first move`() {
+        val first = snapshot(position = AFTER_E4, stake = 2, nextDoubler = Side.Black)
+        val took = state(first, Side.Black).copy(took = Took(Side.Black, 2))
+        assertEquals(
+            listOf(OnlineLine.YouTook(2)),
+            checkNotNull(OnlineBoardView.of(took)).above.lines
+        )
+        assertEquals(
+            listOf(
+                OnlineLine.DrawCaption(listOf(OnlineLine.Turn(OnlineHeadline.YourMove))),
+                DrawHint.OrPlayOn
+            ),
+            lines(whiteOfferedDraw(AFTER_E4), Side.Black)
+        )
+    }
 
-            val unconfirmed = viewOf(snapshot(), seat, Connection.ActionPending)
-            assertEquals(StripTag.NotConfirmed, unconfirmed.yourTag)
-            assertNull(unconfirmed.opponentTag)
+    @Test
+    fun `offline says your Clock still runs, and at zero that the result comes later`() {
+        val yours = snapshot().running(Side.White, left = 8.seconds)
+        val offline = { game: Snapshot, seat: Side ->
+            viewOf(game, seat, Connection.Disconnected).above
+        }
+        val nothingMore = OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected)
+
+        assertEquals(
+            nothingMore.copy(lines = listOf(OnlineLine.YourClockRuns)),
+            offline(yours, Side.White)
+        )
+        assertEquals(nothingMore, offline(yours, Side.Black))
+        assertEquals(nothingMore, offline(snapshot(), Side.White))
+        assertEquals(nothingMore, offline(offered(), Side.White))
+
+        time += 8.seconds
+
+        for (seat in Side.entries) {
+            assertEquals(
+                nothingMore.copy(lines = listOf(OnlineLine.ResultOnReconnecting)),
+                offline(yours, seat)
+            )
+        }
+    }
+
+    /** The phone waits for the service, which alone decides (online-game#C69). */
+    @Test
+    fun `at zero the board, the cube, the game actions and draw answers pause`() {
+        val offeredToBlack = whiteOfferedDraw(AFTER_E4).running(Side.Black, left = 1.seconds)
+            .copy(offerDrawAvailable = true)
+        val whitesTurn = snapshot().running(Side.White, left = 1.seconds)
+        val before = viewOf(offeredToBlack, Side.Black)
+        assertTrue(before.canMove && before.resignLive && before.answersLive)
+
+        time += 1.seconds
+
+        for ((game, seat) in listOf(
+            offeredToBlack to Side.Black,
+            offeredToBlack to Side.White,
+            whitesTurn to Side.White,
+            whitesTurn to Side.Black
+        )) {
+            val view = viewOf(game, seat)
+            assertFalse(view.canMove)
+            assertFalse(view.resignLive)
+            assertFalse(view.offerDrawLive)
+            assertEquals(CubeState.Held, view.cube.state)
+            assertFalse(view.locked)
+        }
+        val answers = viewOf(offeredToBlack, Side.Black)
+        assertEquals(OnlineAnswers.Draw(1), answers.answers)
+        assertFalse(answers.answersLive)
+        // It shows no result, and Retry still works.
+        assertEquals(OnlineHeadline.YourMove, viewOf(whitesTurn, Side.White).above.headline)
+        assertTrue(viewOf(whitesTurn, Side.White, Connection.Disconnected).answersLive)
+    }
+
+    /** Not confirmed is the only tag: a Clock says whose move it is (online-game, tags). */
+    @Test
+    fun `your strip says Not confirmed only while your action is unconfirmed`() {
+        for (seat in Side.entries) {
+            assertTrue(viewOf(snapshot(), seat, Connection.ActionPending).notConfirmed)
+            for (connection in listOf(
+                Connection.Current,
+                Connection.Checking,
+                Connection.Disconnected
+            )) {
+                assertFalse(viewOf(snapshot(), seat, connection).notConfirmed)
+            }
         }
     }
 
@@ -540,12 +692,10 @@ class OnlineBoardViewTest {
             assertFalse(mover.offerDrawLive)
             assertEquals(seat == Side.White, mover.drawOfferOpen)
             assertFalse(mover.locked)
-            assertEquals(StripTag.YourMove, mover.yourTag)
             val waiting = viewOf(offered, seat.opponent)
             assertFalse(waiting.canMove)
             assertEquals(seat == Side.Black, waiting.drawOfferOpen)
             assertFalse(waiting.locked)
-            assertEquals(StripTag.ToMove, waiting.opponentTag)
         }
         assertEquals(CubeState.Held, viewOf(onMove.getValue(Side.White), Side.White).cube.state)
         assertEquals(CubeState.Live, viewOf(onMove.getValue(Side.Black), Side.Black).cube.state)
@@ -852,7 +1002,7 @@ class OnlineBoardViewTest {
         )
 
         assertEquals(OnlineAbove(headline = OnlineHeadline.CheckingAction), view.above)
-        assertEquals(StripTag.NotConfirmed, view.yourTag)
+        assertTrue(view.notConfirmed)
         // The destination only, as the design draws it (2.4); the piece stays on its square.
         assertEquals(setOf(Square.of("e4")), view.unconfirmed)
         assertFalse(view.canMove)
@@ -860,15 +1010,37 @@ class OnlineBoardViewTest {
         assertNull(view.answers)
     }
 
+    /** Disconnected with an action already sent, only the strip and the square say more (C38). */
     @Test
-    fun `while disconnected the last confirmed position is labelled, Paused, with Retry`() {
+    fun `while disconnected an unconfirmed action keeps Not confirmed and its square's mark`() {
+        val offline = state(snapshot(), Side.White, Connection.Disconnected)
+        val waiting = checkNotNull(
+            OnlineBoardView.of(
+                offline.copy(
+                    actionUnconfirmed = true,
+                    unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
+                )
+            )
+        )
+
+        assertTrue(waiting.notConfirmed)
+        assertEquals(setOf(Square.of("e4")), waiting.unconfirmed)
+        val nothingSent = checkNotNull(OnlineBoardView.of(offline))
+        assertFalse(nothingSent.notConfirmed)
+        assertEquals(nothingSent.above, waiting.above)
+        assertEquals(OnlineAnswers.Retry, waiting.answers)
+        assertFalse(waiting.canMove)
+        assertFalse(waiting.resignLive)
+    }
+
+    @Test
+    fun `while disconnected the last confirmed position is labelled, with Retry`() {
         val view = viewOf(snapshot(), Side.White, Connection.Disconnected)
 
         assertEquals(
             OnlineAbove(OnlineEyebrow.LastConfirmed, OnlineHeadline.Disconnected),
             view.above
         )
-        assertEquals(StripTag.Paused, view.yourTag)
         assertEquals(OnlineAnswers.Retry, view.answers)
         assertEquals(CubeState.Held, view.cube.state)
         assertFalse(view.canMove)
@@ -884,7 +1056,7 @@ class OnlineBoardViewTest {
 
         val yours = rejected(snapshot(), Side.White, Connection.Current)
         assertEquals(OnlineAbove(headline = OnlineHeadline.Rejected), yours.above)
-        assertEquals(StripTag.YourMove, yours.yourTag)
+        assertFalse(yours.notConfirmed)
         assertTrue(yours.canMove)
         // The refresh after it checks first, as any check does (online-game, checking).
         for (game in listOf(snapshot(), offered())) {
@@ -964,6 +1136,8 @@ class OnlineBoardViewTest {
 
     private fun aboveOf(game: Snapshot, seat: Side) = viewOf(game, seat).above
 
+    private fun lines(game: Snapshot, seat: Side) = aboveOf(game, seat).lines
+
     private fun viewOf(
         game: Snapshot,
         seat: Side,
@@ -972,7 +1146,12 @@ class OnlineBoardViewTest {
     ): OnlineBoardView = checkNotNull(OnlineBoardView.of(state(game, seat, connection), promotion))
 
     private fun state(game: Snapshot, seat: Side, connection: Connection = Connection.Current) =
-        OnlineGameState(game = game, seat = seat, connection = connection)
+        OnlineGameState(
+            game = game,
+            seat = seat,
+            connection = connection,
+            actionUnconfirmed = connection == Connection.ActionPending
+        )
 
     private fun offered(stake: Int = 1) = snapshot(
         state = Snapshot.State.AwaitingDouble,
@@ -1036,6 +1215,26 @@ class OnlineBoardViewTest {
         pendingAutomatic = pendingAutomatic,
         offerDrawAvailable = offerDrawAvailable
     )
+
+    /** This Game with [side]'s Clock running, [left] to go. */
+    private fun Snapshot.running(side: Side, left: Duration = 9.minutes) = copy(
+        clocks = Clocks(left, left, Clocks.Counting(side, time.markNow()))
+    )
+
+    /** On both phones, the Clock of [onMove] looks like [look] and the other is plain. */
+    private fun assertClockMarked(
+        game: Snapshot,
+        onMove: Side,
+        look: ClockLook,
+        connection: Connection = Connection.Current
+    ) {
+        val mover = viewOf(game, onMove, connection)
+        assertEquals(look, mover.yourClock)
+        assertEquals(ClockLook.Plain, mover.opponentClock)
+        val other = viewOf(game, onMove.opponent, connection)
+        assertEquals(look, other.opponentClock)
+        assertEquals(ClockLook.Plain, other.yourClock)
+    }
 
     private companion object {
         /** Between games with no names captured, before either Player's Next game. */

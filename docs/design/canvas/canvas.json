@@ -381,7 +381,7 @@
    "y": 1520,
    "w": 390,
    "h": 844,
-   "title": "2.4 · Move sending, unconfirmed",
+   "title": "2.4 · Move sending, unconfirmed: your clock runs until it’s confirmed",
    "page": "screens"
   },
   "S-NotSent.dc.html": {
@@ -493,7 +493,7 @@
    "y": 5180,
    "w": 390,
    "h": 844,
-   "title": "5.4 · Offline: last confirmed position",
+   "title": "5.4 · Offline: your clock is still running",
    "page": "screens"
   },
   "S-Gone.dc.html": {
@@ -908,7 +908,7 @@
    "x": 440,
    "y": 7920,
    "w": 360,
-   "h": 1469,
+   "h": 1533,
    "title": "7.2 · White doubles to 8: actions pause in place; headline and answers follow",
    "page": "screens"
   },
@@ -924,7 +924,7 @@
    "x": 1320,
    "y": 7920,
    "w": 360,
-   "h": 1952,
+   "h": 1985,
    "title": "7.4 · Automatic double",
    "page": "screens"
   },
@@ -1149,7 +1149,7 @@
    "x": 440,
    "y": 13360,
    "w": 360,
-   "h": 1294,
+   "h": 1338,
    "title": "10.2 · White doubles to 8",
    "page": "screens"
   },
@@ -1165,7 +1165,7 @@
    "x": 1320,
    "y": 13360,
    "w": 360,
-   "h": 1484,
+   "h": 1483,
    "title": "10.4 · Automatic double",
    "page": "screens"
   },
@@ -1368,6 +1368,54 @@
    "h": 1454,
    "title": "10.6 · White offered a draw and you’re in check",
    "page": "screens"
+  },
+  "S-FirstMove.dc.html": {
+   "x": 2820,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.7 · First moves: no clock runs until you’ve both moved",
+   "page": "screens"
+  },
+  "S-OfflineZero.dc.html": {
+   "x": 3290,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.8 · Offline at 0:00: the game decides when you reconnect",
+   "page": "screens"
+  },
+  "O-LateGame.dc.html": {
+   "x": 4230,
+   "y": 10460,
+   "w": 390,
+   "h": 844,
+   "title": "8.10 · Later in a game: scores, captures and clocks",
+   "page": "screens"
+  },
+  "S-ResultYouTime.dc.html": {
+   "x": 5170,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.12 · Result: you ran out of time",
+   "page": "screens"
+  },
+  "S-ResultTheyTime.dc.html": {
+   "x": 5640,
+   "y": 15460,
+   "w": 390,
+   "h": 844,
+   "title": "11.13 · Result: White ran out of time",
+   "page": "screens"
+  },
+  "SPEC-Clock.dc.html": {
+   "x": 4720,
+   "y": 16920,
+   "w": 1300,
+   "h": 690,
+   "title": "12.5 · The clock",
+   "page": "screens"
   }
  },
  "order": [
@@ -1541,7 +1589,13 @@
   "S-DrawPromote.dc.html",
   "X-DrawAnswer.dc.html",
   "H-Small-DrawAnswer.dc.html",
-  "AN-DrawAnswer.dc.html"
+  "AN-DrawAnswer.dc.html",
+  "S-FirstMove.dc.html",
+  "S-OfflineZero.dc.html",
+  "O-LateGame.dc.html",
+  "S-ResultYouTime.dc.html",
+  "S-ResultTheyTime.dc.html",
+  "SPEC-Clock.dc.html"
  ],
  "notes": {
   "s-rules": {
@@ -1697,7 +1751,7 @@
    "size": "s",
    "fill": "blue",
    "page": "screens",
-   "text": "Scoresheet screens, round 3\n\nOnline first: you play Black, your seat stays at the bottom, and the connection state shows top right. Row 6 shows only what changes in Pass-and-play.\n\nThe board never moves. Above it: what's happening. Below it, online, two fixed rows: the game actions right under your strip, and the answer row at the bottom, where everything that comes to you appears. No input delay anywhere.\n\nNew this round: online matches (8), other phone heights (9), Android at 200% (10), the states the app already has (11), specs and artwork (12), About (5.7). Row 7 is now exactly iOS AX5. Back is the platform's own button, tinted ink. Board summaries for screen readers describe the position, never moves. Wording everywhere is proposed copy."
+   "text": "Scoresheet screens, round 3\n\nOnline first: you play Black, your seat stays at the bottom, and the connection state shows top right. Row 6 shows only what changes in Pass-and-play.\n\nThe board never moves. Above it: what's happening. Below it, online, two fixed rows: the game actions right under your strip, and the answer row at the bottom, where everything that comes to you appears. No input delay anywhere.\n\nClocks online: filled means it’s that player’s turn and their time is running; outlined, their turn with the clocks stopped; plain, not their turn, or the game is over. See 12.5.\n\nNew this round: online matches (8), other phone heights (9), Android at 200% (10), the states the app already has (11), specs and artwork (12), About (5.7). Row 7 is now exactly iOS AX5. Back is the platform's own button, tinted ink. Board summaries for screen readers describe the position, never moves. Wording everywhere is proposed copy."
   },
   "s-open": {
    "x": -600,
@@ -1706,7 +1760,7 @@
    "size": "s",
    "fill": "green",
    "page": "screens",
-   "text": "Decided\n\n• Approved: everything in rounds 1 and 2 (see the handoff doc's Behaviour changes and decisions).\n• Round 3: approved, including the five proposals: one haptic list, other phone heights, the match score on the strips online, colours swapping each game, and leaving an online match between games as a forfeit (an expired seat counts the same).\n• Online draw offers (#227): screens approved 21 December. New or changed: 2.3, 3.3, 3.5–3.9, 3.11–3.15, 4.3, 7.7, 9.6, 10.6. You can offer only on your own turn, so Offer draw is paused whenever White is to move.\n• Not going ahead: the 500 ms delay, the Pass-and-play handover.\n• Parked: cube on the left, coins.\n\nTo confirm\n\n1. When a change to the Automatic doubles switch takes effect."
+   "text": "Decided\n\n• Approved: everything in rounds 1 and 2 (see the handoff doc's Behaviour changes and decisions).\n• Round 3: approved, including the five proposals: one haptic list, other phone heights, the match score on the strips online, colours swapping each game, and leaving an online match between games as a forfeit (an expired seat counts the same).\n• Online draw offers (#227): screens approved 21 December. New or changed: 2.3, 3.3, 3.5–3.9, 3.11–3.15, 4.3, 7.7, 9.6, 10.6. You can offer only on your own turn, so Offer draw is paused whenever White is to move.\n• Online clocks (#214): screens approved 21 December. Every online screen now shows both clocks in place of the YOUR MOVE and TO MOVE tags; offline no longer shows PAUSED. New: 2.7, 5.8, 8.10, 11.12, 11.13 and 12.5 (how the clock looks). Many screens moved on two moves, because no clock runs before both first moves.\n• Not going ahead: the 500 ms delay, the Pass-and-play handover.\n• Parked: cube on the left, coins.\n\nTo confirm\n\n1. When a change to the Automatic doubles switch takes effect."
   },
   "k-k1": {
    "x": 0,

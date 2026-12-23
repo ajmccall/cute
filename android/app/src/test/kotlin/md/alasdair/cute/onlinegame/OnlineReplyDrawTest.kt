@@ -100,6 +100,7 @@ class OnlineReplyDrawTest {
             whiteCaptures = emptyList(),
             blackCaptures = emptyList(),
             legalMoves = emptyList(),
+            clocks = STOPPED_CLOCKS,
             match = openingMatch("match-1")
         )
     }
