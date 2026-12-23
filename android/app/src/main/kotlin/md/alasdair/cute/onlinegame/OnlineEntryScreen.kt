@@ -63,7 +63,9 @@ fun OnlineEntryRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshOnReturn() }
+    // Not ON_RESUME: a screen that is opening resumes only once it has finished sliding in, and
+    // would check again what it has just checked.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.refreshOnReturn() }
     LaunchedEffect(state) {
         when (val shown = state) {
             is OnlineEntryState.Joined -> {

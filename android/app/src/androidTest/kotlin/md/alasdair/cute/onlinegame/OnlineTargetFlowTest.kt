@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.localgame.BoardHarness
@@ -282,6 +283,33 @@ class OnlineTargetFlowTest {
         rule.waitForIdle()
         rule.onNodeWithText("Sign in with Google").assertExists()
         rule.onNodeWithText("Resume online match").assertDoesNotExist()
+    }
+
+    /** The answer is there before the screen has finished sliding in, as on a quick connection. */
+    @Test
+    fun openingOnlinePlayChecksTheMatchOnce() {
+        val checks = AtomicInteger()
+        val transport = ServiceTransport { method, url, _, _ ->
+            if (method == "GET" && url.endsWith("/v1/me/game")) {
+                checks.incrementAndGet()
+                HttpResponse(200, "${fixtureResponse("lookup-waiting")}")
+            } else {
+                HttpResponse(500, "{}")
+            }
+        }
+        screen(onlinePlayerRepository(transport = transport))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithText("Online play").performClick()
+        rule.waitUntil(10_000) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.onAllNodes(hasText("Resume online match")).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        await("Resume online match")
+        assertEquals(1, checks.get())
     }
 
     private fun openWaitingMatch() {
