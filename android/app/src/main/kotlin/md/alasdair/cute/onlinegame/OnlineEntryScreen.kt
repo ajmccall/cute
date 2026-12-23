@@ -129,6 +129,7 @@ fun OnlineGameRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshOnReturn() }
     val matchId = (state as? OnlineEntryState.Ready)?.matchId
     if (matchId != null) {
         OnlineGameScreen(

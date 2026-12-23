@@ -46,6 +46,14 @@ class OnlineGameSeatViewModel @Inject constructor(private val repository: Online
 
     fun retry() = step { repository.retry() }
 
+    /**
+     * The screen returned to the foreground: look for the Player's Game again where Online play
+     * stands in for one (online-game#C7). A Game on show refreshes itself.
+     */
+    fun refreshOnReturn() {
+        if (state.value is OnlineEntryState.SignedIn) step { repository.load() }
+    }
+
     fun matchmake() = step {
         val target = state.value.targetToPlay ?: return@step
         repository.matchmake(target)
