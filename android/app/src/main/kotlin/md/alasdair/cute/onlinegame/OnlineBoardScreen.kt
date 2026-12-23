@@ -99,10 +99,10 @@ private enum class OnlineConfirmation { Resign, LeaveMatch }
  * The online board (design: GameScreen, online; online-game, Screens and surfaces) from this
  * phone's point of view: the shared game screen with your strip at the bottom, and the band
  * below with the actions row, Offer draw, Resign and More, over the answer row, where
- * everything that comes to you appears. The cube is the doubling control. A move is only an
- * intent: the board shows the confirmed position until the service confirms it. Resign and Leave
- * match ask first over the board; More opens as a sheet, with Leave match while the match
- * isn't over. The screen has its own tap safeguard (local-game#C32).
+ * everything that comes to you appears. The cube is the doubling control. A move sent shows on
+ * its new square, marked as not confirmed, until the service replies (online-game#C38). Resign
+ * and Leave match ask first over the board; More opens as a sheet, with Leave match while the
+ * match isn't over. The screen has its own tap safeguard (local-game#C32).
  */
 @Composable
 fun OnlineBoardScreen(
@@ -175,7 +175,9 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         onTake = { actions.onAnswerDouble(true) },
         onDecline = { actions.onAnswerDouble(false) }
     )
-    val moves = game.legalMoves.filter { it.from == selection }
+    val destinationsFrom = { from: Square ->
+        game.legalMoves.filter { it.from == from }.map { it.to }.toSet()
+    }
     val advantage = position.materialAdvantage()
     val opponent = seat.opponent
     val opponentShortName = game.names.of(opponent) ?: sideName(opponent)
@@ -251,13 +253,14 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         },
         board = {
             ChessBoard(
-                position = position,
+                position = view.position,
                 bottomSide = seat,
                 selection = selection,
-                destinations = moves.map { it.to }.toSet(),
+                destinations = selection?.let(destinationsFrom).orEmpty(),
                 enabled = view.canMove,
                 onSquareTapped = { square ->
-                    val chosen = moves.filter { it.to == square }
+                    // Read as it is now: a drag can lift a piece and let go within one frame.
+                    val chosen = game.legalMoves.filter { it.from == selection && it.to == square }
                     if (chosen.isNotEmpty()) {
                         selection = null
                         if (chosen.any { it.promotion != null }) {
@@ -274,8 +277,10 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 modifier = Modifier.fillMaxSize(),
                 check = view.check,
                 locked = view.locked,
-                summary = boardSummary(seat, above.summaryHeadline, position),
-                unconfirmed = view.unconfirmed
+                summary = boardSummary(seat, above.summaryHeadline, view.position),
+                unconfirmed = view.unconfirmed,
+                destinationsFrom = destinationsFrom,
+                onSelectionCleared = { selection = null }
             )
         },
         modifier = modifier.background(CuteTheme.colors.paper),

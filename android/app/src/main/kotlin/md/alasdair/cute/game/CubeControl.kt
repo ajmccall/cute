@@ -253,10 +253,10 @@ private fun isSecondTap(lastTapUp: Long?, downAt: Long): Boolean =
 internal val CUBE_DROP_MARGIN = 24.dp
 
 /** A drag starts once the finger has moved this far (design: Input timing). */
-private val DRAG_START = 6.dp
+internal val DRAG_START = 6.dp
 
 /** A cube let go elsewhere returns to its place over this time. */
-private const val RETURN_MILLIS = 200
+internal const val RETURN_MILLIS = 200
 
 @Preview
 @Composable

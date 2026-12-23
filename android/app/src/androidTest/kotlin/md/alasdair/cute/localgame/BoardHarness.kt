@@ -37,7 +37,12 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.runBlocking
 import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.data.FileGameRepository
@@ -61,6 +66,17 @@ class BoardHarness(private val rule: BoardRule) {
 
     /** Each haptic the board has given, in order. */
     val haptics = mutableListOf<HapticFeedbackType>()
+
+    @Volatile private var mayUseDisk = CountDownLatch(0)
+
+    /** Reads and saves run here, once [mayUseDisk] is counted down. */
+    private val disk = object : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) =
+            Dispatchers.IO.dispatch(context) {
+                mayUseDisk.await(TIMEOUT, TimeUnit.MILLISECONDS)
+                block.run()
+            }
+    }
 
     /** How many times the board has asked to go Home. */
     var homeTaps = 0
@@ -98,9 +114,7 @@ class BoardHarness(private val rule: BoardRule) {
                         key(launches) {
                             BoardRoute(
                                 viewModel = remember {
-                                    LocalGameViewModel(
-                                        FileGameRepository(gameFile, Dispatchers.IO)
-                                    )
+                                    LocalGameViewModel(FileGameRepository(gameFile, disk))
                                 },
                                 onHome = { homeTaps++ }
                             )
@@ -110,6 +124,13 @@ class BoardHarness(private val rule: BoardRule) {
             }
         }
     }
+
+    /** Holds back each save from now until [finishSaving]. */
+    fun holdSaves() {
+        mayUseDisk = CountDownLatch(1)
+    }
+
+    fun finishSaving() = mayUseDisk.countDown()
 
     /** Checks accessibility on every action, exempting only board-square touch-target size. */
     fun enableAccessibilityChecks() {
@@ -271,6 +292,45 @@ class BoardHarness(private val rule: BoardRule) {
             up()
         }
     }
+
+    /**
+     * Drags the piece on [from] to [point] in the root, moving in small steps as a finger does,
+     * and keeps the finger down there until [letGo].
+     */
+    fun holdPiece(from: String, point: Offset) {
+        val start = centreOf("square-$from")
+        square(from).performTouchInput {
+            down(center)
+            val step = (point - start) / DRAG_STEPS.toFloat()
+            repeat(DRAG_STEPS) { moveBy(step) }
+        }
+        rule.waitForIdle()
+    }
+
+    fun holdPiece(from: String, over: String) = holdPiece(from, centreOf("square-$over"))
+
+    /** Moves the finger that holds a piece to [point] in the root. */
+    fun moveHeldPiece(point: Offset) {
+        val board = rule.onNodeWithTag("board")
+        val origin = board.fetchSemanticsNode().positionInRoot
+        board.performTouchInput { moveTo(point - origin) }
+        rule.waitForIdle()
+    }
+
+    fun moveHeldPiece(over: String) = moveHeldPiece(centreOf("square-$over"))
+
+    /** Lifts the finger from where it holds a piece. */
+    fun letGo() {
+        rule.onNodeWithTag("board").performTouchInput { up() }
+    }
+
+    /** Drags the piece on [from] and lets go at [point] in the root. */
+    fun dragPiece(from: String, point: Offset) {
+        holdPiece(from, point)
+        letGo()
+    }
+
+    fun dragPiece(from: String, to: String) = dragPiece(from, centreOf("square-$to"))
 
     /** Performs the cube's screen-reader action [label], as TalkBack's actions menu does. */
     fun performCubeAction(label: String) {
