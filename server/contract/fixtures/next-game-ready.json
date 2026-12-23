@@ -25,6 +25,52 @@
         "white": [],
         "black": []
       },
+      "moveHistory": [
+        {
+          "from": "b1",
+          "to": "c3"
+        },
+        {
+          "from": "b8",
+          "to": "c6"
+        },
+        {
+          "from": "g1",
+          "to": "f3"
+        },
+        {
+          "from": "g8",
+          "to": "f6"
+        },
+        {
+          "from": "d2",
+          "to": "d3"
+        },
+        {
+          "from": "a7",
+          "to": "a6"
+        },
+        {
+          "from": "c1",
+          "to": "g5"
+        },
+        {
+          "from": "h7",
+          "to": "h6"
+        },
+        {
+          "from": "e2",
+          "to": "e3"
+        },
+        {
+          "from": "g7",
+          "to": "g6"
+        },
+        {
+          "from": "f1",
+          "to": "e2"
+        }
+      ],
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,

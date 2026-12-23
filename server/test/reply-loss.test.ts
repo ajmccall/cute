@@ -55,6 +55,9 @@ test('HTTP reply loss after a committed move recovers across server restart', as
     await app.close(); app = createServer(db, Date.now, undefined, google.verifier); target.url = await app.listen({ host: '127.0.0.1', port: 0 });
     const retried = await send('POST', path, matched.white.token, move);
     assert.equal(retried.status, 200); assert.equal(retried.body.acceptedRevision, matched.revision + 1); assert.equal(retried.body.game.revision, matched.revision + 1);
+    assert.deepEqual(retried.body.game.moveHistory, [{ from: 'e2', to: 'e4' }]);
+    const opponent = await send('GET', '/v1/me/game', matched.black.token);
+    assert.deepEqual(opponent.body.game.moveHistory, [{ from: 'e2', to: 'e4' }], 'the move the retry confirmed is there once');
     const changed = await send('POST', path, matched.white.token, { ...move, to: 'e3' });
     assert.equal(changed.status, 409); assert.deepEqual(changed.body, { error: 'actionIdReused' });
   } finally { await app.close(); await proxy.close(); rmSync(dir, { recursive: true, force: true }); }
@@ -81,6 +84,7 @@ test('replies lost after the triggering move, the first answer and the resolving
     const recovered = await send('POST', actions, seats.white, trigger);
     assert.equal(recovered.status, 200); assert.equal(recovered.body.acceptedRevision, revision + 1);
     assert.equal(recovered.body.game.revision, revision + 1); assert.equal(recovered.body.game.state, 'awaitingAutomatic');
+    assert.equal(recovered.body.game.moveHistory.length, 11); assert.deepEqual(recovered.body.game.moveHistory.at(-1), { from: 'f1', to: 'e2' });
     assert.equal(recovered.body.game.stake, 1);
     const decision = recovered.body.game.pendingAutomatic.decisionId;
     revision = recovered.body.game.revision;

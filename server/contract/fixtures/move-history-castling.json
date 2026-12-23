@@ -1,0 +1,103 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "actionId": "00000000-0000-4000-8000-000000000601",
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "expectedRevision": 9,
+      "kind": "move",
+      "from": "e1",
+      "to": "g1"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "acceptedRevision": 10,
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 10,
+      "seat": "white",
+      "state": "playing",
+      "fen": "rnbqk2r/ppp1ppbp/5np1/3P4/8/5N2/PPPPBPPP/RNBQ1RK1 b kq - 3 5",
+      "inCheck": false,
+      "captures": {
+        "white": [
+          "pawn"
+        ],
+        "black": []
+      },
+      "moveHistory": [
+        {
+          "from": "e2",
+          "to": "e4"
+        },
+        {
+          "from": "d7",
+          "to": "d5"
+        },
+        {
+          "from": "e4",
+          "to": "d5"
+        },
+        {
+          "from": "g8",
+          "to": "f6"
+        },
+        {
+          "from": "g1",
+          "to": "f3"
+        },
+        {
+          "from": "g7",
+          "to": "g6"
+        },
+        {
+          "from": "f1",
+          "to": "e2"
+        },
+        {
+          "from": "f8",
+          "to": "g7"
+        },
+        {
+          "from": "e1",
+          "to": "g1"
+        }
+      ],
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "pendingDraw": null,
+      "result": null,
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "drawDeclined": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 597000,
+          "black": 597000
+        },
+        "running": "black"
+      },
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 0
+        },
+        "ready": null,
+        "result": null
+      }
+    }
+  }
+}

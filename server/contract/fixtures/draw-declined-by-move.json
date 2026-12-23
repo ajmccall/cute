@@ -28,6 +28,16 @@
         "white": [],
         "black": []
       },
+      "moveHistory": [
+        {
+          "from": "g1",
+          "to": "f3"
+        },
+        {
+          "from": "e7",
+          "to": "e5"
+        }
+      ],
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
