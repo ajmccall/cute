@@ -2,18 +2,12 @@ package md.alasdair.cute.onlinegame
 
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.captureToImage
@@ -30,14 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import java.io.IOException
-import java.util.Collections
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.ui.theme.CuteColors
-import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -63,29 +53,20 @@ class OnlineMoveBoardTest {
 
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>(effectContext = motion)
     private val board = BoardHarness(rule)
-    private val haptics = Collections.synchronizedList(mutableListOf<HapticFeedbackType>())
-    private val posted = Collections.synchronizedList(mutableListOf<JSONObject>())
+    private val service = StandInService()
     private lateinit var model: OnlineGameViewModel
-
-    /** What a read of the game gives, or an exception while the phone is offline. */
-    @Volatile private var current = JSONObject()
-
-    @Volatile private var offline = false
-
-    /** Counted down once the service may answer an action. */
-    @Volatile private var mayAnswer = CountDownLatch(0)
 
     @Before fun enableAccessibilityChecks() = board.enableAccessibilityChecks()
 
     @After
     fun cleanUp() {
-        mayAnswer.countDown()
+        service.mayAnswer.countDown()
         board.cleanUp()
     }
 
     @Test
     fun c38_aMoveWaitsOnItsNewSquareMarkedNotConfirmed_untilTheReply() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
 
         holdReply()
         board.tap("e2", "e4")
@@ -98,7 +79,7 @@ class OnlineMoveBoardTest {
                 "every other piece on its starting square."
         )
 
-        mayAnswer.countDown()
+        service.mayAnswer.countDown()
         board.awaitStatus("Black to move.")
         board.assertSquare("e4", "e4, White pawn")
         assertMovedOnce("e2", "e4")
@@ -116,7 +97,7 @@ class OnlineMoveBoardTest {
         board.assertSquare("d5", "d5, White pawn", "Not confirmed")
         assertCaptured("Captured by White: none", ahead = null)
 
-        mayAnswer.countDown()
+        service.mayAnswer.countDown()
         board.awaitStatus("Black to move.")
         assertCaptured("Captured by White: 1 pawn", ahead = "White ahead by 1 in material")
     }
@@ -149,7 +130,7 @@ class OnlineMoveBoardTest {
         board.awaitStatus("Checking your action…")
         board.assertSquare("a7", "a7, Empty")
         board.assertSquare("a8", "a8, White knight", "Not confirmed")
-        assertEquals("knight", posted.last().getString("promotion"))
+        assertEquals("knight", service.posted.last().getString("promotion"))
     }
 
     /** Neither the king that was in check nor the one it now attacks is marked (C38). */
@@ -166,14 +147,14 @@ class OnlineMoveBoardTest {
         board.assertSquare("g8", "g8, Black king")
         board.assertSquare("e8", "e8, White rook", "Not confirmed")
 
-        mayAnswer.countDown()
+        service.mayAnswer.countDown()
         board.awaitStatus("Black to move. Check.")
         board.assertSquare("g8", "g8, Black king", "In check")
     }
 
     @Test
     fun c38_aRejectedMoveGoesBackToTheLastConfirmedPosition() {
-        launch(playing())
+        launch(openingGame())
         holdReply()
         board.tap("e2", "e4")
         board.awaitStatus("Checking your action…")
@@ -187,14 +168,14 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c38_offlineTheBoardShowsTheLastConfirmedPosition_withTheNewSquareMarked_andRetryPlaysIt() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
         holdReply()
-        offline = true
+        service.offline = true
         board.tap("e2", "e4")
         board.awaitStatus("Checking your action…")
         board.assertSquare("e4", "e4, White pawn", "Not confirmed")
 
-        mayAnswer.countDown()
+        service.mayAnswer.countDown()
         board.awaitStatus(OFFLINE)
         board.assertSquare("e2", "e2, White pawn")
         board.assertSquare("e4", "e4, Empty", "Not confirmed")
@@ -203,17 +184,21 @@ class OnlineMoveBoardTest {
                 "Every piece on its starting square."
         )
 
-        offline = false
+        service.offline = false
         board.tapText("Retry")
         board.awaitStatus("Black to move.")
         board.assertSquare("e2", "e2, Empty")
         board.assertSquare("e4", "e4, White pawn")
-        assertEquals("the same request again", posted[0].toString(), posted[1].toString())
+        assertEquals(
+            "the same request again",
+            service.posted[0].toString(),
+            service.posted[1].toString()
+        )
     }
 
     @Test
     fun c74_aPieceLetGoOnALegalDestinationMovesAtOnce() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
 
         board.dragPiece("e2", "e4")
 
@@ -225,7 +210,7 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c38_c74_aDraggedMoveWaitsOnItsNewSquare() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
         holdReply()
 
         board.dragPiece("e2", "e4")
@@ -239,7 +224,7 @@ class OnlineMoveBoardTest {
     /** So that a good drop never looks like a cancelled one, not even for a frame (#283). */
     @Test
     fun c74_aPieceLetGoIsOnItsNewSquareFromTheNextFrame() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
         holdReply()
         board.holdPiece("e2", over = "e4")
         rule.mainClock.autoAdvance = false
@@ -256,7 +241,7 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c74_liftingSelectsThePieceInPlaceOfAnother_andShowsItsLegalDestinations() {
-        launch(playing())
+        launch(openingGame())
         board.tap("g1")
         board.assertSquare("g1", "g1, White knight", "Selected")
         board.assertSquare("f3", "f3, Empty", "Legal destination")
@@ -358,7 +343,7 @@ class OnlineMoveBoardTest {
     /** The other finger taps c2, whose pawn can go to c3 too. */
     @Test
     fun c74_anotherFingerOnTheBoardChangesNothing_andThePieceHeldIsTheOneThatMoves() {
-        launch(playing()) { moved(AFTER_NC3) }
+        launch(openingGame()) { moved(AFTER_NC3) }
 
         board.holdPiece("b1", over = "c3")
         board.square("c2").performTouchInput {
@@ -390,7 +375,7 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c74_nothingLiftsOnTheOpponentsTurn() {
-        launch(moved(AFTER_E4, from = playing()), headline = "Black to move")
+        launch(moved(AFTER_E4, from = openingGame()), headline = "Black to move")
         val before = picture("board")
 
         board.holdPiece("d2", over = "d4")
@@ -403,7 +388,7 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c75_letGoAnywhereElseThePieceGoesBackAndNothingIsSelectedOrSent() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
         val before = picture("board")
         val elsewhere = mapOf(
             "an illegal square" to board.centreOf("square-e5"),
@@ -428,7 +413,7 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c75_letGoOnItsOwnSquareThePieceStaysSelected_andATapMovesIt() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
 
         board.dragPiece("e2", board.centreOf("square-e2") + Offset(px(10f), px(10f)))
         rule.waitForIdle()
@@ -445,10 +430,10 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c75_whenTheConnectionDropsMidDragThePieceGoesBack_andTheNextDragWorks() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
 
         board.holdPiece("e2", over = "e4")
-        offline = true
+        service.offline = true
         rule.runOnUiThread { model.retry() }
         board.awaitStatus(OFFLINE)
         rule.waitForIdle()
@@ -459,7 +444,7 @@ class OnlineMoveBoardTest {
         assertNothingSent()
         assertTrue("already back", interrupted.contentEquals(picture("board")))
 
-        offline = false
+        service.offline = false
         rule.runOnUiThread { model.retry() }
         board.awaitStatus("Your move.")
         board.assertSquare("e2", "e2, White pawn")
@@ -471,7 +456,7 @@ class OnlineMoveBoardTest {
     /** As when Android takes the touch for a back swipe, or shows something over the app. */
     @Test
     fun c75_whenAndroidCancelsTheTouchThePieceGoesBack_andTheNextDragWorks() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
         val before = picture("board")
 
         board.holdPiece("e2", over = "e4")
@@ -493,7 +478,7 @@ class OnlineMoveBoardTest {
      */
     @Test
     fun c76_aHeldPieceIsLargerAndClearOfTheFinger_andOnlyALegalDestinationIsRingedUnderIt() {
-        launch(playing())
+        launch(openingGame())
         val square = bounds("square-e4")
 
         board.holdPiece("e2", over = "e4")
@@ -517,7 +502,7 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c76_aHeldPieceIsDrawnOverTheStripsAndTheCube() {
-        launch(playing())
+        launch(openingGame())
         val square = Offset(0f, bounds("square-e4").height)
         val strip = picture("strip-Black")
         val numeral = inkInTheMiddle("cube")
@@ -535,7 +520,7 @@ class OnlineMoveBoardTest {
     /** The square under the finger counts, not the one under the piece drawn above it. */
     @Test
     fun c74_theSquareUnderTheFingerDecides() {
-        launch(playing()) { moved(AFTER_E3) }
+        launch(openingGame()) { moved(AFTER_E3) }
 
         board.dragPiece("e2", "e3")
 
@@ -545,7 +530,7 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c76_aPieceGoesBackInAFifthOfASecond_orAtOnceWithRemoveAnimations() {
-        launch(playing())
+        launch(openingGame())
         board.holdPiece("e2", over = "e5")
         val held = bounds("dragged-piece")
         rule.mainClock.autoAdvance = false
@@ -569,19 +554,19 @@ class OnlineMoveBoardTest {
 
     @Test
     fun c76_draggingAPieceGivesNoHaptic() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
 
         board.dragPiece("d2", "d6")
         board.dragPiece("e2", "e4")
         board.awaitStatus("Black to move.")
 
-        assertEquals(emptyList<HapticFeedbackType>(), haptics.toList())
+        assertEquals(emptyList<HapticFeedbackType>(), board.haptics)
     }
 
     /** On a short phone, where the bands stack below the board and the screen scrolls. */
     @Test
     fun c76_whereTheScreenScrolls_onlyADragFromAPieceThatCanLiftMovesAPiece() {
-        launch(playing(), viewport = OnlineScreenStates.SHORT_PHONE) { moved(AFTER_E4) }
+        launch(openingGame(), viewport = OnlineScreenStates.SHORT_PHONE) { moved(AFTER_E4) }
         val atTop = top("board")
 
         for (from in listOf("e4", "e1", "d7")) {
@@ -605,7 +590,7 @@ class OnlineMoveBoardTest {
     /** The system's own edge gesture, from both edges, starting on a piece that can lift. */
     @Test
     fun c76_theBackSwipeFromEitherEdgeWinsOverADrag_andTheNextDragWorks() {
-        launch(playing()) { moved(AFTER_E4) }
+        launch(openingGame()) { moved(AFTER_E4) }
         val before = picture("board")
         val backs = countBacks()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -719,7 +704,7 @@ class OnlineMoveBoardTest {
         board.assertSquare("a8", "a8, Empty", "Legal destination")
     }
 
-    private fun assertNothingSent() = assertEquals(emptyList<JSONObject>(), posted.toList())
+    private fun assertNothingSent() = assertEquals(emptyList<JSONObject>(), service.posted.toList())
 
     private fun px(dp: Float) = with(rule.density) { dp.dp.toPx() }
 
@@ -734,42 +719,10 @@ class OnlineMoveBoardTest {
         viewport: DpSize? = null,
         react: (JSONObject) -> JSONObject? = { null }
     ) {
-        current = game
-        val transport = ServiceTransport { method, _, _, body ->
-            if (method == "POST") {
-                val action = JSONObject(checkNotNull(body))
-                posted += action
-                mayAnswer.await(BoardHarness.TIMEOUT, TimeUnit.MILLISECONDS)
-                if (offline) throw IOException("reply lost")
-                val after = react(action)
-                    ?: return@ServiceTransport HttpResponse(409, "{\"error\":\"staleRevision\"}")
-                current = after
-                HttpResponse(
-                    200,
-                    JSONObject().put("seat", after.getString("seat"))
-                        .put("acceptedRevision", after.getLong("revision"))
-                        .put("game", after).toString()
-                )
-            } else {
-                if (offline) throw IOException("offline")
-                HttpResponse(200, JSONObject().put("game", current).toString())
-            }
-        }
-        model = onlineGameViewModel(transport = transport)
-        val recorder = object : HapticFeedback {
-            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-                haptics += hapticFeedbackType
-            }
-        }
-        rule.setContent {
-            CuteTheme {
-                CompositionLocalProvider(LocalHapticFeedback provides recorder) {
-                    Box(if (viewport == null) Modifier else Modifier.requiredSize(viewport)) {
-                        OnlineGameScreen(model, onHome = {})
-                    }
-                }
-            }
-        }
+        service.game = game
+        service.react = react
+        model = onlineGameViewModel(transport = service)
+        board.show(viewport) { OnlineGameScreen(model, onHome = {}) }
         rule.waitUntil(BoardHarness.TIMEOUT) { model.uiState.value.game != null }
         rule.waitUntil(BoardHarness.TIMEOUT) {
             rule.onAllNodes(hasTestTag("status") and hasText(headline))
@@ -777,20 +730,20 @@ class OnlineMoveBoardTest {
         }
     }
 
-    /** The next action's reply waits until [mayAnswer] is counted down. */
+    /** The next action's reply waits until the service may answer. */
     private fun holdReply() {
-        mayAnswer = CountDownLatch(1)
+        service.mayAnswer = CountDownLatch(1)
     }
 
     /** Lets the service answer the action it holds, which it rejects. */
     private fun reject() {
-        mayAnswer.countDown()
+        service.mayAnswer.countDown()
         board.awaitStatus("Action not applied.")
     }
 
     /** The service's game is [game] now, which the phone reads. */
     private fun show(game: JSONObject) {
-        current = game.put("revision", current.getLong("revision") + 1)
+        service.game = game.put("revision", service.game.getLong("revision") + 1)
         rule.runOnUiThread { model.retry() }
         board.awaitStatus("Your move.")
     }
@@ -807,7 +760,7 @@ class OnlineMoveBoardTest {
     }
 
     private fun assertMovedOnce(from: String, to: String, promotion: String? = null) {
-        val action = posted.single()
+        val action = service.posted.single()
         assertEquals("move", action.getString("kind"))
         assertEquals(from, action.getString("from"))
         assertEquals(to, action.getString("to"))
@@ -820,14 +773,8 @@ class OnlineMoveBoardTest {
             .config[SemanticsProperties.ContentDescription]
     )
 
-    /** The contract's opening position, White to move on White's phone, with every legal move. */
-    private fun playing(): JSONObject = JSONObject(
-        InstrumentationRegistry.getInstrumentation().context.assets.open("lookup-playing.json")
-            .bufferedReader().use { it.readText() }
-    ).getJSONObject("response").getJSONObject("game")
-
     /** White to move at [fen], where the service lists [moves], such as `e2e4` and `a7a8queen`. */
-    private fun at(fen: String, vararg moves: String) = playing()
+    private fun at(fen: String, vararg moves: String) = openingGame()
         .put("fen", fen)
         .put(
             "legalMoves",
@@ -861,7 +808,7 @@ class OnlineMoveBoardTest {
         fen: String,
         inCheck: Boolean = false,
         whiteCaptured: String? = null,
-        from: JSONObject = current
+        from: JSONObject = service.game
     ) = JSONObject(from.toString())
         .put("revision", from.getLong("revision") + 1)
         .put("fen", fen)

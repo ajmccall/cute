@@ -3,6 +3,7 @@ package md.alasdair.cute.localgame
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -106,20 +107,23 @@ class BoardHarness(private val rule: BoardRule) {
      * Opens the board on the whole screen, or in a [viewport] of that size, as the space a
      * smaller phone leaves under its status bar and the nav bar, from the root's top-left.
      */
-    fun launch(viewport: DpSize? = null) {
-        rule.setContent {
-            CuteTheme {
-                CompositionLocalProvider(LocalHapticFeedback provides recorder) {
-                    Box(if (viewport == null) Modifier else Modifier.requiredSize(viewport)) {
-                        key(launches) {
-                            BoardRoute(
-                                viewModel = remember {
-                                    LocalGameViewModel(FileGameRepository(gameFile, disk))
-                                },
-                                onHome = { homeTaps++ }
-                            )
-                        }
-                    }
+    fun launch(viewport: DpSize? = null) = show(viewport) {
+        key(launches) {
+            BoardRoute(
+                viewModel = remember {
+                    LocalGameViewModel(FileGameRepository(gameFile, disk))
+                },
+                onHome = { homeTaps++ }
+            )
+        }
+    }
+
+    /** Shows [screen], such as the online game's, as [launch] shows the board. */
+    fun show(viewport: DpSize? = null, screen: @Composable () -> Unit) = rule.setContent {
+        CuteTheme {
+            CompositionLocalProvider(LocalHapticFeedback provides recorder) {
+                Box(if (viewport == null) Modifier else Modifier.requiredSize(viewport)) {
+                    screen()
                 }
             }
         }
