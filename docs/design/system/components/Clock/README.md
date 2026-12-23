@@ -1,6 +1,7 @@
 A player's remaining time on their strip, online only. It also shows whose turn it is, in place of the YOUR MOVE and TO MOVE tags.
 
 - **Three looks.** Filled (`ink`, `on-ink` digits): it's this player's turn and their time is running. Outlined (`rule-strong` ink border): it's this player's turn, but no clock runs, before both first moves or while a double or an automatic double waits. Plain: it isn't their turn, or the game is over; both clocks are then plain and show the final times.
+- Looking back at earlier moves changes nothing: both clocks stay current and keep running.
 - A draw offer changes nothing: the clock of the player to move stays filled, whoever has to answer.
 - 65 × 28, `space-2` to the left of the cube's place on both strips, so the two times line up. Digits in `number`, right-aligned, 5px inside, square corners. 10:00 is the widest time and the width never changes. At the largest text sizes it's on the strip's second line, at the right: the digits follow `number` (53 on iOS at AX5, 29 on Android at 200%) and the border is 3px.
 - Minutes without a leading zero, seconds as two digits: 10:00, 4:07, 0:00. No tenths.

@@ -68,8 +68,8 @@ Only design (Claude in Alasdair's design chat) changes this design system, after
 - Every game screen, top to bottom: nav bar · **the band above the board**: what's happening · opponent's strip · **board in its frame** · your strip · **the band below the board**: what you can do.
 - The bands take their height from the screen and the text size, set by the tallest state they ever hold, never by what they hold now. On the 390 × 844 reference phone: online, 94 above and 158 below; Pass-and-play, 140 above (it holds the ledger) and 112 below. So within a mode the board sits in the same place on every screen, and a prompt changes what the bands say without moving anything.
 - Above: the headline, bottom-aligned onto the opponent's strip, with an eyebrow, caption or reason line when needed.
-- Below, online, two fixed rows. **The actions row**, `space-2` under your strip: the game actions (Offer draw · Resign · More), paused in place while anything waits. **The answer row**, at the bottom above `safe-bottom`: everything that comes to you lands here and only here: the AnswerButtons, Retry, and the next steps after a game. An answer never appears where a game action is, so a tap aimed at Resign as a double arrives lands on Resign, paused, and does nothing.
-- Below, in Pass-and-play, one row: Agree draw · Resign · More, which the answers replace. A prompt there only ever follows your own tap on the cube or the board; it never arrives on its own.
+- Below, online, two fixed rows. **The actions row**, `space-2` under your strip: the game actions (Offer draw · Resign · More) and, at its right end, the MoveArrows, paused in place while anything waits. **The answer row**, at the bottom above `safe-bottom`: everything that comes to you lands here and only here: the AnswerButtons, Retry, and the next steps after a game. After a game only the arrows stay in the actions row, in the same place. An answer never appears where a game action is, so a tap aimed at Resign as a double arrives lands on Resign, paused, and does nothing.
+- Below, in Pass-and-play, one row: Agree draw · Resign · More, with no arrows, which the answers replace. A prompt there only ever follows your own tap on the cube or the board; it never arrives on its own.
 - The board and frame run the full screen width; strips and bands keep a `space-3` side margin.
 - **Other phone heights.** The board always runs full width; the bands share what's left.
   - Tall screens: the band below keeps its height and the extra goes to the band above, so the board, strips and actions sit lower, nearer the thumb (430 × 932: 137 above, 158 below).
@@ -79,7 +79,7 @@ Only design (Claude in Alasdair's design chat) changes this design system, after
   - A touch that was already down when a control appeared doesn't act on it when it lifts.
   - The second tap of a double-tap stays with the first: a tap within 360 ms and 24 points of a tap on a control that has since gone is the end of that double-tap, and is ignored. This covers Pass-and-play's private automatic-double prompts, where Black's Continue and Stop appear straight after White answers, in the same place: there is no handover screen.
 - Online keeps your colour at the bottom. Pass-and-play turns the board to face whoever acts next, or the named responder.
-- **Largest text sizes:** both bands move below the board, which stays put and on the first screen: nav bar · opponent's strip (always two lines, so a first capture or a tag can't push the board down) · board · your strip · what's happening · what you can do. The game actions stay as full-width buttons, stacked right under your strip, where nothing above can change height: they never move and are always direct, for screen readers too. The headline and the answers follow below them, stacked full width; the screen scrolls. Screen readers still read the headline first and announce a new prompt once. Confirmations become a full-width sheet.
+- **Largest text sizes:** both bands move below the board, which stays put and on the first screen: nav bar · opponent's strip (always two lines, so a first capture or a tag can't push the board down) · board · your strip · what's happening · what you can do. The game actions stay as full-width buttons, stacked right under your strip (online the arrows come first, as a row of their own), where nothing above can change height: they never move and are always direct, for screen readers too. The headline and the answers follow below them, stacked full width; the screen scrolls. Screen readers still read the headline first and announce a new prompt once. Confirmations become a full-width sheet.
 - **Outside a game** (Join, Joining, Waiting, Resume, the join and seat errors, Game unavailable): nav bar · headline in `status` at `space-4`, 8 below the bar · body paragraphs in `body`, `ink-soft`, 12 apart · the service's reason, if any, under THE GAME SAID between rules · the buttons at the bottom, 40 above the edge: a primary, then a secondary under it. Nothing is pinned at the largest sizes; the column scrolls.
 
 ### Navigation
@@ -95,10 +95,10 @@ Only design (Claude in Alasdair's design chat) changes this design system, after
 All ink, never colour: heat only ever means the stake. Values at the reference board (squares 46.75); sizes in percent scale with the square, rules don't.
 - **Selected piece:** an inset 3px `ink` ring round the square.
 - **Legal move:** a dot 28% of the square, `ink` at 55%. **Legal capture:** a ring inset 5%, 3px, `ink` at 55%.
-- **Last move:** both squares washed `ink` at 10%.
+- **Last move:** both squares washed `ink` at 10%, whoever moved. Castling marks the king's two squares; the opening position has none. Online only.
 - **Unconfirmed move:** a 2px dashed `ink` square inset 3px, and NOT CONFIRMED on the strip; never shown as played.
 - **Check:** the king's square hatched at 135° (`ink` at 45%, 2px lines 7px apart) with a 2px inset `ink` rule, and CHECK as the caption under the headline. Mate keeps the hatch on the result.
-- **Locked:** `board-dim` over the whole board.
+- **Locked:** `board-dim` over the whole board. The same wash shows while a player looks back at an earlier move.
 - **Coordinates:** IBM Plex Mono 600 in `ink`, square ÷ 4.25 (11 on the reference board, never under 9); ranks top-left, files bottom-right.
 
 ### States
@@ -106,6 +106,7 @@ All ink, never colour: heat only ever means the stake. Values at the reference b
 - **Pressed:** ink fills invert to `paper` with an ink border for the press.
 - **Paused (waiting):** dashed `disabled-rule` border, `disabled-ink` label. More stays live.
 - **Locked board:** `board-dim` wash while an offer, a prompt or a confirmation is open, or while loading.
+- **Looking back, online only:** the MoveArrows step the board through this game's moves while the game goes on. Only the board goes back: its pieces, the last-move wash and the check mark. The headline, clocks, cube, captures, score and buttons stay current. Three things show it: the board is paler (`board-dim`), Next move is filled `ink`, and the cube lies flat. No words say so. Pieces and the cube wait until the player is back at the latest position. **A quick tap anywhere that isn't a button returns there**, and does nothing else. A drag, a scroll or a long press doesn't return. A double, an automatic double or the end of the game brings the board back by itself, and so does leaving the screen or the app.
 - **Offered:** the cube waits in the centre of the board at the next stake, dashed. The offerer sees "Waiting for White" and paused actions; the responder sees "White doubles to 8.", the paused actions and the answer buttons below them, and the centre cube is live for them.
 - **Draw offered:** online, you can offer only on your own turn, once a turn, so Offer draw is paused while the other player is to move. The offerer's Offer draw becomes a paused "Draw offered", their cube lies flat while the offer stands and the caption says YOU OFFERED A DRAW; play goes on and Resign stays live. The other player sees "White offered a draw." with whose turn it is as the caption (YOUR MOVE, or YOUR MOVE · CHECK) and Accept draw · Decline draw in the answer row, while the board stays live: a move or a double declines it. However it was declined, the offerer sees DRAW DECLINED. as the caption until their next move (CHECK · DRAW DECLINED. when in check). The offer can't be withdrawn. A double or automatic double to answer replaces the whole message.
 - **Automatic double:** the cube takes a second ink ring (3px offset) where it sits while both choose, then turns in place.
@@ -114,7 +115,7 @@ All ink, never colour: heat only ever means the stake. Values at the reference b
 - **Refused:** THE GAME SAID over the service's reason ("Double not made" · "It isn't your turn to double."); the position stays as it was.
 
 ### Motion and feedback
-- Moves slide 120 ms. The cube travels strip → centre → taker's strip in 200 ms; a doubled numeral and its heat crossfade in 150 ms. Under Reduce Motion the cube fades out and appears in its new place; numerals swap instantly. Nothing pulses or loops. The only thing that counts down is a clock: its digits change in place once a second, with no animation.
+- Moves slide 120 ms, in both directions when stepping with the arrows; under Reduce Motion the pieces appear in place. A tap never waits for a slide to finish. The cube travels strip → centre → taker's strip in 200 ms; a doubled numeral and its heat crossfade in 150 ms. Under Reduce Motion the cube fades out and appears in its new place; numerals swap instantly. Nothing pulses or loops. The only thing that counts down is a clock: its digits change in place once a second, with no animation.
 - **Haptics, one list:** a light impact when a cube gesture acts (a double, a take, a decline by drag). Nothing for buttons, and nothing when a drag is let go anywhere else. iOS: UIImpactFeedbackGenerator, light. Android: HapticFeedbackConstants.CONFIRM, falling back to a light tick where it isn't available.
 
 ## The cube
@@ -137,7 +138,7 @@ All ink, never colour: heat only ever means the stake. Values at the reference b
 
 ## Iconography
 
-- Inline SVG line icons: 2.2–2.4px strokes in `ink`, square caps and joins, drawn on a 20px grid. The set is small: forward arrow, the connection square (filled when connected, outlined when offline). Back is the platform's own.
+- Inline SVG line icons: 2.2–2.4px strokes in `ink`, square caps and joins, drawn on a 20px grid. The set is small: forward arrow, the connection square (filled when connected, outlined when offline). The one solid icon is the 16px triangle in the MoveArrows, so they don't read as the arrow that leaves the screen. Back is the platform's own.
 - Pieces are `assets/Pieces/*`: Staunton-style silhouettes, white in `white` with an `ink` outline, black in `ink` with `white` details. Use them on the board, in captures and in the promotion picker; never substitute font glyphs.
 - Captures keep overlapping piece icons, same type overlapping by 45%.
 - No emoji and no illustrations in the game.
