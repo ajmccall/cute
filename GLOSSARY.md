@@ -59,6 +59,18 @@ A **Player**’s saved join request whose outcome the online game service has no
 One **Player**'s remaining time in one **Online game**, at every **Target**: 10 minutes at the start of every **Game**, with nothing added per move and nothing carried between **Games**. No **Clock** runs until both **Players** have made their first move in the **Game**. After that it runs only while it is that **Player**'s move. It stops while a double or an **Automatic double** waits for an answer, but not for a **Draw offer**, and keeps running when that **Player** is away. A **Player** whose **Clock** reaches zero loses the **Game** at the current stake.
 _Avoid_: Timer, time bank, match clock
 
+**Move history**:
+The confirmed moves of one **Online game**, in the order they were played.
+_Avoid_: Move list, notation, log
+
+**Latest position**:
+The position after the last confirmed move of an **Online game**, and the only one a **Player** can act on.
+_Avoid_: Live position (live describes a cube that can be used), current position
+
+**Looking back**:
+A **Player** viewing an earlier position from the **Move history** on their own phone, while the **Game** itself goes on.
+_Avoid_: Review, replay, undo
+
 **Captures**:
 The opponent's pieces one colour has taken in the current game, each as the piece that stood on the captured square.
 _Avoid_: Graveyard, taken pieces
