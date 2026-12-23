@@ -128,6 +128,60 @@ import Testing
         #expect(access.signedInGame?.reply?.game.id == "game-example")
     }
 
+    @Test(arguments: [false, true])
+    func leavingDuringACheckIsNoOutageAndComingBackChecksAgain(alreadyConfirmed: Bool) async {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        if alreadyConfirmed { await access.entryAppeared() }
+        backend.holdLookup = true
+        let visit = Task { await access.entryAppeared() }
+        while backend.lookupGate == nil { await Task.yield() }
+        visit.cancel()
+        backend.releaseLookup()
+        await visit.value
+        switch access.status {
+        case .checkingSignIn: #expect(!alreadyConfirmed)
+        case .signedIn(let signed): #expect(!signed.outage)
+        default: Issue.record("Leaving is no outage")
+        }
+
+        let checks = backend.requests.count
+        await access.entryAppeared()
+        #expect(backend.requests.count == checks + 1)
+        #expect(access.signedInGame?.reply?.game.id == "game-example")
+    }
+
+    @Test func comingBackAfterAnOutageChecksAgain() async {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        backend.lookupFails = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.entryAppeared()
+        backend.lookupFails = false
+        await access.entryAppeared()
+        #expect(access.signedInGame?.reply?.game.id == "game-example")
+    }
+
+    @Test func comingBackWhileChoosingANameOrSignedOutChangesNothing() async {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn(name: nil))
+        let backend = FakeBackend()
+        backend.lookupUnnamed = true
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.entryAppeared()
+        let checks = backend.requests.count
+        await access.entryAppeared()
+        if case .choosingName = access.status {} else { Issue.record("The name is still being chosen") }
+        #expect(backend.requests.count == checks)
+
+        access.cancelNameChoice()
+        await access.entryAppeared()
+        if case .signedOut(nil) = access.status {} else { Issue.record("Still signed out") }
+        #expect(backend.requests.count == checks)
+    }
+
     @Test func aConfirmedInvalidSavedSignInClearsTheRecordAndShowsTheSignedOutMessage() async {
         let store = OnlinePlayerStore.inMemory(signIn: signIn())
         let backend = FakeBackend()
@@ -434,6 +488,35 @@ import Testing
         if case .signedIn(let signed) = access.status, case .none = signed.game {} else {
             Issue.record("No retry starts without a saved join")
         }
+    }
+
+    @Test func resumingAJoinLeftWhileItWasCheckedSendsItAgain() async {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.entryAppeared()
+        backend.holdJoin = true
+        let join = Task { await access.join(target: .seven) }
+        while backend.joinGate == nil { await Task.yield() }
+        await access.retryJoin()
+        #expect(backend.requests.filter { $0.path == "/v1/me/joins" }.count == 1, "It is still being checked")
+
+        // Back to Online play, which checks again as the join's screen goes, then Resume before that check answers.
+        backend.holdLookup = true
+        let check = Task { await access.entryAppeared() }
+        while backend.lookupGate == nil { await Task.yield() }
+        join.cancel()
+        backend.releaseJoin()
+        await join.value
+        await access.retryJoin()
+
+        let joins = backend.requests.filter { $0.path == "/v1/me/joins" }
+        #expect(joins.count == 2)
+        #expect(joins.first?.body?["joinId"] as? String == joins.last?.body?["joinId"] as? String)
+        #expect(access.signedInGame != nil)
+        backend.releaseLookup()
+        await check.value
+        #expect(access.signedInGame != nil)
     }
 
     @Test func aFreshJoinNeverReplacesASavedPendingJoin() async throws {
@@ -927,6 +1010,27 @@ import Testing
         #expect(access.signedInName == "Grace")
     }
 
+    @Test func aNameCanBeChangedAgainWhileTheMatchIsChecked() async {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.entryAppeared()
+        access.beginRename()
+        backend.holdLookup = true
+        let save = Task { await access.saveName("Grace") }
+        while backend.lookupGate == nil { await Task.yield() }
+
+        access.beginRename()
+        #expect(!access.savingName)
+        await access.saveName("Ada")
+        #expect(access.signedInName == "Ada")
+
+        backend.releaseLookup()
+        await save.value
+        #expect(!access.savingName)
+        #expect(access.signedInName == "Ada", "The first name's check changes nothing")
+    }
+
     @Test func pendingRequestsAreNeverShownOrReplayedUnderAnotherPlayer() async throws {
         let store = OnlinePlayerStore.inMemory()
         let backend = FakeBackend()
@@ -1112,12 +1216,19 @@ private extension OnlineAccess.GameState {
     var joinOutcomes: [JoinOutcome] = []
     var joinFails = false
     var whenJoinArrives: () -> Void = {}
+    var holdJoin = false
+    var joinGate: CheckedContinuation<Void, Never>?
     var cancelFails = false
     var cancelMatched: (seat: String, game: [String: Any])?
     var actionFails = false
     var acceptedAction: (revision: Int, game: [String: Any])?
     var actionRejectStatus: Int?
     var signOutFails = false
+
+    func releaseJoin() {
+        joinGate?.resume()
+        joinGate = nil
+    }
 
     func releaseLookup() {
         lookupGate?.resume()
@@ -1147,6 +1258,8 @@ private extension OnlineAccess.GameState {
             if holdLookup {
                 holdLookup = false
                 await withCheckedContinuation { lookupGate = $0 }
+                // As URLSession does once the screen that asked has gone.
+                if Task.isCancelled { throw URLError(.cancelled) }
             }
             if lookupFails { throw URLError(.cannotConnectToHost) }
             if let lookupRemoval { return respond(request, 410, ["error": lookupRemoval]) }
@@ -1167,6 +1280,11 @@ private extension OnlineAccess.GameState {
             return respond(request, 200, ["player": ["name": normalized], "game": lookupGame.map { $0 as Any } ?? NSNull()])
         case ("POST", "/v1/me/joins"):
             whenJoinArrives()
+            if holdJoin {
+                holdJoin = false
+                await withCheckedContinuation { joinGate = $0 }
+                if Task.isCancelled { throw URLError(.cancelled) }
+            }
             if joinFails { throw URLError(.cannotConnectToHost) }
             let outcome = joinOutcomes.isEmpty ? JoinOutcome.reply(seat: "white", game: snapshot(state: "waiting", names: ("Ada", nil))) : joinOutcomes.removeFirst()
             switch outcome {
