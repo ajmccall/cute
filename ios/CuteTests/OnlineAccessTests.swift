@@ -909,6 +909,24 @@ import Testing
         #expect(access.signedOutNotice == .invalidSignIn)
     }
 
+    @Test func anOldBoardsInvalidSignInLeavesTheNextPlayerSignedIn() async throws {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        let google = StubGoogle(subject: "grace-sub")
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: google)
+        await access.open()
+        let board = try #require(access.signedInGame)
+        await access.signOut()
+        backend.sessionReply = makeSessionReply(token: "grace-token", name: "Grace", suggested: nil)
+        await access.signInWithGoogle()
+
+        backend.invalidToken = true
+        await board.refresh()
+        #expect(access.signedOutNotice == nil)
+        #expect(access.signedInName == "Grace")
+    }
+
     @Test func pendingRequestsAreNeverShownOrReplayedUnderAnotherPlayer() async throws {
         let store = OnlinePlayerStore.inMemory()
         let backend = FakeBackend()
