@@ -22,16 +22,22 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private(set) var reply: OnlineGameReply?
     /// The Clocks, from the latest reply at the revision shown.
     let clocks: OnlineClocks
-    private(set) var connection: Connection = .checking
+    /// A move waiting to be sent is already unconfirmed (online-game#C38).
+    var connection: Connection { waitingMove == nil ? link : .unconfirmed }
+    /// How the last request left the connection.
+    private var link: Connection = .checking
     private(set) var expired = false
     private(set) var cancelled = false
     private(set) var selection: Square?
     private(set) var actionRejected = false
     /// An action this phone sent isn't confirmed or rejected yet, across offline, Retry and reopening.
     private(set) var hasUnresolvedAction: Bool
-    /// Where a move this phone has sent goes, until the service confirms or rejects it, across offline, Retry and
-    /// reopening (online-game#C38).
-    private var unresolvedMove: Square?
+    /// A move this phone has sent, until the service confirms or rejects it, across offline, Retry and reopening
+    /// (online-game#C38).
+    private var unresolvedMove: Move?
+    /// A move just made that waits for a routine check already on its way before it is sent. Whatever would clear the
+    /// selection drops it unsent.
+    private var waitingMove: Move?
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
     /// The take this phone saw commit, shown under the turn headline until the next move or draw offer. Like
@@ -86,9 +92,19 @@ enum OnlineAutomaticAnswer: String, Sendable {
         connection == .current && reply?.game.state == .awaitingAutomatic && pendingAutomatic?.yourAnswer == nil
     }
 
-    /// The square of a move this phone has sent and the service hasn't yet confirmed or rejected, marked as not
-    /// confirmed on the board, which still shows the last confirmed position, offline too (online-game#C38).
-    var unconfirmedMove: Square? { unresolvedMove }
+    /// The new square of a move the service hasn't yet confirmed or rejected, marked as not confirmed on the board,
+    /// offline too (online-game#C38).
+    var unconfirmedMove: Square? { (waitingMove ?? unresolvedMove)?.to }
+
+    /// The position the board shows: the last confirmed one, with a move being confirmed already on its new square
+    /// (online-game#C38). Only shown, never saved or counted: play, captures and material go by `position`.
+    var shownPosition: Position? {
+        guard let game = reply?.game, let position = game.position else { return nil }
+        // The service has already played a saved move that is no longer legal, so there is nothing to add.
+        guard connection == .unconfirmed, let move = waitingMove ?? unresolvedMove, game.legalMoves.contains(move)
+        else { return position }
+        return position.applying(move)
+    }
 
     /// Resign is live on either Player's turn while nothing waits, a promotion choice included (online-game#C46).
     var canResign: Bool {
@@ -274,7 +290,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
             guard !busy else { return }
         } else {
             lifecycleGeneration += 1
-            connection = .checking
+            link = .checking
             clearPendingSelection()
         }
         await waitForRefresh()
@@ -292,27 +308,27 @@ enum OnlineAutomaticAnswer: String, Sendable {
                 // confirm (online-game Connection, #C38).
                 guard !polling else { return }
                 hasUnresolvedAction = true
-                unresolvedMove = Self.destination(of: pending)
+                unresolvedMove = Self.move(of: pending)
                 // Resent, it is checked as this phone's action.
-                connection = .unconfirmed
+                link = .unconfirmed
                 try await send(pending, generation: generation)
             } else {
                 let next = try await currentGame()
                 guard !Task.isCancelled, generation == lifecycleGeneration else { return }
                 try accept(next)
-                connection = .current
+                link = .current
             }
         } catch OnlineServiceError.server(let status, let code) where status == 410 && Self.removalCodes.contains(code ?? "") {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
             markRemoved(code)
         } catch OnlineServiceError.server(let status, let code) where status == 401 && code == "invalidCredential" {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
-            connection = .disconnected
+            link = .disconnected
             onInvalidCredential?()
         } catch {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
             clearPendingSelection()
-            connection = .disconnected
+            link = .disconnected
         }
     }
 
@@ -340,18 +356,18 @@ enum OnlineAutomaticAnswer: String, Sendable {
                 id = UUID().uuidString.lowercased()
                 try pendingStore.saveCancellation(id)
             }
-            connection = .unconfirmed
+            link = .unconfirmed
             try await sendCancellation(id, generation: generation)
         } catch OnlineServiceError.server(let status, let code) where status == 410 && Self.removalCodes.contains(code ?? "") {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
             markRemoved(code)
         } catch OnlineServiceError.server(let status, let code) where status == 401 && code == "invalidCredential" {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
-            connection = .disconnected
+            link = .disconnected
             onInvalidCredential?()
         } catch {
             guard generation == lifecycleGeneration else { return }
-            connection = .disconnected
+            link = .disconnected
         }
     }
 
@@ -363,7 +379,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
         if let action = try? pendingStore.load() { try? pendingStore.clear(action) }
         resolveAction()
         try? pendingStore.clearCancellation()
-        connection = .unavailable
+        link = .unavailable
         onRemoved?(code)
     }
 
@@ -376,7 +392,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
             reply = nil
             clearPendingSelection()
             try? pendingStore.clearCancellation()
-            connection = .unavailable
+            link = .unavailable
             onRemoved?("gameCancelled")
         case "matched":
             guard let seat = result.seat, let game = result.game, game.state != .waiting
@@ -386,7 +402,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
             try pendingStore.clearCancellation()
             guard generation == lifecycleGeneration else { return }
             try accept(next)
-            connection = .current
+            link = .current
         default: throw OnlineServiceError.invalidResponse
         }
     }
@@ -394,30 +410,41 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// Invalidate in-flight foreground reads when the board stops being visible and active.
     private func suspend() {
         lifecycleGeneration += 1
-        connection = .checking
+        link = .checking
         clearPendingSelection()
     }
 
-    /// Drop any in-progress selection or promotion choice.
+    /// Drop any in-progress selection or promotion choice, and a move not sent yet.
     private func clearPendingSelection() {
         selection = nil
         cancelPromotion()
+        waitingMove = nil
     }
 
     func move(to square: Square) async {
-        guard canMove else { return }
-        await waitForRefresh()
-        guard !Task.isCancelled, !busy, canMove, let from = selection, let game = reply?.game else { return }
+        guard canMove, let from = selection, let game = reply?.game else { return }
         let moves = game.legalMoves.filter { $0.from == from && $0.to == square }
-        guard !moves.isEmpty else { return }
+        guard let move = moves.first else { return }
         let promotions = Set(moves.compactMap(\.promotion))
         if !promotions.isEmpty {
             promotionDestination = square
             promotionChoices = PieceKind.promotionChoices.filter(promotions.contains)
             return
         }
+        await send(move)
+    }
+
+    /// Sends a move, which shows on its new square from now.
+    private func send(_ move: Move) async {
+        clearPendingSelection()
+        waitingMove = move
+        await waitForRefresh()
+        guard let move = waitingMove else { return }
+        waitingMove = nil
+        guard canMove, let game = reply?.game else { return }
         await submitAction(OnlineAction(actionId: UUID().uuidString, gameId: game.id, expectedRevision: game.revision,
-                                        kind: "move", from: from.coordinate, to: square.coordinate, promotion: nil))
+                                        kind: "move", from: move.from.coordinate, to: move.to.coordinate,
+                                        promotion: move.promotion?.rawValue))
     }
 
     func cancelPromotion() {
@@ -425,27 +452,11 @@ enum OnlineAutomaticAnswer: String, Sendable {
         promotionChoices = []
     }
 
-    func preparePromotion(_ kind: PieceKind) -> OnlineAction? {
-        guard canMove, promotionChoices.contains(kind), let from = selection,
-              let to = promotionDestination, let game = reply?.game else { return nil }
-        cancelPromotion()
-        return OnlineAction(actionId: UUID().uuidString, gameId: game.id, expectedRevision: game.revision,
-                            kind: "move", from: from.coordinate, to: to.coordinate, promotion: kind.rawValue)
-    }
-
-    func submitPreparedPromotion(_ action: OnlineAction) async {
-        guard canMove else { return }
-        await waitForRefresh()
-        guard !Task.isCancelled, !busy, canMove, let game = reply?.game, game.id == action.gameId,
-              game.legalMoves.contains(where: { $0.from.coordinate == action.from && $0.to.coordinate == action.to
-                                                && $0.promotion?.rawValue == action.promotion }),
-              action.kind == "move", action.promotion != nil else { return }
-        await submitAction(action)
-    }
-
-    /// Where a move goes; nil for any other action.
-    private static func destination(of action: OnlineAction) -> Square? {
-        action.kind == "move" ? action.to.flatMap { Square($0) } : nil
+    /// The move an action makes; nil for any other action.
+    private static func move(of action: OnlineAction) -> Move? {
+        guard action.kind == "move", let from = action.from.flatMap({ Square($0) }), let to = action.to.flatMap({ Square($0) })
+        else { return nil }
+        return Move(from: from, to: to, promotion: action.promotion.flatMap(PieceKind.init(rawValue:)))
     }
 
     /// The saved action has been confirmed, rejected or discarded.
@@ -469,8 +480,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
         do {
             try pendingStore.save(action)
             hasUnresolvedAction = true
-            unresolvedMove = Self.destination(of: action)
-            connection = .unconfirmed
+            unresolvedMove = Self.move(of: action)
+            link = .unconfirmed
             clearPendingSelection()
             try await send(action, generation: generation)
         } catch OnlineServiceError.server(let status, let code) where status == 410 && Self.removalCodes.contains(code ?? "") {
@@ -479,12 +490,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
         } catch OnlineServiceError.server(let status, let code) where status == 401 && code == "invalidCredential" {
             guard generation == lifecycleGeneration else { return }
             clearPendingSelection()
-            connection = .disconnected
+            link = .disconnected
             onInvalidCredential?()
         } catch {
             guard generation == lifecycleGeneration else { return }
             clearPendingSelection()
-            connection = .disconnected
+            link = .disconnected
         }
     }
 
@@ -497,7 +508,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
             resolveAction()
             guard generation == lifecycleGeneration else { return }
             try accept(next)
-            connection = .current
+            link = .current
         } catch OnlineServiceError.server(let status, _) where status == 400 || status == 409 || status == 422 {
             try pendingStore.clear(action)
             resolveAction()
@@ -508,7 +519,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
             try accept(next)
             // Said over whatever the refresh shows, until a later change replaces it.
             actionRejected = !endedOnTime
-            connection = .current
+            link = .current
         }
     }
 
@@ -574,8 +585,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// Sends the move with the piece chosen for a promoting pawn.
     func choosePromotion(_ kind: PieceKind) async {
-        guard let action = preparePromotion(kind) else { return }
-        await submitPreparedPromotion(action)
+        guard canMove, promotionChoices.contains(kind), let from = selection, let to = promotionDestination else { return }
+        await send(Move(from: from, to: to, promotion: kind))
     }
 
     func tap(_ square: Square) {

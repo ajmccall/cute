@@ -569,10 +569,8 @@ import Testing
         #expect(game.position?[Square("a7")!]?.kind == .pawn)
         game.tap(Square("a7")!)
         await game.move(to: Square("a8")!)
-        let action = try #require(game.preparePromotion(.knight))
-        game.cancelPromotion() // The dialog may dismiss before its async submission starts.
         transport.body = try fixtureResponse("move-accepted")
-        await game.submitPreparedPromotion(action)
+        await game.choosePromotion(.knight)
         #expect(store.savedActions.first?.promotion == "knight")
     }
 

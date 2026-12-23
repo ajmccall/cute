@@ -493,7 +493,7 @@ import Testing
 
     // MARK: An unconfirmed move (online-game#C38)
 
-    @Test func anUnconfirmedMoveIsMarkedOnItsSquareAndNeverShownAsPlayed() async throws {
+    @Test func anUnconfirmedMoveIsShownOnItsNewSquareMarkedAsNotConfirmed() async throws {
         let (game, service) = try await boardAndService(action: [
             "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
             "legalMoves": [[String: String]](),
@@ -504,12 +504,43 @@ import Testing
         await service.actionArrived()
         #expect(game.connection == .unconfirmed)
         #expect(game.unconfirmedMove == Square("e4")!)
-        #expect(game.reply?.game.position?[Square("e2")!] == Piece(color: .white, kind: .pawn))
-        #expect(game.reply?.game.position?[Square("e4")!] == nil)
+        #expect(game.shownPosition?[Square("e2")!] == nil)
+        #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.boardSummary == "Board, White at the bottom. Checking your action… White pawn on e4; "
+                + "every other piece on its starting square.")
+        #expect(game.position == .opening, "Only shown: the confirmed position is as it was")
         service.releaseAction()
         await move.value
         #expect(game.unconfirmedMove == nil)
-        #expect(game.reply?.game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.shownPosition == game.position)
+    }
+
+    /// Castling with its rook, en passant without the captured pawn, a promoted piece, and out of check.
+    @Test(arguments: [
+        ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", Move(from: Square("e1")!, to: Square("c1")!), "r3k2r/8/8/8/8/8/8/2KR3R b kq -"),
+        ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", Move(from: Square("e5")!, to: Square("d6")!), "4k3/8/3P4/8/8/8/8/4K3 b - -"),
+        ("1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1", Move(from: Square("a7")!, to: Square("b8")!, promotion: .knight), "1N2k3/8/8/8/8/8/8/4K3 b - -"),
+        ("4k3/8/8/8/8/8/4r3/4K3 w - - 0 1", Move(from: Square("e1")!, to: Square("e2")!), "4k3/8/8/8/8/8/4K3/8 b - -"),
+    ])
+    func anUnconfirmedMoveShowsAllItMovesAndTakesButNoCheckOrCapture(fen: String, move: Move, shown: String) async throws {
+        var legal = ["from": move.from.coordinate, "to": move.to.coordinate]
+        legal["promotion"] = move.promotion?.rawValue
+        let (game, service) = try await boardAndService(["fen": fen, "inCheck": fen.contains("4r3"), "legalMoves": [legal]])
+        service.holdingActions = true
+        game.tap(move.from)
+        let sending = Task {
+            await game.tapSquare(move.to)
+            if let promotion = move.promotion { await game.choosePromotion(promotion) }
+        }
+        await service.actionArrived()
+        #expect(game.shownPosition?.fen == shown)
+        #expect(game.unconfirmedMove == move.to)
+        #expect(game.checkedKing == nil, "No check mark until the reply")
+        #expect(game.position == Position(fen: fen), "Captures and material go by the confirmed position")
+        #expect(game.reply?.game.captures == .empty)
+        service.releaseAction()
+        await sending.value
     }
 
     @Test func offlineAnUnresolvedMoveStaysMarkedAndOnRetryIsCheckedAsYourAction() async throws {
@@ -522,6 +553,7 @@ import Testing
         await game.move(to: Square("e4")!)
         #expect(game.connection == .disconnected)
         #expect(game.unconfirmedMove == Square("e4")!, "The move is still unresolved, so still marked")
+        #expect(game.shownPosition == .opening, "The last confirmed position")
         #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
         #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
         #expect(game.tag(on: .black) == nil)
@@ -531,6 +563,7 @@ import Testing
         let retry = Task { await game.refresh() }
         await service.actionArrived()
         #expect(game.connection == .unconfirmed, "Retry resends the saved action: it is checked as yours")
+        #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
         #expect(game.bandAbove.headline == "Checking your action…")
         #expect(game.tag(on: .white) == "Not confirmed")
         #expect(game.unconfirmedMove == Square("e4")!)
@@ -595,6 +628,77 @@ import Testing
         await reopen.value
         #expect(game.unconfirmedMove == nil)
         #expect(game.connection == .current)
+    }
+
+    /// The reply was lost after the service had played the move, and the board has been read since: there is nothing to
+    /// add to what is confirmed.
+    @Test func reopeningAfterTheServicePlayedTheSavedMoveShowsTheConfirmedPosition() async throws {
+        let store = ScreenPendingStore()
+        // White's rook went a1 to a8, and Black's bishop has since taken its old square.
+        let transport = ScreenTransport(game: try screenSnapshot(seat: "white", [
+            "revision": 3, "fen": "R3k3/8/8/8/8/8/8/b3K3 w - - 0 2", "legalMoves": [["from": "a8", "to": "b8"]]]))
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport),
+                              matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat",
+                              pendingStore: store)
+        await game.refresh()
+        try store.save(OnlineAction(actionId: "saved", gameId: try #require(transport.game["id"] as? String),
+                                    expectedRevision: 1, kind: "move", from: "a1", to: "a8", promotion: nil))
+        transport.holdingActions = true
+        let reopen = Task { await game.refresh() }
+        await transport.actionArrived()
+        #expect(game.connection == .unconfirmed)
+        #expect(game.shownPosition?.fen == "R3k3/8/8/8/8/8/8/b3K3 w - -")
+        #expect(game.unconfirmedMove == Square("a8")!)
+        transport.releaseAction()
+        await reopen.value
+    }
+
+    /// The board checks the service every two seconds, and a move waits for a check already on its way.
+    @Test func aMoveMadeDuringARoutineCheckIsShownAtOnceAndSentAfterIt() async throws {
+        let (game, service) = try await boardAndService(action: [
+            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+            "legalMoves": [[String: String]](),
+        ])
+        service.holdingLookups = true
+        let poll = Task { await game.refresh(polling: true) }
+        await service.lookupArrived()
+        game.tap(Square("e2")!)
+        let move = Task { await game.tapSquare(Square("e4")!) }
+        await Task.yield()
+        #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.selection == nil)
+        #expect(game.connection == .unconfirmed)
+        #expect(game.bandAbove.headline == "Checking your action…")
+        #expect(game.tag(on: .white) == "Not confirmed")
+        #expect(!game.canMove && !game.canResign && !game.canOfferDouble && !game.canOfferDraw, "One action at a time")
+        #expect(service.actionsReceived == 0)
+        service.releaseLookup()
+        await poll.value
+        await move.value
+        #expect(service.actionsReceived == 1)
+        #expect(game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.unconfirmedMove == nil)
+    }
+
+    @Test func aMoveMadeDuringARoutineCheckThatEndsTheGameGoesBackUnsent() async throws {
+        let (game, service) = try await boardAndService()
+        service.holdingLookups = true
+        service.game = try screenSnapshot(seat: "white", try betweenGames(
+            Self.blackResigned.merging(["revision": 2]) { $1 }, award: ["white": 2, "black": 0]))
+        let poll = Task { await game.refresh(polling: true) }
+        await service.lookupArrived()
+        game.tap(Square("e2")!)
+        let move = Task { await game.tapSquare(Square("e4")!) }
+        await Task.yield()
+        #expect(game.unconfirmedMove == Square("e4")!)
+        service.releaseLookup()
+        await poll.value
+        await move.value
+        #expect(service.actionsReceived == 0)
+        #expect(game.unconfirmedMove == nil)
+        #expect(game.shownPosition == game.position)
+        #expect(game.bandAbove.headline == "You win 1 point")
     }
 
     // MARK: Resume (online-game Screens: Online play with the confirmed game status)

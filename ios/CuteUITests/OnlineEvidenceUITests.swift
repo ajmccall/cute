@@ -13,7 +13,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         board.tap("e2", "e4")
         board.expectStatus("Checking your action…")
         board.expectLabel(of: board.tag("white"), "Not confirmed", "your tag")
-        board.expectSquare("e2", "e2, White pawn")
+        board.expectSquare("e2", "e2, Empty")
         XCTAssertFalse(board.resign.isEnabled)
         XCTAssertFalse(board.cube.isEnabled)
         try board.auditAccessibility()
