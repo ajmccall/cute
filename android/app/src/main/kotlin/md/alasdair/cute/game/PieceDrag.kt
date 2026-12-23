@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,8 +28,8 @@ import kotlin.math.floor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Piece
-import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
@@ -59,6 +60,17 @@ internal class PieceDrag(private val scope: CoroutineScope) {
         private set
 
     private var goingBack: Job? = null
+
+    /**
+     * The square of the piece to draw off it, or null once the board shows every piece where it
+     * is. The move of a piece let go on its new square is still being played for as long as its
+     * old square is the [selection].
+     */
+    fun liftedFrom(selection: Square?): Square? = from.takeIf { landed == null || it == selection }
+
+    /** Whether [square] is drawn empty: the piece off its square, or the one it takes, is there. */
+    fun empties(square: Square, selection: Square?): Boolean =
+        liftedFrom(selection) != null && (square == from || square == landed)
 
     fun lift(square: Square) {
         goingBack?.cancel()
@@ -96,14 +108,19 @@ internal class PieceDrag(private val scope: CoroutineScope) {
     }
 }
 
+/** The drag on a board with [selection], over once the move of a piece let go is played. */
 @Composable
-internal fun rememberPieceDrag(): PieceDrag {
+internal fun rememberPieceDrag(selection: Square?): PieceDrag {
     val scope = rememberCoroutineScope()
-    return remember { PieceDrag(scope) }
+    val drag = remember { PieceDrag(scope) }
+    LaunchedEffect(drag.landed, selection) {
+        if (drag.landed != null && drag.from != selection) drag.settle()
+    }
+    return drag
 }
 
 /**
- * Lets a finger drag a piece of [position] with [destinationsFrom] its square, drawn with
+ * Lets a finger drag a piece of [position] with legal moves, [movesFrom] its square, drawn with
  * [bottomSide] nearest the player, while the board is [enabled] (online-game#C74 to C76). The
  * piece lifts as a tap on it does, [onSquareTapped], and a let-go on a destination is a tap
  * there; one on its own square leaves it selected, and any other calls [onSelectionCleared].
@@ -115,11 +132,11 @@ internal fun Modifier.dragsPieces(
     position: Position,
     bottomSide: Side,
     enabled: Boolean,
-    destinationsFrom: (Square) -> Set<Square>,
+    movesFrom: (Square) -> List<Move>,
     onSquareTapped: (Square) -> Unit,
     onSelectionCleared: () -> Unit
 ): Modifier {
-    val destinations by rememberUpdatedState(destinationsFrom)
+    val moves by rememberUpdatedState(movesFrom)
     val tapped by rememberUpdatedState(onSquareTapped)
     val cleared by rememberUpdatedState(onSelectionCleared)
     return pointerInput(enabled, position, bottomSide) {
@@ -135,7 +152,7 @@ internal fun Modifier.dragsPieces(
             // a touch that drags a piece.
             val down = awaitFirstDown(pass = PointerEventPass.Initial)
             val from = squareAt(down.position) ?: return@awaitEachGesture
-            val legal = destinations(from)
+            val legal = moves(from)
             if (legal.isEmpty()) return@awaitEachGesture
             var lifted = false
             var letGoOn: Square? = null
@@ -152,7 +169,7 @@ internal fun Modifier.dragsPieces(
                     }
                     if (lifted) {
                         val square = squareAt(change.position)
-                        drag.follow(change.position, square.takeIf { it in legal })
+                        drag.follow(change.position, legal.firstOrNull { it.to == square }?.to)
                         // A touch the system cancels, as for a back swipe, ends without this.
                         if (change.changedToUp()) letGoOn = square
                         // Any other finger's too, so that it can't select or move another piece.
@@ -160,18 +177,17 @@ internal fun Modifier.dragsPieces(
                     }
                 } while (change.pressed)
             } finally {
-                val to = letGoOn
+                val move = legal.firstOrNull { it.to == letGoOn }
                 when {
                     !lifted -> Unit
-                    to != null && to in legal -> {
+                    move != null -> {
                         // A pawn waits on its old square for its promotion to be chosen.
-                        val promotes = position[from]?.type == PieceType.Pawn && to.rank % 7 == 0
-                        if (promotes) drag.settle() else drag.land(to)
-                        tapped(to)
+                        if (move.promotion != null) drag.settle() else drag.land(move.to)
+                        tapped(move.to)
                     }
                     else -> {
                         drag.goBack()
-                        if (to != from) cleared()
+                        if (letGoOn != from) cleared()
                     }
                 }
             }
@@ -205,7 +221,7 @@ internal fun DraggedPiece(drag: PieceDrag, piece: Piece, bottomSide: Side, squar
 }
 
 /** The square at [column] from the left and [row] from the top, with [bottom] at the bottom. */
-private fun squareAt(column: Int, row: Int, bottom: Side): Square =
+internal fun squareAt(column: Int, row: Int, bottom: Side): Square =
     if (bottom == Side.White) Square(column, 7 - row) else Square(7 - column, row)
 
 /** The column from the left and the row from the top of [square], with [bottom] at the bottom. */

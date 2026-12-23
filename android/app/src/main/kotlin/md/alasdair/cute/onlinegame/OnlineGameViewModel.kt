@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.Move
-import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.game.Took
@@ -485,7 +484,7 @@ private fun OnlineAction.asMove(): Move? = if (kind == "move") {
     Move(
         Square.of(from),
         Square.of(to),
-        promotion?.let { name -> PieceType.entries.first { it.name.lowercase() == name } }
+        promotion?.let(OnlineReply::promotion)
     )
 } else {
     null

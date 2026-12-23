@@ -256,7 +256,7 @@ internal val CUBE_DROP_MARGIN = 24.dp
 /** A drag starts once the finger has moved this far (design: Input timing). */
 internal val DRAG_START = 6.dp
 
-/** A cube let go elsewhere returns to its place over this time. */
+/** A cube or piece let go elsewhere returns to its place over this time. */
 internal const val RETURN_MILLIS = 200
 
 @Preview

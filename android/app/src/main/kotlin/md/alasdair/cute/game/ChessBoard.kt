@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import kotlin.math.sqrt
 import md.alasdair.cute.R
+import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Piece
 import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
@@ -65,7 +65,7 @@ import md.alasdair.cute.ui.theme.IbmPlexMono
  * When [enabled] is false the board can't be played. The squares of a move sent but not yet
  * confirmed, [unconfirmed], are marked as not confirmed.
  *
- * A piece on a square with [destinationsFrom] it can also be dragged to one of them, through the
+ * A piece with legal moves, [movesFrom] its square, can also be dragged to make one, through the
  * same [onSquareTapped] and [onSelectionCleared] ([dragsPieces]). While it is dragged its square
  * is empty, and the square under the finger is ringed when letting go there would make a move.
  */
@@ -82,17 +82,11 @@ fun ChessBoard(
     locked: Boolean = false,
     summary: String? = null,
     unconfirmed: Set<Square> = emptySet(),
-    destinationsFrom: (Square) -> Set<Square> = { emptySet() },
+    movesFrom: (Square) -> List<Move> = { emptyList() },
     onSelectionCleared: () -> Unit = {}
 ) {
     val colors = CuteTheme.colors
-    val ranks = if (bottomSide == Side.White) (7 downTo 0) else (0..7)
-    val files = if (bottomSide == Side.White) (0..7) else (7 downTo 0)
-    val drag = rememberPieceDrag()
-    // Its move is still being played while a piece let go on a new square is the selected one.
-    val landing = drag.landed != null && drag.from == selection
-    val lifted = drag.from.takeIf { drag.landed == null || landing }
-    LaunchedEffect(drag.landed, landing) { if (drag.landed != null && !landing) drag.settle() }
+    val drag = rememberPieceDrag(selection)
     val described = if (summary != null) {
         Modifier.semantics { contentDescription = summary }
     } else {
@@ -110,21 +104,21 @@ fun ChessBoard(
                 position,
                 bottomSide,
                 enabled,
-                destinationsFrom,
+                movesFrom,
                 onSquareTapped,
                 onSelectionCleared
             )
     ) {
         val squareSize = maxWidth / 8
         Column(Modifier.fillMaxSize()) {
-            for ((row, rank) in ranks.withIndex()) {
+            for (row in 0..7) {
                 Row(Modifier.fillMaxWidth().weight(1f)) {
-                    for ((column, file) in files.withIndex()) {
-                        val square = Square(file, rank)
+                    for (column in 0..7) {
+                        val square = squareAt(column, row, bottomSide)
                         BoardSquare(
                             square = square,
                             piece = position[square],
-                            lifted = square == lifted || (landing && square == drag.landed),
+                            lifted = drag.empties(square, selection),
                             marks = SquareMarks(
                                 selected = square == selection,
                                 underFinger = square == drag.over,
@@ -148,7 +142,9 @@ fun ChessBoard(
         if (wash > 0f) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = wash }.background(colors.boardDim))
         }
-        lifted?.let(position::get)?.let { DraggedPiece(drag, it, bottomSide, squareSize) }
+        drag.liftedFrom(selection)?.let(position::get)?.let {
+            DraggedPiece(drag, it, bottomSide, squareSize)
+        }
     }
 }
 
