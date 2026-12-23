@@ -223,7 +223,7 @@ import Testing
         await settle()
         await advance(.seconds(1))
         #expect(game.clock(on: .white)?.time == "0:00")
-        #expect(game.unconfirmedMove == move.to)
+        #expect(game.unconfirmedMove?.to == move.to)
         #expect(!game.canMove)
         service.releaseLookup(.lost)
         await poll.value

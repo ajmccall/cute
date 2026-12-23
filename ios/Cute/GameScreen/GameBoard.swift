@@ -14,7 +14,8 @@ struct GameBoard: View {
 
     /// Dragging a piece (online-game#C74): which pieces can be lifted, and what a drag asks the game to do.
     struct Dragging {
-        /// The squares with a piece that can move now; none while the player can't move.
+        /// The squares with a piece that can move now; none while the player can't move. None lifts while the squares
+        /// don't take touches.
         let movable: Set<Square>
         /// The selected piece's legal destinations at this moment, which can be newer than those drawn.
         let destinations: () -> Set<Square>
@@ -36,7 +37,7 @@ struct GameBoard: View {
     /// Does what the cube asks; true when it was done.
     var performCube: (CubeAction) -> Bool = { _ in false }
     let promotion: Promotion?
-    /// Whether squares take taps now; false while something sits over the board.
+    /// Whether squares take touches now; false while something sits over the board.
     let interactive: Bool
     let tap: (Square) -> Void
     let dragging: Dragging
@@ -46,6 +47,7 @@ struct GameBoard: View {
     @State private var isGoingBack = false
 
     private var isDragging: Bool { drag != nil && !isGoingBack }
+    private var movable: Set<Square> { interactive ? dragging.movable : [] }
 
     /// The ink outside the squares: the frame's edge and the board's inner rule.
     static let inset = Theme.frameEdge + Theme.ruleStrong
@@ -65,7 +67,7 @@ struct GameBoard: View {
                     .accessibilitySortPriority(2)
                 hinges(width: width)
                 squares(on: grid)
-                    .gesture(PieceDragGesture(grid: grid, occupied: Set(position.pieces.keys), movable: dragging.movable) {
+                    .gesture(PieceDragGesture(grid: grid, occupied: Set(position.pieces.keys), movable: movable) {
                         dragged($0, on: grid)
                     })
                     .offset(x: Self.inset, y: Self.inset)
@@ -91,8 +93,8 @@ struct GameBoard: View {
             }
             .frame(width: width, height: width)
         }
-        .onChange(of: dragging.movable) { _, movable in
-            if isDragging, let drag, !movable.contains(drag.from) { putBack() }
+        .onChange(of: movable) { _, movable in
+            if isDragging, let drag, !movable.contains(drag.from) { putBack(keepingSelection: false) }
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityElement(children: .contain)
@@ -114,7 +116,7 @@ struct GameBoard: View {
     private func dragged(_ phase: PieceDragGesture.Phase, on grid: SquareGrid) {
         switch phase {
         case let .lifted(square, finger):
-            guard dragging.movable.contains(square), let piece = position[square] else { return }
+            guard movable.contains(square), let piece = position[square] else { return }
             dragging.select(square)
             isGoingBack = false
             drag = PieceDrag(from: square, piece: piece, finger: finger)
@@ -124,26 +126,21 @@ struct GameBoard: View {
             // Nothing to let go once the piece has been put back in mid-drag.
             guard isDragging, var drag else { return }
             drag.finger = finger
-            switch drag.letGo(on: grid, legal: dragging.destinations()) {
+            switch drag.outcome(on: grid, legal: dragging.destinations()) {
             case let .move(square):
                 self.drag = nil
                 dragging.move(square)
-            case .staySelected: goBack()
-            case .goBack: putBack()
+            case .staySelected: putBack(keepingSelection: true)
+            case .cancelled: putBack(keepingSelection: false)
             }
         case .cancelled:
-            if isDragging { putBack() }
+            if isDragging { putBack(keepingSelection: false) }
         }
     }
 
-    /// The piece goes back and nothing is selected or played.
-    private func putBack() {
-        dragging.clearSelection()
-        goBack()
-    }
-
-    /// The lifted piece returns to its square over 200 ms, or at once with Reduce Motion.
-    private func goBack() {
+    /// The lifted piece returns to its square, over 200 ms or at once with Reduce Motion, and nothing is played.
+    private func putBack(keepingSelection: Bool) {
+        if !keepingSelection { dragging.clearSelection() }
         guard !UIAccessibility.isReduceMotionEnabled else {
             drag = nil
             return

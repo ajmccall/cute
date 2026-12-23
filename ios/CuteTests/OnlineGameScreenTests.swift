@@ -503,7 +503,7 @@ import Testing
         let move = Task { await game.move(to: Square("e4")!) }
         await service.actionArrived()
         #expect(game.connection == .unconfirmed)
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(game.shownPosition?[Square("e2")!] == nil)
         #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
         #expect(game.boardSummary == "Board, White at the bottom. Checking your action… White pawn on e4; "
@@ -535,7 +535,7 @@ import Testing
         }
         await service.actionArrived()
         #expect(game.shownPosition?.fen == shown)
-        #expect(game.unconfirmedMove == move.to)
+        #expect(game.unconfirmedMove?.to == move.to)
         #expect(game.checkedKing == nil, "No check mark until the reply")
         #expect(game.position == Position(fen: fen), "Captures and material go by the confirmed position")
         #expect(game.reply?.game.captures == .empty)
@@ -552,7 +552,7 @@ import Testing
         game.tap(Square("e2")!)
         await game.move(to: Square("e4")!)
         #expect(game.connection == .disconnected)
-        #expect(game.unconfirmedMove == Square("e4")!, "The move is still unresolved, so still marked")
+        #expect(game.unconfirmedMove?.to == Square("e4")!, "The move is still unresolved, so still marked")
         #expect(game.shownPosition == .opening, "The last confirmed position")
         #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
         #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
@@ -566,7 +566,7 @@ import Testing
         #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
         #expect(game.bandAbove.headline == "Checking your action…")
         #expect(game.tag(on: .white) == "Not confirmed")
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         service.releaseAction()
         await retry.value
         #expect(game.unconfirmedMove == nil)
@@ -594,7 +594,7 @@ import Testing
         #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
         #expect(game.tag(on: .black) == nil)
         #expect(game.answerRow == .retry)
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(game.reply?.game.position?[Square("e4")!] == nil, "Never shown as played")
 
         await game.refresh() // Retry
@@ -623,7 +623,7 @@ import Testing
         await transport.actionArrived()
         #expect(game.connection == .unconfirmed)
         #expect(game.bandAbove.headline == "Checking your action…")
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         transport.releaseAction()
         await reopen.value
         #expect(game.unconfirmedMove == nil)
@@ -648,7 +648,7 @@ import Testing
         await transport.actionArrived()
         #expect(game.connection == .unconfirmed)
         #expect(game.shownPosition?.fen == "R3k3/8/8/8/8/8/8/b3K3 w - -")
-        #expect(game.unconfirmedMove == Square("a8")!)
+        #expect(game.unconfirmedMove?.to == Square("a8")!)
         transport.releaseAction()
         await reopen.value
     }
@@ -666,7 +666,7 @@ import Testing
         let move = Task { await game.tapSquare(Square("e4")!) }
         await Task.yield()
         #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(game.selection == nil)
         #expect(game.connection == .unconfirmed)
         #expect(game.bandAbove.headline == "Checking your action…")
@@ -702,7 +702,7 @@ import Testing
         #expect(service.actionBodies.count == 1)
         #expect(game.connection == .disconnected)
         #expect(game.shownPosition == .opening, "The last confirmed position")
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(game.tag(on: .white) == "Not confirmed")
         #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
         #expect(game.answerRow == .retry)
@@ -747,7 +747,7 @@ import Testing
         game.tap(Square("e2")!)
         let move = Task { await game.tapSquare(Square("e4")!) }
         await Task.yield()
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         service.releaseLookup()
         await poll.value
         await move.value
@@ -1026,7 +1026,7 @@ import Testing
         game.tap(Square("e2")!)
         let move = Task { await game.tapSquare(Square("e4")!) }
         await Task.yield()
-        #expect(game.unconfirmedMove == Square("e4")!)
+        #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(service.actionsReceived == 0)
         return (game, service, move)
     }

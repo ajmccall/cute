@@ -96,16 +96,16 @@ enum OnlineAutomaticAnswer: String, Sendable {
         connection == .current && reply?.game.state == .awaitingAutomatic && pendingAutomatic?.yourAnswer == nil
     }
 
-    /// The new square of a move the service hasn't yet confirmed or rejected, marked as not confirmed on the board,
-    /// offline too (online-game#C38).
-    var unconfirmedMove: Square? { (waitingMove ?? unresolvedMove)?.to }
+    /// A move the service hasn't yet confirmed or rejected, whose new square the board marks as not confirmed, offline
+    /// too (online-game#C38).
+    var unconfirmedMove: Move? { waitingMove ?? unresolvedMove }
 
     /// The position the board shows: the last confirmed one, with a move being confirmed already on its new square
     /// (online-game#C38). Only shown, never saved or counted: play, captures and material go by `position`.
     var shownPosition: Position? {
         guard let game = reply?.game, let position = game.position else { return nil }
         // The service has already played a saved move that is no longer legal, so there is nothing to add.
-        guard connection == .unconfirmed, let move = waitingMove ?? unresolvedMove, game.legalMoves.contains(move)
+        guard connection == .unconfirmed, let move = unconfirmedMove, game.legalMoves.contains(move)
         else { return position }
         return position.applying(move)
     }

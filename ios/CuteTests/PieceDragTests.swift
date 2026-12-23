@@ -56,19 +56,19 @@ import Testing
     }
 
     @Test(arguments: [
-        (CGPoint(x: 180, y: 180), PieceDrag.LetGo.move(Square("e4")!)),
+        (CGPoint(x: 180, y: 180), PieceDrag.Outcome.move(Square("e4")!)),
         (CGPoint(x: 199, y: 279), .staySelected),
-        (CGPoint(x: 180, y: 140), .goBack),
-        (CGPoint(x: 140, y: 260), .goBack),
-        (CGPoint(x: 180, y: 330), .goBack),
+        (CGPoint(x: 180, y: 140), .cancelled),
+        (CGPoint(x: 140, y: 260), .cancelled),
+        (CGPoint(x: 180, y: 330), .cancelled),
     ])
     func lettingGoMovesToALegalDestinationStaysSelectedOnItsOwnSquareAndGoesBackElsewhere(
-        finger: CGPoint, letGo: PieceDrag.LetGo) {
-        #expect(pawn(at: finger).letGo(on: Self.white, legal: legal) == letGo)
+        finger: CGPoint, outcome: PieceDrag.Outcome) {
+        #expect(pawn(at: finger).outcome(on: Self.white, legal: legal) == outcome)
     }
 
     /// The board can stop being playable with the piece still in the air: nothing is legal any more.
     @Test func withNothingLegalLettingGoAnywhereElseGoesBack() {
-        #expect(pawn(at: CGPoint(x: 180, y: 180)).letGo(on: Self.white, legal: []) == .goBack)
+        #expect(pawn(at: CGPoint(x: 180, y: 180)).outcome(on: Self.white, legal: []) == .cancelled)
     }
 }

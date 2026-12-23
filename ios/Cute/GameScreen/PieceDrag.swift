@@ -34,13 +34,13 @@ nonisolated struct PieceDrag: Equatable, Sendable {
     let piece: Piece
     var finger: CGPoint
 
-    /// What letting go of the piece does.
-    enum LetGo: Equatable, Sendable {
+    /// What comes of letting go of the piece.
+    enum Outcome: Equatable, Sendable {
         case move(Square)
         /// Back on its own square, still selected.
         case staySelected
         /// Back on its own square, with the selection cleared.
-        case goBack
+        case cancelled
     }
 
     /// The square to mark: the one under the finger, only while letting go there would make a move.
@@ -48,9 +48,9 @@ nonisolated struct PieceDrag: Equatable, Sendable {
         grid.square(at: finger).flatMap { legal.contains($0) ? $0 : nil }
     }
 
-    func letGo(on grid: SquareGrid, legal: Set<Square>) -> LetGo {
+    func outcome(on grid: SquareGrid, legal: Set<Square>) -> Outcome {
         if let destination = destination(on: grid, legal: legal) { return .move(destination) }
-        return grid.square(at: finger) == from ? .staySelected : .goBack
+        return grid.square(at: finger) == from ? .staySelected : .cancelled
     }
 
     /// Where the lifted piece is drawn: clear of the finger, one square above it.
