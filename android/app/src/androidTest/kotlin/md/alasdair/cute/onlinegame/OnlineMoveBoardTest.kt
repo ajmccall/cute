@@ -236,6 +236,24 @@ class OnlineMoveBoardTest {
         assertMovedOnce("e2", "e4")
     }
 
+    /** So that a good drop never looks like a cancelled one, not even for a frame (#283). */
+    @Test
+    fun c74_aPieceLetGoIsOnItsNewSquareFromTheNextFrame() {
+        launch(playing()) { moved(AFTER_E4) }
+        holdReply()
+        board.holdPiece("e2", over = "e4")
+        rule.mainClock.autoAdvance = false
+
+        board.letGo()
+
+        repeat(5) {
+            rule.mainClock.advanceTimeByFrame()
+            board.assertSquare("e2", "e2, Empty")
+            board.assertSquare("e4", "e4, White pawn", "Not confirmed")
+        }
+        rule.mainClock.autoAdvance = true
+    }
+
     @Test
     fun c74_liftingSelectsThePieceInPlaceOfAnother_andShowsItsLegalDestinations() {
         launch(playing())

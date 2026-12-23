@@ -28,17 +28,22 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import md.alasdair.cute.chess.Piece
+import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 
 /**
  * The piece off its square on one board (online-game, Dragging a piece): held by the finger that
- * lifted it, or on its way back.
+ * lifted it, on its way back, or let go on its new square until the board shows it there.
  */
 internal class PieceDrag(private val scope: CoroutineScope) {
     /** The square of the piece that is off it, until it is back or has moved. */
     var from by mutableStateOf<Square?>(null)
+        private set
+
+    /** The new square of a piece whose move is being played. */
+    var landed by mutableStateOf<Square?>(null)
         private set
 
     /** The square under the finger, only while letting go there would make a move. */
@@ -58,6 +63,7 @@ internal class PieceDrag(private val scope: CoroutineScope) {
     fun lift(square: Square) {
         goingBack?.cancel()
         from = square
+        landed = null
         held = 1f
     }
 
@@ -66,10 +72,18 @@ internal class PieceDrag(private val scope: CoroutineScope) {
         this.over = over
     }
 
-    /** The piece has moved, so it is on its new square at once. */
-    fun moved() {
+    /** The piece is on its new square at once, also while its move is being saved. */
+    fun land(square: Square) {
+        over = null
+        landed = square
+        held = 0f
+    }
+
+    /** The board shows every piece where it is. */
+    fun settle() {
         over = null
         from = null
+        landed = null
     }
 
     fun goBack() {
@@ -150,7 +164,9 @@ internal fun Modifier.dragsPieces(
                 when {
                     !lifted -> Unit
                     to != null && to in legal -> {
-                        drag.moved()
+                        // A pawn waits on its old square for its promotion to be chosen.
+                        val promotes = position[from]?.type == PieceType.Pawn && to.rank % 7 == 0
+                        if (promotes) drag.settle() else drag.land(to)
                         tapped(to)
                     }
                     else -> {
@@ -165,20 +181,20 @@ internal fun Modifier.dragsPieces(
 
 /**
  * The [piece] off its square: twice its size and centred one square above the finger while it
- * is held, then back to its size on its square. Each square is [square] wide.
+ * is held, then its own size on its old square or its new one. Each square is [square] wide.
  */
 @Composable
 internal fun DraggedPiece(drag: PieceDrag, piece: Piece, bottomSide: Side, square: Dp) {
-    val from = drag.from ?: return
+    val home = drag.landed ?: drag.from ?: return
     PieceImage(
         piece,
         Modifier
             .size(square * PIECE_SIZE * 2)
             .graphicsLayer {
                 val side = square.toPx()
-                val (column, row) = placeOf(from, bottomSide)
-                val home = Offset((column + 0.5f) * side, (row + 0.5f) * side)
-                val centre = lerp(home, drag.finger - Offset(0f, side), drag.held)
+                val (column, row) = placeOf(home, bottomSide)
+                val rest = Offset((column + 0.5f) * side, (row + 0.5f) * side)
+                val centre = lerp(rest, drag.finger - Offset(0f, side), drag.held)
                 translationX = centre.x - size.width / 2
                 translationY = centre.y - size.height / 2
                 scaleX = (1 + drag.held) / 2

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +89,10 @@ fun ChessBoard(
     val ranks = if (bottomSide == Side.White) (7 downTo 0) else (0..7)
     val files = if (bottomSide == Side.White) (0..7) else (7 downTo 0)
     val drag = rememberPieceDrag()
+    // Its move is still being played while a piece let go on a new square is the selected one.
+    val landing = drag.landed != null && drag.from == selection
+    val lifted = drag.from.takeIf { drag.landed == null || landing }
+    LaunchedEffect(drag.landed, landing) { if (drag.landed != null && !landing) drag.settle() }
     val described = if (summary != null) {
         Modifier.semantics { contentDescription = summary }
     } else {
@@ -119,7 +124,7 @@ fun ChessBoard(
                         BoardSquare(
                             square = square,
                             piece = position[square],
-                            lifted = square == drag.from,
+                            lifted = square == lifted || (landing && square == drag.landed),
                             marks = SquareMarks(
                                 selected = square == selection,
                                 underFinger = square == drag.over,
@@ -143,7 +148,7 @@ fun ChessBoard(
         if (wash > 0f) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = wash }.background(colors.boardDim))
         }
-        drag.from?.let(position::get)?.let { DraggedPiece(drag, it, bottomSide, squareSize) }
+        lifted?.let(position::get)?.let { DraggedPiece(drag, it, bottomSide, squareSize) }
     }
 }
 
