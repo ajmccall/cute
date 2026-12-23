@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
 import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.localgame.BoardHarness
@@ -254,6 +255,33 @@ class OnlineTargetFlowTest {
 
         await("Sign in with Google")
         rule.onNodeWithText("Play").assertDoesNotExist()
+    }
+
+    /** The service hasn't answered yet, as on a poor connection. */
+    @Test
+    fun signOutWorksWhileTheMatchIsStillBeingChecked() {
+        val answer = CountDownLatch(1)
+        val transport = ServiceTransport { method, url, _, _ ->
+            if (method == "GET" && url.endsWith("/v1/me/game")) {
+                answer.await()
+                HttpResponse(200, "${fixtureResponse("lookup-waiting")}")
+            } else {
+                HttpResponse(500, "{}")
+            }
+        }
+        try {
+            screen(onlinePlayerRepository(transport = transport))
+            rule.onNodeWithText("Online play").performClick()
+            await("Sign out")
+            tap("Sign out")
+
+            await("Sign in with Google")
+        } finally {
+            answer.countDown()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Sign in with Google").assertExists()
+        rule.onNodeWithText("Resume online match").assertDoesNotExist()
     }
 
     private fun openWaitingMatch() {

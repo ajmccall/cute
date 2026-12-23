@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -19,7 +20,7 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
     ViewModel() {
     private val state = MutableStateFlow<OnlineEntryState>(OnlineEntryState.Checking)
     val uiState = state.asStateFlow()
-    private var busy = false
+    private var job: Job? = null
     private var away = false
     private var openWhenActive = false
     private var nameOpened = false
@@ -50,7 +51,12 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
         repository.signIn()
     }
 
-    fun signOut() = step { repository.signOut() }
+    /** Takes over from a check still waiting for the service (online-game#C30). */
+    fun signOut() {
+        openWhenActive = false
+        job?.cancel()
+        step { repository.signOut() }
+    }
 
     fun retry() {
         val shown = state.value
@@ -122,14 +128,9 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
     }
 
     private fun step(run: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                run()
-            } finally {
-                busy = false
-            }
+        if (job?.isActive == true) return
+        job = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            run()
             if (openWhenActive) {
                 val status = repository.status.value
                 val active = (status as? OnlineStatus.SignedIn)

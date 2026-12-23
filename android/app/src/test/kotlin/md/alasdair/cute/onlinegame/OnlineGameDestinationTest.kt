@@ -118,6 +118,23 @@ class OnlineGameDestinationTest {
     }
 
     @Test
+    fun `Sign out while a lost game is being checked signs out and ignores the answer`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
+        val online = phone.launch()
+        online.load()
+        val destination = OnlineGameSeatViewModel(online)
+        advanceUntilIdle()
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY.also { destination.signOut() } }
+
+        destination.refreshOnReturn()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.SignedOut(), destination.uiState.value)
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
     fun `coming back to the app on a game leaves the check to its board`() = runTest {
         val online = open()
         val destination = OnlineGameSeatViewModel(online)
