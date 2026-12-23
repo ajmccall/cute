@@ -17,7 +17,7 @@ final class OnlineStatusUITests: XCTestCase {
 
     // MARK: Unconfirmed (online-game#C38)
 
-    @MainActor func testAnUnconfirmedMoveIsMarkedNotConfirmedAndNeverShownAsPlayed() throws {
+    @MainActor func testAnUnconfirmedMoveIsOnItsNewSquareMarkedNotConfirmed() throws {
         let board = BoardRobot()
         try board.launchOnline(BoardRobot.onlineGame(), action: afterYourMove(),
                                environment: ["CUTE_UITEST_HOLD_ACTION": "1"])
@@ -28,10 +28,10 @@ final class OnlineStatusUITests: XCTestCase {
         board.expectStatus("Checking your action…")
         board.expectLabel(of: board.tag("white"), "Not confirmed", "your tag")
         board.expectLabel(of: board.connectionChip, "Checking…", "the connection chip")
-        // The move is marked on the board as not confirmed, and the pawn is still where it was.
+        // The pawn is on its new square, marked as not confirmed.
         board.expectValue(of: "e4", "Not confirmed")
-        board.expectSquare("e4", "e4, Empty")
-        board.expectSquare("e2", "e2, White pawn")
+        board.expectSquare("e4", "e4, White pawn")
+        board.expectSquare("e2", "e2, Empty")
         XCTAssertFalse(board.resign.isEnabled)
         XCTAssertFalse(board.cube.isEnabled)
         board.attachScreenshot(named: "2.4-sending-your-move", to: self)

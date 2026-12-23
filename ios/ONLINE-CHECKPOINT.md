@@ -116,6 +116,9 @@ arms it for the app's next action of that kind: `lose` drops the reply once the 
 restarts the service on the same database, and `hold` keeps the action on its way for eight seconds. Trust only that
 disposable public CA on the session's simulator, and keep normal hostname and certificate verification.
 
+`OnlineDragUITests/testRealServiceDraggedMovesCountOnceThroughALostReplyAnInterruptionAndAnOutage` (Dragging a piece,
+online) takes the same service, Players, proxy and inputs, with the proxy's `offline` and `online` below.
+
 Supply `TEST_RUNNER_CUTE_DRAW_ENDPOINT` (proxy), `TEST_RUNNER_CUTE_DRAW_PEER_ENDPOINT` (service),
 `TEST_RUNNER_CUTE_DRAW_ADA` and `TEST_RUNNER_CUTE_DRAW_GRACE` (disposable Player tokens) to `xcodebuild`, and select
 `-only-testing:CuteUITests/OnlineDrawServiceUITests/<test>`. Keep tokens and raw requests out of evidence. Without those

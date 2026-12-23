@@ -14,6 +14,9 @@ struct BoardRobot {
     /// Where the app notes each announcement it makes on the game screen in this scenario, one line each.
     let announcementsFile = NSTemporaryDirectory() + "uitest-announcements-\(UUID().uuidString).log"
 
+    /// Where the scripted online service notes each action it is sent in this scenario, one line each.
+    let actionsFile = NSTemporaryDirectory() + "uitest-actions-\(UUID().uuidString).log"
+
     /// Launches the app on this scenario's game, optionally seeding a position or a whole saved file,
     /// or failing one store operation.
     func launch(seed fen: String? = nil, seedFile: String? = nil, fault: String? = nil) {
@@ -52,6 +55,19 @@ struct BoardRobot {
     func dragCube(to target: XCUICoordinate) {
         cube.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: target, withVelocity: .default, thenHoldForDuration: 0.1)
+    }
+
+    /// Drags the piece on a square and lets go with the finger over the middle of another.
+    func dragPiece(_ from: String, to: String, velocity: XCUIGestureVelocity = .default, holdingFor hold: TimeInterval = 0.1) {
+        dragPiece(from, to: square(to).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), velocity: velocity,
+                  holdingFor: hold)
+    }
+
+    /// Drags the piece on a square and lets go here, after holding it there.
+    func dragPiece(_ from: String, to end: XCUICoordinate, velocity: XCUIGestureVelocity = .default,
+                   holdingFor hold: TimeInterval = 0.1) {
+        square(from).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: hold)
     }
 
     /// Whether the cube sits at the end of this colour's strip, on the strip's line.
@@ -518,10 +534,10 @@ struct BoardRobot {
         throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.budgetExhausted
     }
 
-    /// Where a scrolling drag starts across the viewport: clear of its middle, where the stacked screen's board can
-    /// hold the offered cube, which a drag would move instead.
+    /// Where a scrolling drag starts across the viewport: on the left of the full-width board's frame, clear of its
+    /// pieces and the offered cube, which a drag would move instead, and of the scroll indicator on the right.
     static func scrollX(in viewport: CGRect) -> CGFloat {
-        viewport.minX + viewport.width * 0.15
+        viewport.minX + 6
     }
 
     /// Whether the label is, from start to end, a spoken form of the text with this identifier that says a half.

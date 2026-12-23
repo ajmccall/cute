@@ -128,7 +128,7 @@ struct OnlineBoardScreen: View {
                             tagIdentifier: "tag-\(side.rawValue)", clock: { game.clock(on: side) },
                             cube: shownCube.flatMap { $0.place == .strip(side) ? $0 : nil }, performCube: performCube)
             } board: { width in
-                board(position: position, seat: reply.seat)
+                board(position: game.shownPosition ?? position, seat: reply.seat)
                     .frame(width: width, height: width)
                     .confirmationOver(confirming) {
                         SafeguardedControls(safeguard, key: [confirmingResignation != nil, leavingMatch != nil]) { guarded in
@@ -220,7 +220,7 @@ struct OnlineBoardScreen: View {
     private func board(position: Position, seat: PieceColor) -> some View {
         let promotion = game.promotionTarget.map { target in
             GameBoard.Promotion(target: target, color: seat, choose: safeguard.screened { kind in
-                Task { await game.choosePromotion(kind) }
+                Task.immediate { await game.choosePromotion(kind) }
             })
         }
         return GameBoard(
@@ -232,7 +232,10 @@ struct OnlineBoardScreen: View {
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
             promotion: promotion, interactive: !confirming,
-            tap: safeguard.screened { square in Task { await game.tapSquare(square) } })
+            tap: safeguard.screened { square in Task.immediate { await game.tapSquare(square) } },
+            dragging: GameBoard.Dragging(
+                movable: confirming ? [] : game.movableSquares, destinations: { game.destinations }, select: game.tap,
+                move: { square in Task.immediate { await game.tapSquare(square) } }, clearSelection: game.clearPendingSelection))
     }
 
     /// The confirmation open over the board: Resign or Leave match.

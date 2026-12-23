@@ -35,12 +35,13 @@ extension BoardRobot {
     }
 
     /// Launches on a held seat and resumes its board: `game` is what the service says on lookup, `action` the game an
-    /// action commits, `actions` the game each kind of action commits, and `poll` what lookups say after the first few.
+    /// action commits, `actions` the game each kind of action commits, and `poll` what lookups say after the first few,
+    /// or `polls` what each of them says in turn, a game or "offline".
     func launchOnline(_ game: [String: Any], action: [String: Any]? = nil, actions: [String: [String: Any]] = [:],
-                      poll: [String: Any]? = nil, afterLookups: Int = 2, environment: [String: String] = [:]) throws {
+                      poll: [String: Any]? = nil, polls: [Any] = [], afterLookups: Int = 2, environment: [String: String] = [:]) throws {
         app.terminate()
         var launch = ["CUTE_UITEST_GAME_FILE": gameFile, "CUTE_UITEST_HAPTICS_FILE": hapticsFile,
-                      "CUTE_UITEST_ANNOUNCEMENTS_FILE": announcementsFile,
+                      "CUTE_UITEST_ANNOUNCEMENTS_FILE": announcementsFile, "CUTE_UITEST_ONLINE_ACTIONS_FILE": actionsFile,
                       "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
                       "CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS": "\(afterLookups)",
                       "CUTE_UITEST_ONLINE_REPLY": try Self.json(["game": game])]
@@ -49,11 +50,26 @@ extension BoardRobot {
             launch["CUTE_UITEST_ONLINE_ACTION_REPLIES"] = try Self.json(actions.mapValues(OnlineMatchUITests.accepted))
         }
         if let poll { launch["CUTE_UITEST_ONLINE_POLL_REPLY"] = try Self.json(["game": poll]) }
+        if !polls.isEmpty {
+            launch["CUTE_UITEST_ONLINE_POLL_REPLY"] = String(decoding: try JSONSerialization.data(withJSONObject: polls), as: UTF8.self)
+        }
         app.launchEnvironment = launch.merging(environment) { $1 }
         app.launch()
         app.staticTexts["Online play"].tap()
         app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: Self.settleTimeout), "the online board")
+    }
+
+    /// The actions the scripted service has been sent in this scenario, such as "move e2 e4": waits for these, then
+    /// checks for a while that there are no more.
+    func expectSent(_ expected: [String], file: StaticString = #filePath, line: UInt = #line) {
+        func sent() -> [String] {
+            ((try? String(contentsOfFile: actionsFile, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        }
+        let deadline = Date(timeIntervalSinceNow: Self.settleTimeout)
+        while sent().count < expected.count, Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(sent(), expected, "actions sent", file: file, line: line)
     }
 
     /// The tag on a colour's strip: Not confirmed, or none.
