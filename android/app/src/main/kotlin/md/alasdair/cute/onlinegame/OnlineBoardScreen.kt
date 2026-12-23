@@ -270,6 +270,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
+                lastMove = view.shown.lastMove,
                 check = view.shown.check,
                 locked = view.locked,
                 summary = boardSummary(seat, above.summaryHeadline, view.shown.position),

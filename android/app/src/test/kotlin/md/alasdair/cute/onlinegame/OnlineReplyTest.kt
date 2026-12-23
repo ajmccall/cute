@@ -116,6 +116,26 @@ class OnlineReplyTest {
     }
 
     @Test
+    fun `the move history is translated, oldest first`() {
+        val played = PLAYING.copy(
+            moveHistory = listOf(
+                WireMove("e2", "e4", null),
+                WireMove("d7", "d5", null),
+                WireMove("b7", "a8", "knight")
+            )
+        )
+        assertEquals(
+            listOf(
+                Move(Square.of("e2"), Square.of("e4")),
+                Move(Square.of("d7"), Square.of("d5")),
+                Move(Square.of("b7"), Square.of("a8"), PieceType.Knight)
+            ),
+            translate(played).game.moveHistory
+        )
+        assertEquals(emptyList<Move>(), translate(PLAYING).game.moveHistory)
+    }
+
+    @Test
     fun `the stake cap is held`() {
         assertFalse(translate(PLAYING.copy(stake = 32)).game.atMaximumStake)
         assertTrue(translate(PLAYING.copy(stake = 64)).game.atMaximumStake)
@@ -180,6 +200,9 @@ class OnlineReplyTest {
             "a move from no square" to {
                 translate(PLAYING.copy(legalMoves = listOf(WireMove("z9", "a8", null))))
             },
+            "a past move to no square" to {
+                translate(PLAYING.copy(moveHistory = listOf(WireMove("e2", "e9", null))))
+            },
             "a position that isn't FEN" to { translate(PLAYING.copy(fen = "not a position")) },
             "no position once the game has started" to { translate(PLAYING.copy(fen = null)) },
             "an empty game ID" to { translate(PLAYING.copy(id = "")) },
@@ -197,7 +220,8 @@ class OnlineReplyTest {
         /** A playing Game at the opening, White to move, as the service writes it. */
         val PLAYING = WireGame(
             "game-1", 3, "playing", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-            false, 1, null, emptyList(), emptyList(), emptyList(), clocks = STOPPED_CLOCKS,
+            false, 1, null, emptyList(), emptyList(), emptyList(), moveHistory = emptyList(),
+            clocks = STOPPED_CLOCKS,
             match = openingMatch("match-1")
         )
     }

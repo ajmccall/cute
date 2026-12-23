@@ -1,6 +1,7 @@
 package md.alasdair.cute.onlinegame
 
 import md.alasdair.cute.chess.EndReason
+import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
@@ -106,11 +107,11 @@ data class OnlineBoardView(
             val sent = state.unconfirmedMove
                 ?.takeIf { state.connection == Connection.ActionPending && it in game.legalMoves }
             return OnlineBoardView(
-                shown = if (sent == null) {
-                    ShownPosition(position, check = game.checkedKing())
-                } else {
-                    ShownPosition(position.play(sent), check = null)
-                },
+                shown = ShownPosition(
+                    sent?.let(position::play) ?: position,
+                    lastMove = game.moveHistory.lastOrNull(),
+                    check = game.checkedKing().takeIf { sent == null }
+                ),
                 above = aboveOf(state, game, seat, promotion, ranOut),
                 cube = game.cubeView(seat, mayDouble = playingNow && game.mayDouble(seat)),
                 cubeAnswers = current && offer?.responder == seat,
@@ -405,6 +406,11 @@ data class OnlineBoardView(
  */
 data class ShownPosition(
     val position: Position,
+    /**
+     * The last confirmed move, whoever made it, or none at the opening position. A move that
+     * waits for its reply isn't it (online-game#C77).
+     */
+    val lastMove: Move?,
     /**
      * The king marked in check while the game is played, or the mated king on the result; none
      * while a move of yours waits for its reply.

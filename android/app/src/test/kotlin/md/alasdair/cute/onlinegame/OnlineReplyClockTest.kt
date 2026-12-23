@@ -118,6 +118,7 @@ class OnlineReplyClockTest {
         whiteCaptures = emptyList(),
         blackCaptures = emptyList(),
         legalMoves = emptyList(),
+        moveHistory = emptyList(),
         clocks = clocks,
         match = openingMatch("match-1")
     )

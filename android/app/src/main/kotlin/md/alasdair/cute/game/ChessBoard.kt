@@ -60,7 +60,7 @@ import md.alasdair.cute.ui.theme.IbmPlexMono
  * The 64 squares inside a `rule-strong` ink rule (design: Board), drawn with [bottomSide]'s
  * pieces nearest the player. Each square is one accessible button named by its coordinate and
  * occupant; selection, legal destinations and the king in [check] are marked by shape in ink,
- * never by colour alone. [summary], when given, is the board's one description of the position
+ * never by colour alone. The two squares of the [lastMove], given online only, are shaded. [summary], when given, is the board's one description of the position
  * for screen readers, read before the squares. A [locked] board takes the `board-dim` wash.
  * When [enabled] is false the board can't be played. The squares of a move sent but not yet
  * confirmed, [unconfirmed], are marked as not confirmed.
@@ -78,6 +78,7 @@ fun ChessBoard(
     enabled: Boolean,
     onSquareTapped: (Square) -> Unit,
     modifier: Modifier = Modifier,
+    lastMove: Move? = null,
     check: Square? = null,
     locked: Boolean = false,
     summary: String? = null,
@@ -123,6 +124,7 @@ fun ChessBoard(
                                 selected = square == selection,
                                 underFinger = square == drag.over,
                                 destination = square in destinations,
+                                lastMove = square == lastMove?.from || square == lastMove?.to,
                                 check = square == check,
                                 unconfirmed = square in unconfirmed,
                                 rank = column == 0,
@@ -156,6 +158,7 @@ private data class SquareMarks(
     val selected: Boolean,
     val underFinger: Boolean,
     val destination: Boolean,
+    val lastMove: Boolean,
     val check: Boolean,
     val unconfirmed: Boolean,
     val rank: Boolean,
@@ -184,9 +187,11 @@ private fun BoardSquare(
         stringResource(R.string.online_not_confirmed).takeIf { marks.unconfirmed }
     )
     val markColor = colors.ink.copy(alpha = 0.55f)
+    val lastMoveWash = colors.ink.copy(alpha = 0.1f)
     Box(
         modifier
             .background(if (square.isLight) colors.boardLight else colors.boardDark)
+            .then(if (marks.lastMove) Modifier.background(lastMoveWash) else Modifier)
             .then(if (marks.check) Modifier.checkHatch() else Modifier)
             .testTag("square-${square.name}")
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
