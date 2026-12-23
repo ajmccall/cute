@@ -1,11 +1,18 @@
 package md.alasdair.cute.onlinegame
 
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.onlinegame.data.GoogleSignInResult
 import md.alasdair.cute.onlinegame.data.NameError
@@ -361,6 +368,37 @@ class OnlinePlayerRepositoryTest {
         assertNull(phone.signIns.saved)
         assertEquals(listOf(OnlinePhone.ADDRESS to "player-token"), phone.service.signOuts)
         assertEquals(1, phone.google.signsOut)
+    }
+
+    @Test
+    fun `sign out doesn't wait for the answer to a check given up`() = runBlocking {
+        val phone = OnlinePhone(Dispatchers.IO)
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        val answered = CountDownLatch(1)
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ ->
+            asked.countDown()
+            answer.await()
+            answered.countDown()
+            GAME_REPLY
+        }
+        val online = phone.launch()
+        try {
+            val check = launch(Dispatchers.IO) { online.load() }
+            withContext(Dispatchers.IO) { asked.await() }
+            check.cancel()
+
+            withTimeout(5.seconds) { online.signOut() }
+            answer.countDown()
+            withContext(Dispatchers.IO) { answered.await() }
+            check.join()
+
+            assertEquals(OnlineStatus.SignedOut(), online.status.value)
+            assertNull(phone.signIns.saved)
+        } finally {
+            answer.countDown()
+        }
     }
 
     @Test

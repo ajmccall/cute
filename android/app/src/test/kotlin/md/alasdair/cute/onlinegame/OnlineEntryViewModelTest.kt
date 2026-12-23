@@ -303,6 +303,32 @@ class OnlineEntryViewModelTest {
     }
 
     @Test
+    fun `Sign out while the game is being checked signs out and ignores the answer`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        val entry = OnlineEntryViewModel(phone.launch())
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY.also { entry.signOut() } }
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `Sign out while a join is being checked keeps the join for that Player`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        phone.service.matchAnswer = { GAME_REPLY.also { entry.signOut() } }
+
+        entry.matchmake()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
+        assertNull(phone.signIns.saved)
+        assertEquals(PLAYER_KEY, phone.requests.saved?.playerKey)
+    }
+
+    @Test
     fun `returning to the entry after a game reads the latest confirmed state`() = runTest {
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
