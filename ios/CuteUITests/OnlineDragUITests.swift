@@ -117,9 +117,9 @@ final class OnlineDragUITests: XCTestCase {
         try board.launchOnline(Self.game(Self.pinned, Self.pinnedMoves))
         board.expectStatus("Your move.")
         board.tap("a2")
-        // The pinned knight and an opponent's pawn: a2 stays selected.
+        // The pinned knight and an opponent's pawn, each dragged too far to be a tap: a2 stays selected.
         board.dragPiece("e2", to: "c3")
-        board.dragPiece("h7", to: "h6")
+        board.dragPiece("h7", to: "h5")
         board.expectValue(of: "a2", "Selected")
         board.expectLegalDestinations(["a3", "a4"])
         board.expectSent([])
@@ -128,6 +128,21 @@ final class OnlineDragUITests: XCTestCase {
         board.expectStatus("Black to move.")
         board.dragPiece("d2", to: "d4")
         expectPutBack(board, "d2", "White pawn")
+    }
+
+    /// Past the drag distance, within the square of a piece that can't lift: still a tap, as anywhere else.
+    @MainActor func testATapThatSlidesOnAnOpponentsPieceStillCapturesIt() throws {
+        let board = BoardRobot()
+        try board.launchOnline(Self.game("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5"),
+                               action: Self.after("4k3/8/8/3P4/8/8/8/4K3 b - - 0 1"))
+        board.expectStatus("Your move.")
+        board.tap("e4")
+        board.expectValue(of: "e4", "Selected")
+        board.dragPiece("d5", to: board.square("d5").coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
+        board.expectStatus("Black to move.")
+        board.expectSquare("d5", "d5, White pawn")
+        board.expectSent(["move e4 d5"])
+        try board.auditAccessibility()
     }
 
     // MARK: Putting back (online-game#C75)
