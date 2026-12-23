@@ -264,13 +264,9 @@ private fun PassAndPlayGame(
                 check = screen.check,
                 locked = screen.locked || state.confirmation != null,
                 summary = boardSummary(bottom, above.summaryHeadline, game.position),
-                destinationsFrom = { from ->
-                    if (state.promotion == null) {
-                        game.position.legalMovesFrom(from).map { it.to }.toSet()
-                    } else {
-                        // The board does nothing while a promotion is chosen.
-                        emptySet()
-                    }
+                movesFrom = { from ->
+                    // The board does nothing while a promotion is chosen.
+                    if (state.promotion == null) game.position.legalMovesFrom(from) else emptyList()
                 },
                 onSelectionCleared = actions.onSelectionCleared
             )

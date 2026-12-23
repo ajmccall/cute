@@ -175,9 +175,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         onTake = { actions.onAnswerDouble(true) },
         onDecline = { actions.onAnswerDouble(false) }
     )
-    val destinationsFrom = { from: Square ->
-        game.legalMoves.filter { it.from == from }.map { it.to }.toSet()
-    }
+    val movesFrom = { from: Square -> game.legalMoves.filter { it.from == from } }
     val advantage = position.materialAdvantage()
     val opponent = seat.opponent
     val opponentShortName = game.names.of(opponent) ?: sideName(opponent)
@@ -256,22 +254,19 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 position = view.position,
                 bottomSide = seat,
                 selection = selection,
-                destinations = selection?.let(destinationsFrom).orEmpty(),
+                destinations = selection?.let(movesFrom).orEmpty().map { it.to }.toSet(),
                 enabled = view.canMove,
                 onSquareTapped = { square ->
                     // Read as it is now: a drag can lift a piece and let go within one frame.
-                    val chosen = game.legalMoves.filter { it.from == selection && it.to == square }
-                    if (chosen.isNotEmpty()) {
+                    val chosen = selection?.let(movesFrom).orEmpty().filter { it.to == square }
+                    if (chosen.any { it.promotion != null }) {
+                        // The pawn stays selected, for if the choice is cancelled.
+                        promotion = chosen.filter { it.promotion != null }
+                    } else if (chosen.isNotEmpty()) {
                         selection = null
-                        if (chosen.any { it.promotion != null }) {
-                            promotion = chosen.filter { it.promotion != null }
-                        } else {
-                            actions.onMove(chosen.first())
-                        }
+                        actions.onMove(chosen.first())
                     } else {
-                        selection = square.takeIf { from ->
-                            game.legalMoves.any { it.from == from }
-                        }
+                        selection = square.takeIf { movesFrom(it).isNotEmpty() }
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -279,7 +274,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 locked = view.locked,
                 summary = boardSummary(seat, above.summaryHeadline, view.position),
                 unconfirmed = view.unconfirmed,
-                destinationsFrom = destinationsFrom,
+                movesFrom = movesFrom,
                 onSelectionCleared = { selection = null }
             )
         },
@@ -289,6 +284,7 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 PromotionChoice(promoting.to, seat, seat) { type ->
                     val move = promotion.firstOrNull { it.promotion == type }
                     promotion = emptyList()
+                    selection = null
                     move?.let(actions.onMove)
                 }
             }
