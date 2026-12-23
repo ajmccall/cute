@@ -74,7 +74,6 @@ import Security
     private let address: any OnlineServerAddress
     private let google: any GoogleSignInProvider
     private var generation = 0
-    private var hasOpened = false
     private var pendingExchange: PendingExchange?
     private var renameReturn: SignedIn?
 
@@ -88,14 +87,14 @@ import Security
 
     // MARK: - Entry and sign-in
 
-    /// Called when Online play appears. The first appearance checks any saved sign-in; a later appearance
-    /// checks the signed-in Player's current game again while preserving what was already confirmed.
+    /// Called when Online play appears, and on return to the app while it shows. Until a saved sign-in is confirmed,
+    /// each appearance checks it; after that, each checks the Player's current game again while preserving what was
+    /// already confirmed.
     func entryAppeared() async {
-        if !hasOpened {
-            hasOpened = true
-            await open()
-        } else if case .signedIn = status {
-            await refreshSignedIn()
+        switch status {
+        case .checkingSignIn, .signInUnreachable: await open()
+        case .signedIn: await refreshSignedIn()
+        case .signedOut, .signingIn, .choosingName: break
         }
     }
 
@@ -419,7 +418,8 @@ import Security
                 status = .choosingName(initialNameChoice(for: signIn))
             }
         } catch {
-            guard g == generation else { return }
+            // Leaving the screen cancels its check, which says nothing about the service; coming back checks again.
+            guard g == generation, !Task.isCancelled else { return }
             if let previous {
                 status = .signedIn(SignedIn(name: previous.name, game: previous.game, outage: true))
             } else if savedSignInCheck {
