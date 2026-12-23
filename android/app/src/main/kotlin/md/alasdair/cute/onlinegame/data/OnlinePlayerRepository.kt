@@ -874,7 +874,7 @@ class OnlinePlayerRepository @Inject constructor(
             activeSignIn?.playerToken == signIn.playerToken
 
         suspend fun fetch(): ServiceReply =
-            withContext(dispatcher) { service.lookup(signIn.baseUrl, signIn.playerToken) }
+            ask { service.lookup(signIn.baseUrl, signIn.playerToken) }
 
         suspend fun send(action: OnlineAction): ServiceReply =
             withContext(dispatcher) { service.act(signIn.baseUrl, signIn.playerToken, action) }
