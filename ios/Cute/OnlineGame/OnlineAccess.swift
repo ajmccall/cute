@@ -390,7 +390,7 @@ import Security
                 gameState = .pendingJoin(previousPendingStep(previous))
             } else if let snapshot {
                 let earlier: OnlineGame? = if case .game(let game) = previous?.game { game } else { nil }
-                gameState = .game(try makeGame(snapshot, signIn: confirmedSignIn, generation: g, previous: earlier))
+                gameState = .game(try makeGame(snapshot, signIn: confirmedSignIn, previous: earlier))
             } else {
                 gameState = .none
             }
@@ -455,32 +455,39 @@ import Security
         try? store.clearPendingGameRequests(for: playerKey)
     }
 
-    private func makeGame(_ snapshot: OnlineSnapshot, signIn: OnlineSignIn, generation g: Int,
+    private func makeGame(_ snapshot: OnlineSnapshot, signIn: OnlineSignIn,
                           previous: OnlineGame? = nil) throws -> OnlineGame {
         let service = OnlineService(baseURL: signIn.endpoint, transport: transport)
         let reply = OnlineGameReply(seat: snapshot.seat, game: snapshot)
         let matchID = snapshot.match.id
         let pendingStore = store.pendingStore(playerKey: signIn.playerKey, matchID: matchID)
-        let playerKey = signIn.playerKey
         return OnlineGame(service: service, matchID: matchID, playerToken: signIn.playerToken,
                           pendingStore: pendingStore, initialReply: reply, previous: previous,
                           hasUnresolvedAction: try pendingStore.load() != nil,
-                          onInvalidCredential: { [weak self] in self?.invalidCredential(from: g) },
+                          onInvalidCredential: { [weak self] in self?.invalidCredential(for: signIn) },
                           onRemoved: { [weak self] code in
-                              self?.gameRemoved(matchID: matchID, playerKey: playerKey, code: code, generation: g)
+                              self?.gameRemoved(matchID: matchID, signIn: signIn, code: code)
                           })
     }
 
-    private func invalidCredential(from g: Int) {
-        guard g == generation else { return }
+    /// Whether the Player is still signed in as `signIn`. A board can be older than the latest check, when Resume is
+    /// tapped while Online play is still checking, so what it reports counts until the sign-in changes.
+    private func isCurrent(_ signIn: OnlineSignIn) -> Bool {
+        (try? store.signIn())?.playerToken == signIn.playerToken
+    }
+
+    private func invalidCredential(for signIn: OnlineSignIn) {
+        guard isCurrent(signIn) else { return }
         invalidateSignIn()
     }
 
-    private func gameRemoved(matchID: String, playerKey: String, code: String?, generation g: Int) {
-        guard g == generation, case .signedIn(let signed) = status else { return }
+    private func gameRemoved(matchID: String, signIn: OnlineSignIn, code: String?) {
+        guard isCurrent(signIn), case .signedIn(let signed) = status else { return }
         guard case .game(let game) = signed.game, game.id == matchID else { return }
-        clearRemovedGameRequests(playerKey: playerKey)
-        status = .signedIn(SignedIn(name: signed.name, game: .gone(Self.removal(code)), outage: signed.outage))
+        // A check still running asked before the match went.
+        generation += 1
+        clearRemovedGameRequests(playerKey: signIn.playerKey)
+        status = .signedIn(SignedIn(name: signed.name, game: .gone(Self.removal(code)), outage: false))
     }
 
     // MARK: - Join and pending join
@@ -572,7 +579,7 @@ import Security
                 }
             }
             guard g == generation else { return }
-            let game = try makeGame(snapshot, signIn: signIn, generation: g)
+            let game = try makeGame(snapshot, signIn: signIn)
             try store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
             status = .signedIn(SignedIn(name: signed.name, game: .game(game), outage: false))
         } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 401 && code == "invalidCredential" {

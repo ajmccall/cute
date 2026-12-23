@@ -865,6 +865,50 @@ import Testing
         #expect(access.signedInGame?.reply?.game.id == "game-3")
     }
 
+    /// Resume opens the match as it was before the check still running, so the board isn't the copy the check makes.
+    @Test(arguments: [true, false])
+    func aMatchLostOnABoardOpenedDuringACheckIsKnownToTheEntry(checkEndsFirst: Bool) async throws {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot(state: "waiting", revision: 0, names: ("Ada", nil))
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        let board = try #require(access.signedInGame)
+        backend.holdLookup = true
+        let check = Task { await access.foreground() }
+        while backend.lookupGate == nil { await Task.yield() }
+        if checkEndsFirst {
+            backend.releaseLookup()
+            await check.value
+        }
+
+        await board.refresh()
+        await board.cancelWaiting()
+        #expect(board.cancelled)
+        guard case .signedIn(let signed) = access.status, case .gone(.cancelled) = signed.game else {
+            Issue.record("The entry learns of the cancellation")
+            return
+        }
+
+        backend.releaseLookup()
+        await check.value
+        #expect(access.signedInGame == nil, "A late answer doesn't bring the cancelled match back")
+    }
+
+    @Test func anInvalidSignInOnABoardOpenedDuringACheckSignsOut() async throws {
+        let store = OnlinePlayerStore.inMemory(signIn: signIn())
+        let backend = FakeBackend()
+        backend.lookupGame = snapshot()
+        let access = OnlineAccess(store: store, transport: backend, address: TestAddress(), google: StubGoogle())
+        await access.open()
+        let board = try #require(access.signedInGame)
+        await access.foreground()
+
+        backend.invalidToken = true
+        await board.refresh()
+        #expect(access.signedOutNotice == .invalidSignIn)
+    }
+
     @Test func pendingRequestsAreNeverShownOrReplayedUnderAnotherPlayer() async throws {
         let store = OnlinePlayerStore.inMemory()
         let backend = FakeBackend()
