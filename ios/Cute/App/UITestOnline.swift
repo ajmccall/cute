@@ -22,7 +22,7 @@ extension UITestHarness {
         /// With `rejectActionsKey`: the confirmed lookup reply after a rejection.
         static let afterRejectReplyKey = "CUTE_UITEST_ONLINE_AFTER_REJECT_REPLY"
         /// With `replyKey`: the game's state from the third lookup onwards, or "offline" when those lookups fail as if
-        /// offline.
+        /// offline. Or a JSON array of these, one for each such lookup in turn, the last of them from then on.
         static let pollReplyKey = "CUTE_UITEST_ONLINE_POLL_REPLY"
         /// With `pollReplyKey`, a number: how many lookups answer with `replyKey` first, two by default.
         static let pollAfterLookupsKey = "CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS"
@@ -30,6 +30,9 @@ extension UITestHarness {
         static let gameRemovedKey = "CUTE_UITEST_ONLINE_GAME_REMOVED"
         /// "rejected": the service refuses every action as stale; "offline": every action fails as if offline.
         static let actionResultKey = "CUTE_UITEST_ONLINE_ACTION_RESULT"
+        /// An absolute path where the scripted service notes each action it is sent, one line each: its kind and, for a
+        /// move, the squares and any promotion.
+        static let actionsFileKey = "CUTE_UITEST_ONLINE_ACTIONS_FILE"
         /// With `moveReplyKey`, "1": the reply to an action takes eight seconds.
         static let holdActionKey = "CUTE_UITEST_HOLD_ACTION"
         /// "1": any authenticated route confirms the saved sign-in is invalid.
@@ -284,13 +287,14 @@ final class OnlineUITestTransport: OnlineTransport {
         }
         lookupCount += 1
         let pollAfter = environment[UITestHarness.Online.pollAfterLookupsKey].flatMap { Int($0) } ?? 2
-        if lookupCount > pollAfter, environment[UITestHarness.Online.pollReplyKey] == "offline" {
-            return response(request, status: 503, body: Data(#"{"error":"tryLater"}"#.utf8))
-        }
-        if lookupCount > pollAfter, let poll = environment[UITestHarness.Online.pollReplyKey],
-           let object = try? JSONSerialization.jsonObject(with: Data(poll.utf8)) as? [String: Any],
-           let snapshot = Self.snapshot(from: object) {
-            current = snapshot
+        if lookupCount > pollAfter, let poll = environment[UITestHarness.Online.pollReplyKey] {
+            let scripted = try? JSONSerialization.jsonObject(with: Data(poll.utf8))
+            let polls = scripted as? [Any] ?? [scripted ?? poll]
+            let next = polls[min(lookupCount - pollAfter, polls.count) - 1]
+            if next as? String == "offline" {
+                return response(request, status: 503, body: Data(#"{"error":"tryLater"}"#.utf8))
+            }
+            if let snapshot = (next as? [String: Any]).flatMap(Self.snapshot(from:)) { current = snapshot }
         }
         if let current {
             return response(request, status: 200, body: Self.json(["game": current]))
@@ -390,6 +394,9 @@ final class OnlineUITestTransport: OnlineTransport {
     }
 
     private func action(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let body = try? JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
+        UITestHarness.note(["kind", "from", "to", "promotion"].compactMap { body?[$0] as? String }.joined(separator: " "),
+                           inFileNamedBy: UITestHarness.Online.actionsFileKey)
         if environment[UITestHarness.Online.getFailKey] == "1"
             || environment[UITestHarness.Online.actionResultKey] == "offline" {
             throw URLError(.notConnectedToInternet)
@@ -403,7 +410,6 @@ final class OnlineUITestTransport: OnlineTransport {
         if environment[UITestHarness.Online.holdActionKey] == "1" {
             await Task.detached { try? await Task.sleep(for: .seconds(8)) }.value
         }
-        let body = try? JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
         let kind = body?["kind"] as? String
         if let kind,
            let rejected = environment[UITestHarness.Online.rejectActionsKey]

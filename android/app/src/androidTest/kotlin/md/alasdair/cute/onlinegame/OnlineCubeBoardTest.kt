@@ -1,12 +1,9 @@
 package md.alasdair.cute.onlinegame
 
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -26,13 +23,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import java.util.Collections
 import kotlin.math.roundToInt
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.ui.theme.CuteColors
-import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -53,8 +47,7 @@ import org.junit.runner.RunWith
 class OnlineCubeBoardTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val board = BoardHarness(rule)
-    private val haptics = Collections.synchronizedList(mutableListOf<HapticFeedbackType>())
-    private val posted = Collections.synchronizedList(mutableListOf<JSONObject>())
+    private val service = StandInService()
     private var homeTaps = 0
 
     @Before fun enableAccessibilityChecks() = board.enableAccessibilityChecks()
@@ -63,7 +56,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun eachPhoneStartsWithAFreeCubeAtOneOnItsOwnStripAndTheHeadlineFromItsSide() {
-        show(playing(Side.Black))
+        show(openingGame(Side.Black))
 
         awaitHeadline("White to move")
         rule.onAllNodesWithTag("cube").assertCountEquals(1)
@@ -78,7 +71,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun yourTurnSaysYourMoveAndTheCubeOnYourStripIsLive() {
-        show(playing(Side.White))
+        show(openingGame(Side.White))
 
         awaitHeadline("Your move")
         assertInside("cube", "strip-White")
@@ -91,7 +84,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun checkSitsUnderTheHeadlineOnEitherPhone() {
-        val inCheck = playing(Side.Black).also {
+        val inCheck = openingGame(Side.Black).also {
             it.put("fen", "4r1k1/8/8/8/8/8/8/4K3 w - - 0 1").put("inCheck", true)
                 .put("legalMoves", JSONArray())
         }
@@ -103,7 +96,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun doubleTappingTheLiveCubeOffersWithOneHapticAndBothPhonesShowTheOfferInTheCentre() {
-        val game = playing(Side.White)
+        val game = openingGame(Side.White)
         show(game) { action ->
             assertEquals("offerDouble", action.getString("kind"))
             offered(game)
@@ -113,7 +106,7 @@ class OnlineCubeBoardTest {
         board.doubleTapCube()
 
         board.awaitStatus("Waiting for Black. You doubled to 2.")
-        assertEquals(listOf(HapticFeedbackType.Confirm), haptics.toList())
+        assertEquals(listOf(HapticFeedbackType.Confirm), board.haptics)
         board.cube().assertContentDescriptionEquals(
             "Doubling cube at 2, in the middle of the board, offered."
         )
@@ -129,20 +122,20 @@ class OnlineCubeBoardTest {
 
     @Test
     fun draggingTheLiveCubeOntoTheBoardOffers() {
-        val game = playing(Side.White)
+        val game = openingGame(Side.White)
         show(game) { offered(game) }
         awaitHeadline("Your move")
 
         board.dragCube(board.centreOf("board"))
 
         board.awaitStatus("Waiting for Black. You doubled to 2.")
-        assertEquals("offerDouble", posted.single().getString("kind"))
-        assertEquals(listOf(HapticFeedbackType.Confirm), haptics.toList())
+        assertEquals("offerDouble", service.posted.single().getString("kind"))
+        assertEquals(listOf(HapticFeedbackType.Confirm), board.haptics)
     }
 
     @Test
     fun theCubeGoesBackWhenTheConnectionDropsMidDragAndDragsAgainOnReconnecting() {
-        val game = playing(Side.White)
+        val game = openingGame(Side.White)
         val model = show(game) { offered(game) }
         awaitHeadline("Your move")
         disconnect(model)
@@ -157,8 +150,8 @@ class OnlineCubeBoardTest {
         assertTrue("nothing is over the board", atHome[1].contentEquals(picture("board")))
         board.cube().performTouchInput { up() }
         rule.waitForIdle()
-        assertTrue("nothing was offered", posted.isEmpty())
-        assertTrue("no haptic", haptics.isEmpty())
+        assertTrue("nothing was offered", service.posted.isEmpty())
+        assertTrue("no haptic", board.haptics.isEmpty())
 
         reconnect(model)
         board.dragCube(board.centreOf("board"))
@@ -168,7 +161,7 @@ class OnlineCubeBoardTest {
     /** As when Android takes the drag as a back swipe, which the player then cancels. */
     @Test
     fun theCubeGoesBackWhenAndroidCancelsTheDragAndTheNextDragOffers() {
-        val game = playing(Side.White)
+        val game = openingGame(Side.White)
         show(game) { offered(game) }
         awaitHeadline("Your move")
         rule.waitForIdle()
@@ -180,8 +173,8 @@ class OnlineCubeBoardTest {
 
         assertTrue("the cube is on its strip", atHome[0].contentEquals(picture("cube")))
         assertTrue("nothing is over the board", atHome[1].contentEquals(picture("board")))
-        assertTrue("nothing was offered", posted.isEmpty())
-        assertTrue("no haptic", haptics.isEmpty())
+        assertTrue("nothing was offered", service.posted.isEmpty())
+        assertTrue("no haptic", board.haptics.isEmpty())
 
         board.dragCube(board.centreOf("board"))
         board.awaitStatus("Waiting for Black. You doubled to 2.")
@@ -198,14 +191,14 @@ class OnlineCubeBoardTest {
     }
 
     private fun disconnect(model: OnlineGameViewModel) {
-        failing = true
+        service.offline = true
         rule.runOnIdle { model.retry() }
         awaitHeadline("Couldn’t confirm the latest game state.")
         rule.waitForIdle()
     }
 
     private fun reconnect(model: OnlineGameViewModel) {
-        failing = false
+        service.offline = false
         rule.runOnIdle { model.retry() }
         awaitHeadline("Your move")
         rule.waitForIdle()
@@ -217,7 +210,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun theResponderSeesTheOfferWithTakeAndDeclineInTheAnswerRowAndOnTheCube() {
-        show(offered(playing(Side.Black)))
+        show(offered(openingGame(Side.Black)))
 
         awaitHeadline("White doubles to 2.")
         rule.onNodeWithText("Play for 2 points").assertExists()
@@ -234,7 +227,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun theOfferedCubeLiesFlatForThePlayerWhoDoubled() {
-        show(offered(playing(Side.White)))
+        show(offered(openingGame(Side.White)))
         board.awaitStatus("Waiting for Black. You doubled to 2.")
 
         assertFalse("raised", offeredCubeIsRaised())
@@ -242,7 +235,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun theOfferedCubeStandsOnItsRaisedEdgeForThePlayerAnswering() {
-        show(offered(playing(Side.Black)))
+        show(offered(openingGame(Side.Black)))
         awaitHeadline("White doubles to 2.")
 
         assertTrue("raised", offeredCubeIsRaised())
@@ -250,15 +243,15 @@ class OnlineCubeBoardTest {
 
     @Test
     fun theOfferedCubeLiesFlatWhileOfflineAndIsRaisedAgainOnReconnecting() {
-        val model = show(offered(playing(Side.Black)))
+        val model = show(offered(openingGame(Side.Black)))
         awaitHeadline("White doubles to 2.")
 
-        failing = true
+        service.offline = true
         rule.runOnIdle { model.retry() }
         awaitHeadline("Couldn’t confirm the latest game state.")
         assertFalse("raised offline", offeredCubeIsRaised())
 
-        failing = false
+        service.offline = false
         rule.runOnIdle { model.retry() }
         awaitHeadline("White doubles to 2.")
         assertTrue("raised", offeredCubeIsRaised())
@@ -278,7 +271,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun draggingTheOfferedCubeToYourStripTakesItWithOneHaptic() {
-        val game = offered(playing(Side.Black))
+        val game = offered(openingGame(Side.Black))
         show(game) { action ->
             assertEquals("take", action.getString("kind"))
             taken(game)
@@ -288,7 +281,7 @@ class OnlineCubeBoardTest {
         board.dragCube(board.centreOf("strip-Black"))
 
         board.awaitStatus("White to move. You took 2.")
-        assertEquals(listOf(HapticFeedbackType.Confirm), haptics.toList())
+        assertEquals(listOf(HapticFeedbackType.Confirm), board.haptics)
         board.cube().assertContentDescriptionEquals("Doubling cube at 2, on your side.")
         assertInside("cube", "strip-Black")
         board.assertCubeAction("Offer double", present = false)
@@ -296,7 +289,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun draggingTheOfferedCubeBackToTheOffererDeclinesIt() {
-        val game = offered(playing(Side.Black))
+        val game = offered(openingGame(Side.Black))
         show(game) { declined(game) }
         awaitHeadline("White doubles to 2.")
 
@@ -306,14 +299,14 @@ class OnlineCubeBoardTest {
             "Game over. White wins 1 point. You declined the double. " +
                 "Ada not ready, Grace not ready."
         )
-        assertEquals("decline", posted.single().getString("kind"))
+        assertEquals("decline", service.posted.single().getString("kind"))
         board.cube().assertContentDescriptionEquals("Final stake 1, to White.")
         assertInside("cube", "strip-White")
     }
 
     @Test
     fun theOfferedCubesScreenReaderActionDeclines() {
-        val game = offered(playing(Side.Black))
+        val game = offered(openingGame(Side.Black))
         show(game) { action ->
             if (action.getString("kind") == "take") taken(game) else declined(game)
         }
@@ -325,16 +318,16 @@ class OnlineCubeBoardTest {
             "Game over. White wins 1 point. You declined the double. " +
                 "Ada not ready, Grace not ready."
         )
-        assertEquals("decline", posted.single().getString("kind"))
+        assertEquals("decline", service.posted.single().getString("kind"))
     }
 
     @Test
     fun theOffererSeesTheTakeOnTheTakersStripAfterARefresh() {
-        val game = offered(playing(Side.White))
+        val game = offered(openingGame(Side.White))
         val model = show(game)
         board.awaitStatus("Waiting for Black. You doubled to 2.")
 
-        current = taken(game)
+        service.game = taken(game)
         rule.runOnIdle { model.retry() }
 
         board.awaitStatus("Your move. Black took 2.")
@@ -348,7 +341,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun theMatchOverBoardOffersJoinAnotherMatchAndHomeInTheAnswerRow() {
-        show(endingTheMatch(declined(offered(playing(Side.White)))))
+        show(endingTheMatch(declined(offered(openingGame(Side.White)))))
 
         board.awaitStatus("Game over. You won the match. Black declined your double.")
         board.cube().assertContentDescriptionEquals("Final stake 1, to you.")
@@ -362,11 +355,11 @@ class OnlineCubeBoardTest {
 
     @Test
     fun retryWaitsInTheAnswerRowWhileTheGameCantBeConfirmed() {
-        val game = playing(Side.White)
+        val game = openingGame(Side.White)
         val model = show(game)
         awaitHeadline("Your move")
 
-        failing = true
+        service.offline = true
         rule.runOnIdle { model.retry() }
 
         awaitHeadline("Couldn’t confirm the latest game state.")
@@ -378,7 +371,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun backStillLeavesWhileAnOfferWaitsForYourAnswer() {
-        show(offered(playing(Side.Black)))
+        show(offered(openingGame(Side.Black)))
         awaitHeadline("White doubles to 2.")
         var backs = 0
         rule.runOnUiThread {
@@ -398,7 +391,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun moreStillOpensWhileAnOfferWaitsForYourAnswer() {
-        show(offered(playing(Side.Black)))
+        show(offered(openingGame(Side.Black)))
         awaitHeadline("White doubles to 2.")
 
         rule.onNodeWithText("More").performScrollTo().performClick()
@@ -411,7 +404,7 @@ class OnlineCubeBoardTest {
 
     @Test
     fun capturesSitOnTheCapturingColoursStripsInPlayDuringADoubleAndAtTheEnd() {
-        val game = playing(Side.Black).put(
+        val game = openingGame(Side.Black).put(
             "captures",
             JSONObject().put("white", JSONArray().put("pawn").put("pawn").put("knight"))
                 .put("black", JSONArray().put("rook"))
@@ -420,7 +413,7 @@ class OnlineCubeBoardTest {
         awaitHeadline("White doubles to 2.")
         assertCaptures()
 
-        current = declined(offered(game))
+        service.game = declined(offered(game))
         rule.runOnIdle { model.retry() }
         awaitHeadline("White wins 1 point")
         assertCaptures()
@@ -433,63 +426,23 @@ class OnlineCubeBoardTest {
             .assertContentDescriptionEquals("Captured by Black: 1 rook")
     }
 
-    /** What the service holds now, as [seat]'s phone reads it. */
-    private var current: JSONObject = JSONObject()
-
-    /** Whether the service can't be reached. */
-    @Volatile private var failing = false
-
     /**
      * Shows the online game screen over a service holding [game], which answers each action
      * by holding what [react] makes of it.
      */
     private fun show(
         game: JSONObject,
-        react: (JSONObject) -> JSONObject = { current }
+        react: (JSONObject) -> JSONObject? = { null }
     ): OnlineGameViewModel {
-        current = game
-        val transport = ServiceTransport { method, _, _, body ->
-            if (failing) throw java.io.IOException("offline")
-            if (method == "POST") {
-                val action = JSONObject(body!!)
-                posted += action
-                current = react(action)
-                HttpResponse(
-                    200,
-                    JSONObject().put("seat", current.getString("seat"))
-                        .put("acceptedRevision", current.getLong("revision"))
-                        .put("game", current).toString()
-                )
-            } else {
-                HttpResponse(200, JSONObject().put("game", current).toString())
-            }
-        }
-        val model = onlineGameViewModel(transport = transport)
-        val recorder = object : HapticFeedback {
-            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-                haptics += hapticFeedbackType
-            }
-        }
-        rule.setContent {
-            CuteTheme {
-                CompositionLocalProvider(LocalHapticFeedback provides recorder) {
-                    OnlineGameScreen(model, onHome = { homeTaps++ })
-                }
-            }
-        }
+        service.game = game
+        service.react = react
+        val model = onlineGameViewModel(transport = service)
+        board.show { OnlineGameScreen(model, onHome = { homeTaps++ }) }
         rule.waitUntil(BoardHarness.TIMEOUT) {
             rule.onAllNodes(hasTestTag("status")).fetchSemanticsNodes().isNotEmpty()
         }
         return model
     }
-
-    /** The opening position, White to move at one point, as [seat]'s phone reads it. */
-    private fun playing(seat: Side): JSONObject = JSONObject(
-        InstrumentationRegistry.getInstrumentation().context.assets.open("lookup-playing.json")
-            .bufferedReader().use { it.readText() }
-    ).getJSONObject("response").getJSONObject("game")
-        .put("seat", seat.name.lowercase())
-        .also { if (seat == Side.Black) it.put("legalMoves", JSONArray()) }
 
     /** [game] with White's double pending for Black to answer. */
     private fun offered(game: JSONObject) = JSONObject(game.toString())

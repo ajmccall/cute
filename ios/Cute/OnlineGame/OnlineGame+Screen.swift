@@ -353,7 +353,7 @@ extension OnlineGame {
 
     /// The board's one summary for screen readers, your seat at the bottom.
     var boardSummary: String {
-        guard let reply, let position = reply.game.position else { return "" }
+        guard let reply, let position = shownPosition else { return "" }
         return BoardText.boardSummary(position, sideAtBottom: reply.seat, headline: bandAbove.headline)
     }
 
@@ -374,7 +374,7 @@ extension OnlineGame {
     /// The tag on a side's strip: Not confirmed on yours while an action you sent is unconfirmed, offline too
     /// (online-game#C38). The Clocks say whose turn it is.
     func tag(on side: PieceColor) -> String? {
-        hasUnresolvedAction && side == reply?.seat ? OnlineBoardText.notConfirmedTag : nil
+        (hasUnresolvedAction || unconfirmedMove != nil) && side == reply?.seat ? OnlineBoardText.notConfirmedTag : nil
     }
 
     /// Your strip is You, read "You, {side}"; the opponent's carries their captured name and colour. Each is read with
@@ -437,9 +437,9 @@ extension OnlineGame {
     }
 
     /// The king's square marked In check: the side to move's while the service says it is in check, and a mated
-    /// king's on the result.
+    /// king's on the result. None while an unconfirmed move is shown (online-game#C38).
     var checkedKing: Square? {
-        guard let game = reply?.game, let position = game.position else { return nil }
+        guard let game = reply?.game, let position = game.position, shownPosition == position else { return nil }
         switch game.result {
         case nil:
             guard game.inCheck == true else { return nil }

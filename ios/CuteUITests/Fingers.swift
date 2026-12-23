@@ -33,20 +33,54 @@ enum Fingers {
 
     /// Plays the touches as one event, each as its own finger, and returns once they have all lifted.
     static func play(_ touches: [Touch]) throws {
+        try synthesize(try record(touches.map { touch in
+            try path(from: touch.point) { try send($0, "liftUpAtOffset:", touch.up) }
+        }))
+    }
+
+    /// Drags several fingers at once, each from one point to another, lifting them there.
+    static func drag(_ drags: [(from: CGPoint, to: CGPoint)]) throws {
+        try synthesize(try record(drags.map { from, to in
+            try path(from: from) { path in
+                for step in 1...10 {
+                    let part = CGFloat(step) / 10
+                    try move(path, to: CGPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part),
+                             at: 0.1 + 0.025 * Double(step))
+                }
+                try send(path, "liftUpAtOffset:", 0.5)
+            }
+        }))
+    }
+
+    private static func record(_ paths: [NSObject]) throws -> NSObject {
         let record = try make("XCSynthesizedEventRecord", "initWithName:interfaceOrientation:") {
             (receiver, selector, imp) in
             typealias Initialiser = @convention(c) (AnyObject, Selector, NSString, Int) -> AnyObject
             return unsafeBitCast(imp, to: Initialiser.self)(receiver, selector, "Fingers" as NSString,
                                                             UIInterfaceOrientation.portrait.rawValue)
         }
-        for touch in touches {
-            let path = try make("XCPointerEventPath", "initForTouchAtPoint:offset:") { receiver, selector, imp in
-                typealias Initialiser = @convention(c) (AnyObject, Selector, CGPoint, Double) -> AnyObject
-                return unsafeBitCast(imp, to: Initialiser.self)(receiver, selector, touch.point, 0)
-            }
-            try send(path, "liftUpAtOffset:", touch.up)
-            try send(record, "addPointerEventPath:", path)
+        for path in paths { try send(record, "addPointerEventPath:", path) }
+        return record
+    }
+
+    /// One finger, down at a point from the start, and what it then does.
+    private static func path(from point: CGPoint, _ then: (NSObject) throws -> Void) throws -> NSObject {
+        let path = try make("XCPointerEventPath", "initForTouchAtPoint:offset:") { receiver, selector, imp in
+            typealias Initialiser = @convention(c) (AnyObject, Selector, CGPoint, Double) -> AnyObject
+            return unsafeBitCast(imp, to: Initialiser.self)(receiver, selector, point, 0)
         }
+        try then(path)
+        return path
+    }
+
+    private static func move(_ path: NSObject, to point: CGPoint, at offset: Double) throws {
+        let selector = NSSelectorFromString("moveToPoint:atOffset:")
+        guard path.responds(to: selector) else { throw Unavailable(description: "moveToPoint:atOffset:") }
+        typealias Method = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Void
+        unsafeBitCast(path.method(for: selector), to: Method.self)(path, selector, point, offset)
+    }
+
+    private static func synthesize(_ record: NSObject) throws {
         let synthesize = NSSelectorFromString("synthesizeWithError:")
         guard record.responds(to: synthesize) else { throw Unavailable(description: "synthesizeWithError:") }
         typealias Synthesize = @convention(c) (AnyObject, Selector, UnsafeMutablePointer<NSError?>?) -> Bool

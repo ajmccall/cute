@@ -125,7 +125,10 @@ struct BoardScreen: View {
             checked: game.checkedKing, locked: game.isBoardLocked || confirmation != nil,
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
-            promotion: promotion, interactive: confirmation == nil, tap: safeguard.screened(game.tap))
+            promotion: promotion, interactive: confirmation == nil, tap: safeguard.screened(game.tap),
+            dragging: GameBoard.Dragging(
+                movable: game.movableSquares, destinations: { game.legalDestinations },
+                select: game.tap, move: game.tap, clearSelection: game.clearSelection))
         .frame(width: width, height: width)
         .confirmationOver(confirmation != nil) { confirmationDialog }
     }

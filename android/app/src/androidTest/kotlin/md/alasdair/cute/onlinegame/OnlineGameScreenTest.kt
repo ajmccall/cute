@@ -399,7 +399,7 @@ class OnlineGameScreenTest {
     }
 
     @Test
-    fun c38_anUnconfirmedMoveIsMarkedOnTheBoard_neverPlayed_andYourStripSaysNotConfirmed() {
+    fun c38_anUnconfirmedMoveIsMarkedOnItsNewSquare_andYourStripSaysNotConfirmed() {
         launch(yourMove())
 
         show(
@@ -411,9 +411,9 @@ class OnlineGameScreenTest {
         )
 
         board.awaitStatus("Checking your action…")
-        board.assertSquare("e2", "e2, White pawn")
-        board.assertSquare("e4", "e4, Empty", "Not confirmed")
-        board.square("e2").assertIsNotEnabled()
+        board.assertSquare("e2", "e2, Empty")
+        board.assertSquare("e4", "e4, White pawn", "Not confirmed")
+        board.square("d2").assertIsNotEnabled()
         rule.onNode(
             hasContentDescription("Not confirmed") and hasAnyAncestor(hasTestTag("strip-White"))
         ).assertExists()
