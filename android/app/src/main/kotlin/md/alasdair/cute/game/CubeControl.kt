@@ -201,7 +201,10 @@ fun CubeControl(
                             val from = drag
                             scope.launch {
                                 val back = Animatable(from, Offset.VectorConverter)
-                                val ease = tween<Offset>(RETURN_MILLIS, 0, FastOutSlowInEasing)
+                                val ease = tween<Offset>(
+                                    RETURN_MILLIS,
+                                    easing = FastOutSlowInEasing
+                                )
                                 back.animateTo(Offset.Zero, ease) { drag = value }
                             }
                         }
