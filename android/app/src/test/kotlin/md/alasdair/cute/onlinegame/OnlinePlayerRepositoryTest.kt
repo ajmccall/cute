@@ -5,6 +5,7 @@ import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -396,6 +397,36 @@ class OnlinePlayerRepositoryTest {
 
             assertEquals(OnlineStatus.SignedOut(), online.status.value)
             assertNull(phone.signIns.saved)
+        } finally {
+            answer.countDown()
+        }
+    }
+
+    @Test
+    fun `a board that comes back checks at once while its last check waits`() = runBlocking {
+        val phone = OnlinePhone(Dispatchers.IO)
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+        val board = online.openGame("game-1")
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        phone.service.lookupAnswer = { _, _ ->
+            if (asked.count > 0) {
+                asked.countDown()
+                answer.await()
+            }
+            GAME_REPLY
+        }
+        try {
+            val check = launch(Dispatchers.IO) { board.fetch() }
+            withContext(Dispatchers.IO) { asked.await() }
+
+            withTimeout(5.seconds) {
+                check.cancelAndJoin()
+                assertEquals(GAME_REPLY, board.fetch())
+            }
         } finally {
             answer.countDown()
         }

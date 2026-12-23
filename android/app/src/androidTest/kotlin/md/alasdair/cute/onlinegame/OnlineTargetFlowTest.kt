@@ -28,6 +28,8 @@ import java.util.concurrent.atomic.AtomicReference
 import md.alasdair.cute.CuteNavigation
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.onlinegame.data.OnlinePlayerRepository
+import md.alasdair.cute.onlinegame.data.OnlineStatus
+import md.alasdair.cute.onlinegame.data.SignedInGame
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.After
@@ -402,6 +404,54 @@ class OnlineTargetFlowTest {
         rule.waitForIdle()
         rule.onNodeWithText("Sign in with Google").assertExists()
         rule.onNodeWithText("Resume online match").assertDoesNotExist()
+    }
+
+    @Test
+    fun aJoinConfirmedAfterComingBackToTheAppOpensItsMatch() =
+        leaveTheAppDuringAJoin(confirmedWhileAway = false)
+
+    @Test
+    fun aJoinConfirmedWhileTheAppIsAwayOpensItsMatch() =
+        leaveTheAppDuringAJoin(confirmedWhileAway = true)
+
+    private fun leaveTheAppDuringAJoin(confirmedWhileAway: Boolean) {
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        val transport = ServiceTransport { method, url, _, _ ->
+            when {
+                method == "GET" && url.endsWith("/v1/me/game") ->
+                    HttpResponse(200, """{"game":null}""")
+                method == "POST" && url.endsWith("/v1/me/joins") -> {
+                    asked.countDown()
+                    answer.await()
+                    HttpResponse(200, "${waitingAtSeven()}")
+                }
+                else -> HttpResponse(500, "{}")
+            }
+        }
+        val repository = onlinePlayerRepository(transport = transport)
+        try {
+            screen(repository)
+            rule.onNodeWithText("Online play").performClick()
+            await("Play")
+            tap("Play")
+            asked.await()
+
+            rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            if (confirmedWhileAway) {
+                answer.countDown()
+                rule.waitUntil(10_000) {
+                    val status = repository.status.value as? OnlineStatus.SignedIn
+                    status?.game is SignedInGame.Active
+                }
+            }
+            rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            rule.waitForIdle()
+        } finally {
+            answer.countDown()
+        }
+
+        await("Cancel waiting")
     }
 
     private fun openWaitingMatch() {
