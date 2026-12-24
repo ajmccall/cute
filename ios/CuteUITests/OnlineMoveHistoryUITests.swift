@@ -291,6 +291,36 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectSent([])
     }
 
+    /// Control Centre opened over the board makes the app inactive, but nobody has left it. (Notification Centre, once
+    /// it is all the way down, puts the app in the background, as switching apps does.)
+    @MainActor func testControlCentreOverTheBoardKeepsTheEarlierPosition() throws {
+        let board = BoardRobot()
+        try board.launchOnline(Self.game())
+        board.expectStatus("Your move.")
+        board.previousMove.tap()
+        board.expectSquare("f3", "f3, Empty")
+
+        let screen = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func drag(from start: CGVector, to end: CGVector) {
+            screen.coordinate(withNormalizedOffset: start)
+                .press(forDuration: 0.05, thenDragTo: screen.coordinate(withNormalizedOffset: end), withVelocity: .fast,
+                       thenHoldForDuration: 0)
+        }
+        // From the top right corner, or on a phone with a Home button up from the bottom edge.
+        let hasHomeButton = board.homeIndicatorHeight == 0
+        let (edge, middle) = hasHomeButton ? (CGVector(dx: 0.5, dy: 0.999), CGVector(dx: 0.5, dy: 0.3))
+            : (CGVector(dx: 0.95, dy: 0), CGVector(dx: 0.95, dy: 0.6))
+        drag(from: edge, to: middle)
+        // While it is inactive the app stops reading the game, which it checks again on return.
+        board.expectStatus("Last confirmed position. Checking game…")
+        Thread.sleep(forTimeInterval: 2)
+        drag(from: hasHomeButton ? CGVector(dx: 0.5, dy: 0.02) : CGVector(dx: 0.5, dy: 0.995), to: CGVector(dx: 0.5, dy: 0.5))
+        board.expectStatus("Your move.")
+        board.expectArrows(previous: true, next: true)
+        board.expectSquare("f3", "f3, Empty")
+        try board.auditAccessibility()
+    }
+
     @MainActor func testOfflineTheBoardStaysAndBothArrowsWork() throws {
         let board = BoardRobot()
         try board.launchOnline(Self.game(), polls: ["offline"], afterLookups: 4)

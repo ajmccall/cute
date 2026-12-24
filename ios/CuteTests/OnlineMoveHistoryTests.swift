@@ -224,7 +224,8 @@ import Testing
         #expect(!game.canStepForward)
     }
 
-    @Test func leavingTheBoardReturnsToTheLatestPosition() async throws {
+    /// Which happens behind Notification Centre too; `OnlineMoveHistoryUITests` leaves the board and the app.
+    @Test func noLongerReadingTheGameKeepsTheBoardWhereItIs() async throws {
         let (game, _, _) = try await openFixture("move-history-middle")
         let visit = Task { await game.refreshWhileVisible() }
         while game.connection != .current { await Task.yield() }
@@ -232,7 +233,8 @@ import Testing
         #expect(game.isLookingBack)
         visit.cancel()
         await visit.value
-        #expect(!game.isLookingBack)
+        #expect(game.connection == .checking)
+        #expect(game.isLookingBack)
     }
 
     @Test func losingTheConnectionAndRetryKeepTheBoardWhereItIs() async throws {

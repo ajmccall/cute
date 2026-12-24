@@ -437,7 +437,6 @@ enum OnlineAutomaticAnswer: String, Sendable {
         lifecycleGeneration += 1
         link = .checking
         clearPendingSelection()
-        returnToLatest()
     }
 
     /// Drop any in-progress selection or promotion choice, and a move not sent yet.
