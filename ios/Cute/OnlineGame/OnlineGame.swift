@@ -478,8 +478,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// The move an action makes; nil for any other action.
     private static func move(of action: OnlineAction) -> Move? {
-        guard action.kind == OnlineAction.Kind.move, let from = action.from.flatMap({ Square($0) }), let to = action.to.flatMap({ Square($0) })
-        else { return nil }
+        guard action.kind == OnlineAction.Kind.move, let from = action.from.flatMap({ Square($0) }),
+              let to = action.to.flatMap({ Square($0) }) else { return nil }
         return Move(from: from, to: to, promotion: action.promotion.flatMap(PieceKind.init(rawValue:)))
     }
 
