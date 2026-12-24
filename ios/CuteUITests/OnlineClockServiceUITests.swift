@@ -6,7 +6,7 @@ import XCTest
 final class OnlineClockServiceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    private static let offline = "Last confirmed position. Couldn’t confirm the latest game state."
+    private static let offline = "Last confirmed position. Can’t reach the game."
 
     /// Clocks of 600 seconds, as in play: they start, switch and stop as the rules say, as each colour.
     @MainActor func testRealServiceClocksStartSwitchAndStopInBothRoles() async throws {
@@ -119,7 +119,7 @@ final class OnlineClockServiceUITests: XCTestCase {
             for viewer in [side, side == "White" ? "Black" : "White"] {
                 if viewer != side { match.open(as: viewer) }
                 phone.waitStatus("Game over. \(viewer == winner ? "You win" : "\(winner) wins") 1 point. "
-                    + "\(viewer == loser ? "You" : loser) ran out of time. \(match.readiness(first: viewer == "White" ? "Black" : "White"))",
+                    + "\(viewer == loser ? "You" : loser) ran out of time.",
                                  timeout: 45, file: file, line: line)
                 board.expectLabel(of: board.clock(loser), "\(viewer == loser ? "Your" : "\(loser)'s") clock, 0 seconds left",
                                   "the Clock that ran out", file: file, line: line)
@@ -214,7 +214,7 @@ final class OnlineClockServiceUITests: XCTestCase {
                         file: StaticString = #filePath, line: UInt = #line) async throws {
             let winner = loser == "White" ? "Black" : "White"
             phone.waitStatus("Game over. \(own == winner ? "You win" : "\(winner) wins") 1 point. "
-                + "\(own == loser ? "You" : loser) ran out of time. \(match.readiness(first: own == "White" ? "Black" : "White"))",
+                + "\(own == loser ? "You" : loser) ran out of time.",
                              timeout: 30, file: file, line: line)
             board.expectSquare(position, "\(position), \(occupant)", file: file, line: line)
             XCTAssertFalse(board.announcements.contains { $0.contains("Action not applied") }, file: file, line: line)

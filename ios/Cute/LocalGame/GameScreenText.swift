@@ -137,9 +137,11 @@ extension BoardText {
 
     // MARK: Answers
 
-    /// "Play for {doubled stake}", with point units.
-    static func takeConsequence(stake: Int) -> String {
-        let doubled = points(stake * 2)
+    // Each stake is with point units, unless `units` is false: the online answer buttons show it without.
+
+    /// "Play for {doubled stake}".
+    static func takeConsequence(stake: Int, units: Bool = true) -> String {
+        let doubled = units ? points(stake * 2) : "\(stake * 2)"
         return String(localized: "Play for \(doubled)")
     }
 
@@ -152,13 +154,13 @@ extension BoardText {
             : String(localized: "\(side) wins \(points)")
     }
 
-    static func automaticContinueConsequence(stake: Int) -> String {
-        let proposed = points(stake * 2)
+    static func automaticContinueConsequence(stake: Int, units: Bool = true) -> String {
+        let proposed = units ? points(stake * 2) : "\(stake * 2)"
         return String(localized: "Both continue: play for \(proposed)")
     }
 
-    static func automaticStopConsequence(stake: Int, spoken: Bool) -> String {
-        let half = halfOf(stake, spoken: spoken)
+    static func automaticStopConsequence(stake: Int, spoken: Bool, units: Bool = true) -> String {
+        let half = units ? halfOf(stake, spoken: spoken) : bareTotal(Points(halves: stake), spoken: spoken)
         return String(localized: "Both stop: draw, \(half) each")
     }
 

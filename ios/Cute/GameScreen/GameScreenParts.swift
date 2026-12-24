@@ -62,9 +62,6 @@ private struct BandAboveText: View {
                 if let reason = content.reason {
                     Text(reason).typeStyle(.bodySmall).foregroundStyle(Theme.inkSoft)
                 }
-                if let note = content.note {
-                    Text(note).typeStyle(.label).foregroundStyle(Theme.inkMuted).accessibilityLabel(note)
-                }
             }
         }
         .foregroundStyle(Theme.ink)

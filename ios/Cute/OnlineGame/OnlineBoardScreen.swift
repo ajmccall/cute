@@ -89,7 +89,7 @@ struct OnlineBoardScreen: View {
             case .checking, .unconfirmed:
                 OutsideGameParagraph(String(localized: "Checking game…"))
             case .disconnected:
-                OutsideGameParagraph(String(localized: "Couldn’t confirm the latest game state."))
+                OutsideGameParagraph(OnlineBoardText.disconnected)
             case .unavailable:
                 OutsideGameParagraph(removalText)
             case .current:
@@ -299,7 +299,7 @@ struct OnlineBoardScreen: View {
     /// The answer row, at the bottom of space kept for the tallest answers it holds, laid out but never shown.
     private var answerRowKeepingItsHeight: some View {
         ZStack(alignment: .bottom) {
-            TallestAnswers(decline: OnlineBoardText.declineConsequence(stake: 32, endsMatch: true))
+            TallestAnswers(decline: OnlineBoardText.declineConsequence(stake: 32, endsMatch: true, units: false), units: false)
             answerRow
         }
     }

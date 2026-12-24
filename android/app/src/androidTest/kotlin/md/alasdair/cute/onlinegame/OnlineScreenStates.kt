@@ -65,6 +65,14 @@ internal object OnlineScreenStates {
         pendingDouble = PendingDouble(Side.Black, Side.White)
     )
 
+    /** Black's double at 32, the longest double to answer. */
+    fun doubledTo64() = game(
+        state = Snapshot.State.AwaitingDouble,
+        position = AFTER_E4,
+        stake = 32,
+        pendingDouble = PendingDouble(Side.Black, Side.White)
+    )
+
     fun declined() = game(
         state = Snapshot.State.BetweenGames,
         position = AFTER_E4,
@@ -86,6 +94,14 @@ internal object OnlineScreenStates {
         state = Snapshot.State.AwaitingAutomatic,
         position = AFTER_E4,
         pendingAutomatic = PendingAutomatic("decision", 1, 2, answer)
+    )
+
+    /** An automatic double from 32, the longest there is. */
+    fun automaticAt32(answer: AutomaticAnswer?) = game(
+        state = Snapshot.State.AwaitingAutomatic,
+        position = AFTER_E4,
+        stake = 32,
+        pendingAutomatic = PendingAutomatic("decision", 32, 64, answer)
     )
 
     fun bothContinued() = game(
@@ -121,6 +137,15 @@ internal object OnlineScreenStates {
             AutomaticAnswer.Stop,
             AutomaticOutcome.Outcome.WhiteContinued
         )
+    )
+
+    /** Black alone continued at 32: the longest result, with Black's Next game as given. */
+    fun stoppedAlone(theyAreReady: Boolean) = game(
+        state = Snapshot.State.BetweenGames,
+        position = AFTER_E4,
+        stake = 32,
+        result = GameResult(Side.Black, EndReason.OpponentStopped),
+        match = MATCH.copy(ready = MatchReadiness(white = false, black = theyAreReady))
     )
 
     fun inCheck() = game(

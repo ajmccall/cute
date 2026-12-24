@@ -102,8 +102,8 @@ promotion choice, the automatic double that closes an offer, concession and a la
 the resignation's confirmation while a move, a draw offer, a double or an automatic double arrives behind it, or the
 connection is lost. Both use the shared contract fixtures.
 `OnlineDrawScreensUITests` captures each draw screen in the position of its image in
-`docs/design/system/assets/Screens/`, under the image's name, for comparing by eye. Run it on a phone at least 884 points
-tall, which keeps the band above the board as the images do, and on a 375 × 667 phone for 9.6.
+`docs/design/system/assets/Screens/`, under the image's name, for comparing by eye. Run it on a phone of 390 × 844 or
+larger, which keeps the band above the board as the images do, and on a 375 × 667 phone for 9.6.
 
 The opt-in `OnlineDrawServiceUITests` drives the real iOS app in both roles against an isolated local HTTPS service from
 the same worktree, by the scenarios in `docs/scenarios.md`: `testRealServiceDrawOffersInBothRoles` and
@@ -131,8 +131,8 @@ explicitly there.
 `OnlineClockTests` checks each Clock's time and look, the countdown, 0:00, late actions and the Clock's own lines from
 the shared contract fixtures, on a time the tests control. `OnlineClockUITests` checks them on the board, with the largest
 text size, the announcements and that Pass-and-play has no Clock, and captures each clock screen in the position of its
-image in `docs/design/system/assets/Screens/`, under the image's name. For the comparison run it on a phone at least 884
-points tall.
+image in `docs/design/system/assets/Screens/`, under the image's name. For the comparison run it on a phone of 390 × 844
+or larger.
 
 The opt-in `OnlineClockServiceUITests` drives the real iOS app in both roles through the Online clocks scenario in
 `docs/scenarios.md`. Before each one start the service on a fresh version 8 database with the Clock length below, using

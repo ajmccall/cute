@@ -53,7 +53,7 @@ final class OnlineStatusUITests: XCTestCase {
         board.expectStatus("Your move.")
         board.tap("e2", "e4")
 
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.expectStatus("Last confirmed position. Can’t reach the game.")
         board.expectLabel(of: board.connectionChip, "Offline", "the connection chip")
         board.expectLabel(of: board.tag("white"), "Not confirmed", "your tag")
         XCTAssertFalse(board.tag("black").exists)
@@ -71,7 +71,7 @@ final class OnlineStatusUITests: XCTestCase {
         board.square("e2").tap()
         XCTAssertNotEqual(board.square("e2").value as? String, "Selected")
         // Announced once, though the board keeps checking every two seconds.
-        board.expectAnnouncedOnce("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.expectAnnouncedOnce("Last confirmed position. Can’t reach the game.")
         board.attachScreenshot(named: "5.4-offline", to: self)
         try board.auditAccessibility()
     }

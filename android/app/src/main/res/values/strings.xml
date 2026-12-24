@@ -32,9 +32,7 @@
     <string name="online_strip_spoken">%1$s, %2$s</string>
     <string name="online_next_game">Next game</string>
     <string name="online_ready">%1$s ready</string>
-    <string name="online_not_ready">%1$s not ready</string>
     <string name="online_caption_separator">" · "</string>
-    <string name="online_waiting_ready">Waiting for your opponent</string>
     <string name="online_play_again">Play again</string>
     <string name="online_match_win">You won the match</string>
     <string name="online_match_loss">You lost the match</string>
@@ -52,7 +50,7 @@
     <string name="online_checking">Checking game…</string>
     <string name="online_action_checking">Checking your action…</string>
     <string name="online_action_rejected">Action not applied.</string>
-    <string name="online_disconnected">Couldn’t confirm the latest game state.</string>
+    <string name="online_disconnected">Can’t reach the game</string>
     <string name="online_last_confirmed">Last confirmed position</string>
     <!-- The online game screen from this phone's point of view (online-game, Interface text):
          the other player by colour, this phone's player as You. Stakes without units except

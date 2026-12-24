@@ -59,7 +59,7 @@ final class OnlineClockUITests: XCTestCase {
                                environment: ["CUTE_UITEST_ONLINE_ACTION_RESULT": "offline"])
         board.expectStatus("Your move.")
         board.tap("b8", "c6")
-        expect("2.5-move-not-sent", "Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running.",
+        expect("2.5-move-not-sent", "Last confirmed position. Can’t reach the game. Your clock is still running.",
                white: "White's clock, 6 minutes 5 seconds left", black: "Your clock, 8 minutes")
         XCTAssertEqual(board.tag("black").label, "Not confirmed")
         XCTAssertFalse(board.tag("white").exists)
@@ -91,18 +91,18 @@ final class OnlineClockUITests: XCTestCase {
 
         try board.launchOnline(Self.game(Self.afterNf3, white: 365, black: 495, running: "black"),
                                environment: ["CUTE_UITEST_ONLINE_POLL_REPLY": "offline"])
-        expect("5.4-offline", "Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running.",
+        expect("5.4-offline", "Last confirmed position. Can’t reach the game. Your clock is still running.",
                white: "White's clock, 6 minutes 5 seconds left", black: "Your clock, 8 minutes")
         board.expectClocksAndNoTag()
         try board.launchOnline(Self.game(Self.afterNf3, white: 365, black: 8, running: "black"),
                                environment: ["CUTE_UITEST_ONLINE_POLL_REPLY": "offline"])
-        expect("5.8-offline-at-zero", "Last confirmed position. Couldn’t confirm the latest game state. The result comes when you reconnect.",
+        expect("5.8-offline-at-zero", "Last confirmed position. Can’t reach the game. The result comes when you reconnect.",
                white: "White's clock, 6 minutes 5 seconds left", black: "Your clock, 0 seconds left")
         try board.auditAccessibility()
 
         for (name, winner, status) in [
-            ("11.12-result-you-ran-out-of-time", "white", "Game over. White wins 4 points. You ran out of time. Ada not ready, Grace not ready."),
-            ("11.13-result-they-ran-out-of-time", "black", "Game over. You win 4 points. White ran out of time. Ada not ready, Grace not ready."),
+            ("11.12-result-you-ran-out-of-time", "white", "Game over. White wins 4 points. You ran out of time."),
+            ("11.13-result-they-ran-out-of-time", "black", "Game over. You win 4 points. White ran out of time."),
         ] {
             let lost = winner == "white"
             let award = ["white": lost ? 8 : 0, "black": lost ? 0 : 8]
@@ -368,13 +368,13 @@ final class OnlineClockUITests: XCTestCase {
         let board = BoardRobot()
         try board.launchOnline(Self.game(Self.afterNf3, white: 365, black: 12, running: "black"),
                                environment: ["CUTE_UITEST_ONLINE_POLL_REPLY": "offline"])
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running.")
+        board.expectStatus("Last confirmed position. Can’t reach the game. Your clock is still running.")
         board.expectLabel(of: board.clock("black"), "Your clock, 3 seconds left", "your Clock")
         board.expectLabel(of: board.clock("black"), "Your clock, 0 seconds left", "your Clock")
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state. The result comes when you reconnect.")
+        board.expectStatus("Last confirmed position. Can’t reach the game. The result comes when you reconnect.")
         board.expectAnnouncedOnce("The result comes when you reconnect.")
         XCTAssertEqual(board.announcements.filter { $0.contains("Last confirmed position") },
-                       ["Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running."])
+                       ["Last confirmed position. Can’t reach the game. Your clock is still running."])
         XCTAssertFalse(board.announcements.contains { $0.contains("seconds") }, "The time isn't announced as it changes")
         XCTAssertFalse(board.cube.isEnabled || board.resign.isEnabled)
         XCTAssertTrue(board.moreButton.isEnabled && board.app.buttons["Retry"].isEnabled)

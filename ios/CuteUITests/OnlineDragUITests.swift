@@ -191,7 +191,7 @@ final class OnlineDragUITests: XCTestCase {
         board.expectStatus("Your move.")
         // Held over a legal destination while the connection drops and comes back.
         board.dragPiece("e2", to: "e4", holdingFor: 9)
-        board.expectAnnouncedOnce("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.expectAnnouncedOnce("Last confirmed position. Can’t reach the game.")
         board.expectStatus("Your move.")
         expectPutBack(board, "e2", "White pawn")
         board.dragPiece("e2", to: "e4")
@@ -305,7 +305,7 @@ final class OnlineDragUITests: XCTestCase {
     @MainActor func testADraggedMoveThatIsRejectedOrOfflineShowsTheLastConfirmedPosition() throws {
         for (result, status, mark) in [
             ("rejected", "Action not applied.", ""),
-            ("offline", "Last confirmed position. Couldn’t confirm the latest game state.", "Not confirmed"),
+            ("offline", "Last confirmed position. Can’t reach the game.", "Not confirmed"),
         ] {
             let board = BoardRobot()
             try board.launchOnline(BoardRobot.onlineGame(), action: Self.after(Self.afterE4),
@@ -326,7 +326,7 @@ final class OnlineDragUITests: XCTestCase {
     @MainActor func testRealServiceDraggedMovesCountOnceThroughALostReplyAnInterruptionAndAnOutage() async throws {
         let match = try await ServiceMatch(name: "real-drag")
         let phone = match.phone, board = match.board, retry = match.app.buttons["Retry"]
-        let offline = "Last confirmed position. Couldn’t confirm the latest game state."
+        let offline = "Last confirmed position. Can’t reach the game."
         match.open(as: "White")
         phone.waitStatus("Your move.")
         let opening = try await match.current("White").revision

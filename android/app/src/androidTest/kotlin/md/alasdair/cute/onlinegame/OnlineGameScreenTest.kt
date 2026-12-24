@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -48,9 +49,11 @@ import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.atZero
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
+import md.alasdair.cute.onlinegame.OnlineScreenStates.automaticAt32
 import md.alasdair.cute.onlinegame.OnlineScreenStates.bothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declinedEndingTheMatch
+import md.alasdair.cute.onlinegame.OnlineScreenStates.doubledTo64
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclinedInCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.inCheck
@@ -59,6 +62,7 @@ import md.alasdair.cute.onlinegame.OnlineScreenStates.matchWon
 import md.alasdair.cute.onlinegame.OnlineScreenStates.mated
 import md.alasdair.cute.onlinegame.OnlineScreenStates.promoting
 import md.alasdair.cute.onlinegame.OnlineScreenStates.stopped
+import md.alasdair.cute.onlinegame.OnlineScreenStates.stoppedAlone
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
@@ -121,7 +125,7 @@ class OnlineGameScreenTest {
     /**
      * At the shortest height that still lays the bands round the board, the band above has no
      * room to spare beyond what it reserves, so a state that needs more would move the board.
-     * The longest names make readiness its longest.
+     * The longest names make the opponent's readiness its longest.
      */
     @Test
     fun c30_atTheTightestHeightThatDoesNotStack_theBoardKeepsItsPlaceInEveryOnlineState() {
@@ -129,6 +133,48 @@ class OnlineGameScreenTest {
         launch(yourMove(), REFERENCE_WIDTH_VIEWPORT)
         viewport = tightestUnstacked()
         assertBoardNeverMoves()
+    }
+
+    /**
+     * On a 411 × 914 phone with a camera cutout, every message ends above the opponent's strip
+     * and every answer row ends on the screen, with nothing scrolled (online-game#C85): the
+     * longest of each, at the highest stakes and with the longest names.
+     */
+    @Test
+    fun c85_onA411By914Phone_everyMessageAndItsAnswersAreInViewRoundTheBoard() {
+        names = SeatNames(OnlineScreenStates.LONG_WHITE, OnlineScreenStates.LONG_BLACK)
+        launch(yourMove(), SMALLEST_UNSTACKED_PHONE)
+        val check = { name: String, last: String ->
+            val message = bounds(board.status())
+            assertTrue("$name: on the screen", message.top >= 0f)
+            assertTrue("$name: above the board", message.bottom <= bounds(strip(Side.Black)).top)
+            val button = bounds(rule.onNode(hasText(last) and hasClickAction()))
+            val room = px(SMALLEST_UNSTACKED_PHONE.height.value) - button.bottom
+            assertTrue("$name: $last ends $room above the edge", room >= 0f)
+        }
+
+        show(tookInCheckAfterBothContinued())
+        check("check, a take and both continued", "More")
+        show(doubledTo64())
+        check("a double to answer", "Decline")
+        show(doubledTo64().copy(actionRejected = true))
+        check("a rejected action over a double", "Decline")
+        show(theyOfferedDrawThenChecked().copy(actionRejected = true))
+        check("a rejected action over a draw offer in check", "Decline draw")
+        for (rejected in listOf(false, true)) {
+            show(automaticAt32(answer = null).copy(actionRejected = rejected))
+            check("an automatic double, rejected $rejected", "Stop")
+            show(automaticAt32(AutomaticAnswer.Continue).copy(actionRejected = rejected))
+            check("an answered automatic double, rejected $rejected", "More")
+            show(stoppedAlone(theyAreReady = false).copy(actionRejected = rejected))
+            check("a result, rejected $rejected", "Leave match")
+        }
+        show(stoppedAlone(theyAreReady = true))
+        check("a result with the opponent ready", "Leave match")
+        show(youAreReady())
+        check("waiting for the next game", "Leave match")
+        show(yourMove().copy(connection = Connection.Disconnected))
+        check("offline", "Retry")
     }
 
     @Test
@@ -426,7 +472,7 @@ class OnlineGameScreenTest {
 
         show(yourMove().copy(connection = Connection.Disconnected))
 
-        board.awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.awaitStatus("Last confirmed position. Can’t reach the game.")
         rule.onNode(
             hasContentDescription("Paused") and hasAnyAncestor(hasTestTag("strip-White"))
         ).assertDoesNotExist()
@@ -615,9 +661,9 @@ class OnlineGameScreenTest {
         show(yourMove().copy(actionRejected = true))
         check("a rejected action")
         show(theyDoubled().copy(actionRejected = true))
-        check("a rejected action under a double to answer")
+        check("a rejected action over a double to answer")
         show(declined().copy(actionRejected = true))
-        check("a rejected action under the result")
+        check("a rejected action over the result")
         show(declined())
         check("a finished game")
         show(stopped())
@@ -635,7 +681,7 @@ class OnlineGameScreenTest {
         show(theyOfferedDraw())
         check("a draw offer to answer")
         show(theyOfferedDraw().copy(actionRejected = true))
-        check("a rejected action under a draw offer to answer")
+        check("a rejected action over a draw offer to answer")
         show(theyOfferedDrawThenChecked())
         check("a draw offer to answer on your turn in check")
         show(theyOfferedDrawWhilePromoting())
@@ -656,7 +702,7 @@ class OnlineGameScreenTest {
         show(youAreReady())
         check("waiting for the opponent's Next game")
         show(youAreReady().copy(actionRejected = true))
-        check("a rejected action under readiness")
+        check("a rejected action over readiness")
         show(matchWon())
         check("match over")
         show(wonByConcession())
@@ -766,5 +812,11 @@ class OnlineGameScreenTest {
         /** The design's reference phone's width (design: Layout specification). */
         val REFERENCE_WIDTH = 390.dp
         val REFERENCE_WIDTH_VIEWPORT = DpSize(REFERENCE_WIDTH, 2000.dp)
+
+        /**
+         * What a 411 × 914 phone leaves under a 55 status bar round its camera, the 56 top app bar
+         * and the 24 gesture bar.
+         */
+        val SMALLEST_UNSTACKED_PHONE = DpSize(411.dp, 779.dp)
     }
 }

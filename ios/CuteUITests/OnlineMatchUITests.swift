@@ -6,13 +6,11 @@ import XCTest
 final class OnlineMatchUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    @MainActor func testBothPlayersAreNotReadyOnTheFinishedBoardAndAfterReopening() throws {
+    @MainActor func testTheFinishedBoardSaysNothingOfReadinessWhileNeitherPlayerIsReadyAlsoAfterReopening() throws {
         let board = BoardRobot()
         let game = try BoardRobot.onlineFixtureGame("lookup-between-games")
         try board.launchOnline(game)
-        board.expectStatus("Game over. You win 1 point. Automatic double: you continued, Black stopped. "
-                           + "Grace not ready, Ada not ready.")
-        XCTAssertTrue(board.app.staticTexts["Grace not ready · Ada not ready"].exists, "Readiness as one caption")
+        board.expectStatus("Game over. You win 1 point. Automatic double: you continued, Black stopped.")
         XCTAssertEqual(board.app.navigationBars.staticTexts["matchTitle"].label, "Match to 15 points")
         board.expectLabel(of: board.strip("white"), "You, White, 1 point", "your strip")
         board.expectLabel(of: board.strip("black"), "Grace is Black, 0 points", "the opponent's strip")
@@ -26,11 +24,9 @@ final class OnlineMatchUITests: XCTestCase {
 
         board.app.launchArguments = StackedLayoutUITests.largestText
         try board.launchOnline(game)
-        board.expectStatus("Game over. You win 1 point. Automatic double: you continued, Black stopped. "
-                           + "Grace not ready, Ada not ready.")
+        board.expectStatus("Game over. You win 1 point. Automatic double: you continued, Black stopped.")
         // On a short phone the band is taller than the screen at this size: a person scrolls through it.
         board.reveal([board.app.staticTexts["You win 1 point"]])
-        board.reveal([board.app.staticTexts["Grace not ready · Ada not ready"]])
         board.reveal([next])
         XCTAssertTrue(next.isHittable)
         board.attachScreenshot(named: "online-game-C44-largest-reopened-both-not-ready", to: self)
@@ -51,8 +47,7 @@ final class OnlineMatchUITests: XCTestCase {
         for _ in 0..<2 {
             // Again after reopening: the confirmed readiness is the service's, not this phone's.
             try board.launchOnline(game)
-            board.expectStatus("Game over. Waiting for your opponent. Automatic double: you both stopped. "
-                               + "Grace not ready, Ada ready.")
+            board.expectStatus("Game over. Waiting for Black. Automatic double: you both stopped.")
             board.expectLabel(of: board.strip("white"), "You, White, half a point", "your strip")
             board.expectLabel(of: board.strip("black"), "Grace is Black, 4 and a half points", "the opponent's strip")
             XCTAssertFalse(board.app.buttons["Next game"].exists, "Next game goes once you're ready")
@@ -73,12 +68,12 @@ final class OnlineMatchUITests: XCTestCase {
         let board = BoardRobot()
         board.app.launchArguments = StackedLayoutUITests.largestText
         try board.launchOnline(finished, action: started)
-        board.expectStatus("Game over. White wins 1 point. Automatic double: you stopped, White continued. "
-                           + "Ada Augusta Lovelace ready, Grace Murray Hopper not ready.")
+        board.expectStatus("Game over. Ada Augusta Lovelace ready. White wins 1 point. "
+                           + "Automatic double: you stopped, White continued.")
         let next = board.app.buttons["Next game"]
         // With these names the band can be taller than the screen at this size: a person scrolls through it.
+        board.reveal([board.app.staticTexts["Game over · Ada Augusta Lovelace ready"]])
         board.reveal([board.app.staticTexts["White wins 1 point"]])
-        board.reveal([board.app.staticTexts["Ada Augusta Lovelace ready · Grace Murray Hopper not ready"]])
         board.reveal([next])
         XCTAssertTrue(next.isHittable)
         board.attachScreenshot(named: "online-game-C44-largest-opponent-ready", to: self)
@@ -157,7 +152,7 @@ final class OnlineMatchUITests: XCTestCase {
         askToLeaveMatch(board)
         board.expectStatus("Your move.")
         XCTAssertTrue(board.confirmation.waitForNonExistence(timeout: 30))
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.expectStatus("Last confirmed position. Can’t reach the game.")
         XCTAssertTrue(board.app.buttons["Retry"].exists)
         board.attachScreenshot(named: "online-game-C38-offline-closes-the-leave-match-confirmation", to: self)
     }
@@ -281,7 +276,7 @@ final class OnlineMatchUITests: XCTestCase {
         let next = app.buttons["Next game"]
         phone.reveal(next)
         next.tap()
-        phone.waitStatus(containing: "Couldn’t confirm the latest game state.")
+        phone.waitStatus(containing: "Can’t reach the game")
         phone.waitStatus(containing: "Last confirmed position")
         XCTAssertFalse(phone.status.label.contains("Ada ready"))
         XCTAssertFalse(next.exists)

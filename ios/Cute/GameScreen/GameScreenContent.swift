@@ -11,8 +11,6 @@ nonisolated struct BandAboveContent: Equatable, Sendable {
     var caption: String?
     /// A reason line under the headline, such as "Checkmate. Black reaches 13 of 15."
     var reason: String?
-    /// A caption in the label style under the reason line, such as the Players' readiness between online games.
-    var note: String?
     /// The whole band as screen readers read it, halves in words.
     var spoken: String
 }
@@ -56,7 +54,7 @@ extension ConfirmationContent {
 nonisolated struct AnswerContent: Hashable, Sendable {
     let label: String
     let consequence: String
-    /// The consequence as screen readers read it, halves in words.
+    /// The consequence as screen readers read it, with point units and halves in words.
     let spokenConsequence: String
 
     init(label: String, consequence: String, spokenConsequence: String? = nil) {

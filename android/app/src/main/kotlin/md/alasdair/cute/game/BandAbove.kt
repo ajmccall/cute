@@ -40,28 +40,25 @@ import md.alasdair.cute.ui.theme.CuteTheme
 /**
  * The band above the board as shown, and as a screen reader reads it: an [eyebrow], with the
  * [signal] square beside it while a decision waits for an answer, the [headline], its
- * [captions], a [reason] line, and captions [underReason], such as online readiness. With
- * [apart], the [reason] line is read apart from the rest, as those words, and not announced.
+ * [captions], and a [reason] line. With [apart], the [reason] line is read apart from the rest, as
+ * those words, and not announced.
  */
 internal class BandAboveText(
-    val eyebrow: String?,
+    val eyebrow: Spoken?,
     val signal: Boolean,
     val headline: Spoken,
     val captions: List<Spoken>,
     val reason: Spoken?,
-    val underReason: List<Spoken> = emptyList(),
     val apart: String? = null
 ) {
     /**
-     * Eyebrow, headline, captions, reason line and the captions under it as one phrase, each
-     * ending in one full stop unless it ends in an ellipsis.
+     * Eyebrow, headline, captions and reason line as one phrase, each ending in one full stop
+     * unless it ends in an ellipsis.
      */
-    val spoken: String get() {
-        val under = captions + listOfNotNull(reason) + underReason
-        return (listOfNotNull(eyebrow) + headline.spoken + under.map { it.spoken })
-            .map { it.removeSuffix(".") }
+    val spoken: String get() =
+        (listOfNotNull(eyebrow) + headline + captions + listOfNotNull(reason))
+            .map { it.spoken.removeSuffix(".") }
             .joinToString(" ") { if (it.endsWith("…")) it else "$it." }
-    }
 
     /** The headline as the board's summary names it. */
     val summaryHeadline: String get() = headline.spoken.removeSuffix(".")
@@ -102,9 +99,9 @@ internal fun Modifier.bandHeading(
 
 /**
  * The band above's content (design: GameScreen, above): an eyebrow, the headline in `status`
- * with its captions, reason line and the captions under it, bottom-aligned 8 above the top strip,
- * then [footer], such as Pass-and-play's ledger. The [heading] modifier goes on all but what is
- * read apart and the footer, which screen readers read as one heading, and those after it.
+ * with its captions and reason line, bottom-aligned 8 above the top strip, then [footer], such as
+ * Pass-and-play's ledger. The [heading] modifier goes on all but what is read apart and the
+ * footer, which screen readers read as one heading, and those after it.
  * [stacked] below the game actions (local-game#C35), it starts at the top at its own height.
  */
 @Composable
@@ -147,27 +144,27 @@ internal fun BandAboveContent(
                                 .border(CuteTheme.borders.rule, colors.ink)
                         )
                     }
-                    CapsLabel(eyebrow)
+                    CapsLabel(eyebrow.shown)
                 }
             }
             Column {
                 Text(text.headline.shown, style = CuteTheme.type.status, color = colors.ink)
                 Captions(text.captions)
-                if (text.apart == null) UnderCaptions(text)
+                if (text.apart == null) ReasonLine(text)
             }
         }
         text.apart?.let { apart ->
             Column(
                 Modifier.testTag("status-apart").clearAndSetSemantics { contentDescription = apart }
-            ) { UnderCaptions(text) }
+            ) { ReasonLine(text) }
         }
         footer()
     }
 }
 
-/** The [text]'s reason line, then the captions under that. */
+/** The [text]'s reason line, under the captions. */
 @Composable
-private fun UnderCaptions(text: BandAboveText) {
+private fun ReasonLine(text: BandAboveText) {
     text.reason?.let {
         Text(
             it.shown,
@@ -176,7 +173,6 @@ private fun UnderCaptions(text: BandAboveText) {
             color = CuteTheme.colors.inkSoft
         )
     }
-    Captions(text.underReason)
 }
 
 /** Each of [captions] on a line of its own. */
@@ -202,7 +198,7 @@ private fun BandAboveContentPreview() {
         Box(Modifier.background(CuteTheme.colors.paper)) {
             BandAboveContent(
                 BandAboveText(
-                    eyebrow = "Black to answer",
+                    eyebrow = plain("Black to answer"),
                     signal = true,
                     headline = plain("White doubles to 4."),
                     captions = listOf(plain("Check")),

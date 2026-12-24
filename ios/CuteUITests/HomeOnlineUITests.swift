@@ -12,7 +12,7 @@ final class HomeOnlineUITests: XCTestCase {
         app.launch()
         app.staticTexts["Online play"].tap()
         app.buttons["Play"].tap()
-        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Can’t reach the game"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.textFields["Invite"].exists)
         try app.performAccessibilityAudit()

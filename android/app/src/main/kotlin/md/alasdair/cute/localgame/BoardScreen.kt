@@ -317,28 +317,28 @@ private fun bandAboveTemplates(): List<BandAboveText> {
             reason = null
         ),
         BandAboveText(
-            stringResource(R.string.response, black),
+            plain(stringResource(R.string.response, black)),
             signal = true,
             headline = plain(stringResource(R.string.doubled, black, DoublingCube.MAX_STAKE)),
             captions = emptyList(),
             reason = null
         ),
         BandAboveText(
-            stringResource(R.string.automatic_choose, black),
+            plain(stringResource(R.string.automatic_choose, black)),
             signal = true,
             headline = plain(stringResource(R.string.automatic_title)),
             captions = emptyList(),
             reason = plain(stringResource(R.string.automatic_only_one, points(32)))
         ),
         BandAboveText(
-            stringResource(R.string.game_over),
+            plain(stringResource(R.string.game_over)),
             signal = false,
             headline = plain(stringResource(R.string.win_points, black, points(32))),
             captions = emptyList(),
             reason = plain("$oneStopped ${stringResource(R.string.reaches, black, total)}")
         ),
         BandAboveText(
-            stringResource(R.string.game_over),
+            plain(stringResource(R.string.game_over)),
             signal = false,
             headline = plain(stringResource(R.string.match_winner, black)),
             captions = emptyList(),
@@ -598,7 +598,7 @@ private fun gameActions(
 private fun decisionAnswers(below: BandBelow, actions: BoardActions): List<Answer>? = when (below) {
     is BandBelow.DoubleAnswers -> {
         val decline = declineConsequence(below)
-        doubleAnswers(below.stake, decline, decline, actions.onTake, actions.onDecline)
+        doubleAnswers(below.stake, plain(decline), decline, actions.onTake, actions.onDecline)
     }
     is BandBelow.AutomaticAnswers -> automaticAnswers(
         below.stake,

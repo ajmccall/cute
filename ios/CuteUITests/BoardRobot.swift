@@ -548,15 +548,15 @@ struct BoardRobot {
 
     /// The spoken forms of each text that can say a half, as regular expressions (local-game Interface text).
     static let spokenHalves: [String: String] = [
-        "status": #"Game over\. (?:Draw: \#(points) each|(?:White|Black) wins \d+ points?|(?:White|Black) wins the match|Match drawn, \#(bareTotal) to \#(bareTotal))\. \#(reason)\.(?: (?:White|Black) reaches \#(bareTotal)(?: of 15)?\.)?\#(readiness)"#,
+        "status": #"Game over\.\#(ready) (?:Draw: \#(points) each|(?:White|Black) wins \d+ points?|(?:White|Black) wins the match|Match drawn, \#(bareTotal) to \#(bareTotal))\. \#(reason)\.(?: (?:White|Black) reaches \#(bareTotal)(?: of 15)?\.)?"#,
         "matchScore": #"Match to 15 points\. White \#(points), Black \#(points)\."#,
         "strip-white": #"(?:You, White|.+ is White|White), \#(points)"#,
         "strip-black": #"(?:You, Black|.+ is Black|Black), \#(points)"#,
         "cube": #"Final stake \d+, shared: \#(points) each\."#,
         "consequence": #"You each get half a point, half the stake of 1\.|This match ends without a winner, and the score of White \#(points), Black \#(points) is cleared\."#,
     ]
-    /// Online, between games, both Players' readiness after the reason: "Grace not ready, Ada ready."
-    static let readiness = #"(?: [^.,]+ (?:not )?ready, [^.,]+ (?:not )?ready\.)?"#
+    /// Online, between games, the opponent ready for the next game: "Ada ready."
+    static let ready = #"(?: [^.]+ ready\.)?"#
     /// How a game ended, as the reason line says it.
     static let reason = #"(?:Checkmate|Stalemate|Insufficient material|(?:White|Black) resigned|(?:White|Black) declined the double|Draw agreed|Automatic double: (?:White|Black) continued, (?:White|Black) stopped|Automatic double: you both stopped)"#
     /// A spoken number of points: "1 point", "9 points", "9 and a half points", "half a point".
