@@ -25,6 +25,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -47,6 +48,7 @@ import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.ui.theme.CuteColors
+import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -274,6 +276,28 @@ class OnlineMoveHistoryTest {
         rule.runOnIdle { open = true }
         awaitGame()
         assertShows(8)
+    }
+
+    /** A new process has only what the last one saved, which holds nothing of looking back. */
+    @Test
+    fun c81_c84_reopenedAfterTheAppIsClosed_theBoardIsAtTheLatestPosition_withEveryMove() {
+        service.game = after(8)
+        model = onlineGameViewModel(transport = service)
+        val app = StateRestorationTester(rule)
+        app.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
+        awaitGame()
+        previous().performClick()
+        assertShows(7)
+
+        model = onlineGameViewModel(transport = service)
+        app.emulateSavedInstanceStateRestore()
+        awaitGame()
+
+        assertAtTheLatest(8)
+        for (ply in 7 downTo 0) {
+            previous().performClick()
+            assertShows(ply)
+        }
     }
 
     /** At the end of the row after More, 48 dp square, joined, in the design's widths. */
