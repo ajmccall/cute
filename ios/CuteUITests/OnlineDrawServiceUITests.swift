@@ -71,7 +71,7 @@ final class OnlineDrawServiceUITests: XCTestCase {
         phone.waitStatus("Black offered a draw. Black to move. Answer now, or wait for your move.")
         phone.reveal(accept)
         accept.tap()
-        phone.waitStatus("Game over. Draw: half a point each. Draw agreed. \(match.readiness(first: "Black"))")
+        phone.waitStatus("Game over. Draw: half a point each. Draw agreed.")
         phone.capture("online-game-C54-real-agreed-before-moving", to: self)
         try await match.expectScore(white: 1, black: 1)
 
@@ -123,7 +123,7 @@ final class OnlineDrawServiceUITests: XCTestCase {
         let before = try await match.current("White").match.scoreHalfPoints
         phone.reveal(accept)
         accept.tap()
-        phone.waitStatus("Game over. Draw: half a point each. Draw agreed. \(match.readiness(first: "White"))")
+        phone.waitStatus("Game over. Draw: half a point each. Draw agreed.")
         board.expectSquare("e4", "e4, White pawn")
         phone.capture("online-game-C54-real-agreed-with-the-offerers-move", to: self)
         try await match.expectScore(white: before["white"]! + 1, black: before["black"]! + 1)
@@ -364,7 +364,7 @@ final class OnlineDrawServiceUITests: XCTestCase {
         let offerDraw = app.buttons["Offer draw"], accept = app.buttons["Accept draw"], retry = app.buttons["Retry"]
         /// The reply to what was just sent is lost, and Retry confirms the same action.
         func recover(_ status: String) {
-            phone.waitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+            phone.waitStatus("Last confirmed position. Can’t reach the game.")
             phone.reveal(retry)
             retry.tap()
             phone.waitStatus(status)
@@ -397,7 +397,7 @@ final class OnlineDrawServiceUITests: XCTestCase {
         try await match.arm("lose", "acceptDraw")
         phone.reveal(accept)
         accept.tap()
-        recover("Game over. Draw: half a point each. Draw agreed. \(match.readiness(first: "White"))")
+        recover("Game over. Draw: half a point each. Draw agreed.")
         try await match.expectRevision(opening + 3, "One draw")
         try await match.expectScore(white: 1, black: 1)
 
@@ -412,7 +412,7 @@ final class OnlineDrawServiceUITests: XCTestCase {
         try await match.arm("hold", "acceptDraw")
         accept.tap()
         try await match.play("d2d4")
-        phone.waitStatus("Game over. Draw: half a point each. Draw agreed. \(match.readiness(first: "White"))", timeout: 20)
+        phone.waitStatus("Game over. Draw: half a point each. Draw agreed.", timeout: 20)
         board.expectSquare("d4", "d4, White pawn")
         phone.capture("online-game-C57-real-accepted-before-seeing-the-move", to: self)
         try await match.expectRevision(offered + 2, "One move and one draw")

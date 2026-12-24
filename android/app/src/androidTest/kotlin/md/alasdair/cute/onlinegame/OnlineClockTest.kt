@@ -424,7 +424,7 @@ class OnlineClockTest {
     private fun px(dp: Float) = with(rule.density) { dp.dp.toPx() }
 
     private companion object {
-        const val OFFLINE = "Last confirmed position. Couldn’t confirm the latest game state."
+        const val OFFLINE = "Last confirmed position. Can’t reach the game."
         const val RESULT_LATER = "The result comes when you reconnect."
         const val ONE_MINUTE = "1 minute left on your clock."
         val PHONE = DpSize(390.dp, 844.dp)

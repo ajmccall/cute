@@ -302,11 +302,6 @@ struct ServicePlayer {
         try await peer.status(of: kind, as: sides[side]!, for: game, fields: fields)
     }
 
-    /// "{name} not ready, {name} not ready.", the opponent first.
-    func readiness(first side: String) -> String {
-        "\(sides[side]!.name) not ready, \(sides[side == "White" ? "Black" : "White"]!.name) not ready."
-    }
-
     func expectRevision(_ expected: Int, _ what: String, file: StaticString = #filePath, line: UInt = #line) async throws {
         let game = try await current("White")
         XCTAssertEqual(game.revision, expected, what, file: file, line: line)

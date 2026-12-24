@@ -43,7 +43,7 @@
     "Checking your action…": {
       "extractionState": "manual"
     },
-    "Couldn’t confirm the latest game state.": {
+    "Can’t reach the game": {
       "extractionState": "manual"
     },
     "Last confirmed position": {
@@ -737,12 +737,6 @@
       "extractionState": "manual"
     },
     "%@ ready": {
-      "extractionState": "manual"
-    },
-    "%@ not ready": {
-      "extractionState": "manual"
-    },
-    "Waiting for your opponent": {
       "extractionState": "manual"
     },
     "Leave match": {

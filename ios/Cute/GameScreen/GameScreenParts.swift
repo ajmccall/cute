@@ -62,9 +62,6 @@ private struct BandAboveText: View {
                 if let reason = content.reason {
                     Text(reason).typeStyle(.bodySmall).foregroundStyle(Theme.inkSoft)
                 }
-                if let note = content.note {
-                    Text(note).typeStyle(.label).foregroundStyle(Theme.inkMuted).accessibilityLabel(note)
-                }
             }
         }
         .foregroundStyle(Theme.ink)
@@ -433,7 +430,8 @@ private struct ClockView: View {
             let border = dynamicTypeSize.isAccessibilitySize ? Theme.clockBorderLargeText : Theme.ruleStrong
             ZStack(alignment: .trailing) {
                 Text(verbatim: "10:00").hidden()
-                Text(verbatim: clock.time)
+                // Named as the total is, so an audit can find it again: both Clocks can show the same time.
+                Text(verbatim: clock.time).accessibilityIdentifier("time-\(side.rawValue)")
             }
             .typeStyle(.number)
             .foregroundStyle(clock.look == .filled ? Theme.onInk : Theme.ink)

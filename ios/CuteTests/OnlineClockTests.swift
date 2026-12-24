@@ -247,10 +247,10 @@ import Testing
     // MARK: A loss on time (online-game#C11, C66, C68, C69)
 
     @Test(arguments: [
-        ("clock-lost-by-black", "black", "Game over. White wins 2 points. You ran out of time. Ada not ready, Grace not ready."),
-        ("clock-lost-by-black", "white", "Game over. You win 2 points. Black ran out of time. Grace not ready, Ada not ready."),
-        ("clock-lost-by-white", "white", "Game over. Black wins 1 point. You ran out of time. Grace not ready, Ada not ready."),
-        ("clock-lost-by-white", "black", "Game over. You win 1 point. White ran out of time. Ada not ready, Grace not ready."),
+        ("clock-lost-by-black", "black", "Game over. White wins 2 points. You ran out of time."),
+        ("clock-lost-by-black", "white", "Game over. You win 2 points. Black ran out of time."),
+        ("clock-lost-by-white", "white", "Game over. Black wins 1 point. You ran out of time."),
+        ("clock-lost-by-white", "black", "Game over. You win 1 point. White ran out of time."),
     ])
     func eachPhoneShowsWhoRanOutOfTime(name: String, seat: String, status: String) async throws {
         let game = try await openFixture(name, ["seat": seat], clock: time).game
@@ -275,7 +275,7 @@ import Testing
         service.rejecting = true
         service.game = try fixtureGame("clock-lost-by-white")
         await game.offerDraw()
-        #expect(game.bandAbove.spoken == "Game over. Black wins 1 point. You ran out of time. Grace not ready, Ada not ready.")
+        #expect(game.bandAbove.spoken == "Game over. Black wins 1 point. You ran out of time.")
         #expect(game.clock(on: .white)?.time == "0:00")
         #expect(store.pending == nil)
     }
@@ -293,7 +293,7 @@ import Testing
         await poll.value
         await offer.value
         #expect(service.actionsReceived == 0)
-        #expect(game.bandAbove.spoken == "Game over. Black wins 1 point. You ran out of time. Grace not ready, Ada not ready.")
+        #expect(game.bandAbove.spoken == "Game over. Black wins 1 point. You ran out of time.")
     }
 
     // MARK: What the band and Resume say about Clocks (online-game#C65, C67)
@@ -333,7 +333,7 @@ import Testing
         service.failing = true
         await game.refresh(polling: true)
         #expect(game.bandAbove.eyebrow == "Last confirmed position")
-        #expect(game.bandAbove.headline == "Couldn’t confirm the latest game state.")
+        #expect(game.bandAbove.headline == "Can’t reach the game")
         #expect(game.bandAbove.reason == line)
     }
 

@@ -50,7 +50,8 @@ enum OnlineBoardText {
 
     // MARK: A double
 
-    /// The offerer's headline: "Waiting for {responder}"; also the automatic double's after your answer.
+    /// The offerer's headline: "Waiting for {responder}"; also the automatic double's after your answer, and the
+    /// headline between games once your Next game is confirmed.
     static func waitingFor(_ side: PieceColor) -> String {
         let side = BoardText.side(side)
         return String(localized: "Waiting for \(side)")
@@ -61,11 +62,11 @@ enum OnlineBoardText {
         String(localized: "You doubled to \(nextStake)")
     }
 
-    /// Decline's consequence for the responder: "Lose {stake}", with point units, or "Lose {stake} and the match"
-    /// when the award would take the offerer to the match's target.
-    static func declineConsequence(stake: Int, endsMatch: Bool) -> String {
-        let points = BoardText.points(stake)
-        return endsMatch ? String(localized: "Lose \(points) and the match") : String(localized: "Lose \(points)")
+    /// Decline's consequence for the responder: "Lose {stake}", or "Lose {stake} and the match" when the award would
+    /// take the offerer to the match's target; with point units, unless `units` is false.
+    static func declineConsequence(stake: Int, endsMatch: Bool, units: Bool = true) -> String {
+        let lost = BoardText.stake(stake, units: units)
+        return endsMatch ? String(localized: "Lose \(lost) and the match") : String(localized: "Lose \(lost)")
     }
 
     /// The caption after a take, until the next move: "You took {stake}" or "{side} took {stake}".
@@ -174,14 +175,8 @@ enum OnlineBoardText {
         String(localized: "We’ll keep looking for up to 24 hours, even if you leave.")
     }
 
-    /// The headline between games once your Next game is confirmed.
-    static var waitingForOpponent: String { String(localized: "Waiting for your opponent") }
-
-    /// A Player's readiness between games, by captured name.
-    static func readiness(for player: String, isReady: Bool) -> String {
-        if isReady { return String(localized: "\(player) ready") }
-        return String(localized: "\(player) not ready")
-    }
+    /// The opponent is ready for the next game, by captured name: after Game over in the eyebrow.
+    static func ready(_ player: String) -> String { String(localized: "\(player) ready") }
 
     /// Leave match's confirmation: its question and consequence; the eyebrow and action are Leave match.
     static var confirmLeaveMatchQuestion: String { String(localized: "Leave this match?") }
@@ -269,7 +264,7 @@ enum OnlineBoardText {
 
     static var lastConfirmed: String { String(localized: "Last confirmed position") }
     static var checking: String { String(localized: "Checking game…") }
-    static var disconnected: String { String(localized: "Couldn’t confirm the latest game state.") }
+    static var disconnected: String { String(localized: "Can’t reach the game") }
     static var checkingAction: String { String(localized: "Checking your action…") }
     static var rejectedAction: String { String(localized: "Action not applied.") }
 }
