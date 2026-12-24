@@ -44,8 +44,8 @@ extension BoardRobot {
     /// The moves made in a game as a snapshot carries them, from moves such as "e2e4" or "b7a8knight".
     static func history(_ moves: String) -> [[String: Any]] {
         moves.split(separator: " ").map { move in
-            ["from": String(move.prefix(2)), "to": String(move.dropFirst(2).prefix(2)),
-             "promotion": move.count > 4 ? String(move.dropFirst(4)) : NSNull()]
+            let squares = ["from": String(move.prefix(2)), "to": String(move.dropFirst(2).prefix(2))]
+            return move.count > 4 ? squares.merging(["promotion": String(move.dropFirst(4))]) { $1 } : squares
         }
     }
 

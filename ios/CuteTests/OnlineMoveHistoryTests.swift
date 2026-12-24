@@ -349,7 +349,7 @@ import Testing
     /// Overrides that make a fixture's game these moves, and the position after them.
     private static func inPlay(_ moves: [String], fen: String) -> [String: Any] {
         ["fen": fen, "moveHistory": moves.map {
-            ["from": String($0.prefix(2)), "to": String($0.dropFirst(2).prefix(2)), "promotion": NSNull()] as [String: Any]
+            ["from": String($0.prefix(2)), "to": String($0.dropFirst(2).prefix(2))]
         }]
     }
 

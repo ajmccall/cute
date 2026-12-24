@@ -66,7 +66,7 @@ import Testing
     }
 
     @Test func translatesTheMovesOfTheGameSoFar() throws {
-        let translated = try reply(["moveHistory": #"[{"from": "e2", "to": "e4", "promotion": null}, {"from": "a7", "to": "a8", "promotion": "knight"}]"#])
+        let translated = try reply(["moveHistory": #"[{"from": "e2", "to": "e4"}, {"from": "a7", "to": "a8", "promotion": "knight"}]"#])
         #expect(translated.game.moveHistory == [Move(from: Square("e2")!, to: Square("e4")!),
                                                 Move(from: Square("a7")!, to: Square("a8")!, promotion: .knight)])
         #expect(try reply().game.moveHistory.isEmpty)
@@ -158,7 +158,7 @@ import Testing
         Untranslatable("an unknown promotion piece kind", ["legalMoves": #"[{"from": "a7", "to": "a8", "promotion": "dragon"}]"#]),
         Untranslatable("a promotion to a pawn", ["legalMoves": #"[{"from": "a7", "to": "a8", "promotion": "pawn"}]"#]),
         Untranslatable("a move from no square", ["legalMoves": #"[{"from": "z9", "to": "a8"}]"#]),
-        Untranslatable("a move made from no square", ["moveHistory": #"[{"from": "z9", "to": "a8", "promotion": null}]"#]),
+        Untranslatable("a move made from no square", ["moveHistory": #"[{"from": "z9", "to": "a8"}]"#]),
         Untranslatable("a position that isn't FEN", ["fen": json("not a position")]),
         Untranslatable("no position once the game has started", ["fen": "null"]),
         Untranslatable("an unknown running Clock", ["clocks": #"{"remainingMs": {"white": 1, "black": 1}, "running": "red"}"#]),
