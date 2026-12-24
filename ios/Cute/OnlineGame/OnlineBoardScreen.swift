@@ -235,13 +235,13 @@ struct OnlineBoardScreen: View {
                 Task.immediate { await game.choosePromotion(kind) }
             })
         }
-        let goToLatest: (() -> Void)? = game.isLookingBack ? { game.returnToLatest() } : nil
+        let goToLatest = GameBoard.SummaryAction(label: OnlineBoardText.goToLatest, perform: game.returnToLatest)
         return GameBoard(
             position: shown.position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
             checked: shown.checkedKing, notConfirmed: shown.notConfirmed,
             lastMove: shown.lastMove.map { [$0.from, $0.to] } ?? [], slide: game.slide,
-            goToLatest: goToLatest,
+            isLookingBack: game.isLookingBack, summaryAction: game.isLookingBack ? goToLatest : nil,
             // Dimmed behind the promotion choice too (design 2.6, 3.15).
             locked: game.isBoardLocked || game.isLookingBack || promotion != nil || confirming,
             summary: game.boardSummary,
