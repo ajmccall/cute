@@ -952,7 +952,6 @@ class OnlineMatchServiceTest {
         }
     }
 
-    /** Waits, without a reading of its own, until the service has decided, as [player] sees it. */
     @Test
     fun whitesPhoneStepsThroughEveryMove() = stepsThroughEveryMove(48, Side.White, "e1g1")
 
@@ -1174,6 +1173,7 @@ class OnlineMatchServiceTest {
     private fun boardSummary(): String = rule.onNodeWithTag("board").fetchSemanticsNode()
         .config[SemanticsProperties.ContentDescription].single()
 
+    /** Waits, without a reading of its own, until the service has decided, as [player] sees it. */
     private fun DrawMatch.awaitDecision(player: PlayerSignIn) =
         rule.waitUntil(CLOCK_OUT) { lookup(client, player).game.result != null }
 

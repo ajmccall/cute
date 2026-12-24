@@ -36,6 +36,7 @@ import kotlin.math.abs
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.DisplaySettings
+import md.alasdair.cute.onlinegame.OnlineScreenStates.RESIGNATION_SENT
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
@@ -89,6 +90,20 @@ class OnlineGameLargeTextTest {
 
         assertStacked(width = rule.onRoot().fetchSemanticsNode().size.width.toFloat())
         assertWhollyShown("Offer draw", "Resign", "More")
+    }
+
+    /** They grow by one from 16, not as text of that size does (design: Largest text sizes). */
+    @Test
+    fun c36_theArrowsTrianglesAre17Wide() {
+        launch(yourMove())
+
+        for (arrow in listOf("Previous move", "Next move")) {
+            val triangle = bounds(
+                rule.onNodeWithContentDescription(arrow, useUnmergedTree = true)
+            )
+            assertEquals(arrow, px(17f), triangle.width, 1f)
+            assertEquals(arrow, px(17f), triangle.height, 1f)
+        }
     }
 
     @Test
@@ -256,7 +271,12 @@ class OnlineGameLargeTextTest {
         }
         val before = place()
 
-        show(yourMove().copy(connection = Connection.ActionPending, actionUnconfirmed = true))
+        show(
+            yourMove().copy(
+                connection = Connection.ActionPending,
+                unconfirmedAction = RESIGNATION_SENT
+            )
+        )
         board.awaitStatus("Checking your action…")
         val placed = SemanticsMatcher("placed") { it.layoutInfo.isPlaced }
         rule.onNode(

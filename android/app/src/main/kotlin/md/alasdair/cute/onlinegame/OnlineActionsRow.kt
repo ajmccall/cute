@@ -115,13 +115,20 @@ private class OnlineActionWidths(val resign: Dp, val more: Dp)
 @Composable
 private fun onlineActionWidths(row: Dp): OnlineActionWidths? {
     val sizes = CuteTheme.sizes
-    val offerDraw = actionWidth(stringResource(R.string.online_draw_open))
-    val resign = actionWidth(stringResource(R.string.resign))
-    val more = maxOf(sizes.moreWidth, actionWidth(stringResource(R.string.more)))
+    val (offerDraw, resign, moreLabel) = onlineActionLabels().map { actionWidth(it) }
+    val more = maxOf(sizes.moreWidth, moreLabel)
     val shared = row - more - sizes.tapMin * 2 - CuteTheme.spacing.space2 * 3
     if (offerDraw + resign > shared) return null
     return OnlineActionWidths((shared * 2 / 5).coerceIn(resign, shared - offerDraw), more)
 }
+
+/**
+ * The longest each online game action reads, in their order (online-game, Interface text:
+ * offerDraw), so the layout is the same whether or not a draw offer is open.
+ */
+@Composable
+private fun onlineActionLabels() =
+    listOf(R.string.online_draw_open, R.string.resign, R.string.more).map { stringResource(it) }
 
 /**
  * Whether the online game actions go full width, one under another, on a screen this [width]:
@@ -130,18 +137,14 @@ private fun onlineActionWidths(row: Dp): OnlineActionWidths? {
  * may need it (online-game#C40).
  */
 @Composable
-internal fun onlineActionsNeedColumns(width: Dp): Boolean {
-    val labels = listOf(R.string.online_draw_open, R.string.resign, R.string.more)
-    return actionsNeedColumn(labels.map { stringResource(it) }, width) ||
+internal fun onlineActionsNeedColumns(width: Dp): Boolean =
+    actionsNeedColumn(onlineActionLabels(), width) ||
         onlineActionWidths(width - CuteTheme.spacing.space3 * 2) == null
-}
 
 /** The game actions side by side, as high as the actions row, measured and never drawn. */
 @Composable
 internal fun OnlineActionsRowTemplate() {
     Row(Modifier.heightIn(min = CuteTheme.sizes.tapMin)) {
-        for (label in listOf(R.string.online_draw_open, R.string.resign, R.string.more)) {
-            ActionButton(stringResource(label), {})
-        }
+        onlineActionLabels().forEach { ActionButton(it, {}) }
     }
 }

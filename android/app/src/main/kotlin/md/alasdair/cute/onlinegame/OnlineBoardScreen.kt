@@ -100,11 +100,11 @@ private enum class OnlineConfirmation { Resign, LeaveMatch }
 /**
  * The online board (design: GameScreen, online; online-game, Screens and surfaces) from this
  * phone's point of view: the shared game screen with your strip at the bottom, and the band
- * below with the actions row, Offer draw, Resign and More, over the answer row, where
- * everything that comes to you appears. The cube is the doubling control. A move sent shows on
- * its new square, marked as not confirmed, until the service replies (online-game#C38). Resign
- * and Leave match ask first over the board; More opens as a sheet, with Leave match while the
- * match isn't over. The screen has its own tap safeguard (local-game#C32).
+ * below with the actions row, Offer draw, Resign, More and the move arrows, over the answer
+ * row, where everything that comes to you appears. The cube is the doubling control. A move sent
+ * shows on its new square, marked as not confirmed, until the service replies (online-game#C38).
+ * Resign and Leave match ask first over the board; More opens as a sheet, with Leave match while
+ * the match isn't over. The screen has its own tap safeguard (local-game#C32).
  */
 @Composable
 fun OnlineBoardScreen(
@@ -198,10 +198,6 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val onCancelPromotion = { promotion = emptyList() }
     val onResign = { confirming = OnlineConfirmation.Resign }
     val onLeaveMatch = { confirming = OnlineConfirmation.LeaveMatch }
-    val step = { back: Boolean ->
-        selection = null
-        lookingBack.step(back, game.moveHistory)
-    }
     val goToLatest = CustomAccessibilityAction(stringResource(R.string.online_go_to_latest)) {
         lookingBack.returnToLatest()
         true
@@ -212,8 +208,11 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
             MoveArrows(
                 previousLive = view.canStep && movesShown > 0,
                 nextLive = view.canStep && movesShown < game.moveHistory.size,
-                onPrevious = { step(true) },
-                onNext = { step(false) },
+                onPrevious = {
+                    selection = null
+                    lookingBack.stepBack(game.moveHistory)
+                },
+                onNext = { lookingBack.stepForward(game.moveHistory) },
                 Modifier.fillMaxSize()
             )
             StepNotice(lookingBack.lastStep, view.shown, latest = earlier == null)
