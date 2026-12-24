@@ -26,10 +26,11 @@ Team ID, client IDs, player tokens or private service files.
 ## Service and certificate
 
 Follow [`server/README.md`](../server/README.md) to create a private CA and an IP-matched server
-certificate, start a fresh version 9 database and the HTTPS service bound to the Mac's Wi-Fi address
-with `--google-client-id <web client ID>`. Start with an empty database: Players are created by
-signing in and choosing a name; there is no provisioning or invite step. Trust only the public CA
-on the device and keep normal system TLS validation; never disable ATS or hostname verification.
+certificate, and start the HTTPS service bound to the Mac's Wi-Fi address with
+`--google-client-id <web client ID>`. Start with a fresh, empty database
+([Stored data](../server/README.md#stored-data)): Players are created by signing in and choosing a
+name; there is no provisioning or invite step. Trust only the public CA on the device and keep
+normal system TLS validation; never disable ATS or hostname verification.
 
 ## Live check in the simulator
 
@@ -110,7 +111,7 @@ the same worktree, by the scenarios in `docs/scenarios.md`: `testRealServiceDraw
 `testRealServiceDrawOffersAfterATakeAndAfterBothContinue` (Online draw offer), `testRealServiceResignationOnEitherTurn`
 (Online resignation on either turn) and
 `testRealServiceDrawInterruptionAndConcession` (Online draw interruption and concession). Before each one start the
-service on a fresh version 9 database and seed two confirmed Players named Ada and Grace. In front of it put a disposable
+service on a fresh, empty database and seed two confirmed Players named Ada and Grace. In front of it put a disposable
 TLS proxy that forwards every request, except that `POST /proxy` with `{"do": "lose" | "hold", "kind": <action kind>}`
 arms it for the app's next action of that kind: `lose` drops the reply once the service has committed the action and
 restarts the service on the same database, and `hold` keeps the action on its way for eight seconds. Trust only that
@@ -135,7 +136,7 @@ image in `docs/design/system/assets/Screens/`, under the image's name. For the c
 points tall.
 
 The opt-in `OnlineClockServiceUITests` drives the real iOS app in both roles through the Online clocks scenario in
-`docs/scenarios.md`. Before each one start the service on a fresh version 9 database with the Clock length below, using
+`docs/scenarios.md`. Before each one start the service on a fresh, empty database with the Clock length below, using
 the short-clock runner in `server/README.md`, and seed two confirmed Players named Ada and Grace:
 
 | Test | Clock, in seconds |
@@ -161,8 +162,8 @@ shared contract fixtures. `OnlineMoveHistoryUITests` checks them on the board wi
 tall, and on a 375 × 667 phone for 9.7.
 
 The opt-in `OnlineMoveHistoryServiceUITests` drives the real iOS app as each colour through the Online move history
-scenario in `docs/scenarios.md`, with the service, proxy, Players and inputs of the draw checks. Start each on a fresh
-version 9 database. `testRealServiceALossOnTimeBringsTheBoardBackAsEachColour` needs Clocks of 20 seconds, from the
+scenario in `docs/scenarios.md`, with the service, proxy, Players and inputs of the draw checks. Start each on a fresh,
+empty database. `testRealServiceALossOnTimeBringsTheBoardBackAsEachColour` needs Clocks of 20 seconds, from the
 short-clock runner in `server/README.md`, and `TEST_RUNNER_CUTE_SHORT_CLOCK=1`.
 
 What VoiceOver says for each step, the board's summary and its “Go to latest position” action, and that nothing more is
