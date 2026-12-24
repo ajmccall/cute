@@ -199,6 +199,9 @@ final class OnlineMatchUITests: XCTestCase {
         board.reveal([again])
         XCTAssertTrue(again.isHittable)
         board.attachScreenshot(named: "online-game-C48-largest-play-again", to: self)
+        // The audit steps through the text sizes, which takes the page back to its top. Starting there keeps every
+        // text where the audit measured it.
+        StackedScreen(board).scrollToTop()
         try board.auditAccessibility()
         board.reveal([again])
         again.tap()

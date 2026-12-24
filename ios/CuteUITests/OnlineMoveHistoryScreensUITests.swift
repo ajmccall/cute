@@ -95,6 +95,9 @@ final class OnlineMoveHistoryScreensUITests: XCTestCase {
         board.attachScreenshot(named: "7.8-looking-back-first-screen", to: self)
         board.reveal([board.app.staticTexts["status"]])
         board.attachScreenshot(named: "7.8-looking-back-headline", to: self)
+        // The audit steps through the text sizes, which takes the page back to its top. Starting there keeps every
+        // text where the audit measured it.
+        StackedScreen(board).scrollToTop()
         try board.auditAccessibility()
     }
 
