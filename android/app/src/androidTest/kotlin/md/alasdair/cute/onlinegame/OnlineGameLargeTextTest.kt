@@ -36,6 +36,7 @@ import kotlin.math.abs
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.DisplaySettings
+import md.alasdair.cute.onlinegame.OnlineScreenStates.RESIGNATION_SENT
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
@@ -270,7 +271,7 @@ class OnlineGameLargeTextTest {
         }
         val before = place()
 
-        show(yourMove().copy(connection = Connection.ActionPending, actionUnconfirmed = true))
+        show(yourMove().copy(connection = Connection.ActionPending, unconfirmedAction = RESIGNATION_SENT))
         board.awaitStatus("Checking your action…")
         val placed = SemanticsMatcher("placed") { it.layoutInfo.isPlaced }
         rule.onNode(

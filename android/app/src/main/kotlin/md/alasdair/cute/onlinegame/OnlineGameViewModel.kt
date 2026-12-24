@@ -46,17 +46,11 @@ class OnlineGameViewModel @AssistedInject constructor(
     val uiState = state.asStateFlow()
     private var generation = 0L
     private var refreshSequence = 0L
-    private var pending: OnlineAction? = null
-        set(value) {
-            field = value
-            state.update {
-                it.copy(
-                    actionUnconfirmed = value != null,
-                    unconfirmedMove = value?.asMove(),
-                    doubleUnconfirmed = value?.kind == "offerDouble"
-                )
-            }
-        }
+
+    /** The unresolved action, which the screen shows as unconfirmed for as long as there is one. */
+    private var pending: OnlineAction?
+        get() = state.value.unconfirmedAction
+        set(value) = state.update { it.copy(unconfirmedAction = value) }
 
     /**
      * The revision a rejected action was first said over: it is said until the game moves on
@@ -452,17 +446,10 @@ data class OnlineGameState(
     val connection: Connection = Connection.Checking,
     val actionRejected: Boolean = false,
     /**
-     * An action this phone sent that the service hasn't confirmed, also while disconnected
-     * (online-game#C38).
+     * The action this phone sent that the service hasn't confirmed, also while disconnected
+     * (online-game#C38). [game] stays the last confirmed one.
      */
-    val actionUnconfirmed: Boolean = false,
-    /**
-     * The move this phone sent that the service hasn't confirmed, marked on the board as not
-     * confirmed (online-game#C38). [game] stays the last confirmed one.
-     */
-    val unconfirmedMove: Move? = null,
-    /** Whether that action is this phone's own double. */
-    val doubleUnconfirmed: Boolean = false,
+    val unconfirmedAction: OnlineAction? = null,
     /**
      * Who took the last double and at what stake, from the take this phone saw until the next
      * move or draw offer, through Home and back (online-game#C10). Not saved: a phone that
@@ -472,6 +459,14 @@ data class OnlineGameState(
 ) {
     /** Whether there is a board to show: a confirmed position and this phone's Seat. */
     val hasBoard: Boolean get() = game?.position != null && seat != null
+
+    val actionUnconfirmed: Boolean get() = unconfirmedAction != null
+
+    /** The move, when that action is one, marked on the board as not confirmed. */
+    val unconfirmedMove: Move? get() = unconfirmedAction?.asMove()
+
+    /** Whether that action is this phone's own double. */
+    val doubleUnconfirmed: Boolean get() = unconfirmedAction?.kind == "offerDouble"
 }
 
 enum class Connection {

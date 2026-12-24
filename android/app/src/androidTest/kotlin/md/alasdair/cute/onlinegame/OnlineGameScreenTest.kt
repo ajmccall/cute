@@ -40,11 +40,10 @@ import androidx.test.uiautomator.UiDevice
 import java.util.Collections
 import kotlin.math.abs
 import md.alasdair.cute.Fingers
-import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
-import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.data.MatchScore
+import md.alasdair.cute.onlinegame.OnlineScreenStates.MOVE_SENT
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.atZero
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
@@ -407,8 +406,7 @@ class OnlineGameScreenTest {
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
-                actionUnconfirmed = true,
-                unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
+                unconfirmedAction = MOVE_SENT
             )
         )
 
@@ -609,8 +607,7 @@ class OnlineGameScreenTest {
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
-                actionUnconfirmed = true,
-                unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
+                unconfirmedAction = MOVE_SENT
             )
         )
         check("an unconfirmed move")
