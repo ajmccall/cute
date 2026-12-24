@@ -257,18 +257,23 @@ struct EachTap: UIGestureRecognizerRepresentable {
         recognizer.action = action
     }
 
-    /// It never recognises. It fails once its fingers have lifted, as it must for the screen's other gestures to go on, but
-    /// only when the next tap hasn't already landed: UIKit gives a recognizer that has failed no touches until it is reset.
-    final class Recognizer: UIGestureRecognizer {
+    final class Recognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
         /// How far a finger can slide from where it went down and still be tapping the button, as UIKit's buttons have it.
         private static let slide: CGFloat = 70
 
         fileprivate var action: (TapRules.Touch) -> Void = { _ in }
         private var down: [ObjectIdentifier: TapRules.Touch] = [:]
 
-        /// Only a scroll or the swipe back takes a touch away.
-        override func canBePrevented(by preventing: UIGestureRecognizer) -> Bool {
-            preventing is UIPanGestureRecognizer
+        init() {
+            super.init(target: nil, action: nil)
+            delegate = self
+        }
+
+        /// Alongside every other gesture, or it misses taps as the button does, except that a scroll or the swipe back
+        /// takes the touch away.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            !(other is UIPanGestureRecognizer)
         }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -286,18 +291,12 @@ struct EachTap: UIGestureRecognizerRepresentable {
                 tap.travelled = hypot(end.x - tap.location.x, end.y - tap.location.y)
                 if tap.travelled < Self.slide { action(tap) }
             }
-            failOnceLifted()
+            if down.isEmpty { state = .failed }
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
             for touch in touches { down[ObjectIdentifier(touch)] = nil }
-            failOnceLifted()
-        }
-
-        private func failOnceLifted() {
-            DispatchQueue.main.async { [self] in
-                if down.isEmpty { state = .failed }
-            }
+            if down.isEmpty { state = .failed }
         }
 
         override func reset() {
