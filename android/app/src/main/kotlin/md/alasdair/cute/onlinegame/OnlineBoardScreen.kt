@@ -316,7 +316,8 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 summary = boardSummary(seat, above.summaryHeadline, view.shown.position),
                 unconfirmed = view.unconfirmed,
                 movesFrom = movesFrom,
-                onSelectionCleared = { selection = null }
+                onSelectionCleared = { selection = null },
+                step = lookingBack.lastStep
             )
         },
         modifier = modifier

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -683,6 +684,94 @@ class OnlineMoveHistoryTest {
         board.tapText("Retry")
         awaitGame()
         assertShows(7)
+    }
+
+    /** A step slides the piece in 120 ms, either way, and the board is already there (Motion). */
+    @Test
+    fun c78_aStepSlidesItsPiece_andTheNextTapJumpsOn() {
+        launch(after(8))
+        rule.mainClock.autoAdvance = false
+
+        previous().performClick()
+        rule.mainClock.advanceTimeBy(50)
+        assertShows(7)
+        val slid = slidingCentres().single()
+        assertBetween(board.centreOf("square-g7"), board.centreOf("square-f8"), slid)
+
+        // Mid-slide, the next tap counts at once: the bishop is home and White's slides.
+        previous().performClick()
+        rule.mainClock.advanceTimeBy(50)
+        assertShows(6)
+        assertBetween(
+            board.centreOf("square-e2"),
+            board.centreOf("square-f1"),
+            slidingCentres().single()
+        )
+
+        rule.mainClock.advanceTimeBy(150)
+        assertEquals(emptyList<Offset>(), slidingCentres())
+
+        next().performClick()
+        rule.mainClock.advanceTimeBy(50)
+        assertBetween(
+            board.centreOf("square-f1"),
+            board.centreOf("square-e2"),
+            slidingCentres().single()
+        )
+        // Returning doesn't slide.
+        board.cube().performClick()
+        rule.mainClock.advanceTimeBy(50)
+        assertShows(8)
+        assertEquals(emptyList<Offset>(), slidingCentres())
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun c78_castlingSlidesTheKingAndTheRook() {
+        launch(after(9))
+        rule.mainClock.autoAdvance = false
+
+        previous().performClick()
+        rule.mainClock.advanceTimeBy(50)
+
+        val (king, rook) = slidingCentres()
+        assertBetween(board.centreOf("square-g1"), board.centreOf("square-e1"), king)
+        assertBetween(board.centreOf("square-f1"), board.centreOf("square-h1"), rook)
+        rule.mainClock.autoAdvance = true
+    }
+
+    /** With Remove animations a step just shows, and a move that is played always does. */
+    @Test
+    fun c78_nothingSlidesWithRemoveAnimations_orWhenAMoveIsPlayed() {
+        launch(after(7))
+        rule.mainClock.autoAdvance = false
+        service.game = after(8).put("revision", 20)
+        rule.runOnUiThread { model.retry() }
+        rule.waitUntil(BoardHarness.TIMEOUT) { model.uiState.value.game?.revision == 20L }
+        repeat(3) {
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals(emptyList<Offset>(), slidingCentres())
+        }
+        assertShows(8)
+
+        motion.scaleFactor = 0f
+        previous().performClick()
+        repeat(3) {
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals(emptyList<Offset>(), slidingCentres())
+        }
+        assertShows(7)
+        rule.mainClock.autoAdvance = true
+    }
+
+    private fun slidingCentres(): List<Offset> = rule.onAllNodesWithTag("sliding-piece")
+        .fetchSemanticsNodes().map { it.boundsInRoot.center }
+
+    /** That [point] is on the line [from] a place [to] another, and at neither. */
+    private fun assertBetween(from: Offset, to: Offset, point: Offset) {
+        val way = (point - from).getDistance() / (to - from).getDistance()
+        assertTrue("$way of the way", way in 0.05f..0.95f)
+        assertTrue("on the way", (from + (to - from) * way - point).getDistance() < px(1f))
     }
 
     private fun assertBothPaused() {

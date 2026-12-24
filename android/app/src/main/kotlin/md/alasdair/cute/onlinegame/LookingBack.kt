@@ -16,6 +16,7 @@ import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.isInCheck
 import md.alasdair.cute.chess.kingSquare
 import md.alasdair.cute.chess.play
+import md.alasdair.cute.game.BoardStep
 import md.alasdair.cute.ui.components.LocalTapSafeguard
 import md.alasdair.cute.ui.components.TapSafeguarded
 
@@ -32,16 +33,23 @@ internal class LookingBack {
     var movesShown by mutableStateOf<Int?>(null)
         private set
 
+    /** The step that brought the board to the position it shows, or null when none did. */
+    var lastStep by mutableStateOf<BoardStep?>(null)
+        private set
+
     /** Steps the board one move [back] or forward through the game's [played] moves. */
     fun step(back: Boolean, played: List<Move>) {
         val from = movesShown ?: played.size
         val to = if (back) from - 1 else from + 1
         // A tap can land on an arrow before it is drawn as paused.
-        if (to in 0..played.size) movesShown = to.takeIf { it < played.size }
+        if (to !in 0..played.size) return
+        movesShown = to.takeIf { it < played.size }
+        lastStep = BoardStep(played[minOf(from, to)], back)
     }
 
     fun returnToLatest() {
         movesShown = null
+        lastStep = null
     }
 }
 

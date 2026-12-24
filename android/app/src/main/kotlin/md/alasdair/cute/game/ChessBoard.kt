@@ -68,6 +68,9 @@ import md.alasdair.cute.ui.theme.IbmPlexMono
  * A piece with legal moves, [movesFrom] its square, can also be dragged to make one, through the
  * same [onSquareTapped] and [onSelectionCleared] ([dragsPieces]). While it is dragged its square
  * is empty, and the square under the finger is ringed when letting go there would make a move.
+ *
+ * Online, a board can also step through the game's moves: the pieces slide over the last [step]
+ * that brought it to [position].
  */
 @Composable
 fun ChessBoard(
@@ -84,10 +87,13 @@ fun ChessBoard(
     summary: String? = null,
     unconfirmed: Set<Square> = emptySet(),
     movesFrom: (Square) -> List<Move> = { emptyList() },
-    onSelectionCleared: () -> Unit = {}
+    onSelectionCleared: () -> Unit = {},
+    step: BoardStep? = null
 ) {
     val colors = CuteTheme.colors
     val drag = rememberPieceDrag(selection)
+    val slide = rememberPieceSlide(step, position)
+    val sliding = slide?.piecesOn(position).orEmpty()
     val described = if (summary != null) {
         Modifier.semantics { contentDescription = summary }
     } else {
@@ -119,7 +125,8 @@ fun ChessBoard(
                         BoardSquare(
                             square = square,
                             piece = position[square],
-                            lifted = drag.empties(square, selection),
+                            lifted = drag.empties(square, selection) ||
+                                sliding.any { it.to == square },
                             marks = SquareMarks(
                                 selected = square == selection,
                                 underFinger = square == drag.over,
@@ -138,6 +145,9 @@ fun ChessBoard(
                     }
                 }
             }
+        }
+        if (slide != null) {
+            sliding.forEach { SlidingPieceImage(it, slide::way, bottomSide, squareSize) }
         }
         // A prompt's wash fades in over 150 ms (design: Motion); the board itself never moves.
         val wash by animateFloatAsState(if (locked) 1f else 0f, tween(150), label = "wash")
