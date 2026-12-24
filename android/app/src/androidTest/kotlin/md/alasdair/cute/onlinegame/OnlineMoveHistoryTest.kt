@@ -1,5 +1,6 @@
 package md.alasdair.cute.onlinegame
 
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
@@ -765,8 +767,9 @@ class OnlineMoveHistoryTest {
         rule.mainClock.autoAdvance = true
     }
 
-    private fun slidingCentres(): List<Offset> = rule.onAllNodesWithTag("sliding-piece")
-        .fetchSemanticsNodes().map { it.boundsInRoot.center }
+    private fun slidingCentres(): List<Offset> =
+        rule.onAllNodesWithTag("sliding-piece", useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.boundsInRoot.center }
 
     /** That [point] is on the line [from] a place [to] another, and at neither. */
     private fun assertBetween(from: Offset, to: Offset, point: Offset) {
@@ -861,6 +864,28 @@ class OnlineMoveHistoryTest {
         assertAtTheLatest(8)
         assertEquals(emptyList<String>(), boardActions().map { it.label })
     }
+
+    /** A screen reader offers the actions only of what it can stop at. */
+    @Test
+    fun c83_aScreenReaderStopsAtTheBoardForGoToLatestPosition() {
+        launch(after(8))
+        previous().performClick()
+        rule.waitForIdle()
+
+        val screen = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
+        val offering = itemsOf(screen).single { it.goToLatest() != null }
+        assertTrue("$offering", offering.isScreenReaderFocusable)
+        assertTrue(offering.performAction(offering.goToLatest()!!.id))
+        rule.waitForIdle()
+
+        assertAtTheLatest(8)
+    }
+
+    private fun AccessibilityNodeInfo.goToLatest() =
+        actionList.singleOrNull { it.label == "Go to latest position" }
+
+    private fun itemsOf(item: AccessibilityNodeInfo): List<AccessibilityNodeInfo> =
+        listOf(item) + (0 until item.childCount).mapNotNull(item::getChild).flatMap(::itemsOf)
 
     private fun boardActions() = rule.onNodeWithTag("board").fetchSemanticsNode()
         .config.getOrElse(SemanticsActions.CustomActions) { emptyList() }

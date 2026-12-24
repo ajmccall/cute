@@ -98,7 +98,9 @@ fun ChessBoard(
     val slide = rememberPieceSlide(step, position)
     val sliding = slide?.piecesOn(position).orEmpty()
     val described = if (summary != null) {
-        Modifier.semantics {
+        // A screen reader offers actions only on what it stops at, and it stops at a node that
+        // holds others only if that node merges them. The squares stay items of their own.
+        Modifier.semantics(mergeDescendants = actions.isNotEmpty()) {
             contentDescription = summary
             if (actions.isNotEmpty()) customActions = actions
         }
