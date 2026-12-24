@@ -7,6 +7,7 @@ struct MoveArrows: View {
     let previousLive: Bool
     let nextLive: Bool
     let lookingBack: Bool
+    let guarded: TapGuard
     let previous: () -> Void
     let next: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -20,7 +21,7 @@ struct MoveArrows: View {
 
     private func arrow(_ name: String, live: Bool, edge: HorizontalEdge, filled: Bool = false,
                        action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button(action: guarded.withoutAFinger(action)) {
             // The triangle is 16 wide, and 30 at the largest text sizes.
             let side: CGFloat = dynamicTypeSize.isAccessibilitySize ? 30 : 16
             ZStack {
@@ -30,6 +31,7 @@ struct MoveArrows: View {
             }
         }
         .buttonStyle(ArrowStyle(edge: edge, filled: filled))
+        .gesture(guarded.eachTap(action))
         .accessibilityLabel(name)
         .disabled(!live)
         .keepsItsTaps()

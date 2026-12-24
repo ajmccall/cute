@@ -291,7 +291,7 @@ struct OnlineBoardScreen: View {
         return SafeguardedControls(safeguard) { guarded in
             OnlineActionsRow(showsActions: !game.isOver, arrows: MoveArrows(
                 previousLive: game.canStepBack && !confirming, nextLive: game.canStepForward && !confirming,
-                lookingBack: game.isLookingBack, previous: guarded(game.stepBack), next: guarded(game.stepForward))) {
+                lookingBack: game.isLookingBack, guarded: guarded, previous: game.stepBack, next: game.stepForward)) {
                 gameActions(offerDrawLive: offerDrawLive, resignLive: resignLive)
             }
         }

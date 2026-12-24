@@ -61,6 +61,69 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectSent([])
     }
 
+    /// A 40-move game, as White, on White's turn.
+    @MainActor private static func longGame() throws -> [String: Any] {
+        let moves = "a2a3 a7a6 b2b3 b7b6 c2c3 c7c6 d2d3 d7d6 e2e3 e7e6 f2f3 f7f6 g2g3 g7g6 h2h3 h7h6 a3a4 a6a5 b3b4 b6b5 "
+            + "c3c4 c6c5 d3d4 d6d5 e3e4 e6e5 f3f4 f6f5 g3g4 g6g5 g1f3 g8f6 f3g1 f6g8 b1c3 b8c6 c3b1 c6b8 h3h4 h6h5"
+        return try BoardRobot.onlineGame(["revision": 41, "fen": "rnbqkbnr/8/8/pppppppp/PPPPPPPP/8/8/RNBQKBNR w KQkq - 0 21",
+                                          "legalMoves": [["from": "a4", "to": "b5"]], "moveHistory": BoardRobot.history(moves)])
+    }
+
+    /// Ten taps one straight after another, about 65 ms each: twice as fast as a piece slides.
+    @MainActor func testTapsFasterThanTheSlideEachStepOnce() throws {
+        let board = BoardRobot()
+        try board.launchOnline(Self.longGame())
+        board.expectStatus("Your move.")
+        func steps() -> Int { board.announcements.count { $0.contains(" to ") } }
+
+        for round in 1...3 {
+            board.previousMove.tap(withNumberOfTaps: 10, numberOfTouches: 1)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(steps(), 20 * round - 10, "\(board.announcements)")
+            // After White's 15th move and Black's, before the knights went out and back.
+            board.expectSquare("f3", "f3, Empty")
+            XCTAssertTrue(board.summary.label.hasSuffix("Last move: Black pawn, g6 to g5."), board.summary.label)
+
+            board.nextMove.tap(withNumberOfTaps: 10, numberOfTouches: 1)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(steps(), 20 * round, "\(board.announcements)")
+            board.expectArrows(previous: true, next: false)
+        }
+        board.expectSent([])
+        try board.auditAccessibility()
+    }
+
+    /// A finger that holds an arrow steps once, when it lifts. One that slides off steps nothing, and one that scrolls
+    /// the screen from an arrow only scrolls it.
+    @MainActor func testAHeldArrowStepsOnceAndASlideOrAScrollFromItStepsNothing() throws {
+        let board = BoardRobot()
+        func steps() -> Int { board.announcements.count { $0.contains(" to ") } }
+        func expectSteps(_ expected: Int, _ message: String) {
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(steps(), expected, "\(message): \(board.announcements)")
+        }
+        try board.launchOnline(Self.longGame())
+        board.expectStatus("Your move.")
+        board.previousMove.press(forDuration: 1)
+        expectSteps(1, "Held for a second")
+        let arrow = Fingers.centre(of: board.previousMove)
+        try Fingers.drag([(arrow, CGPoint(x: arrow.x - 200, y: arrow.y))])
+        expectSteps(1, "Slid off sideways")
+        try board.auditAccessibility()
+
+        // With the largest text the screen scrolls on every phone.
+        board.app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try board.launchOnline(Self.longGame())
+        board.expectStatus("Your move.")
+        let before = steps()
+        board.reveal([board.previousMove, board.nextMove])
+        let top = board.previousMove.frame.minY
+        board.previousMove.swipeUp()
+        expectSteps(before, "Scrolled")
+        XCTAssertLessThan(board.previousMove.frame.minY, top - 20, "The screen scrolls from an arrow")
+        board.expectSent([])
+    }
+
     // MARK: Going back to the latest position (online-game#C80)
 
     /// A quick tap anywhere below the nav bar that isn't a button goes back and does nothing else.
