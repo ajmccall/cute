@@ -4,7 +4,8 @@ import XCTest
 /// contract's snapshots (server/contract/fixtures).
 extension BoardRobot {
     /// The contract's playing snapshot as one seat reads it, with fields replaced. As the service has it, the Clock of
-    /// the side to move runs once Black has moved, while play goes on.
+    /// the side to move runs once Black has moved, while play goes on. The Clocks never say the same: on a short phone
+    /// the accessibility audit scrolls back to a Clock left partly off the screen, which it finds by what it says.
     static func onlineGame(seat: String = "white", _ overrides: [String: Any] = [:]) throws -> [String: Any] {
         let url = try XCTUnwrap(Bundle(for: OnlineFixtureBundle.self).url(forResource: "lookup-playing", withExtension: "json"))
         let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -14,7 +15,7 @@ extension BoardRobot {
         for (key, value) in overrides { game[key] = value }
         if overrides["clocks"] == nil, let fen = game["fen"] as? String {
             let runs = game["state"] as? String == "playing" && !fen.hasPrefix("rnbqkbnr/pppppppp/")
-            game["clocks"] = clocks(white: 600_000, black: 600_000, running: runs ? (fen.contains(" w ") ? "white" : "black") : nil)
+            game["clocks"] = clocks(white: 600_000, black: 540_000, running: runs ? (fen.contains(" w ") ? "white" : "black") : nil)
         }
         return game
     }
