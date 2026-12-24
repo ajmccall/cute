@@ -41,14 +41,22 @@ internal class LookingBack {
     var lastStep by mutableStateOf<BoardStep?>(null)
         private set
 
-    /** Steps the board one move [back] or forward through the game's [played] moves. */
-    fun step(back: Boolean, played: List<Move>) {
+    /**
+     * Steps the board one move back through the game's [played] moves. At the opening position
+     * it does nothing, as a tap can land on an arrow before it is drawn as paused.
+     */
+    fun stepBack(played: List<Move>) {
         val from = movesShown ?: played.size
-        val to = if (back) from - 1 else from + 1
-        // A tap can land on an arrow before it is drawn as paused.
-        if (to !in 0..played.size) return
-        movesShown = to.takeIf { it < played.size }
-        lastStep = BoardStep(played[minOf(from, to)], back)
+        if (from == 0) return
+        movesShown = from - 1
+        lastStep = BoardStep(played[from - 1], back = true)
+    }
+
+    /** Steps the board one move forward, or does nothing at the latest position. */
+    fun stepForward(played: List<Move>) {
+        val from = movesShown ?: return
+        movesShown = (from + 1).takeIf { it < played.size }
+        lastStep = BoardStep(played[from], back = false)
     }
 
     fun returnToLatest() {
