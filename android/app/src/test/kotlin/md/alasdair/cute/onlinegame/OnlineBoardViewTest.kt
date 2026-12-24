@@ -314,6 +314,8 @@ class OnlineBoardViewTest {
             assertFalse(view.offerDrawLive)
             assertEquals(CubeState.Held, view.cube.state)
             assertFalse(view.locked)
+            // Only what the service decides waits for it: the moves so far can be looked at (C82).
+            assertTrue(view.canStep)
         }
         val answers = viewOf(offeredToBlack, Side.Black)
         assertEquals(OnlineAnswers.Draw(1), answers.answers)

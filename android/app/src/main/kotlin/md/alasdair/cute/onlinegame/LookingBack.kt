@@ -1,0 +1,93 @@
+package md.alasdair.cute.onlinegame
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.Position
+import md.alasdair.cute.chess.isInCheck
+import md.alasdair.cute.chess.kingSquare
+import md.alasdair.cute.chess.play
+import md.alasdair.cute.ui.components.LocalTapSafeguard
+import md.alasdair.cute.ui.components.TapSafeguarded
+
+/**
+ * Where this phone's board is in one game's moves (online-game, Looking back): at the latest
+ * position, or at an earlier one. Nothing of it is saved.
+ */
+@Stable
+internal class LookingBack {
+    /**
+     * How many of the game's moves the position shown comes after, or null at the latest one.
+     * Counted from the start of the game, so that a move that arrives doesn't shift it.
+     */
+    var movesShown by mutableStateOf<Int?>(null)
+        private set
+
+    /** Steps the board one move [back] or forward through the game's [played] moves. */
+    fun step(back: Boolean, played: List<Move>) {
+        val from = movesShown ?: played.size
+        val to = if (back) from - 1 else from + 1
+        // A tap can land on an arrow before it is drawn as paused.
+        if (to in 0..played.size) movesShown = to.takeIf { it < played.size }
+    }
+
+    fun returnToLatest() {
+        movesShown = null
+    }
+}
+
+/**
+ * Calls [onTap] for each quick tap anywhere on this screen that isn't on a button, live or
+ * paused, while [enabled] (online-game#C80). A drag, a scroll and a long press aren't one. The
+ * screen is [TapSafeguarded], so it knows its buttons.
+ */
+@Composable
+internal fun Modifier.onTapBesideButtons(enabled: Boolean, onTap: () -> Unit): Modifier {
+    val safeguard = LocalTapSafeguard.current
+    val tapped by rememberUpdatedState(onTap)
+    return pointerInput(enabled, safeguard) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            // Seen before the squares see it, as even paused they take a tap.
+            val down = awaitFirstDown(pass = PointerEventPass.Initial)
+            awaitPointerEvent(PointerEventPass.Final)
+            if (safeguard?.isOnControl(down.id) == true) return@awaitEachGesture
+            val quick = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                var change = down
+                while (change.pressed) {
+                    change = awaitPointerEvent(PointerEventPass.Initial).changes
+                        .firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                    val moved = (change.position - down.position).getDistance()
+                    // Taken already, it is a touch the system cancels, as for a back swipe.
+                    if (change.isConsumed || moved > viewConfiguration.touchSlop) {
+                        return@withTimeoutOrNull false
+                    }
+                }
+                true
+            }
+            if (quick == true) tapped()
+        }
+    }
+}
+
+/**
+ * The position after [moves], the first of a game's: one before its latest position. Worked out
+ * by the rules of chess, it is only ever shown, and nothing is decided from it.
+ */
+internal fun positionAfter(moves: List<Move>): ShownPosition {
+    val position = moves.fold(Position.Opening, Position::play)
+    return ShownPosition(
+        position,
+        lastMove = moves.lastOrNull(),
+        check = position.kingSquare().takeIf { position.isInCheck() }
+    )
+}

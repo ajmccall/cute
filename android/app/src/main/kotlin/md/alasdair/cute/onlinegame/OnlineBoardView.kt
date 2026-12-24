@@ -46,8 +46,19 @@ data class OnlineBoardView(
     val answersLive: Boolean,
     /** Whether a piece of yours can be selected and moved now. */
     val canMove: Boolean,
-    /** Whether the board is dimmed: while a doubling decision waits, and during promotion. */
+    /**
+     * Whether the board is dimmed: while a doubling decision waits, during promotion, and while
+     * the player looks back.
+     */
     val locked: Boolean,
+    /**
+     * Whether the move arrows work. Both pause while a promotion piece is being chosen, while
+     * this phone's own move or double is unconfirmed and while a double or an automatic double
+     * waits; they need no connection (online-game#C82).
+     */
+    val canStep: Boolean,
+    /** Whether the game is over: only the move arrows are left in the actions row. */
+    val gameOver: Boolean,
     /**
      * Where the move this phone sent that isn't confirmed goes: its destination is marked, also
      * offline, where the board shows the last confirmed position (online-game#C38).
@@ -59,15 +70,23 @@ data class OnlineBoardView(
     val opponentTotal: Int = 0
 ) {
     /**
-     * This screen while a confirmation is open: the game actions, the cube, the answers and the
-     * board pause where they are.
+     * This screen while the player looks back at [earlier]: the board alone changes, dimmed and
+     * not playable, and the cube lies flat (online-game#C79).
+     */
+    fun lookingBackAt(earlier: ShownPosition): OnlineBoardView =
+        withCubePaused().copy(shown = earlier, canMove = false, locked = true)
+
+    /**
+     * This screen while a confirmation is open: the game actions, the move arrows, the cube, the
+     * answers and the board pause where they are.
      */
     fun whileConfirming(): OnlineBoardView = withCubePaused().copy(
         resignLive = false,
         offerDrawLive = false,
         answersLive = false,
         canMove = false,
-        locked = true
+        locked = true,
+        canStep = false
     )
 
     /** This screen with the cube lying flat where it is, doing nothing (online-game#C35). */
@@ -130,6 +149,11 @@ data class OnlineBoardView(
                 locked = offer != null ||
                     game.state == Snapshot.State.AwaitingAutomatic ||
                     promotion != null,
+                canStep = promotion == null &&
+                    state.unconfirmedMove == null &&
+                    !state.doubleUnconfirmed &&
+                    (playing || game.finished),
+                gameOver = game.finished,
                 unconfirmed = state.unconfirmedMove?.let { setOf(it.to) }.orEmpty(),
                 yourTotal = game.match.score.halvesOf(seat),
                 opponentTotal = game.match.score.halvesOf(seat.opponent)

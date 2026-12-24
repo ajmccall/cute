@@ -49,6 +49,9 @@ class TapSafeguard internal constructor() {
         down[pointer]?.control = control
     }
 
+    /** Whether [pointer], still down, came down on a control the safeguard guards. */
+    internal fun isOnControl(pointer: PointerId): Boolean = down[pointer]?.control != null
+
     /** Sees each pointer event before any control does, and keeps ignored taps from them. */
     internal fun watch(event: PointerEvent, slop: Float) {
         event.changes.forEach { change ->

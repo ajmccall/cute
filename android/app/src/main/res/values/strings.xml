@@ -153,6 +153,9 @@
     <string name="online_draw_open">Draw offered</string>
     <!-- Ends the announcement of a draw offer, after its two answers; screen readers only. -->
     <string name="online_draw_also_declines">A move or a double also declines it.</string>
+    <!-- The move arrows, which show no words: their names for screen readers. -->
+    <string name="online_previous_move">Previous move</string>
+    <string name="online_next_move">Next move</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
 

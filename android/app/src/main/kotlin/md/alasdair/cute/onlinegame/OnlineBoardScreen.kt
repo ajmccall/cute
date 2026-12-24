@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import md.alasdair.cute.R
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
@@ -42,7 +44,6 @@ import md.alasdair.cute.game.GameBandBelow
 import md.alasdair.cute.game.GameCube
 import md.alasdair.cute.game.GameScreenLayout
 import md.alasdair.cute.game.GameStrip
-import md.alasdair.cute.game.MoreButton
 import md.alasdair.cute.game.MoreState
 import md.alasdair.cute.game.NextStepButton
 import md.alasdair.cute.game.PromotionChoice
@@ -136,7 +137,16 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val promoting = promotion.firstOrNull()
     var confirming by rememberSaveable { mutableStateOf<OnlineConfirmation?>(null) }
     val more = rememberMore()
-    val unconfirmed = OnlineBoardView.of(state, promoting?.from, ranOut) ?: return
+    // The board is at the latest position again when a double or an automatic double arrives,
+    // when the game or match ends, and whenever the player comes back to it (online-game#C81).
+    val lookingBack = remember(game.id, game.state) { LookingBack() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { lookingBack.returnToLatest() }
+    val earlier = lookingBack.movesShown?.let { count ->
+        // Not worked out again when a move arrives, as the moves up to there stay the same.
+        remember(game.id, count) { positionAfter(game.moveHistory.take(count)) }
+    }
+    val unconfirmed = OnlineBoardView.of(state, promoting?.from, ranOut)
+        ?.let { if (earlier == null) it else it.lookingBackAt(earlier) } ?: return
     // A confirmation stays open only while its action could act on it.
     val canConfirm = when (confirming) {
         OnlineConfirmation.Resign -> unconfirmed.resignLive
@@ -187,9 +197,23 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
     val onCancelPromotion = { promotion = emptyList() }
     val onResign = { confirming = OnlineConfirmation.Resign }
     val onLeaveMatch = { confirming = OnlineConfirmation.LeaveMatch }
+    val step = { back: Boolean ->
+        selection = null
+        lookingBack.step(back, game.moveHistory)
+    }
+    val movesShown = lookingBack.movesShown ?: game.moveHistory.size
+    val arrows: @Composable (Modifier) -> Unit = { arrowsModifier ->
+        MoveArrows(
+            previousLive = view.canStep && movesShown > 0,
+            nextLive = view.canStep && movesShown < game.moveHistory.size,
+            onPrevious = { step(true) },
+            onNext = { step(false) },
+            arrowsModifier
+        )
+    }
     GameScreenLayout(
         bottom = seat,
-        actionLabels = onlineActionLabels(),
+        needColumns = { width -> onlineActionsNeedColumns(width) },
         cube = GameCube(
             view.cube,
             label = cubeLabel(view.cube, you = seat),
@@ -208,10 +232,26 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         below = GameBandBelow(
             template = { OnlineBandBelowTemplate() },
             row = {
-                OnlineBandBelow(view, actions, onCancelPromotion, onResign, onLeaveMatch, more)
+                OnlineBandBelow(
+                    view,
+                    actions,
+                    arrows,
+                    onCancelPromotion,
+                    onResign,
+                    onLeaveMatch,
+                    more
+                )
             },
             actions = { columns, rowModifier ->
-                ActionsRow(view, columns, actions.onOfferDraw, onResign, more, rowModifier)
+                OnlineActionsRow(
+                    view,
+                    columns,
+                    actions.onOfferDraw,
+                    onResign,
+                    more,
+                    arrows,
+                    rowModifier
+                )
             },
             answers = { columns, rowModifier ->
                 AnswerRow(view, columns, actions, onCancelPromotion, onLeaveMatch, rowModifier)
@@ -279,7 +319,12 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                 onSelectionCleared = { selection = null }
             )
         },
-        modifier = modifier.background(CuteTheme.colors.paper),
+        modifier = modifier
+            .background(CuteTheme.colors.paper)
+            .onTapBesideButtons(
+                enabled = earlier != null && !confirmOpen,
+                onTap = lookingBack::returnToLatest
+            ),
         promotion = {
             if (promoting != null) {
                 PromotionChoice(promoting.to, seat, seat) { type ->
@@ -377,43 +422,33 @@ private fun decisionAnswers(answers: OnlineAnswers?, actions: OnlineActions): Li
     }
 
 /**
- * What you can do (design: GameScreen, below, online): the actions row, Resign and More, 8
- * under your strip, and below it the answer row, bottom-aligned, as tall as the tallest thing
- * it ever holds. The rows never overlap, so nothing that comes to you appears where a game
- * action is (online-game#C36).
+ * What you can do (design: GameScreen, below, online): the actions row, 8 under your
+ * strip, and below it the answer row, bottom-aligned, as tall as the tallest thing it ever
+ * holds. The rows never overlap, so nothing that comes to you appears where a game action is
+ * (online-game#C36).
  */
 @Composable
 private fun OnlineBandBelow(
     view: OnlineBoardView,
     actions: OnlineActions,
+    arrows: @Composable (Modifier) -> Unit,
     onCancelPromotion: () -> Unit,
     onResign: () -> Unit,
     onLeaveMatch: () -> Unit,
     more: MoreState
 ) {
     OnlineBandBelowLayout(
-        actionsRow = { ActionsRow(view, false, actions.onOfferDraw, onResign, more) },
+        actionsRow = {
+            OnlineActionsRow(view, false, actions.onOfferDraw, onResign, more, arrows)
+        },
         answers = { AnswerRow(view, false, actions, onCancelPromotion, onLeaveMatch) }
     )
 }
 
 /** The band below as tall as it ever is, measured to decide the stacked layout. */
 @Composable
-private fun OnlineBandBelowTemplate() = OnlineBandBelowLayout(
-    actionsRow = {
-        ButtonGroup(
-            false,
-            listOf(
-                { modifier ->
-                    ActionButton(stringResource(R.string.online_draw_open), {}, modifier)
-                },
-                { modifier -> ActionButton(stringResource(R.string.resign), {}, modifier) },
-                { modifier -> MoreButton(null, modifier) }
-            )
-        )
-    },
-    answers = {}
-)
+private fun OnlineBandBelowTemplate() =
+    OnlineBandBelowLayout(actionsRow = { OnlineActionsRowTemplate() }, answers = {})
 
 @Composable
 private fun OnlineBandBelowLayout(
@@ -451,69 +486,6 @@ private fun OnlineBandBelowLayout(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) { answers() }
         }
     }
-}
-
-/**
- * The longest each online game action reads, in their order (online-game, Interface text:
- * offerDraw), so the layout is the same whether or not a draw offer is open.
- */
-@Composable
-private fun onlineActionLabels() =
-    listOf(R.string.online_draw_open, R.string.resign, R.string.more).map { stringResource(it) }
-
-/**
- * The actions row (online-game#C36): Offer draw, live only as online-game#C51 allows and reading
- * Draw offered while your offer is open, Resign, live on either player's turn while nothing
- * waits, each otherwise paused in place, and More, always live; as [columns] of full-width
- * buttons at the largest text sizes. Offer draw sends at once.
- * Each becomes a new control whenever it changes, so a touch already on it can't act on it
- * (local-game#C32).
- */
-@Composable
-private fun ActionsRow(
-    view: OnlineBoardView,
-    columns: Boolean,
-    onOfferDraw: () -> Unit,
-    onResign: () -> Unit,
-    more: MoreState,
-    modifier: Modifier = Modifier
-) {
-    val minHeight = if (columns) CuteTheme.sizes.buttonH else CuteTheme.sizes.tapMin
-    ButtonGroup(
-        columns,
-        listOf(
-            { buttonModifier ->
-                key(view.offerDrawLive) {
-                    ActionButton(
-                        stringResource(
-                            if (view.drawOfferOpen) {
-                                R.string.online_draw_open
-                            } else {
-                                R.string.online_offer_draw
-                            }
-                        ),
-                        onOfferDraw,
-                        buttonModifier,
-                        enabled = view.offerDrawLive,
-                        minHeight = minHeight
-                    )
-                }
-            },
-            { buttonModifier ->
-                key(view.resignLive) {
-                    ActionButton(
-                        stringResource(R.string.resign),
-                        onResign,
-                        buttonModifier,
-                        enabled = view.resignLive,
-                        minHeight = minHeight
-                    )
-                }
-            },
-            { buttonModifier -> MoreButton(more, buttonModifier, minHeight) }
-        ),
-        modifier.testTag("actions")
-    )
 }
 
 /**

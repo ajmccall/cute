@@ -50,7 +50,11 @@ class OnlineGameViewModel @AssistedInject constructor(
         set(value) {
             field = value
             state.update {
-                it.copy(actionUnconfirmed = value != null, unconfirmedMove = value?.asMove())
+                it.copy(
+                    actionUnconfirmed = value != null,
+                    unconfirmedMove = value?.asMove(),
+                    doubleUnconfirmed = value?.kind == "offerDouble"
+                )
             }
         }
 
@@ -457,6 +461,8 @@ data class OnlineGameState(
      * confirmed (online-game#C38). [game] stays the last confirmed one.
      */
     val unconfirmedMove: Move? = null,
+    /** Whether that action is this phone's own double. */
+    val doubleUnconfirmed: Boolean = false,
     /**
      * Who took the last double and at what stake, from the take this phone saw until the next
      * move or draw offer, through Home and back (online-game#C10). Not saved: a phone that
