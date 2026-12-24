@@ -22,8 +22,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private(set) var reply: OnlineGameReply?
     /// The Clocks, from the latest reply at the revision shown.
     let clocks: OnlineClocks
-    /// A move waiting to be sent is already unconfirmed (online-game#C38).
-    var connection: Connection { waitingMove == nil ? link : .unconfirmed }
+    /// A move or a double waiting to be sent is already unconfirmed (online-game#C38).
+    var connection: Connection { waitingMove == nil && !waitingDouble ? link : .unconfirmed }
     /// How the last request left the connection.
     private var link: Connection = .checking
     private(set) var expired = false
@@ -38,6 +38,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// A move just made that waits for a routine check already on its way before it is sent, even if that check fails.
     /// Only a check that ends the turn, or leaving the board, drops it unsent.
     private var waitingMove: Move?
+    /// A double just offered waits for that check too.
+    private var waitingDouble = false
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
     /// The take this phone saw commit, shown under the turn headline until the next move or draw offer. Like
@@ -204,6 +206,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     func offerDouble() async {
         guard canOfferDouble, let game = reply?.game else { return }
+        waitingDouble = true
+        await waitForRefresh()
+        waitingDouble = false
         await submitDisplayedAction("offerDouble", game: game)
     }
 
@@ -623,7 +628,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// promotion piece, or for an answer to a double or an automatic double (online-game#C82). They use the moves
     /// already on this phone, so they work offline too.
     private var canStep: Bool {
-        promotionChoices.isEmpty && unconfirmedMove == nil && unresolvedAction?.kind != "offerDouble"
+        promotionChoices.isEmpty && unconfirmedMove == nil && !waitingDouble && unresolvedAction?.kind != "offerDouble"
             && reply?.game.state != .awaitingDouble && reply?.game.state != .awaitingAutomatic
     }
 

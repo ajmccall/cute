@@ -215,7 +215,7 @@ struct OnlineBoardScreen: View {
         switch action {
         case .double:
             guard game.canOfferDouble else { return false }
-            Task { await game.offerDouble() }
+            Task.immediate { await game.offerDouble() }
         case .take, .decline:
             guard game.canAnswerDouble else { return false }
             Task { await game.answerDouble(take: action == .take) }

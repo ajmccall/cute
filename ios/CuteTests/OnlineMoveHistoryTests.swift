@@ -298,6 +298,27 @@ import Testing
         #expect((game.canStepBack && game.canStepForward) != pauses)
     }
 
+    /// A double made while a routine check is on its way waits for that check, and pauses the arrows from the tap on. If
+    /// the check is lost the double isn't sent, and the arrows work offline.
+    @Test(arguments: [false, true]) func aDoubleWaitingForARoutineCheckPausesTheArrowsAtOnce(checkIsLost: Bool) async throws {
+        let (game, service, _) = try await openFixture("move-history-middle", Self.whiteToMove)
+        service.holdingLookups = true
+        let check = Task { await game.refresh(polling: true) }
+        await service.lookupArrived()
+        let double = Task.immediate { await game.offerDouble() }
+        #expect(!game.canStepBack)
+        game.stepBack()
+        #expect(!game.isLookingBack)
+        #expect(service.actionsReceived == 0)
+
+        service.releaseLookup(checkIsLost ? .lost : .answered)
+        await check.value
+        await double.value
+        #expect(service.actionsReceived == (checkIsLost ? 0 : 1))
+        #expect(game.connection == (checkIsLost ? .disconnected : .current))
+        #expect(game.canStepBack)
+    }
+
     @Test func choosingAPromotionPausesTheArrows() async throws {
         let (game, _, _) = try await openFixture("move-history-middle", [
             "seat": "white", "legalMoves": ["queen", "rook", "bishop", "knight"].map { ["from": "d5", "to": "d6", "promotion": $0] },
