@@ -300,25 +300,82 @@ import Testing
         #expect((game.canStepBack && game.canStepForward) != pauses)
     }
 
-    /// A double made while a routine check is on its way waits for that check, and pauses the arrows from the tap on. If
-    /// the check is lost the double isn't sent, and the arrows work offline.
+    /// A double made while a routine check is on its way waits for that check, and pauses the arrows from the tap on. It is
+    /// sent once, even if the check is lost.
     @Test(arguments: [false, true]) func aDoubleWaitingForARoutineCheckPausesTheArrowsAtOnce(checkIsLost: Bool) async throws {
-        let (game, service, _) = try await openFixture("move-history-middle", Self.whiteToMove)
-        service.holdingLookups = true
-        let check = Task { await game.refresh(polling: true) }
-        await service.lookupArrived()
-        let double = Task.immediate { await game.offerDouble() }
+        let (game, service, _, double) = try await doubleWaitingForACheck()
         #expect(!game.canStepBack)
         game.stepBack()
         #expect(!game.isLookingBack)
         #expect(service.actionsReceived == 0)
 
         service.releaseLookup(checkIsLost ? .lost : .answered)
-        await check.value
         await double.value
-        #expect(service.actionsReceived == (checkIsLost ? 0 : 1))
-        #expect(game.connection == (checkIsLost ? .disconnected : .current))
+        #expect(service.actionsReceived == 1)
+        #expect(game.connection == .current)
         #expect(game.canStepBack)
+    }
+
+    /// The service can't be reached at all: the double is saved and sent once, and the board is offline as after any lost
+    /// reply, until Retry sends the same action again.
+    @Test func aDoubleWaitingForARoutineCheckIsKeptForRetryWhenNeitherGetsThrough() async throws {
+        let (game, service, store, double) = try await doubleWaitingForACheck()
+        service.failing = true
+        service.releaseLookup(.lost)
+        await double.value
+        #expect(service.actionBodies.count == 1)
+        #expect(store.pending?.kind == "offerDouble")
+        #expect(game.connection == .disconnected)
+        #expect(game.tag(on: .white) == "Not confirmed")
+        #expect(game.answerRow == .retry)
+        #expect(!game.canStepBack && !game.canOfferDouble)
+
+        service.failing = false
+        await game.refresh() // Retry
+        #expect(service.actionsReceived == 1)
+        #expect(store.sent.count == 1, "Not a second double")
+        let sent = try service.actionBodies.map { try #require(JSONSerialization.jsonObject(with: $0) as? NSDictionary) }
+        #expect(sent.count == 2 && sent[0] == sent[1], "The same action")
+        #expect(store.pending == nil)
+        #expect(game.connection == .current)
+        #expect(game.canStepBack)
+    }
+
+    @Test func aDoubleWaitingForARoutineCheckThatEndsTheTurnIsNotSent() async throws {
+        let (game, service, store, double) = try await doubleWaitingForACheck()
+        service.game = try fixtureGame("move-history-middle", ["seat": "white", "revision": 1_000])
+        service.releaseLookup()
+        await double.value
+        #expect(store.sent.isEmpty)
+        #expect(game.connection == .current)
+        #expect(game.canStepBack)
+    }
+
+    /// The player leaves the board and comes back while the double still waits. The check on return says how the board
+    /// stands, whether or not it gets through.
+    @Test(arguments: [false, true]) func aDoubleWaitingForARoutineCheckIsNotSentAfterLeavingTheBoard(offline: Bool) async throws {
+        let (game, service, store, double) = try await doubleWaitingForACheck()
+        let entry = Task.immediate { await game.refresh() }
+        #expect(game.connection == .checking, "Checking the game, not the double")
+        service.failing = offline
+        service.releaseLookup(.lost)
+        await double.value
+        await entry.value
+        #expect(store.sent.isEmpty)
+        #expect(game.connection == (offline ? .disconnected : .current))
+        #expect(game.canStepBack)
+    }
+
+    /// White's double, just made while a routine check is on its way.
+    private func doubleWaitingForACheck() async throws
+        -> (game: OnlineGame, service: ScreenTransport, store: DrawPendingStore, double: Task<Void, Never>) {
+        let (game, service, store) = try await openFixture("move-history-middle", Self.whiteToMove)
+        service.holdingLookups = true
+        Task { await game.refresh(polling: true) }
+        await service.lookupArrived()
+        let double = Task.immediate { await game.offerDouble() }
+        #expect(game.connection == .unconfirmed)
+        return (game, service, store, double)
     }
 
     @Test func choosingAPromotionPausesTheArrows() async throws {

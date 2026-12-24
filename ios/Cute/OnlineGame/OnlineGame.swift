@@ -38,7 +38,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// A move just made that waits for a routine check already on its way before it is sent, even if that check fails.
     /// Only a check that ends the turn, or leaving the board, drops it unsent.
     private var waitingMove: Move?
-    /// A double just offered waits for that check too.
+    /// A double just offered waits for that check too, and is sent or dropped as a move is.
     private var waitingDouble = false
     private var promotionDestination: Square?
     private(set) var promotionChoices: [PieceKind] = []
@@ -206,9 +206,11 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     func offerDouble() async {
         guard canOfferDouble, let game = reply?.game else { return }
+        let generation = lifecycleGeneration
         waitingDouble = true
         await waitForRefresh()
         waitingDouble = false
+        guard generation == lifecycleGeneration else { return }
         await submitDisplayedAction(OnlineAction.Kind.offerDouble, game: game)
     }
 
@@ -350,8 +352,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
             onInvalidCredential?()
         } catch {
             guard !Task.isCancelled, generation == lifecycleGeneration else { return }
-            // A move waiting for this check still goes, and shows whether the service can be reached.
-            guard waitingMove == nil else { return }
+            // A move or a double waiting for this check still goes, and shows whether the service can be reached.
+            guard waitingMove == nil && !waitingDouble else { return }
             clearPendingSelection()
             link = .disconnected
         }
@@ -439,11 +441,12 @@ enum OnlineAutomaticAnswer: String, Sendable {
         clearPendingSelection()
     }
 
-    /// Drop any in-progress selection or promotion choice, and a move not sent yet.
+    /// Drop any in-progress selection or promotion choice, and a move or a double not sent yet.
     func clearPendingSelection() {
         selection = nil
         cancelPromotion()
         waitingMove = nil
+        waitingDouble = false
     }
 
     func move(to square: Square) async {
