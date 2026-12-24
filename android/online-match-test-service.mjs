@@ -68,7 +68,8 @@ try {
     'Omar', 'Pia', 'Quin', 'Rosa', 'Sam', 'Tess', 'Uma', 'Vic',
     'Wes', 'Xena', 'Yara', 'Zoe', 'Abel', 'Bo', 'Cleo', 'Dara',
     'Enzo', 'Faye', 'Gus', 'Hana', 'Ivo', 'Joy', 'Kit', 'Liv',
-    'Max', 'Nell', 'Ola', 'Per', 'Rex', 'Sia', 'Tom', 'Val'
+    'Max', 'Nell', 'Ola', 'Per', 'Rex', 'Sia', 'Tom', 'Val',
+    'Wren', 'Yves', 'Zara', 'Ari', 'Bea', 'Cy', 'Dov', 'Elle', 'Fay', 'Gil'
   ];
   const createPlayers = async url => {
     const players = [];
