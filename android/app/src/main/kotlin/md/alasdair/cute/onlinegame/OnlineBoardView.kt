@@ -2,6 +2,8 @@ package md.alasdair.cute.onlinegame
 
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.Piece
+import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
@@ -128,7 +130,7 @@ data class OnlineBoardView(
             return OnlineBoardView(
                 shown = ShownPosition(
                     sent?.let(position::play) ?: position,
-                    lastMove = game.moveHistory.lastOrNull(),
+                    lastMove = game.moveHistory.lastOrNull()?.let { playedMove(it, position) },
                     check = game.checkedKing().takeIf { sent == null }
                 ),
                 above = aboveOf(state, game, seat, promotion, ranOut),
@@ -434,13 +436,21 @@ data class ShownPosition(
      * The last confirmed move, whoever made it, or none at the opening position. A move that
      * waits for its reply isn't it (online-game#C77).
      */
-    val lastMove: Move?,
+    val lastMove: PlayedMove?,
     /**
      * The king marked in check while the game is played, or the mated king on the result; none
      * while a move of yours waits for its reply.
      */
     val check: Square?
 )
+
+/** A confirmed [move], with the [piece] that made it: a pawn, when it promoted. */
+data class PlayedMove(val piece: Piece, val move: Move)
+
+/** [move] as it was played to reach [position]. */
+internal fun playedMove(move: Move, position: Position): PlayedMove? = position[move.to]?.let {
+    PlayedMove(if (move.promotion == null) it else it.copy(type = PieceType.Pawn), move)
+}
 
 /**
  * Whether [winner] winning this game's stake now takes them to the match's target or past it,

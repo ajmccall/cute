@@ -1,5 +1,6 @@
 package md.alasdair.cute.onlinegame
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -11,12 +12,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import md.alasdair.cute.R
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.isInCheck
 import md.alasdair.cute.chess.kingSquare
 import md.alasdair.cute.chess.play
 import md.alasdair.cute.game.BoardStep
+import md.alasdair.cute.game.nameRes
 import md.alasdair.cute.ui.components.LocalTapSafeguard
 import md.alasdair.cute.ui.components.TapSafeguarded
 
@@ -88,6 +92,32 @@ internal fun Modifier.onTapBesideButtons(enabled: Boolean, onTap: () -> Unit): M
 }
 
 /**
+ * Tells screen readers alone where each [step] brought the board (`moveShown`): the last move of
+ * the position [shown], and that it is the [latest] one, or that it is the opening position.
+ */
+@Composable
+internal fun StepNotice(step: BoardStep?, shown: ShownPosition, latest: Boolean) = Notice(
+    when {
+        step == null -> null
+        shown.lastMove == null -> stringResource(R.string.online_opening_position)
+        else -> listOfNotNull(
+            moveText(R.string.online_move_shown, shown.lastMove),
+            stringResource(R.string.online_latest_position).takeIf { latest }
+        ).joinToString(" ")
+    },
+    about = step
+)
+
+/** [played] in [words] that name its piece and its two squares, for screen readers. */
+@Composable
+internal fun moveText(@StringRes words: Int, played: PlayedMove): String = stringResource(
+    words,
+    stringResource(played.piece.nameRes),
+    played.move.from.name,
+    played.move.to.name
+)
+
+/**
  * The position after [moves], the first of a game's: one before its latest position. Worked out
  * by the rules of chess, it is only ever shown, and nothing is decided from it.
  */
@@ -95,7 +125,7 @@ internal fun positionAfter(moves: List<Move>): ShownPosition {
     val position = moves.fold(Position.Opening, Position::play)
     return ShownPosition(
         position,
-        lastMove = moves.lastOrNull(),
+        lastMove = moves.lastOrNull()?.let { playedMove(it, position) },
         check = position.kingSquare().takeIf { position.isInCheck() }
     )
 }

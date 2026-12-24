@@ -33,9 +33,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -70,7 +72,7 @@ import md.alasdair.cute.ui.theme.IbmPlexMono
  * is empty, and the square under the finger is ringed when letting go there would make a move.
  *
  * Online, a board can also step through the game's moves: the pieces slide over the last [step]
- * that brought it to [position].
+ * that brought it to [position]. [actions] are the board's own for screen readers.
  */
 @Composable
 fun ChessBoard(
@@ -88,14 +90,18 @@ fun ChessBoard(
     unconfirmed: Set<Square> = emptySet(),
     movesFrom: (Square) -> List<Move> = { emptyList() },
     onSelectionCleared: () -> Unit = {},
-    step: BoardStep? = null
+    step: BoardStep? = null,
+    actions: List<CustomAccessibilityAction> = emptyList()
 ) {
     val colors = CuteTheme.colors
     val drag = rememberPieceDrag(selection)
     val slide = rememberPieceSlide(step, position)
     val sliding = slide?.piecesOn(position).orEmpty()
     val described = if (summary != null) {
-        Modifier.semantics { contentDescription = summary }
+        Modifier.semantics {
+            contentDescription = summary
+            if (actions.isNotEmpty()) customActions = actions
+        }
     } else {
         Modifier
     }

@@ -156,6 +156,16 @@
     <!-- The move arrows, which show no words: their names for screen readers. -->
     <string name="online_previous_move">Previous move</string>
     <string name="online_next_move">Next move</string>
+    <!-- Screen readers only, on each step of a move arrow: the last move of the position it
+         reaches, its piece and squares, then Latest position on reaching that; or Opening
+         position alone. -->
+    <string name="online_move_shown">%1$s, %2$s to %3$s.</string>
+    <string name="online_latest_position">Latest position.</string>
+    <string name="online_opening_position">Opening position.</string>
+    <!-- Ends the online board's summary, except at the opening position. -->
+    <string name="online_last_move">Last move: %1$s, %2$s to %3$s.</string>
+    <!-- The board's action for screen readers while the player looks back. -->
+    <string name="online_go_to_latest">Go to latest position</string>
     <string name="take">Take</string>
     <string name="decline">Decline</string>
 
@@ -268,7 +278,7 @@
     <string name="ledger_target">Match to</string>
     <string name="in_check">In check</string>
     <!-- The board's one summary for screen readers: the side at the bottom, the headline, then
-         the pieces, never the moves. -->
+         the pieces, never the moves. The online board's then ends with its last move. -->
     <string name="board_summary">Board, %1$s at the bottom. %2$s. %3$s.</string>
     <string name="piece_on">%1$s on %2$s</string>
     <string name="pieces_separator">"; "</string>

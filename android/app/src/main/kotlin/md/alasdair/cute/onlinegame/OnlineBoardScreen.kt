@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -201,15 +202,22 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
         selection = null
         lookingBack.step(back, game.moveHistory)
     }
+    val goToLatest = CustomAccessibilityAction(stringResource(R.string.online_go_to_latest)) {
+        lookingBack.returnToLatest()
+        true
+    }
     val movesShown = lookingBack.movesShown ?: game.moveHistory.size
     val arrows: @Composable (Modifier) -> Unit = { arrowsModifier ->
-        MoveArrows(
-            previousLive = view.canStep && movesShown > 0,
-            nextLive = view.canStep && movesShown < game.moveHistory.size,
-            onPrevious = { step(true) },
-            onNext = { step(false) },
-            arrowsModifier
-        )
+        Box(arrowsModifier) {
+            MoveArrows(
+                previousLive = view.canStep && movesShown > 0,
+                nextLive = view.canStep && movesShown < game.moveHistory.size,
+                onPrevious = { step(true) },
+                onNext = { step(false) },
+                Modifier.fillMaxSize()
+            )
+            StepNotice(lookingBack.lastStep, view.shown, latest = earlier == null)
+        }
     }
     GameScreenLayout(
         bottom = seat,
@@ -310,14 +318,18 @@ private fun OnlineBoardContent(state: OnlineGameState, actions: OnlineActions, m
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
-                lastMove = view.shown.lastMove,
+                lastMove = view.shown.lastMove?.move,
                 check = view.shown.check,
                 locked = view.locked,
-                summary = boardSummary(seat, above.summaryHeadline, view.shown.position),
+                summary = listOfNotNull(
+                    boardSummary(seat, above.summaryHeadline, view.shown.position),
+                    view.shown.lastMove?.let { moveText(R.string.online_last_move, it) }
+                ).joinToString(" "),
                 unconfirmed = view.unconfirmed,
                 movesFrom = movesFrom,
                 onSelectionCleared = { selection = null },
-                step = lookingBack.lastStep
+                step = lookingBack.lastStep,
+                actions = listOfNotNull(goToLatest.takeIf { earlier != null && !confirmOpen })
             )
         },
         modifier = modifier

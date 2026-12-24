@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -56,7 +57,7 @@ import org.junit.runner.RunWith
 
 /**
  * The running online board over a stand-in service: the last move's mark, and stepping through
- * this game's moves (online-game#C77 to C82). The game played is the contract's own, which has
+ * this game's moves (online-game#C77 to C84). The game played is the contract's own, which has
  * captures, both castlings, en passant and a promotion ([PLIES]).
  */
 @RunWith(AndroidJUnit4::class)
@@ -183,7 +184,7 @@ class OnlineMoveHistoryTest {
             previous().performClick()
             assertShows(7)
             rule.onRoot().performTouchInput { click(point) }
-            assertEquals(name, PLIES[8].placement, placement())
+            assertEquals(name, PLIES[8].placement, board.placement())
             board.assertSquare("e1", "e1, White king")
             next().assertIsNotEnabled()
         }
@@ -774,6 +775,120 @@ class OnlineMoveHistoryTest {
         assertTrue("on the way", (from + (to - from) * way - point).getDistance() < px(1f))
     }
 
+    @Test
+    fun c83_eachStepIsAnnounced() {
+        connectScreenReader()
+        launch(after(15))
+        rule.turnOnScreenReader()
+        // Compose takes in the whole screen at the first change after a screen reader connects,
+        // and reports only the changes after it.
+        step(previous())
+        step(next())
+
+        for (ply in 14 downTo 0) {
+            assertEquals(
+                listOf(PLIES[ply].spoken),
+                announcedDuring { step(previous()) }
+            )
+        }
+        for (ply in 1..14) {
+            assertEquals(listOf(PLIES[ply].spoken), announcedDuring { step(next()) })
+        }
+        assertEquals(
+            listOf("White pawn, b7 to a8. Latest position."),
+            announcedDuring { step(next()) }
+        )
+    }
+
+    /** The opponent's move is announced as before: whose turn it is, and not the move. */
+    @Test
+    fun c83_returningAndTheOpponentsMoveAnnounceNoStep() {
+        connectScreenReader()
+        launch(after(7))
+        rule.turnOnScreenReader()
+        step(previous())
+        step(next())
+        step(previous())
+
+        assertEquals(emptyList<String>(), announcedDuring { step(board.cube()) })
+        step(previous())
+        val arrived = announcedDuring { show(after(8)) }
+        assertEquals(listOf("Your move."), arrived.filter { "Checking game" !in it })
+    }
+
+    private fun step(arrow: SemanticsNodeInteraction) {
+        arrow.performClick()
+        // A change is reported to a screen reader a moment after it.
+        board.read()
+    }
+
+    @Test
+    fun c83_theSummaryDescribesThePositionShown_andNamesItsLastMove() {
+        launch(after(15))
+        assertSummaryEnds("Last move: White pawn, b7 to a8.")
+
+        previous().performClick()
+        assertSummaryEnds("Last move: Black pawn, h7 to h6.")
+        assertTrue("the pawn is on b7", "b7" in summary())
+
+        repeat(13) { previous().performClick() }
+        assertSummaryEnds("Last move: White pawn, e2 to e4.")
+        previous().performClick()
+        assertTrue("Last move" !in summary())
+    }
+
+    /** The board is seen as the unconfirmed move leaves it, but its last move is confirmed. */
+    @Test
+    fun c83_anUnconfirmedMoveIsNotNamedAsTheLastMove() {
+        launch(after(8, legal = listOf("e1g1"))) { after(9) }
+        holdReply()
+        board.tap("e1", "g1")
+        board.awaitStatus("Checking your action…")
+
+        assertSummaryEnds("Last move: Black bishop, f8 to g7.")
+    }
+
+    @Test
+    fun c83_whileLookingBackTheBoardOffersGoToLatestPosition() {
+        launch(after(8))
+        assertEquals(emptyList<String>(), boardActions().map { it.label })
+
+        previous().performClick()
+        assertEquals(listOf("Go to latest position"), boardActions().map { it.label })
+        rule.runOnUiThread { boardActions().single().action() }
+        rule.waitForIdle()
+
+        assertAtTheLatest(8)
+        assertEquals(emptyList<String>(), boardActions().map { it.label })
+    }
+
+    private fun boardActions() = rule.onNodeWithTag("board").fetchSemanticsNode()
+        .config.getOrElse(SemanticsActions.CustomActions) { emptyList() }
+
+    private fun summary() = rule.onNodeWithTag("board").fetchSemanticsNode()
+        .config[SemanticsProperties.ContentDescription].single()
+
+    private fun assertSummaryEnds(words: String) =
+        assertTrue(summary(), summary().endsWith(" $words"))
+
+    @Test
+    fun c77_c78_c83_passAndPlayHasNoMarkNoArrowsAndNoMoveInItsSummary() {
+        board.launch()
+        board.awaitStatus("White to move.")
+        board.tap("e2", "e4")
+        board.awaitStatus("Black to move.")
+
+        assertMarked()
+        previous().assertDoesNotExist()
+        next().assertDoesNotExist()
+        assertEquals(
+            "Board, Black at the bottom. Black to move. White pawn on e4; every other piece on " +
+                "its starting square.",
+            summary()
+        )
+        assertEquals(emptyList<String>(), boardActions().map { it.label })
+    }
+
     private fun assertBothPaused() {
         previous().assertIsNotEnabled()
         next().assertIsNotEnabled()
@@ -784,34 +899,23 @@ class OnlineMoveHistoryTest {
     private fun next() = rule.onNodeWithContentDescription("Next move")
 
     /** The board shows the position after [ply] of the game's moves. */
-    private fun assertShows(ply: Int) = assertEquals(PLIES[ply].placement, placement())
+    private fun assertShows(ply: Int) = assertEquals(PLIES[ply].placement, board.placement())
 
-    /** The pieces on the board as its squares are read, as a FEN writes them. */
-    private fun placement(): String = (7 downTo 0).joinToString("/") { rank ->
-        (0..7).joinToString("") { file ->
-            val name = Square(file, rank).name
-            val spoken = board.square(name).fetchSemanticsNode()
-                .config[SemanticsProperties.ContentDescription].single().removePrefix("$name, ")
-            when (spoken) {
-                "Empty" -> "1"
-                "White knight" -> "N"
-                "Black knight" -> "n"
-                else -> spoken.substringAfter(' ').take(1).let {
-                    if (spoken.startsWith("White")) it.uppercase() else it
-                }
-            }
-        }.replace(Regex("1+")) { "${it.value.length}" }
+    /** Only these squares have the last move's mark, once a tap's own shade has faded. */
+    private fun assertMarked(vararg squares: String) {
+        runCatching {
+            rule.waitUntil(BoardHarness.TIMEOUT) { markedSquares() == squares.toSet() }
+        }
+        assertEquals(squares.toSet(), markedSquares())
     }
 
-    /** Only these squares have the last move's mark. */
-    private fun assertMarked(vararg squares: String) {
+    private fun markedSquares(): Set<String> {
         val shown = squareColours()
         val plain = shown.entries.groupBy({ Square.of(it.key).isLight }, { it.value })
             .mapValues { (_, colours) ->
                 colours.groupingBy { it }.eachCount().maxBy { it.value }.key
             }
-        val marked = shown.filter { (name, colour) -> colour != plain[Square.of(name).isLight] }
-        assertEquals(squares.toSet(), marked.keys)
+        return shown.filter { (name, colour) -> colour != plain[Square.of(name).isLight] }.keys
     }
 
     /** Each square's own colour, near the corner that neither a piece nor a coordinate reaches. */
@@ -952,37 +1056,11 @@ class OnlineMoveHistoryTest {
         }
     )
 
-    /** One move of the game: as it is sent, as it is read out, and the pieces after it. */
-    private class Ply(val move: String, val spoken: String, val placement: String)
-
     private companion object {
         const val NEXT_GAME = "00000000-0000-4000-8000-000000000102"
         const val OFFLINE =
             "Last confirmed position. Couldn’t confirm the latest game state."
         val PROMOTIONS = listOf("queen", "rook", "bishop", "knight").map { "b7a8$it" }
-
-        /** The opening position, then each move of the contract's game (`move-history-*`). */
-        val PLIES = """
-            -         | Opening position.       | rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR
-            e2e4      | White pawn, e2 to e4.   | rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR
-            d7d5      | Black pawn, d7 to d5.   | rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR
-            e4d5      | White pawn, e4 to d5.   | rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR
-            g8f6      | Black knight, g8 to f6. | rnbqkb1r/ppp1pppp/5n2/3P4/8/8/PPPP1PPP/RNBQKBNR
-            g1f3      | White knight, g1 to f3. | rnbqkb1r/ppp1pppp/5n2/3P4/8/5N2/PPPP1PPP/RNBQKB1R
-            g7g6      | Black pawn, g7 to g6.   | rnbqkb1r/ppp1pp1p/5np1/3P4/8/5N2/PPPP1PPP/RNBQKB1R
-            f1e2      | White bishop, f1 to e2. | rnbqkb1r/ppp1pp1p/5np1/3P4/8/5N2/PPPPBPPP/RNBQK2R
-            f8g7      | Black bishop, f8 to g7. | rnbqk2r/ppp1ppbp/5np1/3P4/8/5N2/PPPPBPPP/RNBQK2R
-            e1g1      | White king, e1 to g1.   | rnbqk2r/ppp1ppbp/5np1/3P4/8/5N2/PPPPBPPP/RNBQ1RK1
-            c7c5      | Black pawn, c7 to c5.   | rnbqk2r/pp2ppbp/5np1/2pP4/8/5N2/PPPPBPPP/RNBQ1RK1
-            d5c6      | White pawn, d5 to c6.   | rnbqk2r/pp2ppbp/2P2np1/8/8/5N2/PPPPBPPP/RNBQ1RK1
-            e8g8      | Black king, e8 to g8.   | rnbq1rk1/pp2ppbp/2P2np1/8/8/5N2/PPPPBPPP/RNBQ1RK1
-            c6b7      | White pawn, c6 to b7.   | rnbq1rk1/pP2ppbp/5np1/8/8/5N2/PPPPBPPP/RNBQ1RK1
-            h7h6      | Black pawn, h7 to h6.   | rnbq1rk1/pP2ppb1/5npp/8/8/5N2/PPPPBPPP/RNBQ1RK1
-            b7a8knight | White pawn, b7 to a8.   | Nnbq1rk1/p3ppb1/5npp/8/8/5N2/PPPPBPPP/RNBQ1RK1
-        """.trim().lines().map { line ->
-            val (move, spoken, placement) = line.split("|").map(String::trim)
-            Ply(move, spoken, placement)
-        }
 
         /** What White takes, and the move it takes it with. */
         val TAKEN = listOf(3 to "pawn", 11 to "pawn", 13 to "pawn", 15 to "rook")
