@@ -471,7 +471,14 @@ class OnlineBoardViewTest {
             OnlineAnswers.BetweenGames(nextGame = false),
             viewOf(oneReady, Side.White).answers
         )
-        assertEquals(OnlineHeadline.WaitingReady, viewOf(oneReady, Side.White).above.headline)
+        assertEquals(
+            OnlineAbove(
+                OnlineEyebrow.GameOver,
+                OnlineHeadline.WaitingFor(Side.Black),
+                listOf(OnlineLine.Reason(EndReason.Checkmate, byYou = true))
+            ),
+            aboveOf(oneReady, Side.White)
+        )
         assertEquals(
             OnlineAnswers.BetweenGames(nextGame = true),
             viewOf(oneReady, Side.Black).answers
@@ -480,11 +487,11 @@ class OnlineBoardViewTest {
     }
 
     /**
-     * Both Players' readiness is the caption under the result's reason line, by captured name,
-     * the opponent's first, as their strip is above yours (online-game#C44, D3).
+     * The opponent's readiness follows Game over, by captured name, and nothing is said while
+     * they aren't ready (online-game#C44).
      */
     @Test
-    fun `between games both Players' readiness is said under the reason, by name`() {
+    fun `between games the opponent's readiness is said after Game over, by name`() {
         val oneReady = finished(GameResult(Side.Black, EndReason.Checkmate)).let {
             it.copy(
                 match = it.match.copy(ready = MatchReadiness(white = true, black = false)),
@@ -494,25 +501,17 @@ class OnlineBoardViewTest {
 
         assertEquals(
             OnlineAbove(
-                OnlineEyebrow.GameOver,
+                OnlineEyebrow.OpponentReady("Ada"),
                 OnlineHeadline.YouWin(1),
-                listOf(
-                    OnlineLine.Reason(EndReason.Checkmate, byYou = false),
-                    OnlineLine.Readiness(
-                        listOf(PlayerReady("Ada", true), PlayerReady("Grace", false))
-                    )
-                )
+                listOf(OnlineLine.Reason(EndReason.Checkmate, byYou = false))
             ),
             aboveOf(oneReady, Side.Black)
         )
-        assertEquals(
-            OnlineLine.Readiness(listOf(PlayerReady("Grace", false), PlayerReady("Ada", true))),
-            aboveOf(oneReady, Side.White).lines.last()
-        )
-        assertTrue(
-            aboveOf(matchOver(GameResult(Side.Black, EndReason.Checkmate)), Side.White).lines
-                .none { it is OnlineLine.Readiness }
-        )
+        val neitherReady = finished(GameResult(Side.Black, EndReason.Checkmate))
+        val over = matchOver(GameResult(Side.Black, EndReason.Checkmate))
+        for (game in listOf(neitherReady, over)) {
+            assertEquals(OnlineEyebrow.GameOver, aboveOf(game, Side.Black).eyebrow)
+        }
     }
 
     @Test
@@ -563,7 +562,7 @@ class OnlineBoardViewTest {
             OnlineAbove(
                 OnlineEyebrow.GameOver,
                 OnlineHeadline.Draw(2),
-                listOf(OnlineLine.Reason(EndReason.AgreedDraw, byYou = false), NEITHER_READY)
+                listOf(OnlineLine.Reason(EndReason.AgreedDraw, byYou = false))
             ),
             aboveOf(agreed, Side.White)
         )
@@ -1002,7 +1001,8 @@ class OnlineBoardViewTest {
         val game = snapshot().copy(legalMoves = listOf(move))
         val view = checkNotNull(
             OnlineBoardView.of(
-                state(game, Side.White, Connection.ActionPending).copy(unconfirmedMove = move)
+                state(game, Side.White, Connection.ActionPending)
+                    .copy(unconfirmedAction = MOVE_SENT)
             )
         )
 
@@ -1017,6 +1017,25 @@ class OnlineBoardViewTest {
         assertNull(view.answers)
     }
 
+    /** The moves so far can be looked at while any other action waits (online-game#C82). */
+    @Test
+    fun `the move arrows pause only while your own move or double is unconfirmed`() {
+        val waitingFor = { action: OnlineAction ->
+            checkNotNull(
+                OnlineBoardView.of(
+                    state(snapshot(), Side.White, Connection.ActionPending)
+                        .copy(unconfirmedAction = action)
+                )
+            )
+        }
+
+        assertFalse(waitingFor(MOVE_SENT).canStep)
+        assertFalse(waitingFor(sent("offerDouble")).canStep)
+        for (other in listOf("offerDraw", "declineDraw", "resign")) {
+            assertTrue(other, waitingFor(sent(other)).canStep)
+        }
+    }
+
     /** As on reopening the match after the service played the move and its reply was lost. */
     @Test
     fun `a saved move that the confirmed game already holds changes nothing on the board`() {
@@ -1024,7 +1043,7 @@ class OnlineBoardViewTest {
         val view = checkNotNull(
             OnlineBoardView.of(
                 state(snapshot(position = played), Side.White, Connection.ActionPending)
-                    .copy(unconfirmedMove = Move(Square.of("e2"), Square.of("e4")))
+                    .copy(unconfirmedAction = MOVE_SENT)
             )
         )
 
@@ -1035,14 +1054,8 @@ class OnlineBoardViewTest {
     @Test
     fun `while disconnected an unconfirmed action keeps Not confirmed and its square's mark`() {
         val offline = state(snapshot(), Side.White, Connection.Disconnected)
-        val waiting = checkNotNull(
-            OnlineBoardView.of(
-                offline.copy(
-                    actionUnconfirmed = true,
-                    unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
-                )
-            )
-        )
+        val waiting =
+            checkNotNull(OnlineBoardView.of(offline.copy(unconfirmedAction = MOVE_SENT)))
 
         assertEquals(Position.Opening, waiting.shown.position)
         assertTrue(waiting.notConfirmed)
@@ -1087,7 +1100,8 @@ class OnlineBoardViewTest {
                 rejected(game, Side.White, Connection.Checking).above
             )
         }
-        // What now comes to you keeps its headline, and the rejection is said under it.
+        // What now comes to you keeps its headline, and the rejection adds no line: it takes the
+        // eyebrow's place, or is the caption where there is no eyebrow (online-game#C85).
         assertEquals(
             OnlineAbove(
                 headline = OnlineHeadline.Doubles(Side.White, 2),
@@ -1097,13 +1111,9 @@ class OnlineBoardViewTest {
         )
         assertEquals(
             OnlineAbove(
-                OnlineEyebrow.GameOver,
+                OnlineEyebrow.Rejected,
                 OnlineHeadline.Wins(Side.Black, 1),
-                listOf(
-                    OnlineLine.Rejected,
-                    OnlineLine.Reason(EndReason.Checkmate, byYou = true),
-                    NEITHER_READY
-                )
+                listOf(OnlineLine.Reason(EndReason.Checkmate, byYou = true))
             ),
             rejected(
                 finished(GameResult(Side.Black, EndReason.Checkmate)),
@@ -1172,7 +1182,7 @@ class OnlineBoardViewTest {
             game = game,
             seat = seat,
             connection = connection,
-            actionUnconfirmed = connection == Connection.ActionPending
+            unconfirmedAction = sent("resign").takeIf { connection == Connection.ActionPending }
         )
 
     private fun offered(stake: Int = 1) = snapshot(
@@ -1259,8 +1269,9 @@ class OnlineBoardViewTest {
     }
 
     private companion object {
-        /** Between games with no names captured, before either Player's Next game. */
-        val NEITHER_READY =
-            OnlineLine.Readiness(listOf(PlayerReady(null, false), PlayerReady(null, false)))
+        /** An action of this phone's that the service hasn't confirmed. */
+        fun sent(kind: String) = OnlineAction("action", 1, kind = kind, gameId = "game")
+
+        val MOVE_SENT = sent("move").copy(from = "e2", to = "e4")
     }
 }

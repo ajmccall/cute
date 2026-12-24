@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createServer } from '../src/server.js';
 import { createTestGoogle, type TestGoogle } from '../test-support/google.js';
-import { positionAfter } from '../test-support/moves.js';
+import { positionAfter, type WireMove } from '../test-support/moves.js';
 import { namedPlayer, auth, join as joinGame } from '../test-support/players.js';
 
 type App = ReturnType<typeof createServer>;
@@ -352,7 +352,7 @@ test('move history fixtures match the live API through a capture, castling, en p
 test('the moves in every fixture lead from the standard opening to its own position', () => {
   let games = 0;
   for (const file of readdirSync('contract/fixtures')) {
-    const game = (fixture(file.replace('.json', '')).response as { game?: { fen: string; moveHistory: { from: string; to: string; promotion?: string }[] } } | undefined)?.game;
+    const game = (fixture(file.replace('.json', '')).response as { game?: { fen: string; moveHistory: WireMove[] } } | undefined)?.game;
     if (!game) continue;
     games++;
     assert.equal(positionAfter(game.moveHistory), game.fen, file);

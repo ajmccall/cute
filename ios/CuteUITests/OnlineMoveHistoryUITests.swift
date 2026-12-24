@@ -265,7 +265,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
             ("their resignation", try betweenGames(Self.theirMove(["revision": 6, "result": [
                 "winner": "black", "reason": "resignation", "awardHalfPoints": ["white": 0, "black": 8]] as [String: Any]]),
                                                    award: ["white": 0, "black": 8]),
-             "Game over. You win 4 points. White resigned. Ada not ready, Grace not ready."),
+             "Game over. You win 4 points. White resigned."),
         ]
         for (name, arriving, status) in arrivals {
             let board = BoardRobot()
@@ -304,7 +304,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectStatus("Your move.")
         let frame = board.boardFrame, previous = board.previousMove.frame, next1 = board.nextMove.frame
         board.tap("d8", "h4")
-        board.expectStatus("Game over. You win 4 points. Checkmate. Ada not ready, Grace not ready.")
+        board.expectStatus("Game over. You win 4 points. Checkmate.")
         XCTAssertEqual(board.boardFrame, frame)
         XCTAssertEqual(board.previousMove.frame, previous)
         XCTAssertEqual(board.nextMove.frame, next1)
@@ -315,7 +315,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.previousMove.tap()
         board.expectSquare("h4", "h4, Empty")
         board.expectValue(of: "e1", "")
-        board.expectStatus("Game over. You win 4 points. Checkmate. Ada not ready, Grace not ready.")
+        board.expectStatus("Game over. You win 4 points. Checkmate.")
         // Where the game actions were is empty space now, so a tap there goes back.
         try Fingers.tap(at: CGPoint(x: 40, y: previous.midY))
         board.expectSquare("h4", "h4, Black queen")
@@ -410,7 +410,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectStatus("Your move.")
         board.previousMove.tap()
         board.expectSquare("f3", "f3, Empty")
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running.")
+        board.expectStatus("Last confirmed position. Can’t reach the game. Your clock is still running.")
         board.expectSquare("f3", "f3, Empty")
         board.previousMove.tap()
         board.expectSquare("e5", "e5, Empty")
@@ -420,7 +420,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.previousMove.tap()
         board.reveal([board.app.buttons["Retry"]])
         board.app.buttons["Retry"].tap()
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running.")
+        board.expectStatus("Last confirmed position. Can’t reach the game. Your clock is still running.")
         StackedScreen(board).scrollToTop()
         board.expectSquare("f3", "f3, Empty")
         try board.auditAccessibility()

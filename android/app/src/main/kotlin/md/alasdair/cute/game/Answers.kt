@@ -19,31 +19,32 @@ import md.alasdair.cute.ui.theme.CuteTheme
  */
 
 /**
- * One answer to a doubling decision: its [label], its [consequence] as the button shows it and
- * as the prompt reads it, [inPrompt], and what it does.
+ * One answer to a doubling decision: its [label], its [consequence] as the button shows and reads
+ * it and as the prompt reads it, [inPrompt], and what it does.
  */
 internal class Answer(
     val label: String,
-    val consequence: String,
+    val consequence: Spoken,
     val inPrompt: String,
     val onClick: () -> Unit
 )
 
 /**
  * Take, to play for twice the [stake], and Decline, with its [decline] consequence, as the
- * prompt reads it, [declineInPrompt].
+ * prompt reads it, [declineInPrompt]. The stake is shown with its unit where [units] says so.
  */
 @Composable
 internal fun doubleAnswers(
     stake: Int,
-    decline: String,
+    decline: Spoken,
     declineInPrompt: String,
     onTake: () -> Unit,
-    onDecline: () -> Unit
+    onDecline: () -> Unit,
+    units: Boolean = true
 ): List<Answer> {
-    val take = stringResource(R.string.play_for, points(stake * 2))
+    val take = pointsOnButton(halves = stake * 2 * 2, units).within(R.string.play_for)
     return listOf(
-        Answer(stringResource(R.string.take), take, lowerFirst(take), onTake),
+        Answer(stringResource(R.string.take), take, lowerFirst(take.spoken), onTake),
         Answer(stringResource(R.string.decline), decline, declineInPrompt, onDecline)
     )
 }
@@ -59,38 +60,45 @@ internal fun drawAnswers(stake: Int, onAccept: () -> Unit, onDecline: () -> Unit
     return listOf(
         Answer(
             stringResource(R.string.online_accept_draw),
-            stringResource(R.string.draw_each, each.shown),
+            each.within(R.string.draw_each),
             stringResource(R.string.online_each, each.spoken),
             onAccept
         ),
-        Answer(stringResource(R.string.online_decline_draw), play, lowerFirst(play), onDecline)
+        Answer(
+            stringResource(R.string.online_decline_draw),
+            plain(play),
+            lowerFirst(play),
+            onDecline
+        )
     )
 }
 
 /**
  * Continue, to play for the [proposed] stake if both do, and Stop, a draw at the current
- * [stake] if both do.
+ * [stake] if both do. Stakes are shown with their unit where [units] says so.
  */
 @Composable
 internal fun automaticAnswers(
     stake: Int,
     proposed: Int,
     onContinue: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    units: Boolean = true
 ): List<Answer> {
-    val proceed = stringResource(R.string.automatic_continue_effect, points(proposed))
-    val total = pointsTotal(stake)
+    val proceed = pointsOnButton(halves = proposed * 2, units)
+        .within(R.string.automatic_continue_effect)
+    val stop = pointsOnButton(halves = stake, units).within(R.string.automatic_stop_effect)
     return listOf(
         Answer(
             stringResource(R.string.automatic_continue),
             proceed,
-            lowerFirst(proceed),
+            lowerFirst(proceed.spoken),
             onContinue
         ),
         Answer(
             stringResource(R.string.automatic_stop),
-            stringResource(R.string.automatic_stop_effect, total.shown),
-            lowerFirst(stringResource(R.string.automatic_stop_effect, total.spoken)),
+            stop,
+            lowerFirst(stop.spoken),
             onStop
         )
     )
@@ -119,7 +127,14 @@ internal fun answerButtons(
     enabled: Boolean
 ): List<@Composable (Modifier) -> Unit> = answers.map { answer ->
     { modifier ->
-        AnswerButton(answer.label, answer.consequence, answer.onClick, modifier, enabled)
+        AnswerButton(
+            answer.label,
+            answer.consequence.shown,
+            answer.onClick,
+            modifier,
+            enabled,
+            spoken = answer.consequence.spoken
+        )
     }
 }
 

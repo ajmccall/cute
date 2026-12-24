@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
@@ -34,9 +36,9 @@ import md.alasdair.cute.ui.theme.CuteTheme
  * An answer to what the game asks (design: AnswerButtons): Material's [Button] restyled from the
  * tokens, `ink` and at least `answer-h` high, its [label] in `button` at 18 and its
  * [consequence] under it in `consequence`, `on-ink` at 78%. Neither answer is primary; each is
- * one button for screen readers. Paused, when not [enabled], it takes every button's paused
- * look: no fill, a dashed `disabled-rule` border and its words in `disabled-ink`. On a
- * [TapSafeguarded] screen its taps are guarded.
+ * one button for screen readers, which read the consequence as [spoken]. Paused, when not
+ * [enabled], it takes every button's paused look: no fill, a dashed `disabled-rule` border and its
+ * words in `disabled-ink`. On a [TapSafeguarded] screen its taps are guarded.
  */
 @Composable
 fun AnswerButton(
@@ -44,7 +46,8 @@ fun AnswerButton(
     consequence: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    spoken: String = consequence
 ) {
     val colors = CuteTheme.colors
     val words = if (enabled) colors.onInk else colors.disabledInk
@@ -86,6 +89,11 @@ fun AnswerButton(
             )
             Text(
                 consequence,
+                if (spoken == consequence) {
+                    Modifier
+                } else {
+                    Modifier.semantics { contentDescription = spoken }
+                },
                 style = CuteTheme.type.consequence,
                 color = if (enabled) colors.onInk.copy(alpha = 0.78f) else words,
                 textAlign = TextAlign.Center

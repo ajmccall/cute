@@ -75,7 +75,7 @@ class OnlineDrawBoardTest {
         assertEquals(1, body.getInt("expectedRevision"))
         assertEquals(FIXTURE_GAME_ID, body.getString("gameId"))
         // While the reply is unresolved the committed board and turn stay as they were.
-        board.awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.awaitStatus("Last confirmed position. Can’t reach the game.")
         board.assertSquare("e2", "e2, White pawn")
         action("Offer draw").assertIsNotEnabled()
         action("Resign").assertIsNotEnabled()
@@ -406,7 +406,7 @@ class OnlineDrawBoardTest {
     private fun loseThenFind(service: Service, model: OnlineGameViewModel) {
         service.fails = true
         refresh(model)
-        awaitHeadline("Couldn’t confirm the latest game state.")
+        awaitHeadline("Can’t reach the game")
         service.fails = false
         refresh(model)
     }
@@ -463,7 +463,7 @@ class OnlineDrawBoardTest {
         awaitHeadline("Draw: ½ point each")
 
         board.status().assertContentDescriptionEquals(
-            "Game over. Draw: half a point each. Draw agreed. Ada not ready, Grace not ready."
+            "Game over. Draw: half a point each. Draw agreed."
         )
         rule.assertTotal(Side.Black, "½", "You, Black, half a point")
         rule.assertTotal(Side.White, "½", "Ada is White, half a point")
@@ -819,6 +819,6 @@ class OnlineDrawBoardTest {
 
     private companion object {
         const val COULD_NOT_CONFIRM =
-            "Last confirmed position. Couldn’t confirm the latest game state."
+            "Last confirmed position. Can’t reach the game."
     }
 }

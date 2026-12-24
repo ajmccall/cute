@@ -6,7 +6,7 @@ import XCTest
 final class OnlineMoveHistoryServiceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    private static let offline = "Last confirmed position. Couldn’t confirm the latest game state."
+    private static let offline = "Last confirmed position. Can’t reach the game."
 
     /// A capture, en passant, a promotion and castling, with the squares each position is known by.
     private struct Ply {

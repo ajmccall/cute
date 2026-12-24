@@ -36,6 +36,7 @@ import kotlin.math.abs
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.DisplaySettings
+import md.alasdair.cute.onlinegame.OnlineScreenStates.RESIGNATION_SENT
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
@@ -91,6 +92,20 @@ class OnlineGameLargeTextTest {
         assertWhollyShown("Offer draw", "Resign", "More")
     }
 
+    /** They grow by one from 16, not as text of that size does (design: Largest text sizes). */
+    @Test
+    fun c36_theArrowsTrianglesAre17Wide() {
+        launch(yourMove())
+
+        for (arrow in listOf("Previous move", "Next move")) {
+            val triangle = bounds(
+                rule.onNodeWithContentDescription(arrow, useUnmergedTree = true)
+            )
+            assertEquals(arrow, px(17f), triangle.width, 1f)
+            assertEquals(arrow, px(17f), triangle.height, 1f)
+        }
+    }
+
     @Test
     fun c35_onAShortPhone_aDoubleArrivesBelowTheFirstScreen_andNothingMovesOrScrolls() {
         launch(theirMove(), SHORT_PHONE)
@@ -115,7 +130,7 @@ class OnlineGameLargeTextTest {
         val decline = bounds(rule.onNode(hasText("Decline", substring = true)))
         assertTrue("after the band above", take.top >= status.bottom)
         assertTrue("full width, one under another", decline.top >= take.bottom)
-        assertWhollyShown("Take", "Play for 2 points", "Decline", "Lose 1 point")
+        assertWhollyShown("Take", "Play for 2", "Decline", "Lose 1")
     }
 
     @Test
@@ -131,7 +146,7 @@ class OnlineGameLargeTextTest {
         )
 
         assertEquals(before, place())
-        assertWhollyShown("Continue", "Both continue: play for 2 points", "Stop")
+        assertWhollyShown("Continue", "Both continue: play for 2", "Stop")
     }
 
     @Test
@@ -256,7 +271,12 @@ class OnlineGameLargeTextTest {
         }
         val before = place()
 
-        show(yourMove().copy(connection = Connection.ActionPending, actionUnconfirmed = true))
+        show(
+            yourMove().copy(
+                connection = Connection.ActionPending,
+                unconfirmedAction = RESIGNATION_SENT
+            )
+        )
         board.awaitStatus("Checking your action…")
         val placed = SemanticsMatcher("placed") { it.layoutInfo.isPlaced }
         rule.onNode(

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import md.alasdair.cute.R
 import md.alasdair.cute.ui.components.CuteIcons
@@ -94,8 +95,7 @@ private fun MoveArrow(
         Icon(
             icon,
             contentDescription = name,
-            // As tall as text of its size, so that it grows with it.
-            Modifier.size(with(LocalDensity.current) { ARROW.toDp() }),
+            Modifier.size(with(LocalDensity.current) { minOf(ARROW.toDp(), ARROW_LARGEST) }),
             tint = when {
                 filled -> colors.onInk
                 live -> colors.ink
@@ -105,8 +105,11 @@ private fun MoveArrow(
     }
 }
 
-/** The square a triangle is drawn in (design: MoveArrows). */
+/** The square a triangle is drawn in, which grows with the text size (design: MoveArrows). */
 private val ARROW = 16.sp
+
+/** The most it grows to, as the design draws it at 200% text (design: Largest text sizes). */
+private val ARROW_LARGEST = 17.dp
 
 @Preview
 @Composable

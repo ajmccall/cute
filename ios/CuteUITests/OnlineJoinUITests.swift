@@ -111,7 +111,7 @@ final class OnlineJoinUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Last confirmed position"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Can’t reach the game"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         app.buttons["square-e2"].tap()
         XCTAssertNotEqual(app.buttons["square-e2"].value as? String, "Selected")
@@ -152,7 +152,7 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString,
                                  "CUTE_UITEST_ONLINE_JOIN_SAVE_FAIL": "1"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
-        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Can’t reach the game"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.staticTexts["Your move"].exists)
         try app.performAccessibilityAudit()
@@ -186,7 +186,7 @@ final class OnlineJoinUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_ACCOUNT": UUID().uuidString]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
         XCTAssertTrue(app.buttons["Retry"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].exists)
+        XCTAssertTrue(app.staticTexts["Can’t reach the game"].exists)
         XCTAssertFalse(app.staticTexts["Your move"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["Resume online match"].waitForExistence(timeout: 10))

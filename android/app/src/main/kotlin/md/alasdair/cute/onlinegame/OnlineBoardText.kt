@@ -33,8 +33,7 @@ internal fun onlineAboveText(
 ): BandAboveText {
     val offered = above.headline is OnlineHeadline.DrawOffered
     val opponent = sideName(seat.opponent)
-    val captions = mutableListOf<Spoken>()
-    val underReason = mutableListOf<Spoken>()
+    val captions = mutableListOf<OnlineLine.Caption>()
     var reason: Spoken? = null
     above.lines.forEach { line ->
         when (line) {
@@ -46,24 +45,21 @@ internal fun onlineAboveText(
                 reason = plain(stringResource(R.string.online_offline_clock))
             OnlineLine.ResultOnReconnecting ->
                 reason = plain(stringResource(R.string.online_offline_zero))
-            is OnlineLine.Readiness -> underReason += readinessText(line, seat)
-            is OnlineLine.Caption -> captions += onlineCaptionText(line)
+            is OnlineLine.Caption -> captions += line
         }
     }
     val headline = onlineHeadlineText(above.headline)
     val hint = reason?.spoken.orEmpty()
     return BandAboveText(
-        eyebrow = when (above.eyebrow) {
-            OnlineEyebrow.LastConfirmed -> stringResource(R.string.online_last_confirmed)
-            OnlineEyebrow.ChoiceIsPrivate -> stringResource(R.string.online_choice_private)
-            OnlineEyebrow.GameOver -> stringResource(R.string.game_over)
-            null -> null
-        },
+        eyebrow = above.eyebrow?.let { onlineEyebrowText(it, opponent) },
         signal = above.eyebrow == OnlineEyebrow.ChoiceIsPrivate,
         headline = headline,
-        captions = captions,
+        captions = if (captions.isEmpty()) {
+            emptyList()
+        } else {
+            listOf(onOneLine(captions.map { onlineCaptionText(it) }))
+        },
         reason = reason,
-        underReason = underReason,
         apart = when {
             offered && offerAnnounced -> "${headline.spoken} $hint"
             offered -> hint
@@ -93,6 +89,28 @@ private fun drawHintText(hint: DrawHint, opponent: String): String = when (hint)
     DrawHint.PromotionDeclines -> stringResource(R.string.online_draw_promotion_declines)
 }
 
+/** The eyebrow over the headline, as shown and as read. */
+@Composable
+private fun onlineEyebrowText(eyebrow: OnlineEyebrow, opponent: String): Spoken = when (eyebrow) {
+    OnlineEyebrow.LastConfirmed -> plain(stringResource(R.string.online_last_confirmed))
+    OnlineEyebrow.ChoiceIsPrivate -> plain(stringResource(R.string.online_choice_private))
+    OnlineEyebrow.GameOver -> plain(stringResource(R.string.game_over))
+    is OnlineEyebrow.OpponentReady -> onOneLine(
+        listOf(
+            plain(stringResource(R.string.game_over)),
+            plain(stringResource(R.string.online_ready, eyebrow.name ?: opponent))
+        )
+    )
+    OnlineEyebrow.Rejected -> plain(stringResource(R.string.online_action_rejected))
+}
+
+/** [parts] on one line, shown with a dot between them and read as sentences. */
+@Composable
+private fun onOneLine(parts: List<Spoken>) = Spoken(
+    parts.joinToString(stringResource(R.string.online_caption_separator)) { it.shown },
+    parts.joinToString(". ") { it.spoken.removeSuffix(".") }
+)
+
 /** One caption under the headline, as shown and as read. */
 @Composable
 private fun onlineCaptionText(line: OnlineLine.Caption): Spoken = when (line) {
@@ -107,34 +125,9 @@ private fun onlineCaptionText(line: OnlineLine.Caption): Spoken = when (line) {
     is OnlineLine.Turn -> onlineHeadlineText(line.headline)
     OnlineLine.YouOfferedDraw -> plain(stringResource(R.string.online_you_offered_draw))
     OnlineLine.DrawDeclined -> plain(stringResource(R.string.online_draw_declined))
-    is OnlineLine.DrawCaption -> {
-        val parts = line.parts.map { onlineCaptionText(it) }
-        Spoken(
-            parts.joinToString(stringResource(R.string.online_caption_separator)) { it.shown },
-            parts.joinToString(". ") { it.spoken.removeSuffix(".") }
-        )
-    }
+    is OnlineLine.DrawCaption -> onOneLine(line.parts.map { onlineCaptionText(it) })
     is OnlineLine.YouChose ->
         plain(stringResource(R.string.online_you_chose, onlineChoiceName(line.answer)))
-}
-
-/**
- * Each Player's readiness by captured name, `{player} ready` or `{player} not ready`, on one
- * line, read as a list.
- */
-@Composable
-private fun readinessText(line: OnlineLine.Readiness, seat: Side): Spoken {
-    val sides = listOf(seat.opponent, seat)
-    val each = line.players.mapIndexed { index, player ->
-        stringResource(
-            if (player.ready) R.string.online_ready else R.string.online_not_ready,
-            player.name ?: sideName(sides[index])
-        )
-    }
-    return Spoken(
-        each.joinToString(stringResource(R.string.online_caption_separator)),
-        each.joinToString(", ")
-    )
 }
 
 /** The band above's headline, as shown and as read (online-game, Interface text). */
@@ -164,7 +157,6 @@ internal fun onlineHeadlineText(headline: OnlineHeadline): Spoken = when (headli
     OnlineHeadline.MatchDrawn -> plain(stringResource(R.string.online_match_draw))
     OnlineHeadline.WonByConcession -> plain(stringResource(R.string.online_won_by_concession))
     OnlineHeadline.LostByConcession -> plain(stringResource(R.string.online_lost_by_concession))
-    OnlineHeadline.WaitingReady -> plain(stringResource(R.string.online_waiting_ready))
     is OnlineHeadline.DrawOffered ->
         plain(stringResource(R.string.online_draw_offered, sideName(headline.offerer)))
     OnlineHeadline.Checking -> plain(stringResource(R.string.online_checking))
@@ -216,16 +208,13 @@ private fun onlineChoiceName(answer: AutomaticAnswer) = stringResource(
 /**
  * The tallest things the band above ever holds on [seat]'s phone, at this width and text size:
  * each draw message with the turn in check, the turn in check after a take and an automatic
- * double, a double, an automatic double before and after answering, the longest results, between
- * games with both Players' readiness by the [names] captured for this match, each prompt and
- * result with a rejected action said under it, the first move's caption, and the connection and
- * action headlines.
+ * double, a double, an automatic double before and after answering, the longest results, with the
+ * opponent ready by the [names] captured for this match, the first move's caption, and the
+ * connection and action headlines. What can have a rejected action said beside it in the caption
+ * has it.
  */
 @Composable
 internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveText> {
-    val readiness = OnlineLine.Readiness(
-        listOf(seat.opponent, seat).map { PlayerReady(names.of(it), ready = false) }
-    )
     val drawMessages = listOf(OnlineHeadline.YourMove, OnlineHeadline.ToMove(Side.Black))
         .flatMap { turn ->
             val offered = drawAbove(DrawNotice.Offered(Side.Black), turn, check = true)
@@ -250,52 +239,35 @@ internal fun onlineAboveTemplates(seat: Side, names: SeatNames): List<BandAboveT
         ),
         OnlineAbove(
             headline = OnlineHeadline.WaitingFor(Side.Black),
-            lines = listOf(OnlineLine.YouDoubled(64))
+            lines = listOf(OnlineLine.Rejected, OnlineLine.YouDoubled(64))
         ),
         OnlineAbove(
             OnlineEyebrow.ChoiceIsPrivate,
             OnlineHeadline.AutomaticDouble,
-            listOf(OnlineLine.Rejected, OnlineLine.OnlyOneWins(32))
+            listOf(OnlineLine.OnlyOneWins(32))
         ),
         OnlineAbove(
-            OnlineEyebrow.ChoiceIsPrivate,
-            OnlineHeadline.WaitingFor(Side.Black),
-            listOf(
+            headline = OnlineHeadline.WaitingFor(Side.Black),
+            lines = listOf(
+                OnlineLine.Rejected,
                 OnlineLine.YouChose(AutomaticAnswer.Continue),
                 OnlineLine.OnlyOneWins(32)
             )
         ),
         OnlineAbove(
-            OnlineEyebrow.GameOver,
+            OnlineEyebrow.OpponentReady(names.of(seat.opponent)),
             OnlineHeadline.Wins(Side.Black, 32),
-            listOf(
-                OnlineLine.Rejected,
-                OnlineLine.Reason(EndReason.OpponentStopped, byYou = true),
-                readiness
-            )
+            listOf(OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
         ),
         OnlineAbove(
-            OnlineEyebrow.GameOver,
+            OnlineEyebrow.OpponentReady(names.of(seat.opponent)),
             OnlineHeadline.Draw(32),
-            listOf(
-                OnlineLine.Rejected,
-                OnlineLine.Reason(EndReason.BothStopped, byYou = false),
-                readiness
-            )
+            listOf(OnlineLine.Reason(EndReason.BothStopped, byYou = false))
         ),
         OnlineAbove(
             OnlineEyebrow.GameOver,
             OnlineHeadline.YouLostMatch,
-            listOf(OnlineLine.Rejected, OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
-        ),
-        OnlineAbove(
-            OnlineEyebrow.GameOver,
-            OnlineHeadline.WaitingReady,
-            listOf(
-                OnlineLine.Rejected,
-                OnlineLine.Reason(EndReason.BothStopped, byYou = false),
-                readiness
-            )
+            listOf(OnlineLine.Reason(EndReason.OpponentStopped, byYou = true))
         ),
         OnlineAbove(
             OnlineEyebrow.LastConfirmed,

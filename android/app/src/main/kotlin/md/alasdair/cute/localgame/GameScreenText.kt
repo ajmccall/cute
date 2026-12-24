@@ -79,7 +79,7 @@ internal fun bandAboveText(screen: GameScreen, game: GameRecord): BandAboveText 
     }
     val line = above.line
     return BandAboveText(
-        eyebrow = eyebrow,
+        eyebrow = eyebrow?.let(::plain),
         signal = above.eyebrow is Eyebrow.ToAnswer || above.eyebrow is Eyebrow.ChoosePrivately,
         headline = headlineText(above.headline),
         captions = listOfNotNull(

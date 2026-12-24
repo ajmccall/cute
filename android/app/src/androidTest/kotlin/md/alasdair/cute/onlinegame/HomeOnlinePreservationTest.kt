@@ -258,8 +258,7 @@ class HomeOnlinePreservationTest {
         roundTrip("You win 1 point")
         rule.onNodeWithTag("status")
             .assertContentDescriptionEquals(
-                "Game over. You win 1 point. Black declined your double. " +
-                    "Grace not ready, Ada not ready."
+                "Game over. You win 1 point. Black declined your double."
             )
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
     }
@@ -369,7 +368,7 @@ class HomeOnlinePreservationTest {
     @Test fun pendingAutomaticDecisionSurvivesHomeAndLocalPlay() {
         response.set(fixtureResponse("automatic-triggered.json"))
         roundTrip("Automatic double")
-        rule.onNodeWithText("Both continue: play for 2 points").assertExists()
+        rule.onNodeWithText("Both continue: play for 2").assertExists()
         rule.onNodeWithText("Continue").assertExists()
         rule.onNodeWithText("Stop").assertExists()
         rule.onNodeWithTag("cube")
@@ -413,7 +412,7 @@ class HomeOnlinePreservationTest {
 
         roundTrip("Waiting for Black")
         rule.onNodeWithTag("status").assertContentDescriptionEquals(
-            "Your choice is private. Waiting for Black. You chose Stop. " +
+            "Waiting for Black. You chose Stop. " +
                 "If only one of you continues, they win 1 point."
         )
         rule.onNodeWithText("White chose Continue.").assertDoesNotExist()
@@ -440,8 +439,7 @@ class HomeOnlinePreservationTest {
 
         roundTrip("You win 1 point")
         rule.onNodeWithTag("status").assertContentDescriptionEquals(
-            "Game over. You win 1 point. Automatic double: you continued, Black stopped. " +
-                "Grace not ready, Ada not ready."
+            "Game over. You win 1 point. Automatic double: you continued, Black stopped."
         )
     }
 

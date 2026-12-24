@@ -1,6 +1,6 @@
 # Online match wire contract (8.0.0)
 
-[`openapi.json`](openapi.json) defines HTTPS JSON `/v1` routes for both phone clients. Use the Player bearer token from `POST /v1/sessions`. The [technical spec](../../docs/online-game-service.md) describes the state transitions and errors; the [online game schema](../../docs/schema/online-game.md) owns player-facing behaviour and copy. Version 8.0.0 adds `moveHistory`, the current game’s confirmed moves, to every snapshot (see [Move history](#move-history)). It requires coordinated service and app updates and uses stored-data version 9; existing online games need not be preserved and running playtest data remains the operator’s to reset.
+[`openapi.json`](openapi.json) defines HTTPS JSON `/v1` routes for both phone clients. Use the Player bearer token from `POST /v1/sessions`. The [technical spec](../../docs/online-game-service.md) describes the state transitions and errors; the [online game schema](../../docs/schema/online-game.md) owns player-facing behaviour and copy. Version 8.0.0 adds `moveHistory`, the current game’s confirmed moves, to every snapshot (see [Move history](#move-history)). It requires coordinated service and app updates and a fresh, empty database ([Stored data](../README.md#stored-data)); existing online games need not be preserved and running playtest data remains the operator’s to reset.
 
 ## Snapshot and actions
 

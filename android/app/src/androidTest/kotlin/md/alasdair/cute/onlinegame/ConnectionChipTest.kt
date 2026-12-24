@@ -88,7 +88,7 @@ class ConnectionChipTest {
         reply.countDown()
 
         chip("Offline")
-        board.awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.awaitStatus("Last confirmed position. Can’t reach the game.")
     }
 
     /**
@@ -99,7 +99,7 @@ class ConnectionChipTest {
     fun c38_aScreenWithNoBoardHasNoChip() {
         failing = true
         launch(awaitBoard = false)
-        board.awaitText("Couldn’t confirm the latest game state.")
+        board.awaitText("Can’t reach the game")
         rule.onNodeWithTag("connection").assertDoesNotExist()
 
         failing = false

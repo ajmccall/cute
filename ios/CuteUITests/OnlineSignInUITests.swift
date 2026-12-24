@@ -295,7 +295,7 @@ final class OnlineSignInUITests: XCTestCase {
                                  "CUTE_UITEST_ONLINE_JOIN_REPLY": try json(joinReply(playing)),
                                  "CUTE_UITEST_ONLINE_GET_FAIL": "1"]
         app.launch(); app.staticTexts["Online play"].tap(); app.buttons["Play"].tap()
-        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Can’t reach the game"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Last confirmed position"].exists)
         XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
         app.buttons["square-e2"].tap()

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -47,6 +48,7 @@ import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.ui.theme.CuteColors
+import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -276,6 +278,28 @@ class OnlineMoveHistoryTest {
         assertShows(8)
     }
 
+    /** A new process has only what the last one saved, which holds nothing of looking back. */
+    @Test
+    fun c81_c84_reopenedAfterTheAppIsClosed_theBoardIsAtTheLatestPosition_withEveryMove() {
+        service.game = after(8)
+        model = onlineGameViewModel(transport = service)
+        val app = StateRestorationTester(rule)
+        app.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
+        awaitGame()
+        previous().performClick()
+        assertShows(7)
+
+        model = onlineGameViewModel(transport = service)
+        app.emulateSavedInstanceStateRestore()
+        awaitGame()
+
+        assertAtTheLatest(8)
+        for (ply in 7 downTo 0) {
+            previous().performClick()
+            assertShows(ply)
+        }
+    }
+
     /** At the end of the row after More, 48 dp square, joined, in the design's widths. */
     @Test
     fun c36_theArrowsEndTheActionsRow_andKeepTheirPlaceOnceTheGameIsOver() {
@@ -295,6 +319,8 @@ class OnlineMoveHistoryTest {
         assertEquals("joined", back.right, forward.left, 1f)
         assertEquals("48 wide", px(48f), back.width, 1f)
         assertEquals(px(48f), forward.width, 1f)
+        val triangle = rule.onNodeWithContentDescription("Next move", useUnmergedTree = true)
+        assertEquals("a triangle of 16", px(16f), bounds(triangle).width, 1f)
         assertEquals("More is 52 wide", px(52f), more.width, 1f)
         assertEquals("3 to 2", 1.5f, offer.width / resign.width, 0.02f)
         val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
@@ -396,6 +422,33 @@ class OnlineMoveHistoryTest {
         val words = config.getOrNull(SemanticsProperties.ContentDescription)
             ?: config[SemanticsProperties.Text]
         words.joinToString(" ")
+    }
+
+    /** The way forward stands out while there is one (design: MoveArrows). */
+    @Test
+    fun c79_nextMoveIsFilledWhileLookingBack_andOnlyThen() {
+        val colors = CuteColors()
+        launch(after(8))
+        assertDrawn(previous(), fill = colors.paper, triangle = colors.ink)
+        assertDrawn(next(), fill = colors.paper, triangle = colors.disabledInk)
+
+        previous().performClick()
+        assertDrawn(previous(), fill = colors.paper, triangle = colors.ink)
+        assertDrawn(next(), fill = colors.ink, triangle = colors.onInk)
+
+        next().performClick()
+        assertDrawn(next(), fill = colors.paper, triangle = colors.disabledInk)
+    }
+
+    /** That [arrow] has these colours, once a tap's own shade has faded. */
+    private fun assertDrawn(arrow: SemanticsNodeInteraction, fill: Color, triangle: Color) {
+        val drawn = {
+            val image = arrow.captureToImage().toPixelMap()
+            val inside = px(8f).toInt()
+            listOf(image[inside, inside], image[image.width / 2, image.height / 2])
+        }
+        runCatching { rule.waitUntil(BoardHarness.TIMEOUT) { drawn() == listOf(fill, triangle) } }
+        assertEquals(listOf(fill, triangle), drawn())
     }
 
     /** The king in check in an earlier position is marked there, and nowhere else. */
@@ -1084,7 +1137,7 @@ class OnlineMoveHistoryTest {
     private companion object {
         const val NEXT_GAME = "00000000-0000-4000-8000-000000000102"
         const val OFFLINE =
-            "Last confirmed position. Couldn’t confirm the latest game state."
+            "Last confirmed position. Can’t reach the game."
         val PROMOTIONS = listOf("queen", "rook", "bishop", "knight").map { "b7a8$it" }
 
         /** What White takes, and the move it takes it with. */

@@ -6,7 +6,7 @@ Technical spec for the online game service under `server/`. The [online-game sch
 
 - One Node.js 24 LTS process (24.15 or newer in that major), TypeScript, npm lockfile, and [Fastify](https://fastify.dev/docs/latest/Reference/Validation-and-Serialization/) with explicit request and response schemas. Start with the bundled [`node:sqlite`](https://nodejs.org/docs/latest-v24.x/api/sqlite.html) driver (`DatabaseSync`); its release-candidate API avoids a separate native dependency for this playtest. Use prepared statements and short transactions. No separate database process, Docker requirement, cloud dependency, timer or background worker.
 - The service is authoritative. Use [chess.js](https://jhlywa.github.io/chess.js/) for legal moves and check detection; implement the schema's specific endings and voluntary cube rules explicitly. Do not use the library's aggregate draw or game-over checks: Cute does not end play for repetition or move count. The native apps render the server's legal destinations and submit player intent, never a position, result, stake or claimed colour.
-- Use one durable SQLite file at a configured path, initialised as stored-data **version 9**. Online matches require a fresh database; versions 1–8 are refused and no migration is provided. Store Player rows keyed by Google’s stable subject, matches with stable membership, target, score and latest game, matchmaking by target, join/cancellation/action receipts keyed by Player, removal evidence, and accepted-exchange receipts. Reopening the file preserves matches, chosen targets and retry outcomes. The current game keeps its moves for Players to look back through (Move history, below), but there is no history of earlier games or matches and no event-sourced model.
+- Use one durable SQLite file at a configured path, initialised at the current stored-data version ([Stored data](../server/README.md#stored-data)). Online matches require a fresh database; any other version is refused and no migration is provided. Store Player rows keyed by Google’s stable subject, matches with stable membership, target, score and latest game, matchmaking by target, join/cancellation/action receipts keyed by Player, removal evidence, and accepted-exchange receipts. Reopening the file preserves matches, chosen targets and retry outcomes. The current game keeps its moves for Players to look back through (Move history, below), but there is no history of earlier games or matches and no event-sourced model.
 
 ## Phone API: HTTPS and JSON v1
 
@@ -178,7 +178,7 @@ Matchmaking considers only unexpired waiting matches at the requested target, ol
 
 ## Run it on the Mac
 
-Node 24.15+ within major 24 and npm are required. Start with a fresh SQLite database file: the service initialises version 9 and refuses earlier versions; no migration or legacy credential path is supported. The service listens only on the supplied address and serves HTTPS only. Do not expose it to the Internet. Keep the database, CA, private key and Player tokens and ID tokens out of this repository, issue comments, logs and chat.
+Node 24.15+ within major 24 and npm are required. Start with a fresh SQLite database file: the service initialises it at its own stored-data version and refuses any other ([Stored data](../server/README.md#stored-data)); no migration or legacy credential path is supported. The service listens only on the supplied address and serves HTTPS only. Do not expose it to the Internet. Keep the database, CA, private key and Player tokens and ID tokens out of this repository, issue comments, logs and chat.
 
 ```sh
 cd server
@@ -186,7 +186,8 @@ npm ci
 umask 077
 mkdir -p "$HOME/cute-playtest"
 PRIVATE="$HOME/cute-playtest"
-MATCH_DB="$PRIVATE/match-v9.sqlite"
+# Use a new file when the stored-data version changes (Stored data in server/README.md).
+MATCH_DB="$PRIVATE/match.sqlite"
 # Set to this Mac's Wi-Fi IPv4 address, reachable by both test phones.
 WIFI_IP=192.168.1.10
 # The Google web OAuth client ID: the ID token audience both apps request.

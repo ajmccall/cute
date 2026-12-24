@@ -47,7 +47,7 @@ final class OnlineDrawScreensUITests: XCTestCase {
             Screen(name: "3.10-draw-agreed", game: try betweenGames(Self.game(Self.afterE5, [
                 "result": ["winner": NSNull(), "reason": "agreedDraw", "awardHalfPoints": ["white": 4, "black": 4]],
             ]), award: ["white": 4, "black": 4]),
-                   status: "Game over. Draw: 2 points each. Draw agreed. Ada not ready, Grace not ready.",
+                   status: "Game over. Draw: 2 points each. Draw agreed.",
                    answers: ["Next game", "Leave match"]),
             Screen(name: "3.11-declined-before-you-moved", game: try Self.game(Self.afterE4, ["drawDeclined": true]),
                    status: "Your move. Draw declined. You can offer again on your next turn.",

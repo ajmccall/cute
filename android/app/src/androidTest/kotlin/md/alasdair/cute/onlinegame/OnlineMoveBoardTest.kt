@@ -180,7 +180,7 @@ class OnlineMoveBoardTest {
         board.assertSquare("e2", "e2, White pawn")
         board.assertSquare("e4", "e4, Empty", "Not confirmed")
         assertSummary(
-            "Board, White at the bottom. Couldn’t confirm the latest game state. " +
+            "Board, White at the bottom. Can’t reach the game. " +
                 "Every piece on its starting square."
         )
 
@@ -827,6 +827,6 @@ class OnlineMoveBoardTest {
         const val AFTER_NC3 = "rnbqkbnr/pppppppp/8/8/8/2N5/PPPPPPPP/R1BQKBNR b KQkq - 1 1"
         const val AFTER_CAPTURE = "4k3/8/8/3P4/8/8/8/4K3 b - - 0 1"
         const val OFFLINE =
-            "Last confirmed position. Couldn’t confirm the latest game state."
+            "Last confirmed position. Can’t reach the game."
     }
 }

@@ -259,13 +259,12 @@ import Testing
             service.game = after
             await game.refresh(polling: true)
             #expect(game.bandAbove.caption == caption)
-            #expect(game.bandAbove.note == nil)
             #expect(game.bandAbove.spoken.contains("Both continued") == (caption == "Both continued"))
         }
     }
 
     @Test(arguments: [
-        ("draw-recipient-read-after-move", "White offered a draw.", "Action not applied.\nYour move · Check",
+        ("draw-recipient-read-after-move", "White offered a draw.", "Action not applied. · Your move · Check",
          "Or play on: a move or a double declines it.",
          "White offered a draw. Action not applied. Your move. Check. Or play on: a move or a double declines it."),
         ("draw-offered", "Action not applied.", "Check · You offered a draw", "It stands until Black answers or moves.",
@@ -378,7 +377,7 @@ import Testing
         service.game = try fixtureGame("draw-closed-by-automatic", ["seat": "black"])
         await game.answerDraw(accept: true)
         #expect(game.reply?.game.state == .awaitingAutomatic)
-        #expect(game.bandAbove.caption == "Action not applied.")
+        #expect(game.bandAbove.eyebrow == "Action not applied.")
         #expect(store.pending == nil)
         await game.refresh()
         #expect(store.sent.count == 1)

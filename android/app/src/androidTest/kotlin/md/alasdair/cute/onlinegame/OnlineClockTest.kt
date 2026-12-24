@@ -46,6 +46,7 @@ import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.data.Captures
+import md.alasdair.cute.onlinegame.OnlineScreenStates.RESIGNATION_SENT
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
 import md.alasdair.cute.onlinegame.OnlineScreenStates.withClocks
@@ -264,7 +265,12 @@ class OnlineClockTest {
         val clock = bounds(clock(Side.White))
         captures().assertIsDisplayed()
 
-        show(moved.copy(connection = Connection.ActionPending, actionUnconfirmed = true))
+        show(
+            moved.copy(
+                connection = Connection.ActionPending,
+                unconfirmedAction = RESIGNATION_SENT
+            )
+        )
         val tag = bounds(notConfirmed())
         assertTrue("the tag is left of the Clock", tag.right <= clock.left)
         assertTrue("one capture fits", bounds(captures()).right <= tag.left)
@@ -274,7 +280,7 @@ class OnlineClockTest {
                 captures = Captures(white = List(6) { PieceType.Pawn }, black = emptyList())
             )
         )
-        show(many.copy(connection = Connection.ActionPending, actionUnconfirmed = true))
+        show(many.copy(connection = Connection.ActionPending, unconfirmedAction = RESIGNATION_SENT))
         captures().assertIsNotDisplayed()
         notConfirmed().assertIsDisplayed()
         assertEquals("the Clock never moves", clock, bounds(clock(Side.White)))
@@ -424,7 +430,7 @@ class OnlineClockTest {
     private fun px(dp: Float) = with(rule.density) { dp.dp.toPx() }
 
     private companion object {
-        const val OFFLINE = "Last confirmed position. Couldn’t confirm the latest game state."
+        const val OFFLINE = "Last confirmed position. Can’t reach the game."
         const val RESULT_LATER = "The result comes when you reconnect."
         const val ONE_MINUTE = "1 minute left on your clock."
         val PHONE = DpSize(390.dp, 844.dp)
