@@ -109,4 +109,33 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         board.expectValue(of: under, "Selected")
         try board.auditAccessibility()
     }
+
+    /// The same double-tap while looking back: the second tap lands on the board under the confirmation, and doesn't
+    /// take the board to the latest position (online-game#C82).
+    @MainActor func testTheSecondTapOfADoubleTapOnKeepPlayingLeavesTheBoardLookingBack() throws {
+        let board = BoardRobot()
+        try board.launchOnline(OnlineMoveHistoryUITests.game())
+        board.expectStatus("Your move.")
+        let screen = StackedScreen(board)
+        if screen.isShortPhone { screen.scrollToEnd() }
+        board.previousMove.tap()
+        board.expectSquare("f3", "f3, Empty")
+        board.resign.tap()
+        XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
+        let keepPlaying = Fingers.centre(of: board.confirmation.buttons["Keep playing"])
+
+        try Fingers.tap(at: keepPlaying)
+        try Fingers.tap(at: CGPoint(x: keepPlaying.x + 3, y: keepPlaying.y + 2))
+
+        XCTAssertTrue(board.confirmation.waitForNonExistence(timeout: BoardRobot.settleTimeout))
+        Thread.sleep(forTimeInterval: 1)
+        board.expectArrows(previous: true, next: true)
+        board.expectSquare("f3", "f3, Empty")
+        // A tap of its own there goes back at once.
+        try Fingers.tap(at: keepPlaying)
+        board.expectArrows(previous: true, next: false)
+        board.expectSquare("f3", "f3, White knight")
+        board.expectSent([])
+        try board.auditAccessibility()
+    }
 }

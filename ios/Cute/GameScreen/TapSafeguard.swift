@@ -80,14 +80,19 @@ final class TapSafeguard {
 
     /// Does what a tap on these controls asks, unless the safeguard ignores the tap.
     fileprivate func tap(on controls: TapRules.Controls?, _ action: () -> Void) {
-        if rules.tap(on: controls, by: watcher.lifting()) {
+        tap(on: controls, by: watcher.lifting(), action)
+    }
+
+    fileprivate func tap(on controls: TapRules.Controls?, by touch: TapRules.Touch?, _ action: () -> Void) {
+        if rules.tap(on: controls, by: touch) {
             action()
         }
     }
 
-    /// Does this unless the tap was a long press, a drag or a scroll. A screen reader's or a keyboard's always counts.
+    /// Does this for a quick tap on the screen itself: not a long press, a drag or a scroll, nor the second tap of a
+    /// double-tap whose first went to a control that has since gone.
     func ifQuick(_ action: () -> Void) {
-        if watcher.lifting()?.isQuickTap != false { action() }
+        if watcher.lifting()?.isQuickTap != false { tap(on: nil, action) }
     }
 
     /// A tap on a control that stays on the screen, such as a square: it acts unless it is the second tap of a
@@ -108,6 +113,17 @@ struct TapGuard {
     /// The action, done when the safeguard lets the tap act.
     func callAsFunction(_ action: @escaping () -> Void) -> () -> Void {
         { [safeguard, controls] in safeguard.tap(on: controls, action) }
+    }
+
+    /// The action, done for each finger's tap that the safeguard lets act. The button under it answers only a screen
+    /// reader or a keyboard, with `withoutAFinger(_:)`.
+    func eachTap(_ action: @escaping () -> Void) -> EachTap {
+        EachTap { [safeguard, controls] touch in safeguard.tap(on: controls, by: touch, action) }
+    }
+
+    /// The action, done when no finger asks for it: when a screen reader or a keyboard does.
+    func withoutAFinger(_ action: @escaping () -> Void) -> () -> Void {
+        { [safeguard] in if safeguard.watcher.lifting() == nil { action() } }
     }
 }
 
@@ -226,6 +242,66 @@ final class TouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         true
+    }
+}
+
+/// Every tap on a button that can be tapped quickly and repeatedly, the moment each finger lifts (online-game#C78). A
+/// `Button` in a scroll view misses a tap that lands while SwiftUI is still finishing the one before. This only watches
+/// the touches, and the button under it still shows that it is pressed.
+struct EachTap: UIGestureRecognizerRepresentable {
+    fileprivate let action: (TapRules.Touch) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> Recognizer { Recognizer() }
+
+    func updateUIGestureRecognizer(_ recognizer: Recognizer, context: Context) {
+        recognizer.action = action
+    }
+
+    final class Recognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
+        /// How far a finger can slide from where it went down and still be tapping the button, as UIKit's buttons have it.
+        private static let slide: CGFloat = 70
+
+        fileprivate var action: (TapRules.Touch) -> Void = { _ in }
+        private var down: [ObjectIdentifier: TapRules.Touch] = [:]
+
+        init() {
+            super.init(target: nil, action: nil)
+            delegate = self
+        }
+
+        /// Alongside every other gesture, or it misses taps as the button does, except that a scroll or the swipe back
+        /// takes the touch away.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            !(other is UIPanGestureRecognizer)
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            for touch in touches {
+                down[ObjectIdentifier(touch)] = TapRules.Touch(began: touch.timestamp, ended: touch.timestamp,
+                                                               location: touch.location(in: nil))
+            }
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            for touch in touches {
+                guard var tap = down.removeValue(forKey: ObjectIdentifier(touch)) else { continue }
+                let end = touch.location(in: nil)
+                tap.ended = touch.timestamp
+                tap.travelled = hypot(end.x - tap.location.x, end.y - tap.location.y)
+                if tap.travelled < Self.slide { action(tap) }
+            }
+            if down.isEmpty { state = .failed }
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+            for touch in touches { down[ObjectIdentifier(touch)] = nil }
+            if down.isEmpty { state = .failed }
+        }
+
+        override func reset() {
+            down = [:]
+        }
     }
 }
 

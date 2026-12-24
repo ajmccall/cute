@@ -80,6 +80,12 @@ struct OnlineBoardScreen: View {
             guard scenePhase == .active else { return }
             await game.refreshWhileVisible()
         }
+        // The board opens at the latest position after leaving the screen or the app (online-game#C81). An app that is only
+        // inactive, as under Control Centre, hasn't been left.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { game.returnToLatest() }
+        }
+        .onDisappear { game.returnToLatest() }
     }
 
     /// No confirmed game to show: still checking, or it couldn't be confirmed, or the service says it's gone.
@@ -215,7 +221,7 @@ struct OnlineBoardScreen: View {
         switch action {
         case .double:
             guard game.canOfferDouble else { return false }
-            Task { await game.offerDouble() }
+            Task.immediate { await game.offerDouble() }
         case .take, .decline:
             guard game.canAnswerDouble else { return false }
             Task { await game.answerDouble(take: action == .take) }
@@ -229,13 +235,13 @@ struct OnlineBoardScreen: View {
                 Task.immediate { await game.choosePromotion(kind) }
             })
         }
-        let goToLatest: (() -> Void)? = game.isLookingBack ? { game.returnToLatest() } : nil
+        let goToLatest = GameBoard.SummaryAction(label: OnlineBoardText.goToLatest, perform: game.returnToLatest)
         return GameBoard(
             position: shown.position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
             checked: shown.checkedKing, notConfirmed: shown.notConfirmed,
             lastMove: shown.lastMove.map { [$0.from, $0.to] } ?? [], slide: game.slide,
-            goToLatest: goToLatest,
+            isLookingBack: game.isLookingBack, summaryAction: game.isLookingBack ? goToLatest : nil,
             // Dimmed behind the promotion choice too (design 2.6, 3.15).
             locked: game.isBoardLocked || game.isLookingBack || promotion != nil || confirming,
             summary: game.boardSummary,
@@ -282,38 +288,31 @@ struct OnlineBoardScreen: View {
     private var actionsRow: some View {
         let offerDrawLive = game.actions.offerDraw && !confirming
         let resignLive = game.actions.resign && !confirming
-        return SafeguardedControls(safeguard) { guarded in
-            OnlineActionsRow(showsActions: !game.isOver, arrows: MoveArrows(
-                previousLive: game.canStepBack && !confirming, nextLive: game.canStepForward && !confirming,
-                lookingBack: game.isLookingBack, previous: guarded(game.stepBack), next: guarded(game.stepForward))) {
-                gameActions(offerDrawLive: offerDrawLive, resignLive: resignLive)
-            }
-        }
-    }
-
-    @ViewBuilder private func gameActions(offerDrawLive: Bool, resignLive: Bool) -> some View {
-        Group {
-            SafeguardedControls(safeguard, key: offerDrawLive) { guarded in
-                Button(action: guarded { Task { await game.offerDraw() } }) {
-                    // As tall as its longer label needs, so the board above never moves (local-game#C30).
-                    ZStack {
-                        Text(OnlineBoardText.drawOfferOpen).hidden()
-                        Text(game.offerDrawLabel)
+        return SafeguardedControls(safeguard) { guardedArrows in
+            OnlineActionsRow(
+                showsActions: !game.isOver,
+                offerDraw: SafeguardedControls(safeguard, key: offerDrawLive) { guarded in
+                    Button(action: guarded { Task { await game.offerDraw() } }) {
+                        // As tall as its longer label needs, so the board above never moves (local-game#C30).
+                        ZStack {
+                            Text(OnlineBoardText.drawOfferOpen).hidden()
+                            Text(game.offerDrawLabel)
+                        }
                     }
-                }
-                .disabled(!offerDrawLive)
-            }
-            SafeguardedControls(safeguard, key: resignLive) { guarded in
-                Button(BoardText.resignEyebrow, action: guarded { confirmingResignation = game.reply?.game })
-                    .disabled(!resignLive)
-            }
-            SafeguardedControls(safeguard) { guarded in
-                Button(MoreText.title, action: guarded { showMore($showingMore, true) })
-                    .accessibilityFocused($moreFocused)
-            }
+                    .disabled(!offerDrawLive)
+                },
+                resign: SafeguardedControls(safeguard, key: resignLive) { guarded in
+                    Button(BoardText.resignEyebrow, action: guarded { confirmingResignation = game.reply?.game })
+                        .disabled(!resignLive)
+                },
+                more: SafeguardedControls(safeguard) { guarded in
+                    Button(MoreText.title, action: guarded { showMore($showingMore, true) })
+                        .accessibilityFocused($moreFocused)
+                },
+                arrows: MoveArrows(
+                    previousLive: game.canStepBack && !confirming, nextLive: game.canStepForward && !confirming,
+                    lookingBack: game.isLookingBack, guarded: guardedArrows, previous: game.stepBack, next: game.stepForward))
         }
-        .buttonStyle(.gameAction)
-        .keepsItsTaps()
     }
 
     /// The answer row, at the bottom of space kept for the tallest answers it holds, laid out but never shown.

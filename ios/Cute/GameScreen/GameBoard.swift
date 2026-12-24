@@ -12,6 +12,12 @@ struct GameBoard: View {
         let choose: (PieceKind) -> Void
     }
 
+    /// An action screen readers find on the board's summary.
+    struct SummaryAction {
+        let label: String
+        let perform: () -> Void
+    }
+
     /// Dragging a piece (online-game#C74): which pieces can be lifted, and what a drag asks the game to do.
     struct Dragging {
         /// The squares with a piece that can move now; none while the player can't move. None lifts while the squares
@@ -35,9 +41,11 @@ struct GameBoard: View {
     var lastMove: [Square] = []
     /// The pieces the last step through the moves slides to their squares (online only).
     var slide: PieceSlide? = nil
-    /// While the board looks back at an earlier position (online only), what its action for screen readers does. The
-    /// squares then take no taps: a tap on them is the screen's, which goes to the latest position too.
-    var goToLatest: (() -> Void)? = nil
+    /// While the board looks back at an earlier position (online only) its squares take no taps: a tap on them is the
+    /// screen's, which goes to the latest position.
+    var isLookingBack = false
+    /// What screen readers can do from the board's summary (online only).
+    var summaryAction: SummaryAction? = nil
     let locked: Bool
     let summary: String
     let centreCube: CubeDisplay?
@@ -76,13 +84,13 @@ struct GameBoard: View {
                     .accessibilityElement()
                     .accessibilityLabel(summary)
                     .accessibilityActions {
-                        if let goToLatest { Button(OnlineBoardText.goToLatest, action: goToLatest) }
+                        if let summaryAction { Button(summaryAction.label, action: summaryAction.perform) }
                     }
                     .accessibilityIdentifier("boardSummary")
                     .accessibilitySortPriority(2)
                 hinges(width: width)
                 squares(on: grid)
-                    .allowsHitTesting(goToLatest == nil)
+                    .allowsHitTesting(!isLookingBack)
                     .contentShape(Rectangle())
                     .gesture(PieceDragGesture(grid: grid, occupied: Set(position.pieces.keys), movable: movable) {
                         dragged($0, on: grid)

@@ -58,14 +58,14 @@ final class OnlineMoveHistoryScreensUITests: XCTestCase {
             "offerId": "00000000-0000-4000-8000-000000000501", "offerer": "white", "responder": "black"]]) { $1 },
                     status: "White offered a draw. Your move. Or play on: a move or a double declines it.", back: 1, place: &place)
         try capture("5.9-offline-looking-back", yours.merging(["clocks": Self.clocks(365, 495, running: "black")]) { $1 },
-                    status: "Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running.",
+                    status: "Last confirmed position. Can’t reach the game. Your clock is still running.",
                     back: 1, polls: ["offline"], place: &place)
         let over = try betweenGames(OnlineMoveHistoryUITests.game([
             "fen": "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3", "inCheck": true,
             "legalMoves": [[String: String]](), "offerDrawAvailable": false, "clocks": Self.clocks(495, 542, running: nil),
             "result": ["winner": "black", "reason": "checkmate", "awardHalfPoints": ["white": 0, "black": 8]] as [String: Any],
         ]), award: ["white": 22, "black": 26])
-        let result = "Game over. You win 4 points. Checkmate. Ada not ready, Grace not ready."
+        let result = "Game over. You win 4 points. Checkmate."
         try capture("8.3-game-over-match-goes-on", over, status: result, back: 0, place: &place)
         try capture("5.10-game-over-looking-back", over, status: result, back: 1, place: &place)
     }

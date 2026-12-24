@@ -7,6 +7,7 @@ struct MoveArrows: View {
     let previousLive: Bool
     let nextLive: Bool
     let lookingBack: Bool
+    let guarded: TapGuard
     let previous: () -> Void
     let next: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -20,9 +21,8 @@ struct MoveArrows: View {
 
     private func arrow(_ name: String, live: Bool, edge: HorizontalEdge, filled: Bool = false,
                        action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            // The triangle is 16 wide, and 30 at the largest text sizes.
-            let side: CGFloat = dynamicTypeSize.isAccessibilitySize ? 30 : 16
+        Button(action: guarded.withoutAFinger(action)) {
+            let side = Self.triangleSide(at: dynamicTypeSize)
             ZStack {
                 // As tall as a game action's label, so the arrows are as tall as the buttons under them.
                 Text(verbatim: "A").typeStyle(.action).hidden()
@@ -30,9 +30,17 @@ struct MoveArrows: View {
             }
         }
         .buttonStyle(ArrowStyle(edge: edge, filled: filled))
+        .gesture(guarded.eachTap(action))
         .accessibilityLabel(name)
         .disabled(!live)
         .keepsItsTaps()
+    }
+
+    /// The triangle's size: it grows with a game action's label, to the design's size at AX5.
+    static func triangleSide(at size: DynamicTypeSize) -> CGFloat {
+        let label = { (size: DynamicTypeSize) in TypeStyle.action.font(for: UIContentSizeCategory(size)).pointSize }
+        let growth = (label(size) - label(.large)) / (label(.accessibility5) - label(.large))
+        return Theme.moveTriangle + max(0, growth) * (Theme.moveTriangleAX5 - Theme.moveTriangle)
     }
 
     /// A game action's look, rounded on the outer corners only: the two arrows are one pair.
@@ -86,11 +94,13 @@ struct MoveArrows: View {
 /// arrows at its right end. More is 52 wide and each arrow 44, and Offer draw and Resign share the rest 3 to 2. After a
 /// game only the arrows are left, in the same place. Where the game actions are full-width buttons one under another,
 /// the arrows are a row of their own above them.
-struct OnlineActionsRow<Actions: View>: View {
+struct OnlineActionsRow<OfferDraw: View, Resign: View, More: View>: View {
     /// Whether the game actions are there: not once a game or the match is over.
     let showsActions: Bool
+    let offerDraw: OfferDraw
+    let resign: Resign
+    let more: More
     let arrows: MoveArrows
-    @ViewBuilder let actions: Actions
     @Environment(\.stacksBands) private var stacked
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -102,7 +112,7 @@ struct OnlineActionsRow<Actions: View>: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         } else {
-            Row(spacing: Theme.space2, arrows: 2 * Theme.tapMin) {
+            Row(spacing: Theme.space2, more: Theme.moreWidth, arrows: 2 * Theme.tapMin) {
                 // Their places are kept after a game, so the row keeps its height and the board above never moves.
                 if showsActions { actions } else { actions.hidden() }
                 arrows
@@ -110,8 +120,20 @@ struct OnlineActionsRow<Actions: View>: View {
         }
     }
 
+    private var actions: some View {
+        Group {
+            offerDraw
+            resign
+            more
+        }
+        .buttonStyle(.gameAction)
+        .keepsItsTaps()
+    }
+
     private struct Row: Layout {
         let spacing: CGFloat
+        /// More's width, unless its word needs more.
+        let more: CGFloat
         /// The pair's width.
         let arrows: CGFloat
 
@@ -133,7 +155,7 @@ struct OnlineActionsRow<Actions: View>: View {
         /// Offer draw, whose two words can wrap, gives up the width.
         private func widths(in width: CGFloat, _ subviews: Subviews) -> [CGFloat] {
             func label(_ index: Int) -> CGFloat { subviews[index].sizeThatFits(.unspecified).width }
-            let more = max(52, label(2))
+            let more = max(more, label(2))
             let rest = width - arrows - more - 3 * spacing
             let resign = max(rest * 2 / 5, label(1))
             return [rest - resign, resign, more, arrows]

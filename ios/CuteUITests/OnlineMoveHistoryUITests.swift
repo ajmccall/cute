@@ -18,6 +18,9 @@ final class OnlineMoveHistoryUITests: XCTestCase {
 
     /// The corner of a square, clear of its piece and coordinates.
     static let corner = CGVector(dx: 0.94, dy: 0.06)
+    /// Inside an arrow's border, clear of its triangle.
+    static let inside = CGVector(dx: 0.14, dy: 0.2)
+    static let ink = "#111111", paper = "#F7F6F2"
     // Ink at 10% over a light and a dark square, as the design's own images have it.
     static let washedLight = "#DAD7D0", washedDark = "#BBB7AB"
 
@@ -29,6 +32,9 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectColour(of: board.square("g1"), at: Self.corner, Self.washedDark, "g1, the last move's square", rounding: 1)
         XCTAssertTrue(board.summary.label.hasSuffix("Last move: White knight, g1 to f3."), board.summary.label)
         board.expectArrows(previous: true, next: false)
+        board.expectColour(of: board.square("a4"), at: Self.corner, "#F1EEE6", "a4, a light square")
+        board.expectColour(of: board.square("b4"), at: Self.corner, "#CFCABD", "b4, a dark square")
+        board.expectColour(of: board.nextMove, at: Self.inside, Self.paper, "Next move at the latest position")
         let frame = board.boardFrame
         try board.auditAccessibility()
 
@@ -38,6 +44,11 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectAnnouncedOnce("Black pawn, e7 to e5.")
         XCTAssertTrue(board.summary.label.hasSuffix("Last move: Black pawn, e7 to e5."), board.summary.label)
         board.expectArrows(previous: true, next: true)
+        // Looking back, the board is paler and Next move is filled.
+        board.expectColour(of: board.square("a4"), at: Self.corner, "#F3F0EA", "a4, a paler light square")
+        board.expectColour(of: board.square("b4"), at: Self.corner, "#DBD7CD", "b4, a paler dark square")
+        board.expectColour(of: board.nextMove, at: Self.inside, Self.ink, "Next move, looking back")
+        board.expectColour(of: board.previousMove, at: Self.inside, Self.paper, "Previous move, looking back")
         board.expectStatus("Your move.")
         XCTAssertTrue(board.app.buttons["Offer draw"].isEnabled)
         XCTAssertTrue(board.resign.isEnabled)
@@ -58,6 +69,72 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectAnnouncedOnce("White knight, g1 to f3. Latest position.")
         board.expectArrows(previous: true, next: false)
         XCTAssertEqual(board.boardFrame, frame)
+        board.expectSent([])
+    }
+
+    /// A 40-move game, as White, on White's turn.
+    @MainActor private static func longGame() throws -> [String: Any] {
+        let moves = "a2a3 a7a6 b2b3 b7b6 c2c3 c7c6 d2d3 d7d6 e2e3 e7e6 f2f3 f7f6 g2g3 g7g6 h2h3 h7h6 a3a4 a6a5 b3b4 b6b5 "
+            + "c3c4 c6c5 d3d4 d6d5 e3e4 e6e5 f3f4 f6f5 g3g4 g6g5 g1f3 g8f6 f3g1 f6g8 b1c3 b8c6 c3b1 c6b8 h3h4 h6h5"
+        return try BoardRobot.onlineGame(["revision": 41, "fen": "rnbqkbnr/8/8/pppppppp/PPPPPPPP/8/8/RNBQKBNR w KQkq - 0 21",
+                                          "legalMoves": [["from": "a4", "to": "b5"]], "moveHistory": BoardRobot.history(moves)])
+    }
+
+    /// Ten taps one straight after another, about 65 ms each: twice as fast as a piece slides.
+    @MainActor func testTapsFasterThanTheSlideEachStepOnce() throws {
+        let board = BoardRobot()
+        try board.launchOnline(Self.longGame())
+        board.expectStatus("Your move.")
+        func expectLastMove(_ expected: String, _ message: String) {
+            let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH %@", "Last move: \(expected)."),
+                                                  object: board.summary)
+            XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: BoardRobot.settleTimeout), .completed,
+                           "\(message): \(board.summary.label)")
+        }
+        for round in 1...3 {
+            board.previousMove.tap(withNumberOfTaps: 10, numberOfTouches: 1)
+            // Each move of the game is different, so this is ten steps back and no other number.
+            expectLastMove("Black pawn, g6 to g5", "ten taps back, round \(round)")
+            board.nextMove.tap(withNumberOfTaps: 9, numberOfTouches: 1)
+            expectLastMove("White pawn, h3 to h4", "nine taps forward, round \(round)")
+            board.nextMove.tap()
+            board.expectArrows(previous: true, next: false)
+        }
+        board.expectSent([])
+        try board.auditAccessibility()
+    }
+
+    /// A finger that holds an arrow steps once, when it lifts. One that slides off steps nothing, and one that scrolls
+    /// the screen from an arrow only scrolls it.
+    @MainActor func testAHeldArrowStepsOnceAndASlideOrAScrollFromItStepsNothing() throws {
+        let board = BoardRobot()
+        func steps() -> Int { board.announcements.count { $0.contains(" to ") } }
+        func expectSteps(_ expected: Int, _ message: String) {
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(steps(), expected, "\(message): \(board.announcements)")
+        }
+        try board.launchOnline(Self.longGame())
+        board.expectStatus("Your move.")
+        board.previousMove.press(forDuration: 1)
+        expectSteps(1, "Held for a second")
+        let arrow = Fingers.centre(of: board.previousMove)
+        try Fingers.drag([(arrow, CGPoint(x: arrow.x - 200, y: arrow.y))])
+        expectSteps(1, "Slid off sideways")
+        try board.auditAccessibility()
+
+        // With the largest text the screen scrolls on every phone.
+        board.app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try board.launchOnline(Self.longGame())
+        board.expectStatus("Your move.")
+        let before = steps()
+        board.reveal([board.previousMove, board.nextMove])
+        // A short scroll, then a long one.
+        for distance in [40.0, 160] {
+            let from = Fingers.centre(of: board.previousMove), top = board.previousMove.frame.minY
+            try Fingers.drag([(from, CGPoint(x: from.x, y: from.y - distance))])
+            expectSteps(before, "Scrolled \(distance)")
+            XCTAssertLessThan(board.previousMove.frame.minY, top - distance / 3, "The screen scrolls from an arrow")
+        }
         board.expectSent([])
     }
 
@@ -100,6 +177,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectArrows(previous: true, next: false)
         board.expectSent([])
         board.expectHaptics(0)
+        try board.auditAccessibility()
     }
 
     @MainActor func testAPausedButtonALongPressADragAndAScrollLeaveTheBoardWhereItIs() throws {
@@ -161,6 +239,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         XCTAssertEqual(Array(board.announcements.dropFirst(before.count)),
                        ["Your move.", "White offered a draw. Your move. Accept draw: 2 points each. Decline draw: play on. "
                         + "A move or a double also declines it."])
+        try board.auditAccessibility()
         board.reveal([board.app.buttons["Decline draw"]])
         board.app.buttons["Decline draw"].tap()
         board.expectStatus("Your move.")
@@ -172,6 +251,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectSquare("c4", "c4, White bishop")
         board.expectAnnouncedOnce("White bishop, f1 to c4. Latest position.")
         board.expectArrows(previous: true, next: false)
+        try board.auditAccessibility()
     }
 
     @MainActor func testADoubleAnAutomaticDoubleAndTheEndEachGoBackToTheLatestPosition() throws {
@@ -185,7 +265,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
             ("their resignation", try betweenGames(Self.theirMove(["revision": 6, "result": [
                 "winner": "black", "reason": "resignation", "awardHalfPoints": ["white": 0, "black": 8]] as [String: Any]]),
                                                    award: ["white": 0, "black": 8]),
-             "Game over. You win 4 points. White resigned. Ada not ready, Grace not ready."),
+             "Game over. You win 4 points. White resigned."),
         ]
         for (name, arriving, status) in arrivals {
             let board = BoardRobot()
@@ -224,7 +304,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectStatus("Your move.")
         let frame = board.boardFrame, previous = board.previousMove.frame, next1 = board.nextMove.frame
         board.tap("d8", "h4")
-        board.expectStatus("Game over. You win 4 points. Checkmate. Ada not ready, Grace not ready.")
+        board.expectStatus("Game over. You win 4 points. Checkmate.")
         XCTAssertEqual(board.boardFrame, frame)
         XCTAssertEqual(board.previousMove.frame, previous)
         XCTAssertEqual(board.nextMove.frame, next1)
@@ -235,7 +315,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.previousMove.tap()
         board.expectSquare("h4", "h4, Empty")
         board.expectValue(of: "e1", "")
-        board.expectStatus("Game over. You win 4 points. Checkmate. Ada not ready, Grace not ready.")
+        board.expectStatus("Game over. You win 4 points. Checkmate.")
         // Where the game actions were is empty space now, so a tap there goes back.
         try Fingers.tap(at: CGPoint(x: 40, y: previous.midY))
         board.expectSquare("h4", "h4, Black queen")
@@ -262,6 +342,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
 
         board.moreButton.tap()
         XCTAssertTrue(board.more.waitForExistence(timeout: BoardRobot.settleTimeout))
+        try board.auditAccessibility()
         board.closeMore()
         board.expectArrows(previous: true, next: true)
         board.expectSquare("e5", "e5, Empty")
@@ -271,6 +352,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectArrows(previous: false, next: false)
         // Under the confirmation nothing answers a tap.
         try Fingers.tap(at: Fingers.centre(of: board.clock("white")))
+        try board.auditAccessibility()
         board.keepPlaying()
         board.expectArrows(previous: true, next: true)
         board.expectSquare("e5", "e5, Empty")
@@ -289,6 +371,37 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectSquare("f3", "f3, White knight")
         board.expectArrows(previous: true, next: false)
         board.expectSent([])
+        try board.auditAccessibility()
+    }
+
+    /// Control Centre opened over the board makes the app inactive, but nobody has left it. (Notification Centre, once
+    /// it is all the way down, puts the app in the background, as switching apps does.)
+    @MainActor func testControlCentreOverTheBoardKeepsTheEarlierPosition() throws {
+        let board = BoardRobot()
+        try board.launchOnline(Self.game())
+        board.expectStatus("Your move.")
+        board.previousMove.tap()
+        board.expectSquare("f3", "f3, Empty")
+
+        let screen = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func drag(from start: CGVector, to end: CGVector) {
+            screen.coordinate(withNormalizedOffset: start)
+                .press(forDuration: 0.05, thenDragTo: screen.coordinate(withNormalizedOffset: end), withVelocity: .fast,
+                       thenHoldForDuration: 0)
+        }
+        // From the top right corner, or on a phone with a Home button up from the bottom edge.
+        let hasHomeButton = board.homeIndicatorHeight == 0
+        let (edge, middle) = hasHomeButton ? (CGVector(dx: 0.5, dy: 0.999), CGVector(dx: 0.5, dy: 0.3))
+            : (CGVector(dx: 0.95, dy: 0), CGVector(dx: 0.95, dy: 0.6))
+        drag(from: edge, to: middle)
+        // While it is inactive the app stops reading the game, which it checks again on return.
+        board.expectStatus("Last confirmed position. Checking game…")
+        Thread.sleep(forTimeInterval: 2)
+        drag(from: hasHomeButton ? CGVector(dx: 0.5, dy: 0.02) : CGVector(dx: 0.5, dy: 0.995), to: CGVector(dx: 0.5, dy: 0.5))
+        board.expectStatus("Your move.")
+        board.expectArrows(previous: true, next: true)
+        board.expectSquare("f3", "f3, Empty")
+        try board.auditAccessibility()
     }
 
     @MainActor func testOfflineTheBoardStaysAndBothArrowsWork() throws {
@@ -297,7 +410,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectStatus("Your move.")
         board.previousMove.tap()
         board.expectSquare("f3", "f3, Empty")
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running.")
+        board.expectStatus("Last confirmed position. Can’t reach the game. Your clock is still running.")
         board.expectSquare("f3", "f3, Empty")
         board.previousMove.tap()
         board.expectSquare("e5", "e5, Empty")
@@ -307,7 +420,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.previousMove.tap()
         board.reveal([board.app.buttons["Retry"]])
         board.app.buttons["Retry"].tap()
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state. Your clock is still running.")
+        board.expectStatus("Last confirmed position. Can’t reach the game. Your clock is still running.")
         StackedScreen(board).scrollToTop()
         board.expectSquare("f3", "f3, Empty")
         try board.auditAccessibility()
@@ -335,6 +448,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectStatus("White to move.")
         board.expectArrows(previous: true, next: false)
         XCTAssertTrue(board.summary.label.hasSuffix("Last move: Black knight, b8 to c6."), board.summary.label)
+        try board.auditAccessibility()
     }
 
     /// Tapping Previous move with another finger while a piece is dragged puts the piece back and steps the board.
@@ -348,6 +462,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectSquare("g8", "g8, Black knight")
         board.expectSquare("f3", "f3, Empty")
         board.expectSent([])
+        try board.auditAccessibility()
     }
 
     // MARK: Pass-and-play (online-game#C77, C78, C84)
@@ -363,6 +478,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         XCTAssertFalse(board.previousMove.exists || board.nextMove.exists)
         XCTAssertFalse(board.summary.label.contains("move:"), board.summary.label)
         for action in ["Agree draw", "Resign", "More"] { XCTAssertTrue(board.app.buttons[action].exists, action) }
+        try board.auditAccessibility()
     }
 
     /// Quick taps with a finger's own gap between them, unlike `doubleTap()`, whose second starts as its first ends.

@@ -6,7 +6,7 @@ import XCTest
 final class OnlineMoveHistoryServiceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
-    private static let offline = "Last confirmed position. Couldn’t confirm the latest game state."
+    private static let offline = "Last confirmed position. Can’t reach the game."
 
     /// A capture, en passant, a promotion and castling, with the squares each position is known by.
     private struct Ply {
@@ -268,6 +268,7 @@ final class OnlineMoveHistoryServiceUITests: XCTestCase {
             expectLastMove(match.board, "Black pawn, e7 to e5", "the loss as \(own)")
             match.board.expectNoGameActions()
             match.phone.capture("online-game-C81-real-loss-on-time-as-\(own)", to: self)
+            try match.board.auditAccessibility()
             if own == "White" { try await match.nextGame() }
         }
     }

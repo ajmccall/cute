@@ -66,6 +66,11 @@ enum Theme {
     static let cubeCentre: CGFloat = 36
     static let cubeRaise: CGFloat = 3
     static let capturePiece: CGFloat = 22
+    /// More on the online actions row; a larger text size widens it to its word.
+    static let moreWidth: CGFloat = 52
+    /// A move arrow's triangle at the ordinary text size, and at the largest, AX5.
+    static let moveTriangle: CGFloat = 16
+    static let moveTriangleAX5: CGFloat = 30
     /// The lockup artwork's size, which never follows the text size (`assets/Lockup/geometry.json`).
     static let lockup = CGSize(width: 250.99, height: 162.84)
 }

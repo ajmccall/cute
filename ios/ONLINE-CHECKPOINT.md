@@ -156,8 +156,9 @@ or skipped explicitly there.
 ### Online move history device checks
 
 `OnlineMoveHistoryTests` checks the last move, stepping, what brings the board back and when the arrows pause, from the
-shared contract fixtures. `OnlineMoveHistoryUITests` checks them on the board with real touches, and
-`OnlineMoveHistoryScreensUITests` captures the screens that look back in the position of their images in
+shared contract fixtures. `OnlineMoveHistoryBoardTests` checks, on the board in a window, how long a piece slides, Reduce
+Motion, “Go to latest position” and an arrow activated without a finger. `OnlineMoveHistoryUITests` checks the board with
+real touches, and `OnlineMoveHistoryScreensUITests` captures the screens that look back in the position of their images in
 `docs/design/system/assets/Screens/`, under the images' names. For the comparison run it on a phone of 390 × 844 or
 larger, and on a 375 × 667 phone for 9.7.
 
