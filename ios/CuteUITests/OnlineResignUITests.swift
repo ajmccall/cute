@@ -27,7 +27,7 @@ final class OnlineResignUITests: XCTestCase {
 
         askToResign(board)
         board.confirm()
-        board.expectStatus("Game over. White wins 1 point. You resigned. Ada not ready, Grace not ready.")
+        board.expectStatus("Game over. White wins 1 point. You resigned.")
         board.expectSquare("e4", "e4, White pawn")
     }
 
@@ -56,7 +56,7 @@ final class OnlineResignUITests: XCTestCase {
         board.expectStatus("Your move.")
         askToResign(board)
         XCTAssertTrue(board.confirmation.waitForNonExistence(timeout: 30))
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.expectStatus("Last confirmed position. Can’t reach the game.")
         XCTAssertFalse(board.resign.isEnabled)
         board.attachScreenshot(named: "online-game-C46-offline-closes-the-confirmation", to: self)
     }
@@ -70,7 +70,7 @@ final class OnlineResignUITests: XCTestCase {
              "Your choice is private. Automatic double. If only one of you continues, they win 1 point."),
             ("the opponent resigning", try BoardRobot.onlineFixtureGame("resign-on-opponents-turn", [
                 "seat": "black", "result": ["winner": "black", "reason": "resignation", "awardHalfPoints": ["white": 0, "black": 2]]]),
-             "Game over. You win 1 point. White resigned. Ada not ready, Grace not ready."),
+             "Game over. You win 1 point. White resigned."),
         ] {
             let board = BoardRobot()
             try board.launchOnline(BoardRobot.onlineGame(seat: "black", ["legalMoves": [[String: String]]()]), poll: arriving,

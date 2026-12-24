@@ -198,8 +198,9 @@ data class OnlineBoardView(
             // A rejected action is said over the position as it was, once the refresh after it
             // is current. While play goes on it is the headline, over any draw message's
             // caption; when the refresh lands on something that comes to you, a double, an
-            // automatic double, a draw offer or the result, it is said under that one's
-            // headline, so neither is lost (online-game#C38).
+            // automatic double, a draw offer or the result, that headline stays, and this
+            // takes the eyebrow's place, or comes first in the caption where there is no
+            // eyebrow, so it never adds a line (online-game#C38, C85).
             val rejected = state.actionRejected
             return when {
                 state.connection == Connection.Disconnected ->
@@ -233,7 +234,11 @@ data class OnlineBoardView(
                     )
                 )
                 rejected -> game.aboveFor(seat, state).let { above ->
-                    above.copy(lines = listOf(OnlineLine.Rejected) + above.lines)
+                    if (above.eyebrow != null) {
+                        above.copy(eyebrow = OnlineEyebrow.Rejected)
+                    } else {
+                        above.copy(lines = listOf(OnlineLine.Rejected) + above.lines)
+                    }
                 }
                 else -> game.aboveFor(seat, state)
             }
@@ -245,6 +250,7 @@ data class OnlineBoardView(
             val automatic = pendingAutomatic
             val result = result
             val matchResult = match.result
+            val ready = match.ready?.takeIf { this.state == Snapshot.State.BetweenGames }
             return when {
                 // Conceded: the match result alone, with no game award (online-game#C48).
                 this.state == Snapshot.State.MatchOver &&
@@ -260,7 +266,11 @@ data class OnlineBoardView(
                         this.state == Snapshot.State.MatchOver
                     ) &&
                     result != null -> OnlineAbove(
-                    OnlineEyebrow.GameOver,
+                    if (ready?.of(seat) == false && ready.of(seat.opponent)) {
+                        OnlineEyebrow.OpponentReady(names.of(seat.opponent))
+                    } else {
+                        OnlineEyebrow.GameOver
+                    },
                     when {
                         this.state == Snapshot.State.MatchOver && matchResult != null ->
                             when (matchResult.winner) {
@@ -269,18 +279,16 @@ data class OnlineBoardView(
                                 else -> OnlineHeadline.YouLostMatch
                             }
                         // Your Next game is confirmed (online-game#C44).
-                        this.state == Snapshot.State.BetweenGames &&
-                            match.ready?.of(seat) == true -> OnlineHeadline.WaitingReady
+                        ready?.of(seat) == true -> OnlineHeadline.WaitingFor(seat.opponent)
                         result.winner == null -> OnlineHeadline.Draw(stake)
                         result.winner == seat -> OnlineHeadline.YouWin(stake)
                         else -> OnlineHeadline.Wins(result.winner, stake)
                     },
-                    listOfNotNull(
+                    listOf(
                         OnlineLine.Reason(
                             result.reason,
                             byYou = result.winner != null && result.winner != seat
-                        ),
-                        readiness(seat)
+                        )
                     )
                 )
                 this.state == Snapshot.State.AwaitingDouble && offer != null ->
@@ -303,9 +311,8 @@ data class OnlineBoardView(
                         )
                     } else {
                         OnlineAbove(
-                            OnlineEyebrow.ChoiceIsPrivate,
-                            OnlineHeadline.WaitingFor(seat.opponent),
-                            listOf(OnlineLine.YouChose(answer), onlyOne)
+                            headline = OnlineHeadline.WaitingFor(seat.opponent),
+                            lines = listOf(OnlineLine.YouChose(answer), onlyOne)
                         )
                     }
                 }
@@ -355,18 +362,6 @@ data class OnlineBoardView(
             pendingDraw != null -> DrawNotice.YouOffered
             drawDeclined && took == null -> DrawNotice.Declined(canOfferAgain = offerDrawAvailable)
             else -> null
-        }
-
-        /**
-         * Both Players' readiness between games, by captured name, the opponent's first, as
-         * their strip is above yours; none once the match is over (online-game#C44).
-         */
-        private fun Snapshot.readiness(seat: Side): OnlineLine.Readiness? {
-            val ready = match.ready?.takeIf { state == Snapshot.State.BetweenGames }
-                ?: return null
-            return OnlineLine.Readiness(
-                listOf(seat.opponent, seat).map { PlayerReady(names.of(it), ready.of(it)) }
-            )
         }
 
         /** The cube's place and state on [seat]'s phone, live there when it [mayDouble]. */
@@ -463,7 +458,11 @@ internal fun Snapshot.awardEndsMatch(winner: Side): Boolean =
 private fun MatchScore.halvesOf(side: Side): Int =
     if (side == Side.White) whiteHalves else blackHalves
 
-/** The band above the board: an [eyebrow] when needed, the [headline], then its [lines]. */
+/**
+ * The band above the board: an [eyebrow] when needed, the [headline], then its [lines]: captions,
+ * which share one line, and a reason or hint. With an eyebrow there is no caption, so the band
+ * fits above the board (online-game#C85).
+ */
 data class OnlineAbove(
     val eyebrow: OnlineEyebrow? = null,
     val headline: OnlineHeadline,
@@ -479,6 +478,15 @@ sealed interface OnlineEyebrow {
 
     /** `gameOver`. */
     data object GameOver : OnlineEyebrow
+
+    /** `gameOver`, then `ready`: the opponent, captured as [name], is ready for the next game. */
+    data class OpponentReady(val name: String?) : OnlineEyebrow
+
+    /**
+     * `rejectedAction`, in place of the eyebrow of an automatic double or a result that the
+     * refresh after a rejection landed on.
+     */
+    data object Rejected : OnlineEyebrow
 }
 
 sealed interface OnlineHeadline {
@@ -491,7 +499,10 @@ sealed interface OnlineHeadline {
     /** `doubled`, for the responder: the [offerer] doubles to [stake], the next stake. */
     data class Doubles(val offerer: Side, val stake: Int) : OnlineHeadline
 
-    /** `waitingResponse` or `automaticWaiting`: waiting for [side] to answer. */
+    /**
+     * `waitingResponse` or `automaticWaiting`, for [side] to answer; or `waitingReady`, for their
+     * Next game once yours is confirmed.
+     */
     data class WaitingFor(val side: Side) : OnlineHeadline
 
     /** `automaticTitle`. */
@@ -521,9 +532,6 @@ sealed interface OnlineHeadline {
     /** `lostByConcession`. */
     data object LostByConcession : OnlineHeadline
 
-    /** `waitingReady`: your Next game is confirmed and the opponent's isn't. */
-    data object WaitingReady : OnlineHeadline
-
     /** `drawOffered`, for the recipient: the [offerer] offered a draw. */
     data class DrawOffered(val offerer: Side) : OnlineHeadline
 
@@ -551,8 +559,8 @@ sealed interface OnlineLine {
     data object Check : Caption
 
     /**
-     * `rejectedAction`, under the headline of a double, an automatic double, a draw offer or a
-     * result that the refresh after a rejection landed on.
+     * `rejectedAction`, under the headline of what the refresh after a rejection landed on, where
+     * that has no eyebrow: a double, an answered automatic double, a draw offer or a concession.
      */
     data object Rejected : Caption
 
@@ -576,12 +584,6 @@ sealed interface OnlineLine {
 
     /** A draw message's one caption: its [parts] on one line, read one after another. */
     data class DrawCaption(val parts: List<Caption>) : Caption
-
-    /**
-     * `ready` / `notReady`: each Player's readiness between games, the caption under the
-     * result's reason line.
-     */
-    data class Readiness(val players: List<PlayerReady>) : OnlineLine
 
     /** `automaticBothContinued`. */
     data object BothContinued : Caption
@@ -607,9 +609,6 @@ sealed interface OnlineLine {
      */
     data class Reason(val reason: EndReason, val byYou: Boolean) : OnlineLine
 }
-
-/** Whether the Player captured as [name] is [ready] for the next game. */
-data class PlayerReady(val name: String?, val ready: Boolean)
 
 /** How a Clock marks whose turn it is (design: Clock). */
 enum class ClockLook {

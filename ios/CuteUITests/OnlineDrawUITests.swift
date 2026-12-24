@@ -202,7 +202,7 @@ final class OnlineDrawUITests: XCTestCase {
         let accept = board.app.buttons["Accept draw"]
         board.reveal([accept, board.app.buttons["Decline draw"]])
         accept.tap()
-        board.expectStatus("Game over. Draw: half a point each. Draw agreed. Ada not ready, Grace not ready.")
+        board.expectStatus("Game over. Draw: half a point each. Draw agreed.")
         board.expectLabel(of: board.strip("black"), "You, Black, half a point", "your strip")
         board.expectLabel(of: board.strip("white"), "Ada is White, half a point", "the opponent's strip")
         board.expectSquare("f3", "f3, White knight")
@@ -313,7 +313,7 @@ final class OnlineDrawUITests: XCTestCase {
         XCTAssertTrue(accept.waitForExistence(timeout: BoardRobot.settleTimeout))
         board.reveal([accept])
         accept.tap()
-        board.expectStatus("Your choice is private. Automatic double. Action not applied. "
+        board.expectStatus("Action not applied. Automatic double. "
                            + "If only one of you continues, they win 1 point.")
         board.expectLabel(of: board.strip("black"), "You, Black, 0 points", "your strip")
         XCTAssertFalse(accept.exists)

@@ -1137,7 +1137,7 @@ class OnlineMoveHistoryTest {
     private companion object {
         const val NEXT_GAME = "00000000-0000-4000-8000-000000000102"
         const val OFFLINE =
-            "Last confirmed position. Couldn’t confirm the latest game state."
+            "Last confirmed position. Can’t reach the game."
         val PROMOTIONS = listOf("queen", "rook", "bishop", "knight").map { "b7a8$it" }
 
         /** What White takes, and the move it takes it with. */

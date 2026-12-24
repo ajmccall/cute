@@ -59,7 +59,7 @@ import md.alasdair.cute.game.cubeLabel
 import md.alasdair.cute.game.doubleAnswers
 import md.alasdair.cute.game.drawAnswers
 import md.alasdair.cute.game.lowerFirst
-import md.alasdair.cute.game.points
+import md.alasdair.cute.game.pointsOnButton
 import md.alasdair.cute.game.pointsTotal
 import md.alasdair.cute.game.promptText
 import md.alasdair.cute.game.rememberMore
@@ -67,6 +67,7 @@ import md.alasdair.cute.game.resignConfirmText
 import md.alasdair.cute.game.retryButtons
 import md.alasdair.cute.game.sideName
 import md.alasdair.cute.game.strip
+import md.alasdair.cute.game.within
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.localgame.data.materialAdvantage
@@ -410,16 +411,16 @@ private fun leaveMatchText() = ConfirmText(
 private fun decisionAnswers(answers: OnlineAnswers?, actions: OnlineActions): List<Answer>? =
     when (answers) {
         is OnlineAnswers.Double -> {
-            val decline = stringResource(
-                if (answers.endsMatch) R.string.online_lose_match else R.string.online_lose,
-                points(answers.stake)
+            val decline = pointsOnButton(halves = answers.stake * 2, units = false).within(
+                if (answers.endsMatch) R.string.online_lose_match else R.string.online_lose
             )
             doubleAnswers(
                 answers.stake,
                 decline,
-                lowerFirst(decline),
+                lowerFirst(decline.spoken),
                 onTake = { actions.onAnswerDouble(true) },
-                onDecline = { actions.onAnswerDouble(false) }
+                onDecline = { actions.onAnswerDouble(false) },
+                units = false
             )
         }
         is OnlineAnswers.Draw ->
@@ -428,7 +429,8 @@ private fun decisionAnswers(answers: OnlineAnswers?, actions: OnlineActions): Li
             answers.stake,
             answers.proposed,
             onContinue = { actions.onAnswerAutomatic(true) },
-            onStop = { actions.onAnswerAutomatic(false) }
+            onStop = { actions.onAnswerAutomatic(false) },
+            units = false
         )
         else -> null
     }

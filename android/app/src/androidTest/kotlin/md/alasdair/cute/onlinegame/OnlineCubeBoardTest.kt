@@ -193,7 +193,7 @@ class OnlineCubeBoardTest {
     private fun disconnect(model: OnlineGameViewModel) {
         service.offline = true
         rule.runOnIdle { model.retry() }
-        awaitHeadline("Couldn’t confirm the latest game state.")
+        awaitHeadline("Can’t reach the game")
         rule.waitForIdle()
     }
 
@@ -213,8 +213,8 @@ class OnlineCubeBoardTest {
         show(offered(openingGame(Side.Black)))
 
         awaitHeadline("White doubles to 2.")
-        rule.onNodeWithText("Play for 2 points").assertExists()
-        rule.onNodeWithText("Lose 1 point").assertExists()
+        rule.onNodeWithText("Play for 2").assertExists()
+        rule.onNodeWithText("Lose 1").assertExists()
         board.cube().assertContentDescriptionEquals(
             "Doubling cube at 2, in the middle of the board, offered."
         )
@@ -248,7 +248,7 @@ class OnlineCubeBoardTest {
 
         service.offline = true
         rule.runOnIdle { model.retry() }
-        awaitHeadline("Couldn’t confirm the latest game state.")
+        awaitHeadline("Can’t reach the game")
         assertFalse("raised offline", offeredCubeIsRaised())
 
         service.offline = false
@@ -296,8 +296,7 @@ class OnlineCubeBoardTest {
         board.dragCube(board.centreOf("strip-White"))
 
         board.awaitStatus(
-            "Game over. White wins 1 point. You declined the double. " +
-                "Ada not ready, Grace not ready."
+            "Game over. White wins 1 point. You declined the double."
         )
         assertEquals("decline", service.posted.single().getString("kind"))
         board.cube().assertContentDescriptionEquals("Final stake 1, to White.")
@@ -315,8 +314,7 @@ class OnlineCubeBoardTest {
         board.performCubeAction("Decline")
 
         board.awaitStatus(
-            "Game over. White wins 1 point. You declined the double. " +
-                "Ada not ready, Grace not ready."
+            "Game over. White wins 1 point. You declined the double."
         )
         assertEquals("decline", service.posted.single().getString("kind"))
     }
@@ -362,7 +360,7 @@ class OnlineCubeBoardTest {
         service.offline = true
         rule.runOnIdle { model.retry() }
 
-        awaitHeadline("Couldn’t confirm the latest game state.")
+        awaitHeadline("Can’t reach the game")
         assertNoTags()
         board.assertCubeAction("Offer double", present = false)
         rule.onNodeWithText("Resign").assertIsNotEnabled()

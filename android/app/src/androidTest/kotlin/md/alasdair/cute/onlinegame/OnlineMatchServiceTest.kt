@@ -138,7 +138,7 @@ class OnlineMatchServiceTest {
             transport.arm("resign")
             tapAction("Resign")
             rule.onNodeWithTag("confirm-action").performClick()
-            awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+            awaitStatus("Last confirmed position. Can’t reach the game.")
             answer("Retry").assertIsEnabled()
             awaitTotals(initial.seat, you = "0", opponent = "0")
             assertLeaveMatchPaused()
@@ -148,8 +148,7 @@ class OnlineMatchServiceTest {
             openEntry()
             tap("Resume online match")
             awaitStatus(
-                "Game over. ${initial.seat.opponent} wins 1 point. You resigned. " +
-                    "Grace not ready, Ada not ready."
+                "Game over. ${initial.seat.opponent} wins 1 point. You resigned."
             )
             awaitTotals(initial.seat, you = "0", opponent = "1")
             transport.assertRetriedExactly()
@@ -162,11 +161,11 @@ class OnlineMatchServiceTest {
             val firstReady = lookup(client, first)
             assertEquals(true, firstReady.game.match.ready?.of(initial.seat))
             // Offline, the band above says only the last confirmed position (C38).
-            awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+            awaitStatus("Last confirmed position. Can’t reach the game.")
             rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
             tapAnswer("Retry")
             awaitStatus(
-                "Game over. Waiting for your opponent. You resigned. Grace not ready, Ada ready."
+                "Game over. Waiting for ${initial.seat.opponent}. You resigned."
             )
             transport.assertRetriedExactly()
             rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
@@ -175,7 +174,7 @@ class OnlineMatchServiceTest {
             openEntry()
             tap("Resume online match")
             awaitStatus(
-                "Game over. You win 1 point. ${initial.seat} resigned. Ada ready, Grace not ready."
+                "Game over. Ada ready. You win 1 point. ${initial.seat} resigned."
             )
             answer("Next game").assertIsEnabled()
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
@@ -184,7 +183,7 @@ class OnlineMatchServiceTest {
             openEntry()
             tap("Resume online match")
             awaitStatus(
-                "Game over. Waiting for your opponent. You resigned. Grace not ready, Ada ready."
+                "Game over. Waiting for ${initial.seat.opponent}. You resigned."
             )
             rule.onAllNodes(hasText("Next game")).assertCountEquals(0)
             rule.onNodeWithTag("square-e2").assertIsNotEnabled()
@@ -425,7 +424,7 @@ class OnlineMatchServiceTest {
         for (player in listOf(white, black)) {
             if (player == black) on(black)
             awaitStatus("Your choice is private. Automatic double.", substring = true)
-            await("Both continue: play for 2 points")
+            await("Both continue: play for 2")
             answer("Continue").assertIsEnabled()
             answer("Stop").assertIsEnabled()
             assertNoDrawSaid()
@@ -786,7 +785,7 @@ class OnlineMatchServiceTest {
         awaitStatus("Your choice is private. Automatic double.", substring = true)
         assertClocksStopped()
         tapAnswer("Continue")
-        awaitStatus("Your choice is private. Waiting for Black.", substring = true)
+        awaitStatus("Waiting for Black.", substring = true)
         assertClocksStopped()
         act(client, black, "answerAutomatic")
         awaitStatus("Black to move. Both continued.")
@@ -806,7 +805,7 @@ class OnlineMatchServiceTest {
         awaitStatus("Game over. You win 1 point. White ran out of time.", substring = true)
         clock(Side.White).assertTextEquals("0:00")
         tapAnswer("Next game")
-        awaitStatus("Game over. Waiting for your opponent.", substring = true)
+        awaitStatus("Game over. Waiting for ", substring = true)
         act(client, white, "nextGame")
         // The colours swap, and Black was at the bottom.
         awaitStatus("Your move.")
@@ -1133,7 +1132,7 @@ class OnlineMatchServiceTest {
         // Next game can be where the last answer was, so a quick second tap isn't for it (C32).
         BoardHarness(rule).read()
         tapAnswer("Next game")
-        awaitStatus("Game over. Waiting for your opponent.", substring = true)
+        awaitStatus("Game over. Waiting for ", substring = true)
         act(client, opponent, "nextGame")
     }
 
@@ -1297,7 +1296,7 @@ class OnlineMatchServiceTest {
         /** Long enough for a short Clock to run out and the phone to hear of it. */
         const val CLOCK_OUT = 30_000L
         const val OFFLINE =
-            "Last confirmed position. Couldn’t confirm the latest game state."
+            "Last confirmed position. Can’t reach the game."
 
         /** White's king's pawn opening, which the draw checks play. */
         const val AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"

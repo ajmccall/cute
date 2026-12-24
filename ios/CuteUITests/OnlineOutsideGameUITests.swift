@@ -113,7 +113,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
         try app.performAccessibilityAudit()
         let retry = app.buttons["Retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 20))
-        XCTAssertTrue(screen.notice("Couldn’t confirm the latest game state.").exists)
+        XCTAssertTrue(screen.notice("Can’t reach the game").exists)
         XCTAssertEqual(retry.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
         XCTAssertEqual(retry.frame.height, 52, accuracy: 1)
         try app.performAccessibilityAudit()

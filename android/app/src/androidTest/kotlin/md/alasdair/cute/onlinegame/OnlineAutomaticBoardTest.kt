@@ -61,8 +61,8 @@ class OnlineAutomaticBoardTest {
                 substring = true
             )
         )
-        rule.onNodeWithText("Both continue: play for 2 points").assertExists()
-        rule.onNodeWithText("Both stop: draw, ½ point each").assertExists()
+        rule.onNodeWithText("Both continue: play for 2").assertExists()
+        rule.onNodeWithText("Both stop: draw, ½ each").assertExists()
         rule.onNodeWithText("Continue").assertIsEnabled()
         rule.onNodeWithText("Stop").performScrollTo().assertIsEnabled()
         // The cube rings on its strip and can't be offered while the decision waits.
@@ -118,7 +118,7 @@ class OnlineAutomaticBoardTest {
         show(answered.toString())
 
         board.awaitStatus(
-            "Your choice is private. Waiting for Black. You chose Continue. " +
+            "Waiting for Black. You chose Continue. " +
                 "If only one of you continues, they win 1 point."
         )
         rule.onAllNodes(hasContentDescription("Black chose", substring = true))
@@ -139,7 +139,7 @@ class OnlineAutomaticBoardTest {
         show(stopped.toString())
 
         board.awaitStatus(
-            "Your choice is private. Waiting for Black. You chose Stop. " +
+            "Waiting for Black. You chose Stop. " +
                 "If only one of you continues, they win 1 point."
         )
         board.cube().assertContentDescriptionEquals(
@@ -199,8 +199,7 @@ class OnlineAutomaticBoardTest {
         show(stopped.withFirstGameAward().toString())
 
         board.awaitStatus(
-            "Game over. White wins 1 point. Automatic double: you stopped, White continued. " +
-                "Ada not ready, Grace not ready."
+            "Game over. White wins 1 point. Automatic double: you stopped, White continued."
         )
         board.cube().assertContentDescriptionEquals("Final stake 1, to White.")
         board.assertCubeAction("Offer double", present = false)
@@ -231,8 +230,7 @@ class OnlineAutomaticBoardTest {
 
         // One heading says the result and speaks the award, with the half in words (rule 8.4).
         board.awaitStatus(
-            "Game over. Draw: half a point each. Automatic double: you both stopped. " +
-                "Ada not ready, Grace not ready."
+            "Game over. Draw: half a point each. Automatic double: you both stopped."
         )
         board.status().assertTextEquals("Draw: ½ point each")
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
@@ -254,7 +252,7 @@ class OnlineAutomaticBoardTest {
         show(answered.toString())
 
         board.awaitStatus(
-            "Your choice is private. Waiting for White. You chose Stop. " +
+            "Waiting for White. You chose Stop. " +
                 "If only one of you continues, they win 1 point."
         )
         rule.onNodeWithTag("captures-White")
@@ -283,7 +281,7 @@ class OnlineAutomaticBoardTest {
         awaitHeadline("Waiting for Black")
         latest.set(automatic().toString())
         rule.runOnIdle { model.retry() }
-        awaitHeadline("Couldn’t confirm the latest game state.")
+        awaitHeadline("Can’t reach the game")
 
         assertEquals(
             AutomaticAnswer.Continue,
@@ -294,7 +292,7 @@ class OnlineAutomaticBoardTest {
     }
 
     @Test
-    fun theSignalSquareIsBesideYourPrivateChoiceBeforeAndAfterYouAnswerButNotOnAnOldBoard() {
+    fun theSignalSquareIsBesideYourPrivateChoiceUntilYouAnswerAndNotOnAnOldBoard() {
         val answered = automatic()
         answered.getJSONObject("game").put("revision", 13)
         answered.getJSONObject("game").getJSONObject("pendingAutomatic")
@@ -307,11 +305,11 @@ class OnlineAutomaticBoardTest {
         latest.set(answered.toString())
         rule.runOnIdle { model.retry() }
         awaitHeadline("Waiting for Black")
-        assertSignalSquare(shown = true)
+        assertSignalSquare(shown = false)
 
         latest.set(automatic().toString())
         rule.runOnIdle { model.retry() }
-        awaitHeadline("Couldn’t confirm the latest game state.")
+        awaitHeadline("Can’t reach the game")
         assertSignalSquare(shown = false)
     }
 

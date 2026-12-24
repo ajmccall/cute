@@ -130,7 +130,7 @@ class OnlineGameLargeTextTest {
         val decline = bounds(rule.onNode(hasText("Decline", substring = true)))
         assertTrue("after the band above", take.top >= status.bottom)
         assertTrue("full width, one under another", decline.top >= take.bottom)
-        assertWhollyShown("Take", "Play for 2 points", "Decline", "Lose 1 point")
+        assertWhollyShown("Take", "Play for 2", "Decline", "Lose 1")
     }
 
     @Test
@@ -146,7 +146,7 @@ class OnlineGameLargeTextTest {
         )
 
         assertEquals(before, place())
-        assertWhollyShown("Continue", "Both continue: play for 2 points", "Stop")
+        assertWhollyShown("Continue", "Both continue: play for 2", "Stop")
     }
 
     @Test
