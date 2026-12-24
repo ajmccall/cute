@@ -265,7 +265,12 @@ class OnlineClockTest {
         val clock = bounds(clock(Side.White))
         captures().assertIsDisplayed()
 
-        show(moved.copy(connection = Connection.ActionPending, unconfirmedAction = RESIGNATION_SENT))
+        show(
+            moved.copy(
+                connection = Connection.ActionPending,
+                unconfirmedAction = RESIGNATION_SENT
+            )
+        )
         val tag = bounds(notConfirmed())
         assertTrue("the tag is left of the Clock", tag.right <= clock.left)
         assertTrue("one capture fits", bounds(captures()).right <= tag.left)
