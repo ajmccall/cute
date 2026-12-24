@@ -19,8 +19,7 @@ final class OnlineMatchUITests: XCTestCase {
         let next = board.app.buttons["Next game"]
         XCTAssertTrue(next.exists && next.isEnabled)
         XCTAssertTrue(board.app.buttons["Leave match"].exists, "Leave match beside Next game")
-        XCTAssertFalse(board.app.buttons["Resign"].isEnabled)
-        XCTAssertFalse(board.app.buttons["Offer draw"].isEnabled)
+        board.expectNoGameActions()
         board.attachScreenshot(named: "online-game-C44-both-not-ready", to: self)
         try board.auditAccessibility()
 
@@ -58,7 +57,7 @@ final class OnlineMatchUITests: XCTestCase {
             XCTAssertFalse(board.app.buttons["Next game"].exists, "Next game goes once you're ready")
             XCTAssertTrue(board.app.buttons["Leave match"].exists)
             XCTAssertFalse(board.app.buttons["Play again"].exists)
-            XCTAssertFalse(board.app.buttons["Resign"].isEnabled)
+            board.expectNoGameActions()
             try board.auditAccessibility()
         }
         board.attachScreenshot(named: "online-game-C42-C44-reopened-own-ready", to: self)
@@ -141,11 +140,7 @@ final class OnlineMatchUITests: XCTestCase {
         board.reveal([board.app.buttons["Play again"]])
         XCTAssertTrue(board.app.buttons["Play again"].exists)
         XCTAssertTrue(board.app.buttons["Home"].exists)
-        board.reveal([board.moreButton])
-        board.moreButton.tap()
-        XCTAssertTrue(board.more.waitForExistence(timeout: BoardRobot.settleTimeout))
-        XCTAssertFalse(leave.exists, "No Leave match once the match is over")
-        board.closeMore()
+        board.expectNoGameActions("Once the match is over, so no Leave match:")
     }
 
     /// Offline, game actions pause (online-game#C38), so confirming then would do nothing.
@@ -204,6 +199,9 @@ final class OnlineMatchUITests: XCTestCase {
         board.reveal([again])
         XCTAssertTrue(again.isHittable)
         board.attachScreenshot(named: "online-game-C48-largest-play-again", to: self)
+        // The audit steps through the text sizes, which takes the page back to its top. Starting there keeps every
+        // text where the audit measured it.
+        StackedScreen(board).scrollToTop()
         try board.auditAccessibility()
         board.reveal([again])
         again.tap()
@@ -270,7 +268,7 @@ final class OnlineMatchUITests: XCTestCase {
         phone.waitStatus(containing: "Game over. Black wins 1 point.")
         phone.expectStrips(own: "White", ownTotal: "0 points", opponent: adaWasWhite ? "Grace" : "Ada",
                            opponentTotal: "1 point")
-        XCTAssertFalse(board.resign.isEnabled)
+        board.expectNoGameActions()
         XCTAssertFalse(app.buttons["Play again"].exists)
         try board.auditAccessibility()
         phone.capture("online-game-C43-C46-real-game-result", to: self)
@@ -291,7 +289,7 @@ final class OnlineMatchUITests: XCTestCase {
         phone.launch(as: grace); phone.resume()
         phone.waitStatus(containing: "Ada ready")
         board.expectSquare("e2", "e2, White pawn")
-        XCTAssertFalse(board.resign.isEnabled)
+        board.expectNoGameActions()
         try board.auditAccessibility()
         phone.capture("online-game-C44-C50-real-opponent-ready", to: self)
         let original = try await peer.current(grace)

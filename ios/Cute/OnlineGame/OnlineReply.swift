@@ -100,6 +100,8 @@ struct OnlineSnapshot: Equatable {
     let result: GameResult?
     let award: PointAward?
     let legalMoves: [Move]
+    /// Every confirmed move of this game, oldest first, ending at `position`. It only grows until the next game starts.
+    let moveHistory: [Move]
     let pendingAutomatic: AutomaticDecision?
     let automaticOutcome: AutomaticOutcome?
     let names: CapturedNames
@@ -237,10 +239,8 @@ extension OnlineSnapshot: Decodable {
             result = nil
             award = nil
         }
-        legalMoves = try wire.legalMoves.map {
-            Move(from: try Translate.square($0.from), to: try Translate.square($0.to),
-                 promotion: try $0.promotion.map(Translate.promotion))
-        }
+        legalMoves = try wire.legalMoves.map(Translate.move)
+        moveHistory = try wire.moveHistory.map(Translate.move)
         pendingAutomatic = try wire.pendingAutomatic.map {
             AutomaticDecision(decisionId: $0.decisionId, currentStake: $0.currentStake,
                               proposedStake: $0.proposedStake,
@@ -407,6 +407,10 @@ private enum Translate {
         }
     }
 
+    static func move(_ wire: WireGame.Move) throws -> Move {
+        Move(from: try square(wire.from), to: try square(wire.to), promotion: try wire.promotion.map(promotion))
+    }
+
     static func promotion(_ name: String) throws -> PieceKind {
         switch name {
         case "queen": .queen
@@ -513,6 +517,7 @@ private struct WireGame: Decodable {
     let clocks: Clocks
     let result: Result?
     let legalMoves: [Move]
+    let moveHistory: [Move]
     let pendingAutomatic: AutomaticDecision?
     let automaticOutcome: AutomaticOutcome?
     let names: Names

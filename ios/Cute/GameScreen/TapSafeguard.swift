@@ -15,11 +15,18 @@ nonisolated struct TapRules {
         private let id = UUID()
     }
 
-    /// A tap: when its finger went down and lifted, or is lifting now, and where it went down.
+    /// A tap: when its finger went down and lifted, or is lifting now, where it went down, and how far from there it
+    /// has been.
     struct Touch: Equatable, Sendable {
+        static let longPress: TimeInterval = 0.5
+
         var began: TimeInterval
         var ended: TimeInterval
         var location: CGPoint
+        var travelled: CGFloat = 0
+
+        /// Not a long press, a drag or a scroll.
+        var isQuickTap: Bool { ended - began < Self.longPress && travelled < CubeTouches.dragDistance }
     }
 
     /// When each set of controls on screen appeared.
@@ -76,6 +83,11 @@ final class TapSafeguard {
         if rules.tap(on: controls, by: watcher.lifting()) {
             action()
         }
+    }
+
+    /// Does this unless the tap was a long press, a drag or a scroll. A screen reader's or a keyboard's always counts.
+    func ifQuick(_ action: () -> Void) {
+        if watcher.lifting()?.isQuickTap != false { action() }
     }
 
     /// A tap on a control that stays on the screen, such as a square: it acts unless it is the second tap of a
@@ -150,7 +162,8 @@ final class TouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
     /// How long after the app has seen a touch lift a control can still be acting on it.
     private static let liftLatency: TimeInterval = 0.5
 
-    private var down: [ObjectIdentifier: (began: TimeInterval, location: CGPoint)] = [:]
+    /// The touches on the screen, each as if it lifted when it was last seen.
+    private var down: [ObjectIdentifier: TapRules.Touch] = [:]
     /// The last touch to lift, and when the app saw it lift.
     private var lifted: (touch: TapRules.Touch, seen: TimeInterval)?
 
@@ -169,13 +182,27 @@ final class TouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
         if let lifted, now - lifted.seen <= Self.liftLatency {
             return lifted.touch
         }
-        return down.values.max { $0.began < $1.began }.map { TapRules.Touch(began: $0.began, ended: now, location: $0.location) }
+        guard var touch = down.values.max(by: { $0.began < $1.began }) else { return nil }
+        touch.ended = now
+        return touch
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         for touch in touches {
-            down[ObjectIdentifier(touch)] = (touch.timestamp, touch.location(in: nil))
+            down[ObjectIdentifier(touch)] = TapRules.Touch(began: touch.timestamp, ended: touch.timestamp,
+                                                           location: touch.location(in: nil))
         }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        for touch in touches { note(touch) }
+    }
+
+    /// Notes how far a touch has been from where it went down.
+    private func note(_ touch: UITouch) {
+        guard let noted = down[ObjectIdentifier(touch)] else { return }
+        let finger = touch.location(in: nil)
+        down[ObjectIdentifier(touch)]?.travelled = max(noted.travelled, hypot(finger.x - noted.location.x, finger.y - noted.location.y))
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -188,9 +215,10 @@ final class TouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
     private func lift(_ touches: Set<UITouch>) {
         for touch in touches {
-            guard let noted = down.removeValue(forKey: ObjectIdentifier(touch)) else { continue }
-            lifted = (TapRules.Touch(began: noted.began, ended: touch.timestamp, location: noted.location),
-                      ProcessInfo.processInfo.systemUptime)
+            note(touch)
+            guard var noted = down.removeValue(forKey: ObjectIdentifier(touch)) else { continue }
+            noted.ended = touch.timestamp
+            lifted = (noted, ProcessInfo.processInfo.systemUptime)
         }
         if down.isEmpty { state = .failed }
     }

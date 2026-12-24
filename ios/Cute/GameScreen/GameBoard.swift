@@ -31,6 +31,13 @@ struct GameBoard: View {
     let checked: Square?
     /// Where a move that hasn't been confirmed goes, marked as not confirmed (online only).
     var notConfirmed: Square? = nil
+    /// The two squares of the last move (online only).
+    var lastMove: [Square] = []
+    /// The pieces the last step through the moves slides to their squares (online only).
+    var slide: PieceSlide? = nil
+    /// While the board looks back at an earlier position (online only), what its action for screen readers does. The
+    /// squares then take no taps: a tap on them is the screen's, which goes to the latest position too.
+    var goToLatest: (() -> Void)? = nil
     let locked: Bool
     let summary: String
     let centreCube: CubeDisplay?
@@ -45,7 +52,12 @@ struct GameBoard: View {
     /// The piece in the air under a finger, or on its way back to its square.
     @State private var drag: PieceDrag?
     @State private var isGoingBack = false
+    /// The last step whose pieces have finished sliding.
+    @State private var slid: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The step sliding now; with Reduce Motion the pieces are on their squares at once.
+    private var sliding: PieceSlide? { slide?.step == slid || reduceMotion ? nil : slide }
     private var isDragging: Bool { drag != nil && !isGoingBack }
     private var movable: Set<Square> { interactive ? dragging.movable : [] }
 
@@ -63,15 +75,24 @@ struct GameBoard: View {
                     .fill(Theme.ink)
                     .accessibilityElement()
                     .accessibilityLabel(summary)
+                    .accessibilityActions {
+                        if let goToLatest { Button(OnlineBoardText.goToLatest, action: goToLatest) }
+                    }
                     .accessibilityIdentifier("boardSummary")
                     .accessibilitySortPriority(2)
                 hinges(width: width)
                 squares(on: grid)
+                    .allowsHitTesting(goToLatest == nil)
+                    .contentShape(Rectangle())
                     .gesture(PieceDragGesture(grid: grid, occupied: Set(position.pieces.keys), movable: movable) {
                         dragged($0, on: grid)
                     })
                     .offset(x: Self.inset, y: Self.inset)
                     .allowsHitTesting(interactive)
+                if let sliding {
+                    SlidingPieces(slide: sliding, position: position, grid: grid) { slid = sliding.step }
+                        .id(sliding.step)
+                }
                 if locked {
                     Theme.boardDim
                         .frame(width: width - 2 * Theme.frameEdge, height: width - 2 * Theme.frameEdge)
@@ -172,9 +193,10 @@ struct GameBoard: View {
                 HStack(spacing: 0) {
                     ForEach(Array(row.enumerated()), id: \.element) { columnIndex, square in
                         SquareCell(
-                            square: square, piece: position[square], side: grid.side, isLifted: drag?.from == square,
+                            square: square, piece: position[square], side: grid.side,
+                            isInTheAir: drag?.from == square || sliding?.pieces.contains { $0.to == square } == true,
                             isSelected: selection == square, isUnderFinger: underFinger == square,
-                            isDestination: destinations.contains(square),
+                            isDestination: destinations.contains(square), isLastMove: lastMove.contains(square),
                             isChecked: checked == square, isNotConfirmed: notConfirmed == square,
                             rankLabel: columnIndex == 0 ? "\(square.rank + 1)" : nil,
                             fileLabel: rowIndex == 7 ? String(square.coordinate.prefix(1)) : nil
@@ -224,17 +246,55 @@ struct GameBoard: View {
     }
 }
 
+/// The pieces one step through the game's moves slides, each from where it was to where the board shows it now.
+nonisolated struct PieceSlide: Equatable, Sendable {
+    /// Which step it is, so that the same step taken again slides again.
+    let step: Int
+    let pieces: [Move]
+}
+
+/// The pieces one step slides, from where they were to their squares, over 120 ms and easing out (handoff, Motion and
+/// feedback).
+private struct SlidingPieces: View {
+    let slide: PieceSlide
+    let position: Position
+    let grid: SquareGrid
+    let ended: () -> Void
+    @State private var arrived = false
+
+    var body: some View {
+        let size = grid.side * SquareCell.pieceSize
+        ZStack(alignment: .topLeading) {
+            ForEach(slide.pieces, id: \.self) { move in
+                if let piece = position[move.to] {
+                    let centre = grid.centre(of: arrived ? move.to : move.from)
+                    Image(PieceImage.name(piece))
+                        .resizable()
+                        .frame(width: size, height: size)
+                        .position(x: GameBoard.inset + centre.x, y: GameBoard.inset + centre.y)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.12)) { arrived = true } completion: { ended() }
+        }
+    }
+}
+
 /// One square: its colour, any piece, and its marks, all in ink, never colour alone.
 private struct SquareCell: View {
     let square: Square
     let piece: Piece?
     let side: CGFloat
-    /// Its piece is in the air, so it is drawn empty.
-    let isLifted: Bool
+    /// Its piece is dragged or sliding, so it is drawn empty.
+    let isInTheAir: Bool
     let isSelected: Bool
     /// Letting go of the piece being dragged would move it here.
     let isUnderFinger: Bool
     let isDestination: Bool
+    let isLastMove: Bool
     let isChecked: Bool
     let isNotConfirmed: Bool
     let rankLabel: String?
@@ -248,8 +308,9 @@ private struct SquareCell: View {
         Button(action: action) {
             ZStack {
                 Rectangle().fill(square.isLight ? Theme.boardLight : Theme.boardDark)
+                if isLastMove { Theme.ink.opacity(0.1) }
                 if isChecked { CheckHatch() }
-                if let piece, !isLifted {
+                if let piece, !isInTheAir {
                     Image(PieceImage.name(piece))
                         .resizable()
                         .frame(width: side * Self.pieceSize, height: side * Self.pieceSize)

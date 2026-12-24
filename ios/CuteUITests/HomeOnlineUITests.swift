@@ -139,7 +139,7 @@ final class HomeOnlineUITests: XCTestCase {
         }
         if state == "matchOver" {
             XCTAssertTrue(app.staticTexts["You resigned."].exists)
-            XCTAssertFalse(app.buttons["Resign"].isEnabled)
+            BoardRobot().expectNoGameActions()
         }
         try BoardRobot().auditAccessibility()
         app.terminate()
