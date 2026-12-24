@@ -42,6 +42,10 @@ extension OnlineGame {
     /// Offer draw's label, which says that your own offer is open while it is (online-game#C36).
     var offerDrawLabel: String { OnlineDrawContent.offerLabel(drawMessage) }
 
+    /// The game or the match has ended. The final board has no game actions, only the move arrows, until the next game
+    /// starts (online-game#C36).
+    var isOver: Bool { reply?.game.state == .betweenGames || reply?.game.state == .matchOver }
+
     var actions: GameActions {
         GameActions(offerDraw: canOfferDraw && promotionChoices.isEmpty, resign: canResign)
     }
@@ -351,10 +355,22 @@ extension OnlineGame {
         reply?.game.state == .awaitingDouble || reply?.game.state == .awaitingAutomatic
     }
 
-    /// The board's one summary for screen readers, your seat at the bottom.
+    /// The board's one summary for screen readers, your seat at the bottom. It ends with the last move of the position
+    /// shown (online-game#C83).
     var boardSummary: String {
         guard let reply, let shown else { return "" }
-        return BoardText.boardSummary(shown.position, sideAtBottom: reply.seat, headline: bandAbove.headline)
+        let summary = BoardText.boardSummary(shown.position, sideAtBottom: reply.seat, headline: bandAbove.headline)
+        guard let lastMove = shown.lastMove else { return summary }
+        return "\(summary) \(OnlineBoardText.lastMove(lastMove))"
+    }
+
+    /// What a step says to screen readers: the last move of the position it reached, then "Latest position." there, or
+    /// "Opening position." at the start (online-game#C83).
+    var stepAnnouncement: String? {
+        guard let shown else { return nil }
+        guard let lastMove = shown.lastMove else { return OnlineBoardText.openingPosition }
+        let move = OnlineBoardText.moveShown(lastMove)
+        return isLookingBack ? move : "\(move) \(OnlineBoardText.latestPosition)"
     }
 
     /// The Clock on a side's strip: its time, and the mark that says whose turn it is while the game is under way
@@ -440,21 +456,47 @@ extension OnlineGame {
     /// screen, and what the player may do, goes by the latest position.
     struct ShownBoard: Equatable {
         let position: Position
+        /// The last confirmed move that led to it; nil at the opening position (online-game#C77).
+        let lastMove: PlayedMove?
         /// The square of a king in check.
         var checkedKing: Square?
         /// Where a move that isn't confirmed goes (online-game#C38).
         var notConfirmed: Square?
     }
 
-    /// The latest position, with a move being confirmed already on its new square and no check mark until the service
-    /// confirms it (online-game#C38).
+    /// A move as the board marks it and screen readers say it: by the piece that moved, so a promoting pawn is a pawn.
+    struct PlayedMove: Equatable {
+        let piece: Piece
+        let from: Square
+        let to: Square
+
+        /// The move that has just led to this position.
+        init?(_ move: Move, leadingTo position: Position) {
+            guard let arrived = position[move.to] else { return nil }
+            piece = Piece(color: arrived.color, kind: move.promotion == nil ? arrived.kind : .pawn)
+            from = move.from
+            to = move.to
+        }
+    }
+
+    /// The earlier position the player is looking back at, or the latest one, with a move being confirmed already on
+    /// its new square and no check mark until the service confirms it (online-game#C38). Until then the last move stays
+    /// the last confirmed one (online-game#C77).
     var shown: ShownBoard? {
         guard let game = reply?.game, let latest = game.position else { return nil }
+        if let lookingBack {
+            let position = lookingBack.position
+            let last = game.moveHistory.prefix(lookingBack.moves).last
+            return ShownBoard(position: position, lastMove: last.flatMap { PlayedMove($0, leadingTo: position) },
+                              checkedKing: position.isInCheck(position.sideToMove) ? Self.kingToMove(in: position) : nil)
+        }
+        let lastMove = game.moveHistory.last.flatMap { PlayedMove($0, leadingTo: latest) }
         // The service has already played a saved move that is no longer legal, so there is nothing to add.
         if connection == .unconfirmed, let move = unconfirmedMove, game.legalMoves.contains(move) {
-            return ShownBoard(position: latest.applying(move), notConfirmed: move.to)
+            return ShownBoard(position: latest.applying(move), lastMove: lastMove, notConfirmed: move.to)
         }
-        return ShownBoard(position: latest, checkedKing: Self.checkedKing(in: game), notConfirmed: unconfirmedMove?.to)
+        return ShownBoard(position: latest, lastMove: lastMove, checkedKing: Self.checkedKing(in: game),
+                          notConfirmed: unconfirmedMove?.to)
     }
 
     /// The king's square marked In check: the side to move's while the service says it is in check, and a mated
@@ -469,6 +511,10 @@ extension OnlineGame {
         default:
             return nil
         }
-        return position.pieces.first { $0.value == Piece(color: position.sideToMove, kind: .king) }?.key
+        return kingToMove(in: position)
+    }
+
+    private static func kingToMove(in position: Position) -> Square? {
+        position.pieces.first { $0.value == Piece(color: position.sideToMove, kind: .king) }?.key
     }
 }

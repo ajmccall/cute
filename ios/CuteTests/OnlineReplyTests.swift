@@ -65,6 +65,13 @@ import Testing
         #expect(translated.game.legalMoves == [Move(from: Square("a7")!, to: Square("a8")!, promotion: kind)])
     }
 
+    @Test func translatesTheMovesOfTheGameSoFar() throws {
+        let translated = try reply(["moveHistory": #"[{"from": "e2", "to": "e4", "promotion": null}, {"from": "a7", "to": "a8", "promotion": "knight"}]"#])
+        #expect(translated.game.moveHistory == [Move(from: Square("e2")!, to: Square("e4")!),
+                                                Move(from: Square("a7")!, to: Square("a8")!, promotion: .knight)])
+        #expect(try reply().game.moveHistory.isEmpty)
+    }
+
     @Test func translatesThePositionAndLegalMoves() throws {
         let translated = try reply(["legalMoves": #"[{"from": "e2", "to": "e4"}]"#])
         #expect(translated.game.position == .opening)
@@ -151,6 +158,7 @@ import Testing
         Untranslatable("an unknown promotion piece kind", ["legalMoves": #"[{"from": "a7", "to": "a8", "promotion": "dragon"}]"#]),
         Untranslatable("a promotion to a pawn", ["legalMoves": #"[{"from": "a7", "to": "a8", "promotion": "pawn"}]"#]),
         Untranslatable("a move from no square", ["legalMoves": #"[{"from": "z9", "to": "a8"}]"#]),
+        Untranslatable("a move made from no square", ["moveHistory": #"[{"from": "z9", "to": "a8", "promotion": null}]"#]),
         Untranslatable("a position that isn't FEN", ["fen": json("not a position")]),
         Untranslatable("no position once the game has started", ["fen": "null"]),
         Untranslatable("an unknown running Clock", ["clocks": #"{"remainingMs": {"white": 1, "black": 1}, "running": "red"}"#]),
@@ -231,7 +239,7 @@ private func gameJSON(seat: String = "white", _ changes: [String: String] = [:])
         "fen": json("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"), "inCheck": "false",
         "captures": #"{"white": [], "black": []}"#, "stake": "1", "nextDoubler": "null", "pendingDouble": "null",
         "pendingDraw": "null", "offerDrawAvailable": "false", "drawDeclined": "false",
-        "result": "null", "legalMoves": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
+        "result": "null", "legalMoves": "[]", "moveHistory": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
         "clocks": #"{"remainingMs": {"white": 600000, "black": 600000}, "running": null}"#,
         "names": #"{"white": "Ada", "black": "Grace"}"#,
     ]

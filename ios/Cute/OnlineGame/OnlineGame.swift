@@ -32,9 +32,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private(set) var actionRejected = false
     /// An action this phone sent isn't confirmed or rejected yet, across offline, Retry and reopening.
     private(set) var hasUnresolvedAction: Bool
-    /// A move this phone has sent, until the service confirms or rejects it, across offline, Retry and reopening
-    /// (online-game#C38).
-    private var unresolvedMove: Move?
+    /// The action this phone has sent, once read from the store, until the service confirms or rejects it, across
+    /// offline, Retry and reopening (online-game#C38).
+    private var unresolvedAction: OnlineAction?
     /// A move just made that waits for a routine check already on its way before it is sent, even if that check fails.
     /// Only a check that ends the turn, or leaving the board, drops it unsent.
     private var waitingMove: Move?
@@ -43,6 +43,21 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// The take this phone saw commit, shown under the turn headline until the next move or draw offer. Like
     /// Pass-and-play's, it is kept only in memory: the service's game doesn't say who last took.
     private(set) var took: (taker: PieceColor, stake: Int)?
+
+    /// An earlier position of the current game (online-game, Looking back). It counts its moves from the start of the
+    /// game, so a move that arrives doesn't shift it.
+    struct EarlierPosition: Equatable {
+        let moves: Int
+        /// Rebuilt by playing those moves from the opening. Only to be seen: nothing is decided from it.
+        let position: Position
+    }
+
+    /// The position the board shows while the player looks back; nil at the latest position.
+    private(set) var lookingBack: EarlierPosition?
+    /// How many steps the board has taken with Previous move and Next move, so that each is announced.
+    private(set) var stepsTaken = 0
+    /// The pieces the last step slides; nil once the board has gone straight back to the latest position.
+    private(set) var slide: PieceSlide?
 
     /// `previous` is this phone's earlier copy of the same match, read again on return to Online play: the new copy
     /// keeps the take it saw, until the next move or draw offer (online-game#C10).
@@ -74,9 +89,11 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// The latest position, after the last confirmed move. Everything goes by it but the board, which shows `shown`.
     var position: Position? { reply?.game.position }
-    var canMove: Bool {
+    private var isYourTurn: Bool {
         isInPlay && position?.sideToMove == reply?.seat
     }
+    /// Pieces and the cube are played only at the latest position (online-game#C79).
+    var canMove: Bool { isYourTurn && !isLookingBack }
     /// Play goes on, as far as this phone knows. Once the running Clock is at 0:00 here, everything but leaving the
     /// match waits for the service's result (online-game#C69).
     private var isInPlay: Bool {
@@ -99,7 +116,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// A move the service hasn't yet confirmed or rejected, whose new square the board marks as not confirmed, offline
     /// too (online-game#C38).
-    var unconfirmedMove: Move? { waitingMove ?? unresolvedMove }
+    var unconfirmedMove: Move? { waitingMove ?? unresolvedAction.flatMap(Self.move) }
 
     /// Resign is live on either Player's turn while nothing waits, a promotion choice included (online-game#C46).
     var canResign: Bool {
@@ -119,7 +136,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     var pendingDraw: OnlineSnapshot.DrawOffer? { reply?.game.pendingDraw }
 
     var canOfferDraw: Bool {
-        guard canMove, let game = reply?.game else { return false }
+        guard isYourTurn, let game = reply?.game else { return false }
         return game.offerDrawAvailable
     }
 
@@ -309,7 +326,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
                 // confirm (online-game Connection, #C38).
                 guard !polling else { return }
                 hasUnresolvedAction = true
-                unresolvedMove = Self.move(of: pending)
+                unresolvedAction = pending
                 // Resent, it is checked as this phone's action.
                 link = .unconfirmed
                 try await send(pending, generation: generation)
@@ -415,6 +432,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
         lifecycleGeneration += 1
         link = .checking
         clearPendingSelection()
+        returnToLatest()
     }
 
     /// Drop any in-progress selection or promotion choice, and a move not sent yet.
@@ -464,7 +482,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// The saved action has been confirmed, rejected or discarded.
     private func resolveAction() {
         hasUnresolvedAction = false
-        unresolvedMove = nil
+        unresolvedAction = nil
     }
 
     private func waitForRefresh() async {
@@ -482,7 +500,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
         do {
             try pendingStore.save(action)
             hasUnresolvedAction = true
-            unresolvedMove = Self.move(of: action)
+            unresolvedAction = action
             link = .unconfirmed
             clearPendingSelection()
             try await send(action, generation: generation)
@@ -550,6 +568,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
             noteTake(from: current.game, to: next.game)
             reply = next
             actionRejected = false
+            // A double or an automatic double to see, the end of the game or match, or the next game
+            // (online-game#C81). Anything else leaves the board where the player is looking.
+            if next.game.id != current.game.id || next.game.state != current.game.state { returnToLatest() }
             if !Self.isSameTurn(current.game, next.game) { clearPendingSelection() }
         }
     }
@@ -589,6 +610,56 @@ enum OnlineAutomaticAnswer: String, Sendable {
     func choosePromotion(_ kind: PieceKind) async {
         guard canMove, promotionChoices.contains(kind), let from = selection, let to = promotionDestination else { return }
         await send(Move(from: from, to: to, promotion: kind))
+    }
+
+    // MARK: Looking back
+
+    var isLookingBack: Bool { lookingBack != nil }
+
+    /// How many of the current game's moves have been made in the position the board shows.
+    var movesShown: Int { lookingBack?.moves ?? reply?.game.moveHistory.count ?? 0 }
+
+    /// Previous move and Next move work while nothing waits for this phone's own move or double to be confirmed, for a
+    /// promotion piece, or for an answer to a double or an automatic double (online-game#C82). They use the moves
+    /// already on this phone, so they work offline too.
+    private var canStep: Bool {
+        promotionChoices.isEmpty && unconfirmedMove == nil && unresolvedAction?.kind != "offerDouble"
+            && reply?.game.state != .awaitingDouble && reply?.game.state != .awaitingAutomatic
+    }
+
+    var canStepBack: Bool { canStep && movesShown > 0 }
+
+    var canStepForward: Bool { canStep && isLookingBack }
+
+    /// Previous move: shows the position one move earlier.
+    func stepBack() {
+        guard canStepBack else { return }
+        clearPendingSelection()
+        step(to: movesShown - 1)
+    }
+
+    /// Next move: shows the position one move later, up to the latest one.
+    func stepForward() {
+        guard canStepForward else { return }
+        step(to: movesShown + 1)
+    }
+
+    /// Shows the latest position, and does nothing else.
+    func returnToLatest() {
+        lookingBack = nil
+        slide = nil
+    }
+
+    private func step(to moves: Int) {
+        guard let history = reply?.game.moveHistory else { return }
+        func position(after moves: Int) -> Position { history.prefix(moves).reduce(.opening) { $0.applying($1) } }
+        // The move between the two positions, played or taken back.
+        let isBack = moves < movesShown
+        let earlier = min(moves, movesShown)
+        let pieces = position(after: earlier).piecesMoved(by: history[earlier])
+        stepsTaken += 1
+        slide = PieceSlide(step: stepsTaken, pieces: isBack ? pieces.map { Move(from: $0.to, to: $0.from) } : pieces)
+        lookingBack = moves == history.count ? nil : EarlierPosition(moves: moves, position: position(after: moves))
     }
 
     func tap(_ square: Square) {
