@@ -38,7 +38,7 @@ nohup node --import tsx src/cli.ts serve --db "$PRIVATE/game.sqlite" \
 service_pid=$!
 ```
 
-Record the PID and checkout revision privately. Check that this process owns the listener, then run `curl --cacert "$PRIVATE/ca.pem" -sS -o /dev/null -w '%{http_code}\n' https://127.0.0.1:18443/v1/me/game`; an unauthenticated request should get **401**. Use the branch’s [contract and service notes](online-game-service.md) for compatibility. If the branch stores games differently (`user_version` in `server/src/store.ts`), the existing database won't open: ask the operator, then use a separate new file beside it, such as `game-v9.sqlite`. Never delete or reset the existing one as part of a handoff.
+Record the PID and checkout revision privately. Check that this process owns the listener, then run `curl --cacert "$PRIVATE/ca.pem" -sS -o /dev/null -w '%{http_code}\n' https://127.0.0.1:18443/v1/me/game`; an unauthenticated request should get **401**. Use the branch’s [contract and service notes](online-game-service.md) for compatibility. If the branch stores games differently ([Stored data](../server/README.md#stored-data)), the existing database won't open: ask the operator, then use a separate new file beside it, named `game-v<version>.sqlite`. Never delete or reset the existing one as part of a handoff.
 
 On first use, the operator adds their Google account and installs the public CA certificate from Downloads as described in the [Android online checkpoint](android-online-checkpoint.md). Renew an expired leaf with the same CA if it is still valid, and put it in the same folder. Use normal TLS verification throughout. The HTTP check confirms the service listener, not live Google sign-in or matchmaking.
 
