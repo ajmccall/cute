@@ -124,7 +124,7 @@ final class OnlineStatusUITests: XCTestCase {
         answered["revision"] = 13
         try board.launchOnline(automaticDecision(yourAnswer: nil), action: answered)
         board.app.buttons["Continue"].tap()
-        let waiting = "Your choice is private. Waiting for Black. You chose Continue. "
+        let waiting = "Waiting for Black. You chose Continue. "
             + "If only one of you continues, they win 1 point."
         board.expectStatus(waiting)
         board.expectAnnouncedOnce(waiting)
@@ -143,7 +143,7 @@ final class OnlineStatusUITests: XCTestCase {
                                          "currentStake": 1, "proposedStake": 2,
                                          "choices": ["white": "continue", "black": "continue"], "outcome": "bothContinued"]
         try board.launchOnline(automaticDecision(yourAnswer: "continue"), poll: continued)
-        board.expectStatus("Your choice is private. Waiting for Black. You chose Continue. "
+        board.expectStatus("Waiting for Black. You chose Continue. "
                            + "If only one of you continues, they win 1 point.")
         board.expectStatus("Black to move. Both continued.")
         board.expectAnnouncedOnce("Black to move. Both continued.")
