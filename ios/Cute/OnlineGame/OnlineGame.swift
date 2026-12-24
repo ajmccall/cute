@@ -186,7 +186,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     func answerAutomatic(_ answer: OnlineAutomaticAnswer) async {
         guard canAnswerAutomatic, let game = reply?.game, let decision = pendingAutomatic else { return }
         let action = OnlineAction(actionId: UUID().uuidString, gameId: game.id, expectedRevision: game.revision,
-                                  kind: "answerAutomatic", from: nil, to: nil, promotion: nil,
+                                  kind: OnlineAction.Kind.answerAutomatic, from: nil, to: nil, promotion: nil,
                                   decisionId: decision.decisionId, answer: answer.rawValue)
         await waitForRefresh()
         guard canAnswerAutomatic, pendingAutomatic?.decisionId == decision.decisionId else { return }
@@ -195,13 +195,13 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     func answerDouble(take: Bool) async {
         guard canAnswerDouble, let game = reply?.game else { return }
-        await submitDisplayedAction(take ? "take" : "decline", game: game)
+        await submitDisplayedAction(take ? OnlineAction.Kind.take : OnlineAction.Kind.decline, game: game)
     }
 
     /// A resignation belongs to the game it was confirmed for: the opponent's move, draw offer or answer meanwhile
     /// doesn't stop it, but a double, an automatic double or the end of the game does (online-game#C46).
     func resign(_ displayedGame: OnlineSnapshot) async {
-        await submit("resign", for: displayedGame, while: { canResign })
+        await submit(OnlineAction.Kind.resign, for: displayedGame, while: { canResign })
     }
 
     func offerDouble() async {
@@ -209,25 +209,25 @@ enum OnlineAutomaticAnswer: String, Sendable {
         waitingDouble = true
         await waitForRefresh()
         waitingDouble = false
-        await submitDisplayedAction("offerDouble", game: game)
+        await submitDisplayedAction(OnlineAction.Kind.offerDouble, game: game)
     }
 
     func offerDraw() async {
         guard canOfferDraw, let game = reply?.game else { return }
-        await submitDisplayedAction("offerDraw", game: game)
+        await submitDisplayedAction(OnlineAction.Kind.offerDraw, game: game)
     }
 
     /// The answer is to its offer, so the offerer moving meanwhile doesn't invalidate it (online-game#C57).
     func answerDraw(accept: Bool) async {
         guard canAnswerDraw, let game = reply?.game, let offer = pendingDraw else { return }
-        var action = makeAction(accept ? "acceptDraw" : "declineDraw", game: game)
+        var action = makeAction(accept ? OnlineAction.Kind.acceptDraw : OnlineAction.Kind.declineDraw, game: game)
         action.offerId = offer.offerId
         await submitAction(action, ifStill: { pendingDraw?.offerId == offer.offerId })
     }
 
     func startNextGame() async {
         guard canStartNextGame, let game = reply?.game else { return }
-        let action = makeAction("nextGame", game: game)
+        let action = makeAction(OnlineAction.Kind.nextGame, game: game)
         await waitForRefresh()
         // The other Player becoming ready does not invalidate this Player's choice for this finished game.
         guard canStartNextGame else { return }
@@ -235,7 +235,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     }
 
     func leaveMatch(_ displayedGame: OnlineSnapshot) async {
-        await submit("leaveMatch", for: displayedGame, while: { canLeaveMatch })
+        await submit(OnlineAction.Kind.leaveMatch, for: displayedGame, while: { canLeaveMatch })
     }
 
     /// Sends an action confirmed for a game rather than for the board it was confirmed over: a poll may have advanced
@@ -467,7 +467,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
         guard let move = waitingMove, let game = reply?.game else { return }
         waitingMove = nil
         await submitAction(OnlineAction(actionId: UUID().uuidString, gameId: game.id, expectedRevision: game.revision,
-                                        kind: "move", from: move.from.coordinate, to: move.to.coordinate,
+                                        kind: OnlineAction.Kind.move, from: move.from.coordinate, to: move.to.coordinate,
                                         promotion: move.promotion?.rawValue))
     }
 
@@ -478,7 +478,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// The move an action makes; nil for any other action.
     private static func move(of action: OnlineAction) -> Move? {
-        guard action.kind == "move", let from = action.from.flatMap({ Square($0) }), let to = action.to.flatMap({ Square($0) })
+        guard action.kind == OnlineAction.Kind.move, let from = action.from.flatMap({ Square($0) }), let to = action.to.flatMap({ Square($0) })
         else { return nil }
         return Move(from: from, to: to, promotion: action.promotion.flatMap(PieceKind.init(rawValue:)))
     }
@@ -627,7 +627,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// promotion piece, or for an answer to a double or an automatic double (online-game#C82). They use the moves
     /// already on this phone, so they work offline too.
     private var canStep: Bool {
-        promotionChoices.isEmpty && unconfirmedMove == nil && !waitingDouble && unresolvedAction?.kind != "offerDouble"
+        promotionChoices.isEmpty && unconfirmedMove == nil && !waitingDouble && unresolvedAction?.kind != OnlineAction.Kind.offerDouble
             && reply?.game.state != .awaitingDouble && reply?.game.state != .awaitingAutomatic
     }
 

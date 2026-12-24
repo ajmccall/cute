@@ -1,9 +1,18 @@
 import Foundation
 
 struct OnlineAction: Codable, Equatable {
+    /// What an action asks for, as the service names it.
+    enum Kind {
+        static let move = "move"
+        static let offerDouble = "offerDouble", take = "take", decline = "decline", answerAutomatic = "answerAutomatic"
+        static let offerDraw = "offerDraw", acceptDraw = "acceptDraw", declineDraw = "declineDraw"
+        static let resign = "resign", nextGame = "nextGame", leaveMatch = "leaveMatch"
+    }
+
     let actionId: String
     let gameId: String
     let expectedRevision: Int
+    /// One of `Kind`.
     let kind: String
     let from: String?
     let to: String?
