@@ -268,6 +268,7 @@ final class OnlineMoveHistoryServiceUITests: XCTestCase {
             expectLastMove(match.board, "Black pawn, e7 to e5", "the loss as \(own)")
             match.board.expectNoGameActions()
             match.phone.capture("online-game-C81-real-loss-on-time-as-\(own)", to: self)
+            try match.board.auditAccessibility()
             if own == "White" { try await match.nextGame() }
         }
     }
