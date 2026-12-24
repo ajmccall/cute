@@ -85,9 +85,10 @@ final class TapSafeguard {
         }
     }
 
-    /// Does this unless the tap was a long press, a drag or a scroll. A screen reader's or a keyboard's always counts.
+    /// Does this for a quick tap on the screen itself: not a long press, a drag or a scroll, nor the second tap of a
+    /// double-tap whose first went to a control that has since gone.
     func ifQuick(_ action: () -> Void) {
-        if watcher.lifting()?.isQuickTap != false { action() }
+        if watcher.lifting()?.isQuickTap != false { tap(on: nil, action) }
     }
 
     /// A tap on a control that stays on the screen, such as a square: it acts unless it is the second tap of a
