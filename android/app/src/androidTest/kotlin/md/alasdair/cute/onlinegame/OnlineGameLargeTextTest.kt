@@ -91,6 +91,20 @@ class OnlineGameLargeTextTest {
         assertWhollyShown("Offer draw", "Resign", "More")
     }
 
+    /** They grow by one from 16, not as text of that size does (design: Largest text sizes). */
+    @Test
+    fun c36_theArrowsTrianglesAre17Wide() {
+        launch(yourMove())
+
+        for (arrow in listOf("Previous move", "Next move")) {
+            val triangle = bounds(
+                rule.onNodeWithContentDescription(arrow, useUnmergedTree = true)
+            )
+            assertEquals(arrow, px(17f), triangle.width, 1f)
+            assertEquals(arrow, px(17f), triangle.height, 1f)
+        }
+    }
+
     @Test
     fun c35_onAShortPhone_aDoubleArrivesBelowTheFirstScreen_andNothingMovesOrScrolls() {
         launch(theirMove(), SHORT_PHONE)
