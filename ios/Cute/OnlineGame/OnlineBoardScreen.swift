@@ -145,8 +145,14 @@ struct OnlineBoardScreen: View {
                 answerRow
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // While looking back, a quick tap on anything but a button goes to the latest position and does nothing
+            // else (online-game#C80). An open confirmation pauses it with everything else under it.
+            .contentShape(Rectangle())
+            .gesture(TapGesture().onEnded { safeguard.ifQuick(game.returnToLatest) },
+                     isEnabled: game.isLookingBack && !confirming)
             .background(ClockCountdown(clocks: game.clocks, onBoard: true))
             .announcing(game.lowTimeAnnouncement?.text, once: game.lowTimeAnnouncement?.gameID)
+            .announcing(game.stepAnnouncement, once: game.stepsTaken)
             .announcingBand(game.bandAbove.spoken, prompt: { game.prompt }, withoutFocus: {
                 let stillOffline = announcedOffline && game.connection == .disconnected
                 announcedOffline = game.connection == .disconnected
@@ -223,12 +229,15 @@ struct OnlineBoardScreen: View {
                 Task.immediate { await game.choosePromotion(kind) }
             })
         }
+        let goToLatest: (() -> Void)? = game.isLookingBack ? { game.returnToLatest() } : nil
         return GameBoard(
             position: shown.position, sideAtBottom: seat, selection: game.selection,
             destinations: promotion == nil ? game.destinations : [],
             checked: shown.checkedKing, notConfirmed: shown.notConfirmed,
+            lastMove: shown.lastMove.map { [$0.from, $0.to] } ?? [], slide: game.slide,
+            goToLatest: goToLatest,
             // Dimmed behind the promotion choice too (design 2.6, 3.15).
-            locked: game.isBoardLocked || promotion != nil || confirming,
+            locked: game.isBoardLocked || game.isLookingBack || promotion != nil || confirming,
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
             promotion: promotion, interactive: !confirming,
@@ -266,14 +275,24 @@ struct OnlineBoardScreen: View {
         .padding(.top, Theme.space2)
     }
 
-    /// Offer draw, Resign and More, side by side, or stacked below the board at the largest text sizes, full width
-    /// one under the other (local-game#C35).
+    /// Offer draw, Resign, More and the move arrows, side by side, or stacked below the board at the largest text
+    /// sizes, full width one under the other after the arrows (local-game#C35). After a game only the arrows are left.
     /// Offer draw and Resign are each a new control whenever it goes live or pauses, so a finger already on it then
     /// doesn't act when it lifts (local-game#C32); More stays live and stays the same control.
     private var actionsRow: some View {
         let offerDrawLive = game.actions.offerDraw && !confirming
         let resignLive = game.actions.resign && !confirming
-        return BandButtons {
+        return SafeguardedControls(safeguard) { guarded in
+            OnlineActionsRow(showsActions: !game.isOver, arrows: MoveArrows(
+                previousLive: game.canStepBack && !confirming, nextLive: game.canStepForward && !confirming,
+                lookingBack: game.isLookingBack, previous: guarded(game.stepBack), next: guarded(game.stepForward))) {
+                gameActions(offerDrawLive: offerDrawLive, resignLive: resignLive)
+            }
+        }
+    }
+
+    @ViewBuilder private func gameActions(offerDrawLive: Bool, resignLive: Bool) -> some View {
+        Group {
             SafeguardedControls(safeguard, key: offerDrawLive) { guarded in
                 Button(action: guarded { Task { await game.offerDraw() } }) {
                     // As tall as its longer label needs, so the board above never moves (local-game#C30).
@@ -294,6 +313,7 @@ struct OnlineBoardScreen: View {
             }
         }
         .buttonStyle(.gameAction)
+        .keepsItsTaps()
     }
 
     /// The answer row, at the bottom of space kept for the tallest answers it holds, laid out but never shown.
@@ -317,35 +337,32 @@ struct OnlineBoardScreen: View {
         case .none:
             EmptyView()
         case let .doubleAnswers(take, decline):
-            BandButtons {
+            answerButtons(paused: !game.canAnswerDouble || confirming) {
                 AnswerButton(answer: take, action: guarded { Task { await game.answerDouble(take: true) } })
                 AnswerButton(answer: decline, action: guarded { Task { await game.answerDouble(take: false) } })
             }
-            .disabled(!game.canAnswerDouble || confirming)
         case let .automaticAnswers(continuing, stop):
-            BandButtons {
+            answerButtons(paused: !game.canAnswerAutomatic) {
                 AnswerButton(answer: continuing, action: guarded { Task { await game.answerAutomatic(.continuePlay) } })
                 AnswerButton(answer: stop, action: guarded { Task { await game.answerAutomatic(.stop) } })
             }
-            .disabled(!game.canAnswerAutomatic)
         case let .drawAnswers(accept, decline):
-            BandButtons {
+            answerButtons(paused: !game.canAnswerDraw || confirming) {
                 AnswerButton(answer: accept, action: guarded { Task { await game.answerDraw(accept: true) } })
                 AnswerButton(answer: decline, action: guarded { Task { await game.answerDraw(accept: false) } })
             }
-            .disabled(!game.canAnswerDraw || confirming)
         case let .cancelPromotion(square):
-            BandButtons {
+            answerButtons {
                 Button(BoardText.promotionCancel(keeping: square), action: guarded(game.cancelPromotion))
                     .buttonStyle(.gameAction)
             }
         case .retry:
-            BandButtons {
+            answerButtons {
                 Button(BoardText.retry, action: guarded { Task { await game.refresh() } })
                     .buttonStyle(.primaryAction)
             }
         case let .betweenGames(nextGame):
-            BandButtons {
+            answerButtons {
                 if nextGame {
                     Button(OnlineBoardText.nextGame, action: guarded { Task { await game.startNextGame() } })
                         .buttonStyle(.primaryAction)
@@ -356,7 +373,7 @@ struct OnlineBoardScreen: View {
                     .disabled(!game.canLeaveMatch || confirming)
             }
         case .nextSteps:
-            BandButtons {
+            answerButtons {
                 Button(OnlineBoardText.playAgain, action: guarded(playAgain))
                     .buttonStyle(.primaryAction)
                     .disabled(!game.canPlayAgain)
@@ -364,6 +381,12 @@ struct OnlineBoardScreen: View {
                     .buttonStyle(.secondaryAction)
             }
         }
+    }
+
+    /// One row of answers. A tap on a paused one does nothing, also while looking back.
+    private func answerButtons(paused: Bool = false, @ViewBuilder _ buttons: () -> some View) -> some View {
+        let buttons = buttons()
+        return BandButtons { buttons.disabled(paused).keepsItsTaps() }
     }
 }
 

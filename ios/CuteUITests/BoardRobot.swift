@@ -205,8 +205,9 @@ struct BoardRobot {
     }
 
     /// The colour drawn at a point of an element, such as "#F1EEE6", in sRGB.
+    /// `rounding` is how far each channel may be from the design's value, where the phone blends a wash itself.
     func expectColour(of element: XCUIElement, at point: CGVector = CGVector(dx: 0.5, dy: 0.5), _ expected: String, _ name: String,
-                      file: StaticString = #filePath, line: UInt = #line) {
+                      rounding: Int = 0, file: StaticString = #filePath, line: UInt = #line) {
         expectEventually(expected, name, file: file, line: line) {
             guard element.exists, let image = element.screenshot().image.cgImage else { return Self.missing }
             var pixel = [UInt8](repeating: 0, count: 4)
@@ -217,7 +218,11 @@ struct BoardRobot {
             let size = CGSize(width: image.width, height: image.height)
             context.draw(image, in: CGRect(origin: CGPoint(x: -(size.width * point.dx).rounded(.down),
                                                            y: -(size.height * (1 - point.dy)).rounded(.down)), size: size))
-            return String(format: "#%02X%02X%02X", pixel[0], pixel[1], pixel[2])
+            let isExpected = zip(pixel, stride(from: 1, to: 7, by: 2)).allSatisfy { channel, digit in
+                let wanted = Int(expected.dropFirst(digit).prefix(2), radix: 16) ?? 0
+                return abs(Int(channel) - wanted) <= rounding
+            }
+            return isExpected ? expected : String(format: "#%02X%02X%02X", pixel[0], pixel[1], pixel[2])
         }
     }
 

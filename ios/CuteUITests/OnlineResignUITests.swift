@@ -79,7 +79,7 @@ final class OnlineResignUITests: XCTestCase {
             askToResign(board)
             XCTAssertTrue(board.confirmation.waitForNonExistence(timeout: 30), name)
             board.expectStatus(status)
-            XCTAssertFalse(board.resign.isEnabled, name)
+            if name == "the opponent resigning" { board.expectNoGameActions(name) } else { XCTAssertFalse(board.resign.isEnabled, name) }
         }
     }
 
