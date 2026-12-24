@@ -61,8 +61,8 @@ import org.junit.rules.RuleChain
  * The online game screen at Android's largest font scale, 200%, set on the device so the
  * platform's own nonlinear sizes apply (local-game#C35 through online-game#C40): the bands
  * stack below the full-width board with the move arrows and then Offer draw, Resign and More as
- * full-width buttons, the strips keep two lines, a prompt that arrives below the first screen moves nothing, and every text is
- * wholly shown.
+ * full-width buttons, the strips keep two lines, a prompt that arrives below the first screen
+ * moves nothing, and every text is wholly shown.
  */
 class OnlineGameLargeTextTest {
     private val rule = createAndroidComposeRule<ComponentActivity>()

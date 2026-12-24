@@ -62,10 +62,11 @@ import md.alasdair.cute.ui.theme.IbmPlexMono
  * The 64 squares inside a `rule-strong` ink rule (design: Board), drawn with [bottomSide]'s
  * pieces nearest the player. Each square is one accessible button named by its coordinate and
  * occupant; selection, legal destinations and the king in [check] are marked by shape in ink,
- * never by colour alone. The two squares of the [lastMove], given online only, are shaded. [summary], when given, is the board's one description of the position
- * for screen readers, read before the squares. A [locked] board takes the `board-dim` wash.
- * When [enabled] is false the board can't be played. The squares of a move sent but not yet
- * confirmed, [unconfirmed], are marked as not confirmed.
+ * never by colour alone. The two squares of the [lastMove], given online only, are shaded.
+ * [summary], when given, is the board's one description of the position for screen readers, read
+ * before the squares. A [locked] board takes the `board-dim` wash. When [enabled] is false the
+ * board can't be played. The squares of a move sent but not yet confirmed, [unconfirmed], are
+ * marked as not confirmed.
  *
  * A piece with legal moves, [movesFrom] its square, can also be dragged to make one, through the
  * same [onSquareTapped] and [onSelectionCleared] ([dragsPieces]). While it is dragged its square
