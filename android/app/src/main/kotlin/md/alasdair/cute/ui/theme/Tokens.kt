@@ -107,6 +107,8 @@ data class CuteSizes(
     val navBar: Dp = 56.dp,
     val buttonH: Dp = 52.dp,
     val answerH: Dp = 64.dp,
+    /** More in the online actions row, beside the move arrows. */
+    val moreWidth: Dp = 52.dp,
     val frameEdge: Dp = 6.dp,
     /** The board on the 390-wide reference phone; elsewhere the screen width less the frame. */
     val board: Dp = 378.dp,

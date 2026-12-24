@@ -208,8 +208,7 @@ internal fun DraggedPiece(drag: PieceDrag, piece: Piece, bottomSide: Side, squar
             .size(square * PIECE_SIZE * 2)
             .graphicsLayer {
                 val side = square.toPx()
-                val (column, row) = placeOf(home, bottomSide)
-                val rest = Offset((column + 0.5f) * side, (row + 0.5f) * side)
+                val rest = centreOf(home, bottomSide, side)
                 val centre = lerp(rest, drag.finger - Offset(0f, side), drag.held)
                 translationX = centre.x - size.width / 2
                 translationY = centre.y - size.height / 2
@@ -224,9 +223,12 @@ internal fun DraggedPiece(drag: PieceDrag, piece: Piece, bottomSide: Side, squar
 internal fun squareAt(column: Int, row: Int, bottom: Side): Square =
     if (bottom == Side.White) Square(column, 7 - row) else Square(7 - column, row)
 
-/** The column from the left and the row from the top of [square], with [bottom] at the bottom. */
-private fun placeOf(square: Square, bottom: Side): Pair<Int, Int> = if (bottom == Side.White) {
-    square.file to 7 - square.rank
-} else {
-    7 - square.file to square.rank
+/** The centre of [square] on a board with [bottom] at the bottom and squares [side] px wide. */
+internal fun centreOf(square: Square, bottom: Side, side: Float): Offset {
+    val (column, row) = if (bottom == Side.White) {
+        square.file to 7 - square.rank
+    } else {
+        7 - square.file to square.rank
+    }
+    return Offset((column + 0.5f) * side, (row + 0.5f) * side)
 }

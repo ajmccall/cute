@@ -293,7 +293,11 @@ class OnlineGameScreenTest {
 
             show(next)
             rule.onNodeWithTag("confirmation").assertDoesNotExist()
-            actionButton("Resign").assertIsNotEnabled()
+            if (next.game?.result != null) {
+                actionButton("Resign").assertDoesNotExist()
+            } else {
+                actionButton("Resign").assertIsNotEnabled()
+            }
             show(theirMove())
             rule.onNodeWithTag("confirmation").assertDoesNotExist()
         }
@@ -342,8 +346,8 @@ class OnlineGameScreenTest {
 
     /**
      * Leave match in More closes More and asks first over the board; Keep playing changes
-     * nothing. It pauses while disconnected, and once the match is over More has no This match
-     * (online-game#C37, C38, C47).
+     * nothing. It pauses while disconnected, and a More that is open as the match ends has no
+     * This match (online-game#C36, C37, C38, C47).
      */
     @Test
     fun c37_c47_leaveMatchInMoreAsksFirstOverTheBoard_andIsGoneAtMatchOver() {
@@ -368,10 +372,8 @@ class OnlineGameScreenTest {
         show(theirMove().copy(connection = Connection.Disconnected))
         rule.onNodeWithText("More").performClick()
         inSheet("Leave match").assertIsNotEnabled()
-        rule.onNodeWithText("Done").performClick()
 
         show(matchWon())
-        rule.onNodeWithText("More").performClick()
         rule.onAllNodes(hasText("THIS MATCH")).assertCountEquals(0)
         rule.onAllNodes(hasText("Leave match") and hasAnyAncestor(hasTestTag("more")))
             .assertCountEquals(0)

@@ -66,6 +66,7 @@ import md.alasdair.cute.game.MoreButton
 import md.alasdair.cute.game.MoreState
 import md.alasdair.cute.game.NextStepButton
 import md.alasdair.cute.game.PromotionChoice
+import md.alasdair.cute.game.actionsNeedColumn
 import md.alasdair.cute.game.answerButtons
 import md.alasdair.cute.game.automaticAnswers
 import md.alasdair.cute.game.bareTotal
@@ -210,10 +211,11 @@ private fun PassAndPlayGame(
         )
     }
     val ledger = ledgerText(game.matchScore)
+    val actionLabels = listOf(R.string.agree_draw, R.string.resign, R.string.more)
+        .map { stringResource(it) }
     GameScreenLayout(
         bottom = bottom,
-        actionLabels = listOf(R.string.agree_draw, R.string.resign, R.string.more)
-            .map { stringResource(it) },
+        needColumns = { width -> actionsNeedColumn(actionLabels, width) },
         cube = GameCube(
             cube,
             label = cube?.let { cubeLabel(it) }.orEmpty(),

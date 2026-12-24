@@ -8,9 +8,11 @@ import kotlin.time.TestTimeSource
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.play
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
 import org.json.JSONObject
@@ -96,6 +98,30 @@ class OnlineServiceClientTest {
         assertEquals("GET", transport.method)
         assertEquals("https://example.test/v1/me/game", transport.url)
         assertEquals("player-token", transport.credential)
+    }
+
+    /** The contract's game: castling, en passant and a promotion with capture among its moves. */
+    @Test
+    fun everyReplyGivesTheMoveHistory_whichPlaysToItsPosition() {
+        for ((name, count) in listOf(
+            "lookup-playing" to 0,
+            "move-history-middle" to 8,
+            "move-history-castling" to 9,
+            "move-history-en-passant" to 11,
+            "move-history-promotion" to 15
+        )) {
+            val game = read(name).game
+            assertEquals(name, count, game.moveHistory.size)
+            assertEquals(
+                name,
+                game.position?.board,
+                game.moveHistory.fold(Position.Opening, Position::play).board
+            )
+        }
+        val moves = read("move-history-promotion").game.moveHistory
+        assertEquals(Move(Square.of("e2"), Square.of("e4")), moves.first())
+        assertEquals(Move(Square.of("b7"), Square.of("a8"), PieceType.Knight), moves.last())
+        assertEquals(0, read("next-game-started").game.moveHistory.size)
     }
 
     @Test

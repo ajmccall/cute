@@ -82,13 +82,13 @@ internal class GameBandBelow(
  * bottom; [strip] draws each, with the cube when it is there. The cube travels between the
  * strips and the centre, and is drawn over the rest while it is dragged, as a piece dragged on
  * the board is. The [board] goes in the frame with the cube in the centre and the [promotion]
- * choice over it; a [confirmation] opens over the board. The game actions, [actionLabels], go
- * full width, one under another, once they no longer fit one row.
+ * choice over it; a [confirmation] opens over the board. The game actions go full width, one
+ * under another, once they [needColumns]: once they no longer fit one row of the screen's width.
  */
 @Composable
 internal fun GameScreenLayout(
     bottom: Side,
-    actionLabels: List<String>,
+    needColumns: @Composable (width: Dp) -> Boolean,
     cube: GameCube,
     above: GameBandAbove,
     below: GameBandBelow,
@@ -160,9 +160,9 @@ internal fun GameScreenLayout(
     val spacing = CuteTheme.spacing
     BoxWithConstraints(modifier.fillMaxSize()) {
         val viewport = maxHeight
-        // The largest-text layout (two-line strips, full-width actions) starts where the three
-        // game actions no longer fit one row.
-        val columns = actionsNeedColumn(actionLabels, maxWidth)
+        // The largest-text layout (two-line strips, full-width actions) starts where the game
+        // actions no longer fit one row.
+        val columns = needColumns(maxWidth)
         StackWhenTight(
             viewport,
             columns,
