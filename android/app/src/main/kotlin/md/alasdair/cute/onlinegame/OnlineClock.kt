@@ -27,18 +27,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -227,33 +221,8 @@ private fun clockLabel(seconds: Int, opponent: Side?): String {
     }
 }
 
-/**
- * Tells screen readers alone these [words] once, as they come. They then go, so that they are
- * never found beside a later time.
- */
-@Composable
-private fun Notice(words: String?) {
-    var saying by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(words) {
-        saying = words
-        delay(NOTICE)
-        saying = null
-    }
-    val said = saying
-    // Always here, as only a live region that was there before announces what it now says.
-    Box(
-        Modifier.size(1.dp).semantics {
-            liveRegion = LiveRegionMode.Polite
-            if (said != null) contentDescription = said else hideFromAccessibility()
-        }
-    )
-}
-
 /** 10:00, a Player's whole time in one game. */
 private const val MAX_SECONDS = 600
-
-/** How long the words of a notice stay for a screen reader to take. */
-private val NOTICE = 5.seconds
 
 @Preview
 @Composable
