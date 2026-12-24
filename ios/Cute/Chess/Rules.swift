@@ -81,9 +81,7 @@ nonisolated extension Position {
         guard let piece = self[move.from] else { return next }
         next[move.from] = nil
         next[move.to] = move.promotion.map { Piece(color: piece.color, kind: $0) } ?? piece
-        if piece.kind == .king, abs(move.to.file - move.from.file) == 2, let castling = Castling.all.first(where: {
-            $0.kingFrom == move.from && $0.kingTo == move.to
-        }) {
+        if let castling = castling(by: move) {
             next[castling.rookTo] = next[castling.rookFrom]
             next[castling.rookFrom] = nil
         }
@@ -103,6 +101,17 @@ nonisolated extension Position {
         }
         next.sideToMove = sideToMove.opponent
         return next
+    }
+
+    /// The castling a move makes, if it is one.
+    private func castling(by move: Move) -> Castling? {
+        guard self[move.from]?.kind == .king else { return nil }
+        return Castling.all.first { $0.kingFrom == move.from && $0.kingTo == move.to }
+    }
+
+    /// Where a move takes each piece it moves: its own, and for castling the rook too.
+    func piecesMoved(by move: Move) -> [Move] {
+        [Move(from: move.from, to: move.to)] + (castling(by: move).map { [Move(from: $0.rookFrom, to: $0.rookTo)] } ?? [])
     }
 
     func isAttacked(_ square: Square, by attacker: PieceColor) -> Bool {

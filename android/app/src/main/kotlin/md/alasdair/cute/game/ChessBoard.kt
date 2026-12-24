@@ -33,9 +33,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -60,14 +62,18 @@ import md.alasdair.cute.ui.theme.IbmPlexMono
  * The 64 squares inside a `rule-strong` ink rule (design: Board), drawn with [bottomSide]'s
  * pieces nearest the player. Each square is one accessible button named by its coordinate and
  * occupant; selection, legal destinations and the king in [check] are marked by shape in ink,
- * never by colour alone. [summary], when given, is the board's one description of the position
- * for screen readers, read before the squares. A [locked] board takes the `board-dim` wash.
- * When [enabled] is false the board can't be played. The squares of a move sent but not yet
- * confirmed, [unconfirmed], are marked as not confirmed.
+ * never by colour alone. The two squares of the [lastMove], given online only, are shaded.
+ * [summary], when given, is the board's one description of the position for screen readers, read
+ * before the squares. A [locked] board takes the `board-dim` wash. When [enabled] is false the
+ * board can't be played. The squares of a move sent but not yet confirmed, [unconfirmed], are
+ * marked as not confirmed.
  *
  * A piece with legal moves, [movesFrom] its square, can also be dragged to make one, through the
  * same [onSquareTapped] and [onSelectionCleared] ([dragsPieces]). While it is dragged its square
  * is empty, and the square under the finger is ringed when letting go there would make a move.
+ *
+ * Online, a board can also step through the game's moves: the pieces slide over the last [step]
+ * that brought it to [position]. [actions] are the board's own for screen readers.
  */
 @Composable
 fun ChessBoard(
@@ -78,17 +84,27 @@ fun ChessBoard(
     enabled: Boolean,
     onSquareTapped: (Square) -> Unit,
     modifier: Modifier = Modifier,
+    lastMove: Move? = null,
     check: Square? = null,
     locked: Boolean = false,
     summary: String? = null,
     unconfirmed: Set<Square> = emptySet(),
     movesFrom: (Square) -> List<Move> = { emptyList() },
-    onSelectionCleared: () -> Unit = {}
+    onSelectionCleared: () -> Unit = {},
+    step: BoardStep? = null,
+    actions: List<CustomAccessibilityAction> = emptyList()
 ) {
     val colors = CuteTheme.colors
     val drag = rememberPieceDrag(selection)
+    val slide = rememberPieceSlide(step, position)
+    val sliding = slide?.piecesOn(position).orEmpty()
     val described = if (summary != null) {
-        Modifier.semantics { contentDescription = summary }
+        // A screen reader offers actions only on what it stops at, and it stops at a node that
+        // holds others only if that node merges them. The squares stay items of their own.
+        Modifier.semantics(mergeDescendants = actions.isNotEmpty()) {
+            contentDescription = summary
+            if (actions.isNotEmpty()) customActions = actions
+        }
     } else {
         Modifier
     }
@@ -118,11 +134,13 @@ fun ChessBoard(
                         BoardSquare(
                             square = square,
                             piece = position[square],
-                            lifted = drag.empties(square, selection),
+                            lifted = drag.empties(square, selection) ||
+                                sliding.any { it.to == square },
                             marks = SquareMarks(
                                 selected = square == selection,
                                 underFinger = square == drag.over,
                                 destination = square in destinations,
+                                lastMove = square == lastMove?.from || square == lastMove?.to,
                                 check = square == check,
                                 unconfirmed = square in unconfirmed,
                                 rank = column == 0,
@@ -136,6 +154,9 @@ fun ChessBoard(
                     }
                 }
             }
+        }
+        if (slide != null) {
+            sliding.forEach { SlidingPieceImage(it, slide::way, bottomSide, squareSize) }
         }
         // A prompt's wash fades in over 150 ms (design: Motion); the board itself never moves.
         val wash by animateFloatAsState(if (locked) 1f else 0f, tween(150), label = "wash")
@@ -156,6 +177,7 @@ private data class SquareMarks(
     val selected: Boolean,
     val underFinger: Boolean,
     val destination: Boolean,
+    val lastMove: Boolean,
     val check: Boolean,
     val unconfirmed: Boolean,
     val rank: Boolean,
@@ -184,9 +206,11 @@ private fun BoardSquare(
         stringResource(R.string.online_not_confirmed).takeIf { marks.unconfirmed }
     )
     val markColor = colors.ink.copy(alpha = 0.55f)
+    val lastMoveWash = colors.ink.copy(alpha = 0.1f)
     Box(
         modifier
             .background(if (square.isLight) colors.boardLight else colors.boardDark)
+            .then(if (marks.lastMove) Modifier.background(lastMoveWash) else Modifier)
             .then(if (marks.check) Modifier.checkHatch() else Modifier)
             .testTag("square-${square.name}")
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)

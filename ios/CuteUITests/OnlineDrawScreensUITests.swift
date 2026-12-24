@@ -48,7 +48,7 @@ final class OnlineDrawScreensUITests: XCTestCase {
                 "result": ["winner": NSNull(), "reason": "agreedDraw", "awardHalfPoints": ["white": 4, "black": 4]],
             ]), award: ["white": 4, "black": 4]),
                    status: "Game over. Draw: 2 points each. Draw agreed.",
-                   resignLive: false, answers: ["Next game", "Leave match"]),
+                   answers: ["Next game", "Leave match"]),
             Screen(name: "3.11-declined-before-you-moved", game: try Self.game(Self.afterE4, ["drawDeclined": true]),
                    status: "Your move. Draw declined. You can offer again on your next turn.",
                    cubeLive: true),
@@ -145,12 +145,14 @@ final class OnlineDrawScreensUITests: XCTestCase {
         let frame = board.boardFrame
         XCTAssertEqual(frame, place ?? frame, "\(screen.name): the board moved", file: file, line: line)
         place = frame
-        if screen.answers.first != "Next game" {
+        if screen.answers.first == "Next game" {
+            board.expectNoGameActions(screen.name, file: file, line: line)
+        } else {
             XCTAssertEqual(board.app.buttons[screen.offer].isEnabled, screen.offerLive, "\(screen.name): \(screen.offer)",
                            file: file, line: line)
+            XCTAssertEqual(board.resign.isEnabled, screen.resignLive, "\(screen.name): Resign", file: file, line: line)
+            XCTAssertTrue(board.moreButton.isEnabled, "\(screen.name): More", file: file, line: line)
         }
-        XCTAssertEqual(board.resign.isEnabled, screen.resignLive, "\(screen.name): Resign", file: file, line: line)
-        XCTAssertTrue(board.moreButton.isEnabled, "\(screen.name): More", file: file, line: line)
         XCTAssertEqual(board.cube.isEnabled, screen.cubeLive, "\(screen.name): the cube", file: file, line: line)
         board.expectClocksAndNoTag(file: file, line: line)
         for answer in ["Accept draw", "Decline draw"] where !screen.answers.contains(answer) {

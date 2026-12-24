@@ -152,7 +152,7 @@ final class OnlineGameScreenUITests: XCTestCase {
         }
         let order = names(try board.app.snapshot())
         let expected = ["status", "strip-white", "boardSummary", "square-a1", "strip-black", "Offer draw", "Resign",
-                        "More", "Take", "Decline"]
+                        "More", "Previous move", "Next move", "Take", "Decline"]
         let positions = expected.map { order.firstIndex(of: $0) }
         for (name, position) in zip(expected, positions) {
             XCTAssertNotNil(position, name)
@@ -188,8 +188,8 @@ final class OnlineGameScreenUITests: XCTestCase {
         board.expectStatus("Game over. You won the match. White resigned.")
         let join = board.app.buttons["Play again"], home = board.app.buttons["Home"]
         board.reveal([join, home])
-        XCTAssertGreaterThan(join.frame.minY, board.resign.frame.maxY, "in the answer row, under the actions")
-        XCTAssertFalse(board.resign.isEnabled)
+        XCTAssertGreaterThan(join.frame.minY, board.nextMove.frame.maxY, "in the answer row, under the arrows")
+        board.expectNoGameActions()
         board.attachScreenshot(named: "11.10-result-they-resigned", to: self)
         try board.auditAccessibility()
         home.tap()
@@ -206,8 +206,8 @@ final class OnlineGameScreenUITests: XCTestCase {
         board.expectStatus("Game over. You win 1 point. Black resigned.")
         let next = board.app.buttons["Next game"], leave = board.app.buttons["Leave match"]
         board.reveal([next, leave])
-        XCTAssertGreaterThan(next.frame.minY, board.resign.frame.maxY, "in the answer row, under the actions")
-        XCTAssertFalse(board.resign.isEnabled)
+        XCTAssertGreaterThan(next.frame.minY, board.nextMove.frame.maxY, "in the answer row, under the arrows")
+        board.expectNoGameActions()
         let leaveFrame = leave.frame
         leave.tap()
         XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))

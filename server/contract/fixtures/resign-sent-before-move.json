@@ -26,6 +26,12 @@
         "white": [],
         "black": []
       },
+      "moveHistory": [
+        {
+          "from": "e2",
+          "to": "e4"
+        }
+      ],
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,

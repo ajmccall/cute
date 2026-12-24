@@ -71,7 +71,7 @@ final class OnlineAutomaticUITests: XCTestCase {
             board.app.buttons[ownChoice].tap()
             board.expectStatus(expected)
             board.expectCube(seat == "black" ? "Final stake 1, to you." : "Final stake 1, to Black.")
-            XCTAssertFalse(board.resign.isEnabled)
+            board.expectNoGameActions()
             XCTAssertTrue(board.app.buttons["Next game"].exists)
             try board.auditAccessibility()
             capture("4.4-one-stopped-\(seat)")

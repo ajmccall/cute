@@ -52,6 +52,21 @@ enum Fingers {
         }))
     }
 
+    /// Drags one finger to a point and holds it there while another, down from the start, lifts as a tap does, then
+    /// lets go.
+    static func dragHolding(from start: CGPoint, to end: CGPoint, whileTapping point: CGPoint) throws {
+        let dragging = try path(from: start) { path in
+            for step in 1...10 {
+                let part = CGFloat(step) / 10
+                try move(path, to: CGPoint(x: start.x + (end.x - start.x) * part, y: start.y + (end.y - start.y) * part),
+                         at: 0.1 + 0.025 * Double(step))
+            }
+            try send(path, "liftUpAtOffset:", 1.2)
+        }
+        let tapping = try path(from: point) { try send($0, "liftUpAtOffset:", 0.6) }
+        try synthesize(try record([dragging, tapping]))
+    }
+
     private static func record(_ paths: [NSObject]) throws -> NSObject {
         let record = try make("XCSynthesizedEventRecord", "initWithName:interfaceOrientation:") {
             (receiver, selector, imp) in

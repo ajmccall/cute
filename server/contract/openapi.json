@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Cute online game API",
-    "version": "7.0.0",
-    "description": "HTTPS only. All responses are no-store. Online play pairs Players at their chosen target: 15, 7, 3 or 1 points. /v1 preserves the existing routes; wire contract version 7 gives each Seat a 10-minute Clock in every game: every snapshot carries clocks, and outOfTime is a new game result reason. A draw offer leaves the game in play and doesn’t stop the Clocks. Authenticate with the Player bearer token from POST /v1/sessions."
+    "version": "8.0.0",
+    "description": "HTTPS only. All responses are no-store. Online play pairs Players at their chosen target: 15, 7, 3 or 1 points. /v1 preserves the existing routes; wire contract version 8 adds moveHistory, the current game’s confirmed moves, to every snapshot. Each Seat has a 10-minute Clock in every game. A draw offer leaves the game in play and doesn’t stop the Clocks. Authenticate with the Player bearer token from POST /v1/sessions."
   },
   "servers": [
     {
@@ -826,6 +826,13 @@
               "black"
             ]
           },
+          "moveHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Move"
+            },
+            "description": "The current game’s confirmed moves, oldest first, in every snapshot and the same for both Players. Each has the form of a legal move; castling is the king’s move. Empty while waiting and at the opening position. A finished game keeps its moves, also at matchOver, until the next game starts with none. Played in order from the standard opening, they always lead to fen, which stays the only source for the latest position."
+          },
           "stake": {
             "type": "integer",
             "enum": [
@@ -1193,6 +1200,7 @@
           "fen",
           "inCheck",
           "captures",
+          "moveHistory",
           "stake",
           "nextDoubler",
           "pendingDouble",

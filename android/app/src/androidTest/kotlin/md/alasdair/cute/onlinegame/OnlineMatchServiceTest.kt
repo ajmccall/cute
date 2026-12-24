@@ -55,7 +55,9 @@ import md.alasdair.cute.onlinegame.data.SignedInGame
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -948,6 +950,227 @@ class OnlineMatchServiceTest {
             assertEquals(MatchScore(2, 0), lookup(client, black).game.match.score)
         }
     }
+
+    @Test
+    fun whitesPhoneStepsThroughEveryMove() = stepsThroughEveryMove(48, Side.White, "e1g1")
+
+    @Test
+    fun blacksPhoneStepsThroughEveryMove() = stepsThroughEveryMove(50, Side.Black, "e8g8")
+
+    /**
+     * [side]'s phone plays its side of the contract's game, where the reply to the [lost] move
+     * is lost and retried. It names each move as the last one, then steps back through them all
+     * and forward again, and the other phone the same, opened later. After the game the moves
+     * stay until the next one starts with none (online-game#C77, C78, C83, C84).
+     */
+    private fun stepsThroughEveryMove(pairAt: Int, side: Side, lost: String) {
+        val transport = DropAcceptedActionReply(HttpsServiceTransport())
+        drawMatch(pairAt, transport) {
+            val board = BoardHarness(rule)
+            val (you, opponent) = if (side == Side.White) white to black else black to white
+            on(you)
+            awaitStatus(if (side == Side.White) "Your move." else "White to move.")
+            assertFalse("Last move" in boardSummary())
+            assertArrows(previous = false, next = false)
+
+            for ((ply, played) in PLIES.withIndex().drop(1)) {
+                val (from, to) = played.move.chunked(2)
+                if ((ply % 2 == 1) == (side == Side.White)) {
+                    if (played.move == lost) transport.arm("move")
+                    tapSquare(from)
+                    tapSquare(to)
+                    if (played.move.length > 4) {
+                        rule.onNodeWithContentDescription("Knight").performClick()
+                    }
+                    if (played.move == lost) tapAnswer("Retry")
+                } else {
+                    val promotion = played.move.drop(4).ifEmpty { null }
+                    act(client, opponent, "move", from, to, promotion)
+                }
+                awaitLastMove(played.spoken)
+                assertEquals(played.placement, board.placement())
+                if (played.move == lost) transport.assertRetriedExactly()
+            }
+
+            board.assertStepsThroughEveryMove()
+            on(opponent)
+            awaitLastMove(PLIES.last().spoken)
+            board.assertStepsThroughEveryMove()
+
+            on(you)
+            awaitLastMove(PLIES.last().spoken)
+            step("Previous move")
+            act(client, opponent, "resign")
+            awaitStatus("Game over. You win 1 point.", substring = true)
+            for (label in listOf("Offer draw", "Resign", "More")) {
+                action(label).assertDoesNotExist()
+            }
+            board.assertStepsThroughEveryMove()
+
+            startNextGame(opponent)
+            val yours = lookup(client, you).seat == Side.White
+            awaitStatus(if (yours) "Your move." else "White to move.")
+            assertFalse("Last move" in boardSummary())
+            assertArrows(previous = false, next = false)
+        }
+    }
+
+    /** From the latest position back to the opening one, and forward again. */
+    private fun BoardHarness.assertStepsThroughEveryMove() {
+        assertArrows(previous = true, next = false)
+        for (ply in PLIES.indices.reversed().drop(1)) {
+            step("Previous move")
+            assertEquals(PLIES[ply].placement, placement())
+        }
+        assertArrows(previous = false, next = true)
+        for (ply in PLIES.indices.drop(1)) {
+            step("Next move")
+            assertEquals(PLIES[ply].placement, placement())
+        }
+        assertArrows(previous = true, next = false)
+    }
+
+    /**
+     * What the opponent does leaves the board where this phone's Player looks (C79), until a
+     * draw, a double, a resignation or the end of the match brings it back (C81).
+     */
+    @Test
+    fun theBoardStaysWhereThePlayerLooksUntilADoubleOrAnEnd() = drawMatch(52) {
+        playMoves("e2e4 e7e5 g1f3")
+        on(white)
+        awaitStatus("Black to move.")
+        lookBackTo("White pawn, e2 to e4.", steps = 2)
+        act(client, black, "offerDraw")
+        awaitStatus("Black offered a draw. Black to move.", substring = true)
+        assertLookingBackAt("White pawn, e2 to e4.")
+        play(client, black, "b8", "c6")
+        awaitStatus("Your move.")
+        assertReadApart("Black offered a draw. Or play on: a move or a double declines it.")
+        assertLookingBackAt("White pawn, e2 to e4.")
+        tapAnswer("Accept draw")
+        awaitStatus("Game over. Draw: half a point each.", substring = true)
+        assertAtTheLatest("Black knight, b8 to c6.")
+
+        // The colours swap: this phone now plays Black.
+        startNextGame(opponent = black)
+        awaitStatus("White to move.")
+        play(client, black, "e2", "e4")
+        awaitStatus("Your move.", substring = true)
+        tapSquare("e7")
+        tapSquare("e5")
+        awaitStatus("White to move.")
+        lookBackTo("White pawn, e2 to e4.", steps = 1)
+        act(client, black, "offerDouble")
+        awaitStatus("White doubles to 2.", substring = true)
+        assertAtTheLatest("Black pawn, e7 to e5.")
+        assertArrows(previous = false, next = false)
+        tapAnswer("Take")
+        awaitStatus("White to move. You took 2.")
+        lookBackTo("White pawn, e2 to e4.", steps = 1)
+        act(client, black, "resign")
+        awaitStatus("Game over. You win 2 points.", substring = true)
+        assertAtTheLatest("Black pawn, e7 to e5.")
+
+        startNextGame(opponent = black)
+        awaitStatus("Your move.")
+        tapSquare("d2")
+        tapSquare("d4")
+        awaitStatus("Black to move.")
+        step("Previous move")
+        act(client, black, "leaveMatch")
+        awaitStatus("You won by concession", substring = true)
+        assertAtTheLatest("White pawn, d2 to d4.")
+    }
+
+    @Test
+    fun anAutomaticDoubleBringsTheBoardBack() = drawMatch(54) {
+        playMoves(BEFORE_AUTOMATIC)
+        on(black)
+        awaitStatus("White to move.")
+        lookBackTo("White pawn, d2 to d3.", steps = 1)
+        play(client, white, "c1", "g5")
+        awaitStatus("Your choice is private. Automatic double.", substring = true)
+        assertAtTheLatest("White bishop, c1 to g5.")
+        assertArrows(previous = false, next = false)
+    }
+
+    @Test
+    fun aLossOnTimeBringsTheBoardBack() = shortClockMatch(20) {
+        playMoves("e2e4 e7e5")
+        on(black)
+        awaitStatus("White to move.")
+        lookBackTo("White pawn, e2 to e4.", steps = 1)
+        awaitStatus(
+            "Game over. You win 1 point. White ran out of time.",
+            substring = true,
+            timeout = CLOCK_OUT
+        )
+        assertAtTheLatest("Black pawn, e7 to e5.")
+    }
+
+    /** With no connection the moves on the phone can be stepped through, both ways (C82). */
+    @Test
+    fun offlineTheBoardStaysAndStepsBothWays() {
+        val transport = LateTransport(HttpsServiceTransport())
+        drawMatch(56, transport) {
+            playMoves("e2e4 e7e5 g1f3")
+            on(black)
+            awaitStatus("Your move.")
+            lookBackTo("Black pawn, e7 to e5.", steps = 1)
+            transport.offline = true
+            awaitStatus(OFFLINE, substring = true)
+            assertLookingBackAt("Black pawn, e7 to e5.")
+            step("Previous move")
+            assertLookingBackAt("White pawn, e2 to e4.")
+            step("Next move")
+            step("Next move")
+            assertAtTheLatest("White knight, g1 to f3.")
+        }
+    }
+
+    private fun DrawMatch.startNextGame(opponent: PlayerSignIn) {
+        // Next game can be where the last answer was, so a quick second tap isn't for it (C32).
+        BoardHarness(rule).read()
+        tapAnswer("Next game")
+        awaitStatus("Game over. Waiting for ", substring = true)
+        act(client, opponent, "nextGame")
+    }
+
+    private fun step(arrow: String) {
+        rule.onNodeWithContentDescription(arrow).performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun lookBackTo(lastMove: String, steps: Int) {
+        repeat(steps) { step("Previous move") }
+        assertLookingBackAt(lastMove)
+    }
+
+    private fun assertLookingBackAt(lastMove: String) {
+        assertTrue(boardSummary(), boardSummary().endsWith("Last move: $lastMove"))
+        rule.onNodeWithContentDescription("Next move").assertIsEnabled()
+    }
+
+    private fun assertAtTheLatest(lastMove: String) {
+        assertTrue(boardSummary(), boardSummary().endsWith("Last move: $lastMove"))
+        rule.onNodeWithContentDescription("Next move").assertIsNotEnabled()
+    }
+
+    private fun assertArrows(previous: Boolean, next: Boolean) {
+        for ((arrow, live) in listOf("Previous move" to previous, "Next move" to next)) {
+            rule.onNodeWithContentDescription(arrow)
+                .let { if (live) it.assertIsEnabled() else it.assertIsNotEnabled() }
+        }
+    }
+
+    /** Waits for [lastMove] to be confirmed and named at the end of the board's summary. */
+    private fun awaitLastMove(lastMove: String) = rule.waitUntil(15_000) {
+        rule.onAllNodes(hasTestTag("board")).fetchSemanticsNodes().isNotEmpty() &&
+            boardSummary().endsWith("Last move: $lastMove")
+    }
+
+    private fun boardSummary(): String = rule.onNodeWithTag("board").fetchSemanticsNode()
+        .config[SemanticsProperties.ContentDescription].single()
 
     /** Waits, without a reading of its own, until the service has decided, as [player] sees it. */
     private fun DrawMatch.awaitDecision(player: PlayerSignIn) =

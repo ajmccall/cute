@@ -344,8 +344,8 @@ class OnlineCubeBoardTest {
         board.awaitStatus("Game over. You won the match. Black declined your double.")
         board.cube().assertContentDescriptionEquals("Final stake 1, to you.")
         assertInside("cube", "strip-White")
-        rule.onNodeWithText("Resign").assertIsNotEnabled()
-        rule.onNodeWithText("More").assertIsEnabled()
+        rule.onNodeWithText("Resign").assertDoesNotExist()
+        rule.onNodeWithText("More").assertDoesNotExist()
         assertBelow("Play again", "actions")
         rule.onNodeWithText("Home").performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1, homeTaps) }

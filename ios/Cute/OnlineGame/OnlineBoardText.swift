@@ -260,6 +260,28 @@ enum OnlineBoardText {
     /// Resume's status in place of Your move, while your Clock runs.
     static var yourMoveClockRunning: String { String(localized: "Your move, and your clock is running.") }
 
+    // MARK: Looking back
+
+    static var previousMove: String { String(localized: "Previous move") }
+    static var nextMove: String { String(localized: "Next move") }
+
+    /// The last move of the position a step reaches, for screen readers: "White knight, g1 to f3."
+    static func moveShown(_ move: OnlineGame.PlayedMove) -> String {
+        let piece = BoardText.pieceName(move.piece), from = move.from.coordinate, to = move.to.coordinate
+        return String(localized: "\(piece), \(from) to \(to).")
+    }
+
+    static var latestPosition: String { String(localized: "Latest position.") }
+    static var openingPosition: String { String(localized: "Opening position.") }
+
+    /// The end of the board's summary: "Last move: White knight, g1 to f3."
+    static func lastMove(_ move: OnlineGame.PlayedMove) -> String {
+        let piece = BoardText.pieceName(move.piece), from = move.from.coordinate, to = move.to.coordinate
+        return String(localized: "Last move: \(piece), \(from) to \(to).")
+    }
+
+    static var goToLatest: String { String(localized: "Go to latest position") }
+
     // MARK: Connection
 
     static var lastConfirmed: String { String(localized: "Last confirmed position") }

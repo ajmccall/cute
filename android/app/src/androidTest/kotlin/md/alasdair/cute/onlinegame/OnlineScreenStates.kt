@@ -287,5 +287,10 @@ internal object OnlineScreenStates {
         Move(Square.of("e2"), Square.of("e3")),
         Move(Square.of("e2"), Square.of("e4"))
     )
+
+    /** Actions of this phone's that the service hasn't confirmed. */
+    val RESIGNATION_SENT = OnlineAction("action", 1, kind = "resign", gameId = "game")
+    val MOVE_SENT = OnlineAction("action", 1, "e2", "e4", gameId = "game")
+
     val CAPTURES = Captures(white = listOf(PieceType.Pawn), black = emptyList())
 }

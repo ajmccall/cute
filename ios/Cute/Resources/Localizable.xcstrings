@@ -861,6 +861,27 @@
     },
     "1 minute left on your clock.": {
       "extractionState": "manual"
+    },
+    "Previous move": {
+      "extractionState": "manual"
+    },
+    "Next move": {
+      "extractionState": "manual"
+    },
+    "%@, %@ to %@.": {
+      "extractionState": "manual"
+    },
+    "Latest position.": {
+      "extractionState": "manual"
+    },
+    "Opening position.": {
+      "extractionState": "manual"
+    },
+    "Last move: %@, %@ to %@.": {
+      "extractionState": "manual"
+    },
+    "Go to latest position": {
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

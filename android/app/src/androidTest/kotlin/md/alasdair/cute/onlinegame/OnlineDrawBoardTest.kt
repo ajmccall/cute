@@ -469,7 +469,7 @@ class OnlineDrawBoardTest {
         rule.assertTotal(Side.White, "½", "Ada is White, half a point")
         answer("Next game").assertIsEnabled()
         rule.onAllNodes(hasText("Play again")).assertCountEquals(0)
-        action("Offer draw").assertIsNotEnabled()
+        action("Offer draw").assertDoesNotExist()
         board.assertCubeAction("Offer double", present = false)
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
     }

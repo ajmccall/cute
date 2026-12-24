@@ -900,7 +900,7 @@
    "x": 0,
    "y": 7920,
    "w": 360,
-   "h": 1098,
+   "h": 1193,
    "title": "7.1 · Your move: the game actions stay as buttons, right under your strip",
    "page": "screens"
   },
@@ -908,7 +908,7 @@
    "x": 440,
    "y": 7920,
    "w": 360,
-   "h": 1533,
+   "h": 1628,
    "title": "7.2 · White doubles to 8: actions pause in place; headline and answers follow",
    "page": "screens"
   },
@@ -924,7 +924,7 @@
    "x": 1320,
    "y": 7920,
    "w": 360,
-   "h": 1985,
+   "h": 2080,
    "title": "7.4 · Automatic double",
    "page": "screens"
   },
@@ -932,7 +932,7 @@
    "x": 0,
    "y": 300,
    "w": 1080,
-   "h": 1240,
+   "h": 1440,
    "title": "Prototype · press Play, then follow the scripts on the right",
    "page": "prototype",
    "is_interactive": true
@@ -1141,7 +1141,7 @@
    "x": 0,
    "y": 13360,
    "w": 360,
-   "h": 1022,
+   "h": 1104,
    "title": "10.1 · Your move: the cube’s touch area is 48 dp (dashed)",
    "page": "screens"
   },
@@ -1149,7 +1149,7 @@
    "x": 440,
    "y": 13360,
    "w": 360,
-   "h": 1338,
+   "h": 1420,
    "title": "10.2 · White doubles to 8",
    "page": "screens"
   },
@@ -1165,7 +1165,7 @@
    "x": 1320,
    "y": 13360,
    "w": 360,
-   "h": 1483,
+   "h": 1565,
    "title": "10.4 · Automatic double",
    "page": "screens"
   },
@@ -1349,7 +1349,7 @@
    "x": 2640,
    "y": 7920,
    "w": 360,
-   "h": 2061,
+   "h": 2156,
    "title": "7.7 · White offered a draw and you’re in check: the longest message",
    "page": "screens"
   },
@@ -1365,7 +1365,7 @@
    "x": 2200,
    "y": 13360,
    "w": 360,
-   "h": 1454,
+   "h": 1536,
    "title": "10.6 · White offered a draw and you’re in check",
    "page": "screens"
   },
@@ -1415,6 +1415,94 @@
    "w": 1300,
    "h": 690,
    "title": "12.5 · The clock",
+   "page": "screens"
+  },
+  "M-Back.dc.html": {
+   "x": 3290,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.8 · Looking back one move: the board is paler, and your clock still runs",
+   "page": "screens"
+  },
+  "M-Opening.dc.html": {
+   "x": 3760,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.9 · As far back as it goes: the opening position",
+   "page": "screens"
+  },
+  "M-BackTheirs.dc.html": {
+   "x": 4230,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.10 · Looking back while White is to move",
+   "page": "screens"
+  },
+  "M-Tap.dc.html": {
+   "x": 4700,
+   "y": 1520,
+   "w": 390,
+   "h": 844,
+   "title": "2.11 · Where a quick tap goes back to the latest position (the green isn’t part of the screen)",
+   "page": "screens"
+  },
+  "M-BackDraw.dc.html": {
+   "x": 7050,
+   "y": 2740,
+   "w": 390,
+   "h": 844,
+   "title": "3.16 · White offers a draw while you look back",
+   "page": "screens"
+  },
+  "M-Offline.dc.html": {
+   "x": 3760,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.9 · Offline: looking back still works",
+   "page": "screens"
+  },
+  "M-OverBack.dc.html": {
+   "x": 4230,
+   "y": 5180,
+   "w": 390,
+   "h": 844,
+   "title": "5.10 · Game over: looking back one move",
+   "page": "screens"
+  },
+  "M-iOS.dc.html": {
+   "x": 3080,
+   "y": 7920,
+   "w": 360,
+   "h": 1193,
+   "title": "7.8 · Looking back: the arrows have their own row, right under your strip",
+   "page": "screens"
+  },
+  "M-Small.dc.html": {
+   "x": 2755,
+   "y": 11820,
+   "w": 375,
+   "h": 740,
+   "title": "9.7 · 375 × 667: looking back one move",
+   "page": "screens"
+  },
+  "M-Android.dc.html": {
+   "x": 2640,
+   "y": 13360,
+   "w": 360,
+   "h": 1112,
+   "title": "10.7 · Looking back one move",
+   "page": "screens"
+  },
+  "M-Look.dc.html": {
+   "x": 6100,
+   "y": 16920,
+   "w": 1240,
+   "h": 560,
+   "title": "12.6 · Previous move and Next move",
    "page": "screens"
   }
  },
@@ -1595,7 +1683,18 @@
   "O-LateGame.dc.html",
   "S-ResultYouTime.dc.html",
   "S-ResultTheyTime.dc.html",
-  "SPEC-Clock.dc.html"
+  "SPEC-Clock.dc.html",
+  "M-Back.dc.html",
+  "M-Opening.dc.html",
+  "M-BackTheirs.dc.html",
+  "M-Tap.dc.html",
+  "M-BackDraw.dc.html",
+  "M-Offline.dc.html",
+  "M-OverBack.dc.html",
+  "M-iOS.dc.html",
+  "M-Small.dc.html",
+  "M-Android.dc.html",
+  "M-Look.dc.html"
  ],
  "notes": {
   "s-rules": {
@@ -1751,7 +1850,7 @@
    "size": "s",
    "fill": "blue",
    "page": "screens",
-   "text": "Scoresheet screens, round 3\n\nOnline first: you play Black, your seat stays at the bottom, and the connection state shows top right. Row 6 shows only what changes in Pass-and-play.\n\nThe board never moves. Above it: what's happening. Below it, online, two fixed rows: the game actions right under your strip, and the answer row at the bottom, where everything that comes to you appears. No input delay anywhere.\n\nClocks online: filled means it’s that player’s turn and their time is running; outlined, their turn with the clocks stopped; plain, not their turn, or the game is over. See 12.5.\n\nNew this round: online matches (8), other phone heights (9), Android at 200% (10), the states the app already has (11), specs and artwork (12), About (5.7). Row 7 is now exactly iOS AX5. Back is the platform's own button, tinted ink. Board summaries for screen readers describe the position, never moves. Wording everywhere is proposed copy."
+   "text": "Scoresheet screens, round 3\n\nOnline first: you play Black, your seat stays at the bottom, and the connection state shows top right. Row 6 shows only what changes in Pass-and-play.\n\nThe board never moves. Above it: what's happening. Below it, online, two fixed rows: the game actions right under your strip, and the answer row at the bottom, where everything that comes to you appears. No input delay anywhere.\n\nClocks online: filled means it’s that player’s turn and their time is running; outlined, their turn with the clocks stopped; plain, not their turn, or the game is over. See 12.5.\n\nLooking back online: only the board goes back; everything else stays current. Three things show it: the board is paler, Next move is solid, and the cube lies flat. A quick tap anywhere that isn’t a button returns to the latest position (2.11). See 12.6.\n\nNew this round: online matches (8), other phone heights (9), Android at 200% (10), the states the app already has (11), specs and artwork (12), About (5.7). Row 7 is now exactly iOS AX5. Back is the platform's own button, tinted ink. Board summaries for screen readers describe the position; online they also name the last move. Wording everywhere is proposed copy."
   },
   "s-open": {
    "x": -600,
@@ -1760,7 +1859,7 @@
    "size": "s",
    "fill": "green",
    "page": "screens",
-   "text": "Decided\n\n• Approved: everything in rounds 1 and 2 (see the handoff doc's Behaviour changes and decisions).\n• Round 3: approved, including the five proposals: one haptic list, other phone heights, the match score on the strips online, colours swapping each game, and leaving an online match between games as a forfeit (an expired seat counts the same).\n• Online draw offers (#227): screens approved 21 December. New or changed: 2.3, 3.3, 3.5–3.9, 3.11–3.15, 4.3, 7.7, 9.6, 10.6. You can offer only on your own turn, so Offer draw is paused whenever White is to move.\n• Online clocks (#214): screens approved 21 December. Every online screen now shows both clocks in place of the YOUR MOVE and TO MOVE tags; offline no longer shows PAUSED. New: 2.7, 5.8, 8.10, 11.12, 11.13 and 12.5 (how the clock looks). Many screens moved on two moves, because no clock runs before both first moves.\n• Not going ahead: the 500 ms delay, the Pass-and-play handover.\n• Parked: cube on the left, coins.\n\nTo confirm\n\n1. When a change to the Automatic doubles switch takes effect."
+   "text": "Decided\n\n• Approved: everything in rounds 1 and 2 (see the handoff doc's Behaviour changes and decisions).\n• Round 3: approved, including the five proposals: one haptic list, other phone heights, the match score on the strips online, colours swapping each game, and leaving an online match between games as a forfeit (an expired seat counts the same).\n• Online draw offers (#227): screens approved 21 December. New or changed: 2.3, 3.3, 3.5–3.9, 3.11–3.15, 4.3, 7.7, 9.6, 10.6. You can offer only on your own turn, so Offer draw is paused whenever White is to move.\n• Online clocks (#214): screens approved 21 December. Every online screen now shows both clocks in place of the YOUR MOVE and TO MOVE tags; offline no longer shows PAUSED. New: 2.7, 5.8, 8.10, 11.12, 11.13 and 12.5 (how the clock looks). Many screens moved on two moves, because no clock runs before both first moves.\n• Move history (Change 32): screens approved 23 December. Every online screen with a board now has Previous move and Next move at the right end of the actions row, so Offer draw, Resign and More changed width. A finished game keeps only the arrows. New: 2.8–2.11, 3.16, 5.9, 5.10, 7.8, 9.7, 10.7 and 12.6 (how the arrows look).\n• Not going ahead: the 500 ms delay, the Pass-and-play handover.\n• Parked: cube on the left, coins.\n\nTo confirm\n\n1. When a change to the Automatic doubles switch takes effect."
   },
   "k-k1": {
    "x": 0,
@@ -1895,12 +1994,12 @@
    "size": "s",
    "fill": "blue",
    "page": "screens",
-   "text": "Largest text\n\nRow 7 is iOS at AX5, the largest accessibility size; row 10 is Android at 200%. Each type style follows a Dynamic Type text style (the handoff's Text sizes table), so these sizes are computed, not drawn by eye: status 56, reason 49, answer labels 56, game actions 49, consequences 44, labels 43.\n\nBoth bands stack below the board. The game actions stay as full buttons right under your strip, where nothing above can change height. The headline and the answers follow below them. The opponent's strip keeps a second line. The lockup is artwork and keeps its size. Nav bar titles keep their standard size.\n\nThe dashed line marks the bottom of the first screen (640)."
+   "text": "Largest text\n\nRow 7 is iOS at AX5, the largest accessibility size; row 10 is Android at 200%. Each type style follows a Dynamic Type text style (the handoff's Text sizes table), so these sizes are computed, not drawn by eye: status 56, reason 49, answer labels 56, game actions 49, consequences 44, labels 43.\n\nBoth bands stack below the board. The game actions stay as full buttons right under your strip, where nothing above can change height. Online, the two arrows come first, as a row of their own. The headline and the answers follow below them. The opponent's strip keeps a second line. The lockup is artwork and keeps its size. Nav bar titles keep their standard size.\n\nThe dashed line marks the bottom of the first screen (640)."
   },
   "pr-t": {
    "x": 0,
    "y": 40,
-   "text": "Clickable prototype, round 2: answers at the bottom, draw offers, no handover, the More sheet",
+   "text": "Clickable prototype: online play with clocks, draw offers and the move arrows",
    "kind": "title1",
    "maxW": 1080,
    "page": "prototype"
@@ -1949,7 +2048,7 @@
   "s-r12": {
    "x": 0,
    "y": 16660,
-   "text": "12 · Specs: Home, screens outside a game, board marks, artwork",
+   "text": "12 · Specs: Home, screens outside a game, board marks, artwork, the clock, the arrows",
    "kind": "title1",
    "maxW": 4600,
    "page": "screens"

@@ -286,8 +286,8 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
         board.expectHaptics(1)
         // The finished board takes no game actions; the match's next steps are in the answer row.
-        XCTAssertFalse(board.resign.isEnabled)
-        XCTAssertGreaterThan(board.app.buttons["Next game"].frame.minY, board.resign.frame.maxY)
+        board.expectNoGameActions()
+        XCTAssertGreaterThan(board.app.buttons["Next game"].frame.minY, board.nextMove.frame.maxY)
         XCTAssertTrue(board.app.buttons["Leave match"].exists)
         try board.auditAccessibility()
     }
@@ -439,7 +439,7 @@ final class OnlineBoardUITests: XCTestCase {
         board.expectText("strip-white", "You, White, half a point")
         board.expectText("captures-white", "Captured by White: none")
         board.expectText("captures-black", "Captured by Black: none")
-        XCTAssertFalse(board.resign.isEnabled)
+        board.expectNoGameActions()
         XCTAssertTrue(board.app.buttons["Next game"].exists)
         try board.auditAccessibility()
     }

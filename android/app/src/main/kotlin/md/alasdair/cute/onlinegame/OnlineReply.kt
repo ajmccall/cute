@@ -51,7 +51,12 @@ data class Snapshot(
     /** The names captured on each occupied Seat when it was taken. */
     val names: SeatNames = SeatNames.None,
     /** Both Players' time left, counted down from this reply. */
-    val clocks: Clocks = Clocks.Full
+    val clocks: Clocks = Clocks.Full,
+    /**
+     * This game's confirmed moves, oldest first. Within one [id] the list only grows. [position]
+     * is the latest position; only earlier ones are worked out from these.
+     */
+    val moveHistory: List<Move> = emptyList()
 ) {
     enum class State {
         Waiting,
@@ -155,6 +160,7 @@ internal data class WireGame(
     val whiteCaptures: List<String>,
     val blackCaptures: List<String>,
     val legalMoves: List<WireMove>,
+    val moveHistory: List<WireMove>,
     val pendingDouble: WireDouble? = null,
     val pendingDraw: WireDraw? = null,
     val offerDrawAvailable: Boolean = false,
@@ -273,7 +279,8 @@ internal object OnlineReply {
                 )
             },
             names = SeatNames(wire.names.white, wire.names.black),
-            clocks = clocks(wire.clocks)
+            clocks = clocks(wire.clocks),
+            moveHistory = wire.moveHistory.map(::move)
         )
     }
 

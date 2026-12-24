@@ -314,6 +314,8 @@ class OnlineBoardViewTest {
             assertFalse(view.offerDrawLive)
             assertEquals(CubeState.Held, view.cube.state)
             assertFalse(view.locked)
+            // Only what the service decides waits for it: the moves so far can be looked at (C82).
+            assertTrue(view.canStep)
         }
         val answers = viewOf(offeredToBlack, Side.Black)
         assertEquals(OnlineAnswers.Draw(1), answers.answers)
@@ -999,19 +1001,39 @@ class OnlineBoardViewTest {
         val game = snapshot().copy(legalMoves = listOf(move))
         val view = checkNotNull(
             OnlineBoardView.of(
-                state(game, Side.White, Connection.ActionPending).copy(unconfirmedMove = move)
+                state(game, Side.White, Connection.ActionPending)
+                    .copy(unconfirmedAction = MOVE_SENT)
             )
         )
 
         assertEquals(OnlineAbove(headline = OnlineHeadline.CheckingAction), view.above)
         assertTrue(view.notConfirmed)
         // The piece is shown on its new square, the only one marked.
-        assertNull(view.position[Square.of("e2")])
-        assertEquals(Piece(Side.White, PieceType.Pawn), view.position[Square.of("e4")])
+        assertNull(view.shown.position[Square.of("e2")])
+        assertEquals(Piece(Side.White, PieceType.Pawn), view.shown.position[Square.of("e4")])
         assertEquals(setOf(Square.of("e4")), view.unconfirmed)
         assertFalse(view.canMove)
         assertFalse(view.resignLive)
         assertNull(view.answers)
+    }
+
+    /** The moves so far can be looked at while any other action waits (online-game#C82). */
+    @Test
+    fun `the move arrows pause only while your own move or double is unconfirmed`() {
+        val waitingFor = { action: OnlineAction ->
+            checkNotNull(
+                OnlineBoardView.of(
+                    state(snapshot(), Side.White, Connection.ActionPending)
+                        .copy(unconfirmedAction = action)
+                )
+            )
+        }
+
+        assertFalse(waitingFor(MOVE_SENT).canStep)
+        assertFalse(waitingFor(sent("offerDouble")).canStep)
+        for (other in listOf("offerDraw", "declineDraw", "resign")) {
+            assertTrue(other, waitingFor(sent(other)).canStep)
+        }
     }
 
     /** As on reopening the match after the service played the move and its reply was lost. */
@@ -1021,27 +1043,21 @@ class OnlineBoardViewTest {
         val view = checkNotNull(
             OnlineBoardView.of(
                 state(snapshot(position = played), Side.White, Connection.ActionPending)
-                    .copy(unconfirmedMove = Move(Square.of("e2"), Square.of("e4")))
+                    .copy(unconfirmedAction = MOVE_SENT)
             )
         )
 
-        assertEquals(played, view.position)
+        assertEquals(played, view.shown.position)
     }
 
     /** Disconnected with an action already sent, only the strip and the square say more (C38). */
     @Test
     fun `while disconnected an unconfirmed action keeps Not confirmed and its square's mark`() {
         val offline = state(snapshot(), Side.White, Connection.Disconnected)
-        val waiting = checkNotNull(
-            OnlineBoardView.of(
-                offline.copy(
-                    actionUnconfirmed = true,
-                    unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
-                )
-            )
-        )
+        val waiting =
+            checkNotNull(OnlineBoardView.of(offline.copy(unconfirmedAction = MOVE_SENT)))
 
-        assertEquals(Position.Opening, waiting.position)
+        assertEquals(Position.Opening, waiting.shown.position)
         assertTrue(waiting.notConfirmed)
         assertEquals(setOf(Square.of("e4")), waiting.unconfirmed)
         val nothingSent = checkNotNull(OnlineBoardView.of(offline))
@@ -1166,7 +1182,7 @@ class OnlineBoardViewTest {
             game = game,
             seat = seat,
             connection = connection,
-            actionUnconfirmed = connection == Connection.ActionPending
+            unconfirmedAction = sent("resign").takeIf { connection == Connection.ActionPending }
         )
 
     private fun offered(stake: Int = 1) = snapshot(
@@ -1250,5 +1266,12 @@ class OnlineBoardViewTest {
         val other = viewOf(game, onMove.opponent, connection)
         assertEquals(look, other.opponentClock)
         assertEquals(ClockLook.Plain, other.yourClock)
+    }
+
+    private companion object {
+        /** An action of this phone's that the service hasn't confirmed. */
+        fun sent(kind: String) = OnlineAction("action", 1, kind = kind, gameId = "game")
+
+        val MOVE_SENT = sent("move").copy(from = "e2", to = "e4")
     }
 }

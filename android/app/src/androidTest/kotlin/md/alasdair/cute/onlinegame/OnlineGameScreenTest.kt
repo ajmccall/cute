@@ -43,11 +43,10 @@ import androidx.test.uiautomator.Until
 import java.util.Collections
 import kotlin.math.abs
 import md.alasdair.cute.Fingers
-import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
-import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.data.MatchScore
+import md.alasdair.cute.onlinegame.OnlineScreenStates.MOVE_SENT
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.atZero
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
@@ -140,7 +139,8 @@ class OnlineGameScreenTest {
     /**
      * On a 411 × 914 phone with a camera cutout, every message ends above the opponent's strip
      * and every answer row ends on the screen, with nothing scrolled (online-game#C85): the
-     * longest of each, at the highest stakes and with the longest names.
+     * longest of each, at the highest stakes and with the longest names. The move arrows share
+     * the actions row in all of them (online-game#C36).
      */
     @Test
     fun c85_onA411By914Phone_everyMessageAndItsAnswersAreInViewRoundTheBoard() {
@@ -153,6 +153,9 @@ class OnlineGameScreenTest {
             val button = bounds(rule.onNode(hasText(last) and hasClickAction()))
             val room = px(SMALLEST_UNSTACKED_PHONE.height.value) - button.bottom
             assertTrue("$name: $last ends $room above the edge", room >= 0f)
+            for (arrow in listOf("Previous move", "Next move")) {
+                rule.onNodeWithContentDescription(arrow).assertIsDisplayed()
+            }
         }
 
         show(tookInCheckAfterBothContinued())
@@ -385,7 +388,11 @@ class OnlineGameScreenTest {
 
             show(next)
             rule.onNodeWithTag("confirmation").assertDoesNotExist()
-            actionButton("Resign").assertIsNotEnabled()
+            if (next.game?.result != null) {
+                actionButton("Resign").assertDoesNotExist()
+            } else {
+                actionButton("Resign").assertIsNotEnabled()
+            }
             show(theirMove())
             rule.onNodeWithTag("confirmation").assertDoesNotExist()
         }
@@ -434,8 +441,8 @@ class OnlineGameScreenTest {
 
     /**
      * Leave match in More closes More and asks first over the board; Keep playing changes
-     * nothing. It pauses while disconnected, and once the match is over More has no This match
-     * (online-game#C37, C38, C47).
+     * nothing. It pauses while disconnected, and a More that is open as the match ends has no
+     * This match (online-game#C36, C37, C38, C47).
      */
     @Test
     fun c37_c47_leaveMatchInMoreAsksFirstOverTheBoard_andIsGoneAtMatchOver() {
@@ -460,10 +467,8 @@ class OnlineGameScreenTest {
         show(theirMove().copy(connection = Connection.Disconnected))
         rule.onNodeWithText("More").performClick()
         inSheet("Leave match").assertIsNotEnabled()
-        rule.onNodeWithText("Done").performClick()
 
         show(matchWon())
-        rule.onNodeWithText("More").performClick()
         rule.onAllNodes(hasText("THIS MATCH")).assertCountEquals(0)
         rule.onAllNodes(hasText("Leave match") and hasAnyAncestor(hasTestTag("more")))
             .assertCountEquals(0)
@@ -497,8 +502,7 @@ class OnlineGameScreenTest {
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
-                actionUnconfirmed = true,
-                unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
+                unconfirmedAction = MOVE_SENT
             )
         )
 
@@ -699,8 +703,7 @@ class OnlineGameScreenTest {
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
-                actionUnconfirmed = true,
-                unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
+                unconfirmedAction = MOVE_SENT
             )
         )
         check("an unconfirmed move")

@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createServer } from '../src/server.js';
 import { createTestGoogle, type TestGoogle } from '../test-support/google.js';
+import { positionAfter, type WireMove } from '../test-support/moves.js';
 import { namedPlayer, auth, join as joinGame } from '../test-support/players.js';
 
 type App = ReturnType<typeof createServer>;
@@ -222,11 +223,11 @@ test('automatic double and match progression fixtures match the live API for bot
   } finally { await ctx.close(); }
 });
 
-// Play moves that no fixture covers, from White, one a second, and return the revision they leave.
-async function playMoves(ctx: Context, plies: string[], revision = 1) {
+// Play moves that no fixture covers, from White unless told otherwise, one a second, and return the revision they leave.
+async function playMoves(ctx: Context, plies: string[], revision = 1, first: 'white' | 'black' = 'white') {
   for (const [i, squares] of plies.entries()) {
     ctx.time.now += 1000;
-    const reply = await ctx.app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(ctx.tokens[i % 2 ? 'black' : 'white']), payload: { actionId: randomUUID(), gameId: ctx.live.gameIds[0], expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) } });
+    const reply = await ctx.app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(ctx.tokens[(i % 2 === 0) === (first === 'white') ? 'white' : 'black']), payload: { actionId: randomUUID(), gameId: ctx.live.gameIds[0], expectedRevision: revision, kind: 'move', from: squares.slice(0, 2), to: squares.slice(2) } });
     assert.equal(reply.statusCode, 200, reply.body);
     revision = reply.json().game.revision;
   }
@@ -334,4 +335,27 @@ test('Clock fixtures match the live API while running, stopped and out of time',
       }
     } finally { await ctx.close(); }
   }
+});
+
+test('move history fixtures match the live API through a capture, castling, en passant and a promotion', async () => {
+  const ctx = await matchedWhiteContext();
+  try {
+    await playMoves(ctx, 'e2e4 d7d5 e4d5 g8f6 g1f3 g7g6 f1e2 f8g7'.split(' '));
+    for (const name of ['move-history-middle', 'move-history-castling']) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+    await playMoves(ctx, ['c7c5'], 10, 'black');
+    await check(ctx.app, ctx.google, ctx.tokens, 'move-history-en-passant', ctx.live);
+    await playMoves(ctx, ['e8g8', 'c6b7', 'h7h6'], 12, 'black');
+    await check(ctx.app, ctx.google, ctx.tokens, 'move-history-promotion', ctx.live);
+  } finally { await ctx.close(); }
+});
+
+test('the moves in every fixture lead from the standard opening to its own position', () => {
+  let games = 0;
+  for (const file of readdirSync('contract/fixtures')) {
+    const game = (fixture(file.replace('.json', '')).response as { game?: { fen: string; moveHistory: WireMove[] } } | undefined)?.game;
+    if (!game) continue;
+    games++;
+    assert.equal(positionAfter(game.moveHistory), game.fen, file);
+  }
+  assert.ok(games > 0);
 });

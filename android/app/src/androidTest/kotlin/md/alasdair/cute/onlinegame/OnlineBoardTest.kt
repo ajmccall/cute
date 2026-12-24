@@ -462,7 +462,7 @@ class OnlineBoardTest {
         // The cube shows the final stake on the winner's strip, and can no longer be offered.
         board.cube().assertContentDescriptionEquals("Final stake 1, to Black.")
         board.assertCubeAction("Offer double", present = false)
-        rule.onNodeWithText("Resign").assertIsNotEnabled()
+        rule.onNodeWithText("Resign").assertDoesNotExist()
         rule.onNodeWithTag("square-e8").assertIsNotEnabled()
     }
 

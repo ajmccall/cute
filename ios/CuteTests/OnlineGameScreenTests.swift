@@ -31,7 +31,7 @@ import Testing
         #expect(game.bandAbove.headline == "White to move")
         #expect(game.bandAbove.caption == "Check")
         #expect(game.bandAbove.spoken == "White to move. Check.")
-        #expect(game.checkedKing == Square("e1"))
+        #expect(game.shown?.checkedKing == Square("e1"))
     }
 
     // MARK: Strips (online-game#C32)
@@ -503,8 +503,8 @@ import Testing
         await service.actionArrived()
         #expect(game.connection == .unconfirmed)
         #expect(game.unconfirmedMove?.to == Square("e4")!)
-        #expect(game.shownPosition?[Square("e2")!] == nil)
-        #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.shown?.position[Square("e2")!] == nil)
+        #expect(game.shown?.position[Square("e4")!] == Piece(color: .white, kind: .pawn))
         #expect(game.boardSummary == "Board, White at the bottom. Checking your action… White pawn on e4; "
                 + "every other piece on its starting square.")
         #expect(game.position == .opening, "Only shown: the confirmed position is as it was")
@@ -512,7 +512,7 @@ import Testing
         await move.value
         #expect(game.unconfirmedMove == nil)
         #expect(game.position?[Square("e4")!] == Piece(color: .white, kind: .pawn))
-        #expect(game.shownPosition == game.position)
+        #expect(game.shown?.position == game.position)
     }
 
     /// Castling with its rook, en passant without the captured pawn, a promoted piece, and out of check.
@@ -533,9 +533,9 @@ import Testing
             if let promotion = move.promotion { await game.choosePromotion(promotion) }
         }
         await service.actionArrived()
-        #expect(game.shownPosition?.fen == shown)
+        #expect(game.shown?.position.fen == shown)
         #expect(game.unconfirmedMove?.to == move.to)
-        #expect(game.checkedKing == nil, "No check mark until the reply")
+        #expect(game.shown?.checkedKing == nil, "No check mark until the reply")
         #expect(game.position == Position(fen: fen), "Captures and material go by the confirmed position")
         #expect(game.reply?.game.captures == .empty)
         service.releaseAction()
@@ -552,7 +552,7 @@ import Testing
         await game.move(to: Square("e4")!)
         #expect(game.connection == .disconnected)
         #expect(game.unconfirmedMove?.to == Square("e4")!, "The move is still unresolved, so still marked")
-        #expect(game.shownPosition == .opening, "The last confirmed position")
+        #expect(game.shown?.position == .opening, "The last confirmed position")
         #expect(game.bandAbove.headline == "Can’t reach the game")
         #expect(game.tag(on: .white) == "Not confirmed", "The move was sent and is still unconfirmed")
         #expect(game.tag(on: .black) == nil)
@@ -562,7 +562,7 @@ import Testing
         let retry = Task { await game.refresh() }
         await service.actionArrived()
         #expect(game.connection == .unconfirmed, "Retry resends the saved action: it is checked as yours")
-        #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.shown?.position[Square("e4")!] == Piece(color: .white, kind: .pawn))
         #expect(game.bandAbove.headline == "Checking your action…")
         #expect(game.tag(on: .white) == "Not confirmed")
         #expect(game.unconfirmedMove?.to == Square("e4")!)
@@ -646,7 +646,7 @@ import Testing
         let reopen = Task { await game.refresh() }
         await transport.actionArrived()
         #expect(game.connection == .unconfirmed)
-        #expect(game.shownPosition?.fen == "R3k3/8/8/8/8/8/8/b3K3 w - -")
+        #expect(game.shown?.position.fen == "R3k3/8/8/8/8/8/8/b3K3 w - -")
         #expect(game.unconfirmedMove?.to == Square("a8")!)
         transport.releaseAction()
         await reopen.value
@@ -664,7 +664,7 @@ import Testing
         game.tap(Square("e2")!)
         let move = Task { await game.tapSquare(Square("e4")!) }
         await Task.yield()
-        #expect(game.shownPosition?[Square("e4")!] == Piece(color: .white, kind: .pawn))
+        #expect(game.shown?.position[Square("e4")!] == Piece(color: .white, kind: .pawn))
         #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(game.selection == nil)
         #expect(game.connection == .unconfirmed)
@@ -700,7 +700,7 @@ import Testing
         await move.value
         #expect(service.actionBodies.count == 1)
         #expect(game.connection == .disconnected)
-        #expect(game.shownPosition == .opening, "The last confirmed position")
+        #expect(game.shown?.position == .opening, "The last confirmed position")
         #expect(game.unconfirmedMove?.to == Square("e4")!)
         #expect(game.tag(on: .white) == "Not confirmed")
         #expect(game.bandAbove.headline == "Can’t reach the game")
@@ -723,7 +723,7 @@ import Testing
         #expect(service.actionsReceived == 1)
         #expect(game.connection == .current)
         #expect(game.bandAbove.headline == "Action not applied.")
-        #expect(game.shownPosition == .opening)
+        #expect(game.shown?.position == .opening)
         #expect(game.unconfirmedMove == nil)
     }
 
@@ -752,7 +752,7 @@ import Testing
         await move.value
         #expect(service.actionsReceived == 0)
         #expect(game.unconfirmedMove == nil)
-        #expect(game.shownPosition == game.position)
+        #expect(game.shown?.position == game.position)
         #expect(game.bandAbove.headline == "You win 1 point")
     }
 

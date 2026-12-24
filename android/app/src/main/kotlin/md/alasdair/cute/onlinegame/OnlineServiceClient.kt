@@ -9,6 +9,7 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.data.MatchScore
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -158,7 +159,6 @@ class OnlineServiceClient(
         }
         if (allowAbsentGame && json.isNull("game")) return ServiceReply.NoGame
         val game = json.getJSONObject("game")
-        val moves = game.getJSONArray("legalMoves")
         val names = game.getJSONObject("names")
         return OnlineReply.game(
             game.getString("seat"),
@@ -172,7 +172,8 @@ class OnlineServiceClient(
                 if (game.isNull("nextDoubler")) null else game.getString("nextDoubler"),
                 captureList(game, "white"),
                 captureList(game, "black"),
-                (0 until moves.length()).map { wireMove(moves.getJSONObject(it)) },
+                wireMoves(game.getJSONArray("legalMoves")),
+                wireMoves(game.getJSONArray("moveHistory")),
                 names = WireNames(
                     if (names.isNull("white")) null else names.getString("white"),
                     if (names.isNull("black")) null else names.getString("black")
@@ -222,6 +223,9 @@ class OnlineServiceClient(
             if (json.has("acceptedRevision")) json.getLong("acceptedRevision") else null
         )
     }
+
+    private fun wireMoves(json: JSONArray) =
+        (0 until json.length()).map { wireMove(json.getJSONObject(it)) }
 
     private fun wireMove(json: JSONObject) = WireMove(
         json.getString("from"),

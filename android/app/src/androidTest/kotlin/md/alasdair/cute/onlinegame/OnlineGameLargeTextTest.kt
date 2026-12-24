@@ -23,6 +23,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -35,6 +36,7 @@ import kotlin.math.abs
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.DisplaySettings
+import md.alasdair.cute.onlinegame.OnlineScreenStates.RESIGNATION_SENT
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
@@ -59,9 +61,9 @@ import org.junit.rules.RuleChain
 /**
  * The online game screen at Android's largest font scale, 200%, set on the device so the
  * platform's own nonlinear sizes apply (local-game#C35 through online-game#C40): the bands
- * stack below the full-width board with Resign and More as full-width buttons, the strips keep
- * two lines, a prompt that arrives below the first screen moves nothing, and every text is
- * wholly shown.
+ * stack below the full-width board with the move arrows and then Offer draw, Resign and More as
+ * full-width buttons, the strips keep two lines, a prompt that arrives below the first screen
+ * moves nothing, and every text is wholly shown.
  */
 class OnlineGameLargeTextTest {
     private val rule = createAndroidComposeRule<ComponentActivity>()
@@ -88,6 +90,20 @@ class OnlineGameLargeTextTest {
 
         assertStacked(width = rule.onRoot().fetchSemanticsNode().size.width.toFloat())
         assertWhollyShown("Offer draw", "Resign", "More")
+    }
+
+    /** They grow by one from 16, not as text of that size does (design: Largest text sizes). */
+    @Test
+    fun c36_theArrowsTrianglesAre17Wide() {
+        launch(yourMove())
+
+        for (arrow in listOf("Previous move", "Next move")) {
+            val triangle = bounds(
+                rule.onNodeWithContentDescription(arrow, useUnmergedTree = true)
+            )
+            assertEquals(arrow, px(17f), triangle.width, 1f)
+            assertEquals(arrow, px(17f), triangle.height, 1f)
+        }
     }
 
     @Test
@@ -255,7 +271,12 @@ class OnlineGameLargeTextTest {
         }
         val before = place()
 
-        show(yourMove().copy(connection = Connection.ActionPending, actionUnconfirmed = true))
+        show(
+            yourMove().copy(
+                connection = Connection.ActionPending,
+                unconfirmedAction = RESIGNATION_SENT
+            )
+        )
         board.awaitStatus("Checking your action…")
         val placed = SemanticsMatcher("placed") { it.layoutInfo.isPlaced }
         rule.onNode(
@@ -271,8 +292,9 @@ class OnlineGameLargeTextTest {
 
     /**
      * The opponent's strip opens the screen, the board's whole width under it, your strip under
-     * the board, then Offer draw, Resign and More as full-width buttons right under it, then the
-     * band above.
+     * the board, then right under it the move arrows side by side in a row of their own, then
+     * Offer draw, Resign and More as full-width buttons as tall as the arrows, then the band
+     * above (online-game#C36).
      */
     private fun assertStacked(width: Float) {
         val top = bounds(strip(Side.Black))
@@ -284,7 +306,16 @@ class OnlineGameLargeTextTest {
         assertEquals("the top strip opens the screen", 0f, top.top, 1f)
         assertEquals("the board is never shrunk", width, frame.width + 2 * px(6f), 1f)
         assertTrue("your strip under the board", bottom.top >= frame.bottom)
-        assertTrue("the actions under your strip", offer.top - bottom.bottom in 0f..px(12f))
+        val (previous, next) = listOf("Previous move", "Next move").map {
+            bounds(rule.onNodeWithContentDescription(it))
+        }
+        assertTrue("the arrows under your strip", previous.top - bottom.bottom in 0f..px(12f))
+        assertEquals("side by side", previous.top, next.top, 1f)
+        assertEquals("joined", previous.right, next.left, 1f)
+        assertEquals("half the row each", offer.width / 2, previous.width, 1f)
+        assertEquals(offer.width / 2, next.width, 1f)
+        assertEquals("as tall as the other actions", resign.height, previous.height, 1f)
+        assertTrue("the actions under the arrows", offer.top - previous.bottom in 0f..px(12f))
         assertTrue(
             "full width, one under another",
             resign.top >= offer.bottom &&
