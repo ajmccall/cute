@@ -353,7 +353,7 @@ private fun leaveMatchText() = ConfirmText(
 private fun decisionAnswers(answers: OnlineAnswers?, actions: OnlineActions): List<Answer>? =
     when (answers) {
         is OnlineAnswers.Double -> {
-            val decline = pointsOnButton(answers.stake * 2, units = false).within(
+            val decline = pointsOnButton(halves = answers.stake * 2, units = false).within(
                 if (answers.endsMatch) R.string.online_lose_match else R.string.online_lose
             )
             doubleAnswers(

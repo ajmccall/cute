@@ -65,8 +65,8 @@ enum OnlineBoardText {
     /// Decline's consequence for the responder: "Lose {stake}", or "Lose {stake} and the match" when the award would
     /// take the offerer to the match's target; with point units, unless `units` is false.
     static func declineConsequence(stake: Int, endsMatch: Bool, units: Bool = true) -> String {
-        let points = units ? BoardText.points(stake) : "\(stake)"
-        return endsMatch ? String(localized: "Lose \(points) and the match") : String(localized: "Lose \(points)")
+        let lost = BoardText.stake(stake, units: units)
+        return endsMatch ? String(localized: "Lose \(lost) and the match") : String(localized: "Lose \(lost)")
     }
 
     /// The caption after a take, until the next move: "You took {stake}" or "{side} took {stake}".

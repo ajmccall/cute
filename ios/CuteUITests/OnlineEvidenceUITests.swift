@@ -157,7 +157,7 @@ final class OnlineEvidenceUITests: XCTestCase {
                 "legalMoves": [[String: String]](),
                 "result": ["winner": winner.isEmpty ? NSNull() : winner as Any, "reason": reason, "awardHalfPoints": awards],
             ]), award: awards))
-            board.expectStatus(expected + (seat == "white" ? "" : ""))
+            board.expectStatus(expected)
             XCTAssertFalse(board.resign.isEnabled); XCTAssertTrue(board.app.buttons["Next game"].exists)
             XCTAssertTrue(board.app.buttons["Leave match"].exists)
             try board.auditAccessibility(); attach("online-game-C11-\(reason)-\(seat)")

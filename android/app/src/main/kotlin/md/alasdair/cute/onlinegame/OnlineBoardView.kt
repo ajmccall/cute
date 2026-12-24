@@ -511,8 +511,8 @@ sealed interface OnlineLine {
     data object Check : Caption
 
     /**
-     * `rejectedAction`, under the headline of a double, an answered automatic double or a draw
-     * offer that the refresh after a rejection landed on: none has an eyebrow.
+     * `rejectedAction`, under the headline of what the refresh after a rejection landed on, where
+     * that has no eyebrow: a double, an answered automatic double, a draw offer or a concession.
      */
     data object Rejected : Caption
 

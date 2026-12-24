@@ -31,7 +31,8 @@ internal fun bareTotal(halves: Int): Spoken = total(halves, HalfStrings.Bare) { 
 
 /**
  * [halves] half points on an answer button: with the unit, or without it where [units] is false, as
- * the online buttons show them (online-game, Interface text); read with it either way.
+ * the online answers to a double and an automatic double show them (online-game, Interface text);
+ * read with it either way.
  */
 @Composable
 internal fun pointsOnButton(halves: Int, units: Boolean): Spoken = pointsTotal(halves).let {

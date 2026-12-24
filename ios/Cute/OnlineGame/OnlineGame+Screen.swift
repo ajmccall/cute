@@ -205,7 +205,7 @@ extension OnlineGame {
     /// (local-game#C30 via online-game#C40): the connection's last confirmed position; an automatic double, unanswered
     /// and answered, with its reason line; a result with its reason and the opponent ready, by the name captured for
     /// this match; a conceded match; a turn in check with its other captions; and a draw offer in check, your own, and
-    /// your opponent's. What comes to you or has been answered is there with a rejected action's notice too.
+    /// your opponent's. The two with a caption a rejected action's notice can join have it.
     var reservedBands: [BandAboveContent] {
         let turn = BoardText.toMove(.white)
         let opponent = reply.map { Self.opponentName(in: $0.game) } ?? BoardText.side(.white)

@@ -37,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import java.util.Collections
 import kotlin.math.abs
 import md.alasdair.cute.Fingers
@@ -175,6 +177,50 @@ class OnlineGameScreenTest {
         check("waiting for the next game", "Leave match")
         show(yourMove().copy(connection = Connection.Disconnected))
         check("offline", "Retry")
+    }
+
+    /** Captions share one line in order, and a rejected action takes the eyebrow's place (C38). */
+    @Test
+    fun c38_c85_sharedCaptionsAndARejectedAutomaticDoubleAreShownAndReadInOrder() {
+        launch(tookInCheckAfterBothContinued())
+        board.awaitStatus("Your move. Check. Black took 4. Both continued.")
+        assertInBand("CHECK · BLACK TOOK 4 · BOTH CONTINUED")
+
+        show(automatic(answer = null).copy(actionRejected = true))
+        board.awaitStatus(
+            "Action not applied. Automatic double. If only one of you continues, they win " +
+                "1 point. Continue: both continue: play for 2 points. Stop: both stop: draw, " +
+                "half a point each."
+        )
+        assertInBand("ACTION NOT APPLIED.")
+    }
+
+    /**
+     * The answers to a double and an automatic double are shown without point units and read with
+     * them, after their label (online-game, Interface text). The button has no description of its
+     * own, which TalkBack would read in place of the label.
+     */
+    @Test
+    fun theAnswersAreShownWithoutPointUnitsAndReadWithThem() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val check = { label: String, shown: String, read: String ->
+            answer(label).assertTextEquals(label, shown)
+            // TalkBack's tree follows the screen a moment later.
+            val button = device.wait(
+                Until.findObject(By.clickable(true).hasDescendant(By.text(label))),
+                BoardHarness.TIMEOUT
+            )
+            assertEquals(label, null, button.contentDescription)
+            val parts = button.children.mapNotNull { it.contentDescription ?: it.text }
+            assertEquals(listOf(label, read), parts)
+        }
+
+        launch(theyDoubled())
+        check("Take", "Play for 2", "Play for 2 points")
+        check("Decline", "Lose 1", "Lose 1 point")
+        show(automatic(answer = null))
+        check("Continue", "Both continue: play for 2", "Both continue: play for 2 points")
+        check("Stop", "Both stop: draw, ½ each", "Both stop: draw, half a point each")
     }
 
     @Test
@@ -702,7 +748,9 @@ class OnlineGameScreenTest {
         show(youAreReady())
         check("waiting for the opponent's Next game")
         show(youAreReady().copy(actionRejected = true))
-        check("a rejected action over readiness")
+        check("a rejected action while waiting for the opponent's Next game")
+        show(stoppedAlone(theyAreReady = true))
+        check("a result with the opponent ready")
         show(matchWon())
         check("match over")
         show(wonByConcession())
@@ -790,6 +838,12 @@ class OnlineGameScreenTest {
     private fun strip(side: Side) = rule.onNodeWithTag("strip-${side.name}")
 
     private fun answer(label: String) = rule.onNode(hasText(label, substring = true))
+
+    /** The band above shows [text], in the capitals of its eyebrow and captions. */
+    private fun assertInBand(text: String) = rule.onNode(
+        hasText(text) and hasAnyAncestor(hasTestTag("status")),
+        useUnmergedTree = true
+    ).assertExists()
 
     private fun actionButton(label: String) =
         rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("actions")))

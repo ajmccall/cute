@@ -11,11 +11,16 @@ final class OnlineMessageFitUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
     @MainActor func testTurnsDoublesAndDrawOffersFitRoundTheBoard() throws {
-        let board = BoardRobot()
-        try expectFits(board, "check-and-both-continued", "Your move. Check. Both continued.", last: "More", Self.game([
-            "inCheck": true, "automaticOutcome": [
-                "decisionId": Self.decision, "currentStake": 32, "proposedStake": 64,
+        let board = Self.atDefaultTextSize()
+        // Black takes White's double, in a game both continued earlier, with White in check.
+        try board.launchOnline(
+            Self.game(["state": "awaitingDouble", "pendingDouble": ["offerer": "white", "responder": "black"]]),
+            poll: Self.game(["revision": 99, "stake": 64, "inCheck": true, "automaticOutcome": [
+                "decisionId": Self.decision, "currentStake": 16, "proposedStake": 32,
                 "choices": ["white": "continue", "black": "continue"], "outcome": "bothContinued"]]))
+        try XCTSkipIf(Self.isTooShort(board), "a shorter phone stacks the bands below the board (local-game#C35)")
+        XCTAssertTrue(board.app.staticTexts["Check · Black took 64 · Both continued"].waitForExistence(timeout: 10))
+        try expectInView(board, "check-a-take-and-both-continued", "Your move. Check. Black took 64. Both continued.", last: "More")
         try expectFits(board, "double-to-answer", "Black doubles to 64.", last: "Decline", Self.game([
             "state": "awaitingDouble", "pendingDouble": ["offerer": "black", "responder": "white"]]))
         try expectFits(board, "draw-offer-in-check",
@@ -27,7 +32,7 @@ final class OnlineMessageFitUITests: XCTestCase {
     }
 
     @MainActor func testAutomaticDoublesAndResultsFitRoundTheBoard() throws {
-        let board = BoardRobot()
+        let board = Self.atDefaultTextSize()
         try expectFits(board, "automatic-double",
                        "Your choice is private. Automatic double. If only one of you continues, they win 32 points.",
                        last: "Stop", Self.automatic(answered: NSNull()))
@@ -39,31 +44,52 @@ final class OnlineMessageFitUITests: XCTestCase {
                        last: "Leave match", Self.finished(ready: ["white": false, "black": true]))
         try expectFits(board, "waiting-for-the-next-game", "Game over. Waiting for Black. Automatic double: you stopped, Black continued.",
                        last: "Leave match", Self.finished(ready: ["white": true, "black": false]))
-        // A resignation that finds the game already over.
-        try board.launchOnline(Self.game(), environment: [
-            "CUTE_UITEST_ONLINE_REJECT_ACTIONS": #"["resign"]"#,
-            "CUTE_UITEST_ONLINE_AFTER_REJECT_REPLY": try OnlineMatchUITests.json([
-                "game": Self.finished(ready: ["white": false, "black": false]).merging(["revision": 99]) { $1 }])])
-        try XCTSkipIf(Self.isTooShort(board), "a shorter phone stacks the bands below the board (local-game#C35)")
-        board.resign.tap()
-        board.confirmation.buttons["Resign"].tap()
-        expectInView(board, "action-not-applied-over-a-result",
-                     "Action not applied. Black wins 32 points. Automatic double: you stopped, Black continued.", last: "Leave match")
+    }
+
+    /// A resignation the service rejects, because the game has moved on to a result or to something to answer.
+    @MainActor func testARejectedActionFitsOverWhatTheGameMovedOnTo() throws {
+        let board = Self.atDefaultTextSize()
+        let result = "Black wins 32 points. Automatic double: you stopped, Black continued."
+        let movedOn: [(name: String, status: String, last: String, game: [String: Any])] = [
+            ("a-result", result, "Leave match", try Self.finished(ready: ["white": false, "black": false])),
+            ("an-automatic-double", "Automatic double. If only one of you continues, they win 32 points.", "Stop",
+             try Self.automatic(answered: NSNull())),
+            ("a-double", "Black doubles to 64. Action not applied.", "Decline",
+             try Self.game(["state": "awaitingDouble", "pendingDouble": ["offerer": "black", "responder": "white"]])),
+        ]
+        for (name, status, last, game) in movedOn {
+            try board.launchOnline(Self.game(), environment: [
+                "CUTE_UITEST_ONLINE_REJECT_ACTIONS": #"["resign"]"#,
+                "CUTE_UITEST_ONLINE_AFTER_REJECT_REPLY": try OnlineMatchUITests.json([
+                    "game": game.merging(["revision": 99]) { $1 }])])
+            try XCTSkipIf(Self.isTooShort(board), "a shorter phone stacks the bands below the board (local-game#C35)")
+            board.resign.tap()
+            board.confirmation.buttons["Resign"].tap()
+            // Over an eyebrow it takes its place; the double has none, so it is the caption.
+            try expectInView(board, "action-not-applied-over-\(name)",
+                             name == "a-double" ? status : "Action not applied. \(status)", last: last)
+        }
     }
 
     // MARK: Helpers
+
+    @MainActor private static func atDefaultTextSize() -> BoardRobot {
+        let board = BoardRobot()
+        board.app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        return board
+    }
 
     @MainActor private func expectFits(_ board: BoardRobot, _ name: String, _ status: String, last: String, _ game: [String: Any],
                                        environment: [String: String] = [:], file: StaticString = #filePath, line: UInt = #line) throws {
         try board.launchOnline(game, environment: environment)
         try XCTSkipIf(Self.isTooShort(board), "a shorter phone stacks the bands below the board (local-game#C35)")
-        expectInView(board, name, status, last: last, file: file, line: line)
+        try expectInView(board, name, status, last: last, file: file, line: line)
     }
 
     /// The message ends above the opponent's strip, and the last button ends on the screen, clear of its bottom edge,
     /// before anything is scrolled.
     @MainActor private func expectInView(_ board: BoardRobot, _ name: String, _ status: String, last: String,
-                                         file: StaticString = #filePath, line: UInt = #line) {
+                                         file: StaticString = #filePath, line: UInt = #line) throws {
         board.expectStatus(status, file: file, line: line)
         let window = board.app.windows.firstMatch.frame, bar = board.app.navigationBars.firstMatch.frame
         let message = board.app.staticTexts["status"].frame, button = board.app.buttons[last].frame
@@ -76,6 +102,7 @@ final class OnlineMessageFitUITests: XCTestCase {
         frames.lifetime = .keepAlways
         add(frames)
         board.attachScreenshot(named: "online-game-C85-\(name)", to: self)
+        try board.auditAccessibility()
     }
 
     /// Shorter or narrower than 390 × 844, the smallest iPhone the messages fit on.

@@ -42,7 +42,7 @@ internal fun doubleAnswers(
     onDecline: () -> Unit,
     units: Boolean = true
 ): List<Answer> {
-    val take = pointsOnButton(stake * 2 * 2, units).within(R.string.play_for)
+    val take = pointsOnButton(halves = stake * 2 * 2, units).within(R.string.play_for)
     return listOf(
         Answer(stringResource(R.string.take), take, lowerFirst(take.spoken), onTake),
         Answer(stringResource(R.string.decline), decline, declineInPrompt, onDecline)
@@ -85,8 +85,9 @@ internal fun automaticAnswers(
     onStop: () -> Unit,
     units: Boolean = true
 ): List<Answer> {
-    val proceed = pointsOnButton(proposed * 2, units).within(R.string.automatic_continue_effect)
-    val stop = pointsOnButton(stake, units).within(R.string.automatic_stop_effect)
+    val proceed = pointsOnButton(halves = proposed * 2, units)
+        .within(R.string.automatic_continue_effect)
+    val stop = pointsOnButton(halves = stake, units).within(R.string.automatic_stop_effect)
     return listOf(
         Answer(
             stringResource(R.string.automatic_continue),

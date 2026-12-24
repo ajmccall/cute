@@ -34,9 +34,9 @@ import md.alasdair.cute.ui.theme.CuteTheme
  * An answer to what the game asks (design: AnswerButtons): Material's [Button] restyled from the
  * tokens, `ink` and at least `answer-h` high, its [label] in `button` at 18 and its
  * [consequence] under it in `consequence`, `on-ink` at 78%. Neither answer is primary; each is
- * one button for screen readers, which read the consequence as [spoken]. Paused, when not [enabled], it takes every button's paused
- * look: no fill, a dashed `disabled-rule` border and its words in `disabled-ink`. On a
- * [TapSafeguarded] screen its taps are guarded.
+ * one button for screen readers, which read the consequence as [spoken]. Paused, when not
+ * [enabled], it takes every button's paused look: no fill, a dashed `disabled-rule` border and its
+ * words in `disabled-ink`. On a [TapSafeguarded] screen its taps are guarded.
  */
 @Composable
 fun AnswerButton(
