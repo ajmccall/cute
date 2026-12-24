@@ -126,8 +126,15 @@ final class OnlineGameScreenUITests: XCTestCase {
 
     /// White's game won by Black's resignation, before its match state is set.
     @MainActor private static func blackResigned() throws -> [String: Any] {
-        try BoardRobot.onlineGame(["legalMoves": noMoves, "result": ["winner": "white", "reason": "resignation",
-                                                                     "awardHalfPoints": ["white": 2, "black": 0]]])
+        try BoardRobot.onlineGame(["legalMoves": noMoves, "clocks": unequalClocks,
+                                   "result": ["winner": "white", "reason": "resignation",
+                                              "awardHalfPoints": ["white": 2, "black": 0]]])
+    }
+
+    /// A finished game's Clocks, told apart: on a short phone the accessibility audit scrolls back to a Clock left
+    /// partly off the screen, which it finds by what it says.
+    @MainActor private static var unequalClocks: [String: Any] {
+        BoardRobot.clocks(white: 540_000, black: 480_000, running: nil)
     }
 
     /// Between games, once your Next game is confirmed and the opponent's isn't.
@@ -182,7 +189,7 @@ final class OnlineGameScreenUITests: XCTestCase {
     @MainActor func testHomeOnTheFinishedBoardGoesHome() throws {
         let board = BoardRobot()
         try board.launchOnline(matchOver(BoardRobot.onlineGame(seat: "black", [
-            "legalMoves": Self.noMoves,
+            "legalMoves": Self.noMoves, "clocks": Self.unequalClocks,
             "result": ["winner": "black", "reason": "resignation", "awardHalfPoints": ["white": 0, "black": 2]],
         ]), winner: "black"))
         board.expectStatus("Game over. You won the match. White resigned.")
