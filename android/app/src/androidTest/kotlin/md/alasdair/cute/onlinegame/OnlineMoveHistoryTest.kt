@@ -295,6 +295,8 @@ class OnlineMoveHistoryTest {
         assertEquals("joined", back.right, forward.left, 1f)
         assertEquals("48 wide", px(48f), back.width, 1f)
         assertEquals(px(48f), forward.width, 1f)
+        val triangle = rule.onNodeWithContentDescription("Next move", useUnmergedTree = true)
+        assertEquals("a triangle of 16", px(16f), bounds(triangle).width, 1f)
         assertEquals("More is 52 wide", px(52f), more.width, 1f)
         assertEquals("3 to 2", 1.5f, offer.width / resign.width, 0.02f)
         val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
@@ -396,6 +398,33 @@ class OnlineMoveHistoryTest {
         val words = config.getOrNull(SemanticsProperties.ContentDescription)
             ?: config[SemanticsProperties.Text]
         words.joinToString(" ")
+    }
+
+    /** The way forward stands out while there is one (design: MoveArrows). */
+    @Test
+    fun c79_nextMoveIsFilledWhileLookingBack_andOnlyThen() {
+        val colors = CuteColors()
+        launch(after(8))
+        assertDrawn(previous(), fill = colors.paper, triangle = colors.ink)
+        assertDrawn(next(), fill = colors.paper, triangle = colors.disabledInk)
+
+        previous().performClick()
+        assertDrawn(previous(), fill = colors.paper, triangle = colors.ink)
+        assertDrawn(next(), fill = colors.ink, triangle = colors.onInk)
+
+        next().performClick()
+        assertDrawn(next(), fill = colors.paper, triangle = colors.disabledInk)
+    }
+
+    /** That [arrow] has these colours, once a tap's own shade has faded. */
+    private fun assertDrawn(arrow: SemanticsNodeInteraction, fill: Color, triangle: Color) {
+        val drawn = {
+            val image = arrow.captureToImage().toPixelMap()
+            val inside = px(8f).toInt()
+            listOf(image[inside, inside], image[image.width / 2, image.height / 2])
+        }
+        runCatching { rule.waitUntil(BoardHarness.TIMEOUT) { drawn() == listOf(fill, triangle) } }
+        assertEquals(listOf(fill, triangle), drawn())
     }
 
     /** The king in check in an earlier position is marked there, and nowhere else. */
