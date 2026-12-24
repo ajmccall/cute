@@ -144,7 +144,8 @@ internal fun onlineActionsNeedColumns(width: Dp): Boolean =
 /** The game actions side by side, as high as the actions row, measured and never drawn. */
 @Composable
 internal fun OnlineActionsRowTemplate() {
-    Row(Modifier.heightIn(min = CuteTheme.sizes.tapMin)) {
-        onlineActionLabels().forEach { ActionButton(it, {}) }
-    }
+    ButtonGroup(
+        columns = false,
+        onlineActionLabels().map { label -> { modifier -> ActionButton(label, {}, modifier) } }
+    )
 }

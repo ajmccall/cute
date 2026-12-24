@@ -139,7 +139,8 @@ class OnlineGameScreenTest {
     /**
      * On a 411 × 914 phone with a camera cutout, every message ends above the opponent's strip
      * and every answer row ends on the screen, with nothing scrolled (online-game#C85): the
-     * longest of each, at the highest stakes and with the longest names.
+     * longest of each, at the highest stakes and with the longest names. The move arrows share
+     * the actions row in all of them (online-game#C36).
      */
     @Test
     fun c85_onA411By914Phone_everyMessageAndItsAnswersAreInViewRoundTheBoard() {
@@ -152,6 +153,9 @@ class OnlineGameScreenTest {
             val button = bounds(rule.onNode(hasText(last) and hasClickAction()))
             val room = px(SMALLEST_UNSTACKED_PHONE.height.value) - button.bottom
             assertTrue("$name: $last ends $room above the edge", room >= 0f)
+            for (arrow in listOf("Previous move", "Next move")) {
+                rule.onNodeWithContentDescription(arrow).assertIsDisplayed()
+            }
         }
 
         show(tookInCheckAfterBothContinued())
