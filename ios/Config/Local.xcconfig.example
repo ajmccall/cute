@@ -15,6 +15,8 @@ GID_SERVER_CLIENT_ID = 000000000000-webexample.apps.googleusercontent.com
 // The reversed iOS client ID: com.googleusercontent.apps.<number>-<suffix>.
 GID_REVERSED_CLIENT_ID = com.googleusercontent.apps.000000000000-example
 
-// The operator's HTTPS service address. Keep the empty $() between the two slashes
-// so xcconfig doesn't read them as a comment. Replace the host and port as needed.
-ONLINE_SERVER_ADDRESS = https:/$()/192.168.1.10:8443
+// The service's HTTPS address. In a simulator use a local instance, as below, with the port it was
+// started on. On a phone use the deployed service's public address, a host name with no port, such as
+// https:/$()/play.example.com. Keep the empty $() between the two slashes so xcconfig doesn't read
+// them as a comment.
+ONLINE_SERVER_ADDRESS = https:/$()/127.0.0.1:8443
