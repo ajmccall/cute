@@ -3,12 +3,16 @@ package md.alasdair.cute.onlinegame
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import md.alasdair.cute.R
+import md.alasdair.cute.game.light
 import md.alasdair.cute.game.points
 import md.alasdair.cute.ui.components.BodyText
 import md.alasdair.cute.ui.components.CuteButton
@@ -22,8 +26,10 @@ import md.alasdair.cute.ui.components.TopBarTitle
  * why there is neither.
  * The connection chip is at the end of the nav bar on the board and while waiting, the
  * surfaces the schema gives it (online-game, Screens and surfaces), and on no other. The board is
- * refreshed only while this destination is foreground-visible. Play again, or a match this
- * phone can no longer show, returns to Online play for a fresh target choice without joining.
+ * refreshed only while this destination is foreground-visible. This phone's move gives the light
+ * haptic as it is sent, and the opponent's action as it reaches the open board (online-game#C86).
+ * Play again, or a match this phone can no longer show, returns to Online play for a fresh target
+ * choice without joining.
  */
 @Composable
 fun OnlineGameScreen(
@@ -34,8 +40,13 @@ fun OnlineGameScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(viewModel, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.refreshWhileVisible() }
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(viewModel, lifecycle, haptics) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // It starts at once, so collecting starts with the game already being checked again.
+            launch(start = CoroutineStart.UNDISPATCHED) { viewModel.refreshWhileVisible() }
+            viewModel.uiState.opponentActions().collect { haptics.light() }
+        }
     }
     val waiting = state.game?.takeIf { it.state == Snapshot.State.Waiting }
     val waitingSeat = state.seat
@@ -71,7 +82,7 @@ fun OnlineGameScreen(
     OnlineBoardScreen(
         state,
         OnlineActions(
-            onMove = viewModel::move,
+            onMove = { if (viewModel.move(it)) haptics.light() },
             onOfferDraw = viewModel::offerDraw,
             onOfferDouble = viewModel::offerDouble,
             onAnswerDouble = viewModel::answerDouble,

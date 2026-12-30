@@ -553,14 +553,17 @@ class OnlineMoveBoardTest {
     }
 
     @Test
-    fun c76_draggingAPieceGivesNoHaptic() {
-        launch(openingGame()) { moved(AFTER_E4) }
+    fun c76_liftingCarryingAndPuttingBackAPieceGiveNoHaptic() {
+        launch(openingGame())
 
         board.dragPiece("d2", "d6")
-        board.dragPiece("e2", "e4")
-        board.awaitStatus("Black to move.")
+        board.dragPiece("d2", "d2")
+        board.dragPiece("d2", board.centreOf("strip-White"))
+        board.holdPiece("e2", over = "e4")
+        board.moveHeldPiece("e5")
 
         assertEquals(emptyList<HapticFeedbackType>(), board.haptics)
+        board.letGo()
     }
 
     /** On a short phone, where the bands stack below the board and the screen scrolls. */
@@ -681,7 +684,7 @@ class OnlineMoveBoardTest {
         return edges.all { it == CuteColors().ink }
     }
 
-    /** Drags [move] in [game], and checks it is sent once and shown as [squares] at [after]. */
+    /** Drags [move] in [game]: it is sent once, felt once, and shown as [squares] at [after]. */
     private fun assertDragged(
         game: JSONObject,
         move: Pair<String, String>,
@@ -695,6 +698,7 @@ class OnlineMoveBoardTest {
         board.awaitStatus("Black to move.")
         for (square in squares) board.assertSquare(square.take(2), square)
         assertMovedOnce(move.first, move.second)
+        assertEquals("one haptic", listOf(HapticFeedbackType.Confirm), board.haptics)
     }
 
     /** The pawn on a7 is as it was before its promotion was asked about. */

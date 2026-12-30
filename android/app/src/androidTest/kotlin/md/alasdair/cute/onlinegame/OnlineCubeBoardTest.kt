@@ -288,7 +288,7 @@ class OnlineCubeBoardTest {
     }
 
     @Test
-    fun draggingTheOfferedCubeBackToTheOffererDeclinesIt() {
+    fun draggingTheOfferedCubeBackToTheOffererDeclinesItWithOneHaptic() {
         val game = offered(openingGame(Side.Black))
         show(game) { declined(game) }
         awaitHeadline("White doubles to 2.")
@@ -299,6 +299,7 @@ class OnlineCubeBoardTest {
             "Game over. White wins 1 point. You declined the double."
         )
         assertEquals("decline", service.posted.single().getString("kind"))
+        assertEquals(listOf(HapticFeedbackType.Confirm), board.haptics)
         board.cube().assertContentDescriptionEquals("Final stake 1, to White.")
         assertInside("cube", "strip-White")
     }
