@@ -259,7 +259,7 @@ private func jsonObject(_ data: Data?) throws -> NSDictionary {
 
 private final class FixtureBundle: NSObject {}
 
-private final class RecordingTransport: OnlineTransport {
+final class RecordingTransport: OnlineTransport {
     var request: URLRequest?
     let status: Int
     let body: Data
