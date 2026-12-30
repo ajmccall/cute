@@ -50,7 +50,7 @@ adb -s "$ANDROID_SERIAL" reverse tcp:8443 tcp:8443
 
 ### On a physical phone
 
-`ADDRESS='https://<public host name>'`, with no port. Nothing else: no certificate, no port forwarding, and any network will do. USB is only for installing the app and writing this file. If an earlier playtest installed the playtest CA on the phone, remove it.
+`ADDRESS='https://<public host name>'`, with no port. Nothing else: no certificate, no port forwarding, and any network will do. USB is only for installing the app and writing this file. The product owner's own steps, with the address taken from a private file, are in the [deploy guide](../server/DEPLOY.md#android-phone). If an earlier playtest installed the playtest CA on the phone, remove it.
 
 ## Trust the local CA in an emulator
 
