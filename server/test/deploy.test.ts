@@ -94,7 +94,7 @@ test('uploads to the private address with the private client ID, labelled with t
   assert.equal(uploaded().at(-1), `no branch at ${commit}`);
 });
 
-test('Wrangler accepts exactly what is uploaded', { timeout: 30_000 }, async () => {
+test('Wrangler accepts exactly what is uploaded', async () => {
   await deploy();
   const dryRun = spawnSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', ...uploaded(), '--dry-run'], { cwd: service, env, encoding: 'utf8' });
   assert.equal(dryRun.status, 0, dryRun.stdout + dryRun.stderr);

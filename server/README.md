@@ -1,6 +1,6 @@
 # Online game service
 
-The service both apps play online games through. It runs on Cloudflare Workers, in one Durable Object that holds all its data. [Its technical spec](../docs/online-game-service.md) says how it works, and [its contract](contract/README.md) what it answers. It isn't deployed yet: [#236](https://github.com/ajmccall/cute/issues/236) does that. Until then it runs on this Mac, in the same runtime.
+The service both apps play online games through. It runs on Cloudflare Workers, in one Durable Object that holds all its data. [Its technical spec](../docs/online-game-service.md) says how it works, and [its contract](contract/README.md) what it answers. The product owner deploys it, with one command: [Put the online game service on the Internet](DEPLOY.md). Everyone else runs it on their own Mac, in the same runtime, as below.
 
 Node 24.15+ within major 24 and npm are required. No Cloudflare account is needed to run or test it.
 
@@ -66,7 +66,7 @@ UPDATE matches SET removed=1, data=NULL WHERE id='MATCH_ID';
 UPDATE matchmaking SET deadline=NULL WHERE matchId='MATCH_ID';
 ```
 
-For a local instance, run them in Wrangler's Local Explorer: open `https://127.0.0.1:8443/cdn-cgi/explorer`, then the `OnlineGame` Durable Object and its `storage-v…` object. For a deployed service, run them on the same object in Data Studio, in Cloudflare's dashboard.
+For a local instance, run them in Wrangler's Local Explorer: open `https://127.0.0.1:8443/cdn-cgi/explorer`, then the `OnlineGame` Durable Object and its `storage-v…` object. For the deployed service, the product owner runs them on the same object in Data Studio, in Cloudflare's dashboard: [DEPLOY.md](DEPLOY.md#7-after-the-first-match-look-at-two-things) says how to open it.
 
 ## Instances for checks
 

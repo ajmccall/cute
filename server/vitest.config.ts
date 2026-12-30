@@ -11,7 +11,7 @@ export default defineConfig({
         plugins: [cloudflareTest({ wrangler: { configPath: './wrangler.jsonc' }, miniflare: { bindings: { GOOGLE_CLIENT_ID: 'test-client-id' } } })],
         test: { name: 'workers', include: ['test/*.test.ts'], exclude: node },
       },
-      { test: { name: 'node', include: node } },
+      { test: { name: 'node', include: node, testTimeout: 30_000 } },
     ],
   },
 });
