@@ -149,7 +149,7 @@ The sources, quotations and observations behind the rules in `android.md`, keyed
 
 **7.2.** Source: [Build your app from the command line](https://developer.android.com/build/building-cmdline#DebugMode).
 
-**7.3.** Source: [Test from the command line](https://developer.android.com/studio/test/command-line#run-tests-with-gradle). For the reviewer's rerun, source: [Profile your build](https://developer.android.com/build/profile-your-build#gradle-profile-option) ("`--rerun-tasks`: Forces Gradle to rerun all tasks and ignore any task optimizations").
+**7.3.** Source: [Test from the command line](https://developer.android.com/studio/test/command-line#run-tests-with-gradle). For the last whole run, which took the place of the reviewer's rerun (ajmccall/dual-native#157), source: [Profile your build](https://developer.android.com/build/profile-your-build#gradle-profile-option) ("`--rerun-tasks`: Forces Gradle to rerun all tasks and ignore any task optimizations").
 
 **7.4.** **Framework choice** to require it; the task is at [Improve your code with lint checks: Run lint from the command line](https://developer.android.com/studio/write/lint#commandline).
 

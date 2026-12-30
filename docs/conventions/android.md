@@ -70,7 +70,7 @@ ktlint_code_style = android_studio
 ktlint_function_naming_ignore_when_annotated_with = Composable
 ```
 
-The second property keeps the style guide's PascalCase names for composables. `./gradlew ktlintCheck` checks every source set and the project's Kotlin script files, and runs wherever the unit tests run: in the builder's evidence, in the reviewer's reruns, and in the pull request's automated check where the project has one. `./gradlew ktlintFormat` fixes most of what it reports; run it on the files `android create` generates, whose template indents by two spaces, before building on them. The plugin activates only in a project that has the Kotlin plugin applied, so the root project's `build.gradle.kts` and `settings.gradle.kts` are outside it: keep them to the same style. ktlint and its Gradle plugin run in the build and don't ship in the app, so they aren't a third-party library under rule 9.1 and need no decision.
+The second property keeps the style guide's PascalCase names for composables. `./gradlew ktlintCheck` checks every source set and the project's Kotlin script files, and runs wherever the unit tests run: in the builder's evidence, in the last whole run (`docs/process.md`, Running the tests), and in the pull request's automated check where the project has one. `./gradlew ktlintFormat` fixes most of what it reports; run it on the files `android create` generates, whose template indents by two spaces, before building on them. The plugin activates only in a project that has the Kotlin plugin applied, so the root project's `build.gradle.kts` and `settings.gradle.kts` are outside it: keep them to the same style. ktlint and its Gradle plugin run in the build and don't ship in the app, so they aren't a third-party library under rule 9.1 and need no decision.
 
 1.11. User-facing strings live in `res/values/strings.xml` and are read with `stringResource`.
 
@@ -182,7 +182,7 @@ The second property keeps the style guide's PascalCase names for composables. `.
 
 7.2. Always use the project's Gradle wrapper, `./gradlew`. Build with `./gradlew assembleDebug`.
 
-7.3. Run unit tests with `./gradlew testDebugUnitTest` (or `./gradlew test` for every variant). A reviewer's rerun adds `--rerun-tasks`, so that Gradle's build cache can't stand in for a run, and the review names it.
+7.3. Run unit tests with `./gradlew testDebugUnitTest` (or `./gradlew test` for every variant). The last whole run (`docs/process.md`, Running the tests) adds `--rerun-tasks`, so that Gradle's build cache can't stand in for a run, and its evidence names it.
 
 7.4. Run `./gradlew lint`, and report any new warnings in the ticket.
 

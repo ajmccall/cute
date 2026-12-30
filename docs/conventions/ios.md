@@ -152,7 +152,7 @@ xcodebuild -scheme <App> -destination 'platform=iOS Simulator,id=<UDID>' test
 
 7.4. If the project has test plans, run them with `-testPlan`.
 
-7.5. The test run a builder hands off with builds from a new, empty `-derivedDataPath <folder>`, so that an incremental build can't hide a failure that the reviewer's clean build shows. With `scripts/ios-test` (rule 7.7), delete `<worktree>/.build/DerivedData` first.
+7.5. The test run a builder hands off with, and the last whole run (`docs/process.md`, Running the tests), each build from a new, empty `-derivedDataPath <folder>`, so that an incremental build can't hide a failure that a clean build shows. With `scripts/ios-test` (rule 7.7), delete `<worktree>/.build/DerivedData` first.
 
 7.6. Evidence from a test run names how many tests ran, from its result bundle (`-resultBundlePath <path>`): `xcrun xcresulttool get test-results summary --path <path>` prints `totalTestCount`. A run that ran no tests still prints `TEST SUCCEEDED`, and counts as a failure. In `-only-testing`, a Swift Testing test's identifier ends in `()`, as `<target>/<suite>/<test>()`; without them the filter matches nothing. `test-without-building` runs whatever test binary the last build left, so build in the same run, or use `test`.
 
