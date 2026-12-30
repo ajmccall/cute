@@ -5,7 +5,7 @@
 | Job | When selected | Standard runner and toolchain | Job timeout |
 | --- | --- | --- | --- |
 | Select checks | Every run. The job summary explains the selection, even on a docs-only PR. | `ubuntu-24.04` | 5 min |
-| Service tests and typecheck | `server/` changes. | `ubuntu-24.04`, Node 24 (24.15 or newer within 24); `npm ci`, `npm test`, `npm run typecheck`. | 5 min |
+| Service tests and typecheck | `server/` changes. | `ubuntu-24.04`, Node 24 (24.15 or newer within 24); `npm ci`, `npm test`, `npm run typecheck`. The tests run in Workers' own runtime, and need no Cloudflare account. | 5 min |
 | Android JVM tests, ktlint and lint | `android/` changes. | `ubuntu-24.04`, JetBrains Runtime 21 and the image's Android SDK 37.2; `./gradlew --continue testDebugUnitTest ktlintCheck lintDebug`. | 20 min |
 | iOS build and unit tests | `ios/` changes. | `xcode-27`, explicitly Xcode 27.0 with the iOS 27.0 simulator SDK and runtime; `xcodebuild test` on an iPhone 17 simulator, limited to `CuteTests`, with the opt-in real-service tests skipped. | 20 min |
 
@@ -27,4 +27,4 @@ gh run view <run-id> -R ajmccall/cute --json jobs --jq '.jobs[] | [.name, .concl
 
 ## What a green run does not show
 
-CI does not run Android instrumentation, `CuteUITests`, the opt-in live Google sign-in and lost-join device checks (`scripts/check-lost-join`, including its `--full-suite` private fixtures), or both apps against a shared service. The iOS job uses a simulator to run unit tests, not to check interaction. Service tests run their own test instances and do not replace real app-to-service checks. Follow [Interaction checks](testing.md), [Cute's scenarios](scenarios.md) and the [lost-join reply check](lost-join-reply-check.md) for the device, shared-service, and human accessibility checks.
+CI does not run Android instrumentation, `CuteUITests`, the opt-in live Google sign-in and lost-join device checks (`scripts/check-lost-join`, including its `--full-suite` private fixtures), or both apps against a shared service. The iOS job uses a simulator to run unit tests, not to check interaction. Service tests run in Workers' own runtime, one of them against an instance it serves over HTTPS, and do not replace real app-to-service checks. Follow [Interaction checks](testing.md), [Cute's scenarios](scenarios.md) and the [lost-join reply check](lost-join-reply-check.md) for the device, shared-service, and human accessibility checks.
