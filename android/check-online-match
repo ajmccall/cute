@@ -54,7 +54,7 @@ XML
 # Use the same test-build trust resource override as the documented lost-join check.
 (cd ../server && exec "$node" --import tsx ../android/online-match-test-service.mjs "$dir") &
 service_pid=$!
-for ((attempt=0; attempt<100; attempt++)); do
+for ((attempt=0; attempt<300; attempt++)); do
   [[ ! -s "$dir/ports" ]] || break
   kill -0 "$service_pid"
   sleep .1
