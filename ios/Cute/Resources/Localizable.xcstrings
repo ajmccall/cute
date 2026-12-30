@@ -16,7 +16,7 @@
     "Two players on one phone. Play a match to 15 points.": {
       "extractionState": "manual"
     },
-    "Two players on separate phones using the same Wi-Fi.": {
+    "Two players on separate phones.": {
       "extractionState": "manual"
     },
     "Waiting for an opponent": {

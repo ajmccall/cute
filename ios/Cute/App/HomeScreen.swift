@@ -36,7 +36,7 @@ struct HomeScreen: View {
             ModeRow(title: "Pass-and-play", description: "Two players on one phone. Play a match to 15 points.") {
                 BoardScreen(game: game)
             }
-            ModeRow(title: "Online play", description: "Two players on separate phones using the same Wi-Fi.") {
+            ModeRow(title: "Online play", description: "Two players on separate phones.") {
                 OnlineEntryScreen(access: online)
             }
         }
