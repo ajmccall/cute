@@ -1,8 +1,6 @@
-import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { openSync, closeSync } from 'node:fs';
 import type { GoogleClaims } from './google.js';
-import { newMatch, pair, play, summary, tenMinutes, tick, view, type Action, type Color, type Match, type Refusal, type Target } from './match.js';
+import { newMatch, pair, play, summary, tick, view, type Action, type Color, type Match, type Refusal, type Target } from './match.js';
 import { parseName, suggestedName } from './name.js';
 
 export type PlayerRow = { id: string; subject: string; name: string | null; nameKey: string | null; suggestedName: string | null; tokenHash: string | null; currentMatch: string | null };
@@ -34,43 +32,38 @@ type NamedPlayer = PlayerRow & { name: string };
 // A match with the member its Player is in it.
 type PlayersMatch = { member: Color; match: Match };
 
-// Every Open match, joined to its matchmaking row: not removed, not over, and either still within its waiting deadline or paired.
+// An Open match: not removed, not over, and still within its deadline if it is waiting.
 // Binds one parameter, the current time. Both operator reads use it so their rule cannot drift.
-const openMatch = `matches JOIN matchmaking ON matches.id=matchmaking.matchId
-  WHERE matches.removed=0 AND json_extract(matches.data, '$.state') <> 'matchOver'
-    AND (matchmaking.deadline>? OR (matches.firstWhitePlayer IS NOT NULL AND matches.firstBlackPlayer IS NOT NULL))`;
+const isOpen = "removed=0 AND json_extract(data, '$.state')<>'matchOver' AND (deadline IS NULL OR deadline>?)";
 
 export class Store {
-  private readonly db: DatabaseSync;
-  constructor(path: string, private readonly now: () => number = Date.now, private readonly clockMs = tenMinutes) {
-    if (path !== ':memory:') { const fd = openSync(path, 'a', 0o600); closeSync(fd); }
-    this.db = new DatabaseSync(path);
-    this.db.exec('PRAGMA busy_timeout=5000;');
-    const version = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
-    if (version.user_version !== 0 && version.user_version !== 9) { this.db.close(); throw new Error('Unsupported database version'); }
-    this.db.exec('PRAGMA journal_mode=WAL;');
-    if (version.user_version === 0) this.db.exec(`BEGIN IMMEDIATE;
-      CREATE TABLE players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentMatch TEXT);
-      CREATE TABLE matches (id TEXT PRIMARY KEY, firstWhitePlayer TEXT, firstBlackPlayer TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE matchmaking (matchId TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER NOT NULL, creator TEXT NOT NULL, target INTEGER NOT NULL, reason TEXT);
-      CREATE TABLE joins (player TEXT NOT NULL, joinId TEXT NOT NULL, matchId TEXT NOT NULL, PRIMARY KEY(player, joinId));
-      CREATE TABLE cancellations (player TEXT NOT NULL, cancelId TEXT NOT NULL, matchId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(player, cancelId));
-      CREATE TABLE receipts (player TEXT NOT NULL, actionId TEXT NOT NULL, matchId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(player, actionId));
-      CREATE TABLE exchanges (nonce TEXT PRIMARY KEY, subject TEXT NOT NULL, idTokenHash TEXT NOT NULL, response TEXT NOT NULL);
-      PRAGMA user_version=9; COMMIT;`);
+  constructor(private readonly storage: DurableObjectStorage, private readonly now: () => number, private readonly clockMs: number) {
+    storage.transactionSync(() => storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, subject TEXT NOT NULL UNIQUE, name TEXT, nameKey TEXT UNIQUE, suggestedName TEXT, tokenHash TEXT UNIQUE, currentMatch TEXT);
+      CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, firstWhitePlayer TEXT, firstBlackPlayer TEXT, data TEXT, removed INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS matchmaking (matchId TEXT PRIMARY KEY, created INTEGER NOT NULL, deadline INTEGER, creator TEXT NOT NULL, target INTEGER NOT NULL, reason TEXT);
+      CREATE INDEX IF NOT EXISTS deadlines ON matchmaking (deadline);
+      CREATE TABLE IF NOT EXISTS joins (player TEXT NOT NULL, joinId TEXT NOT NULL, matchId TEXT NOT NULL, PRIMARY KEY(player, joinId));
+      CREATE TABLE IF NOT EXISTS cancellations (player TEXT NOT NULL, cancelId TEXT NOT NULL, matchId TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY(player, cancelId));
+      CREATE TABLE IF NOT EXISTS receipts (player TEXT NOT NULL, actionId TEXT NOT NULL, matchId TEXT NOT NULL, payload TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(player, actionId));
+      CREATE TABLE IF NOT EXISTS exchanges (nonce TEXT PRIMARY KEY, subject TEXT NOT NULL, idTokenHash TEXT NOT NULL, response TEXT NOT NULL);`));
   }
-  private transaction<T>(f: () => T): T {
-    this.db.exec('BEGIN IMMEDIATE');
-    try { const r = f(); this.db.exec('COMMIT'); return r; }
-    catch (e) { this.db.exec('ROLLBACK'); throw e; }
+  private all<T>(sql: string, ...values: SqlStorageValue[]): T[] {
+    return this.storage.sql.exec(sql, ...values).toArray() as T[];
+  }
+  private get<T>(sql: string, ...values: SqlStorageValue[]): T | undefined {
+    return this.all<T>(sql, ...values)[0];
+  }
+  private run(sql: string, ...values: SqlStorageValue[]) {
+    this.storage.sql.exec(sql, ...values);
   }
   private getMatch(id: string): MatchRow | undefined {
-    return this.db.prepare('SELECT * FROM matches WHERE id = ?').get(id) as MatchRow | undefined;
+    return this.get<MatchRow>('SELECT * FROM matches WHERE id = ?', id);
   }
   private playerForToken(token: string): PlayerRow | undefined {
     const hash = token ? digest(token, 32) : null;
     if (!hash) return undefined;
-    return this.db.prepare('SELECT * FROM players WHERE tokenHash = ?').get(hash) as PlayerRow | undefined;
+    return this.get<PlayerRow>('SELECT * FROM players WHERE tokenHash = ?', hash);
   }
   private memberIn(row: MatchRow, playerId: string): Color | null {
     if (row.firstWhitePlayer === playerId) return 'white';
@@ -78,15 +71,19 @@ export class Store {
     return null;
   }
   private setCurrentMatch(playerId: string, matchId: string) {
-    this.db.prepare('UPDATE players SET currentMatch=? WHERE id=?').run(matchId, playerId);
+    this.run('UPDATE players SET currentMatch=? WHERE id=?', matchId, playerId);
   }
+  // Only a Waiting match has a deadline, so this reads nothing but the overdue ones.
   private expire(now: number) {
-    this.db.prepare(`UPDATE matchmaking SET reason='gameExpired' WHERE reason IS NULL AND deadline<=? AND matchId IN (SELECT id FROM matches WHERE removed=0 AND ((firstWhitePlayer IS NULL) <> (firstBlackPlayer IS NULL)))`).run(now);
-    this.db.exec(`UPDATE matches SET removed=1, data=NULL WHERE id IN (SELECT matchId FROM matchmaking WHERE reason='gameExpired') AND removed=0`);
+    for (const { matchId } of this.all<{ matchId: string }>('SELECT matchId FROM matchmaking WHERE deadline<=?', now)) this.endWait(matchId, 'gameExpired');
+  }
+  private endWait(matchId: string, reason: ErrorCode) {
+    this.run('UPDATE matchmaking SET reason=?, deadline=NULL WHERE matchId=?', reason, matchId);
+    this.run('UPDATE matches SET removed=1, data=NULL WHERE id=?', matchId);
   }
   // A request from a signed-in Player: one transaction, one reading of the time, overdue Waiting matches expired, then the token.
   private asPlayer<T>(token: string, request: (player: PlayerRow, now: number) => T) {
-    return this.transaction(() => {
+    return this.storage.transactionSync(() => {
       const now = this.now();
       this.expire(now);
       const player = this.playerForToken(token);
@@ -103,7 +100,7 @@ export class Store {
     const row = matchId && this.getMatch(matchId);
     if (!row) return null;
     if (row.removed) {
-      const m = this.db.prepare('SELECT reason FROM matchmaking WHERE matchId=?').get(row.id) as { reason: ErrorCode | null } | undefined;
+      const m = this.get<{ reason: ErrorCode | null }>('SELECT reason FROM matchmaking WHERE matchId=?', row.id);
       return failure(m?.reason ?? 'gameRemoved');
     }
     const match = JSON.parse(row.data!) as Match;
@@ -116,11 +113,10 @@ export class Store {
     return own && !('error' in own) ? view(own.match, own.member) : null;
   }
   private save(id: string, match: Match) {
-    this.db.prepare('UPDATE matches SET data=? WHERE id=?').run(JSON.stringify(match), id);
+    this.run('UPDATE matches SET data=? WHERE id=?', JSON.stringify(match), id);
   }
   private exchanged(nonce: string, idToken: string, subject?: string): { response: object } | { error: ErrorCode } | null {
-    const row = this.db.prepare('SELECT subject, idTokenHash, response FROM exchanges WHERE nonce=?').get(nonce) as
-      { subject: string; idTokenHash: string; response: string } | undefined;
+    const row = this.get<{ subject: string; idTokenHash: string; response: string }>('SELECT subject, idTokenHash, response FROM exchanges WHERE nonce=?', nonce);
     if (!row) return null;
     if (row.idTokenHash !== sha256(idToken) || (subject !== undefined && row.subject !== subject)) return { error: 'invalidCredential' as const };
     return { response: JSON.parse(row.response) as object };
@@ -131,35 +127,34 @@ export class Store {
   }
 
   session(claims: GoogleClaims, idToken: string, nonce: string): object {
-    return this.transaction(() => {
+    return this.storage.transactionSync(() => {
       const receipt = this.exchanged(nonce, idToken, claims.sub);
       if (receipt) return 'error' in receipt ? failure(receipt.error) : receipt.response;
       const now = this.now();
       this.expire(now);
-      let player = this.db.prepare('SELECT * FROM players WHERE subject=?').get(claims.sub) as PlayerRow | undefined;
+      let player = this.get<PlayerRow>('SELECT * FROM players WHERE subject=?', claims.sub);
       if (!player) {
         const id = randomUUID(), suggestion = suggestedName(claims);
-        this.db.prepare('INSERT INTO players (id,subject,name,nameKey,suggestedName,tokenHash,currentMatch) VALUES (?,?,?,?,?,?,?)').run(id, claims.sub, null, null, suggestion, null, null);
+        this.run('INSERT INTO players (id,subject,name,nameKey,suggestedName,tokenHash,currentMatch) VALUES (?,?,?,?,?,?,?)', id, claims.sub, null, null, suggestion, null, null);
         player = { id, subject: claims.sub, name: null, nameKey: null, suggestedName: suggestion, tokenHash: null, currentMatch: null };
       }
       const token = secret(32);
-      this.db.prepare('UPDATE players SET tokenHash=? WHERE id=?').run(digest(token, 32)!, player.id);
+      this.run('UPDATE players SET tokenHash=? WHERE id=?', digest(token, 32)!, player.id);
       const response = {
         playerToken: token,
         player: { name: player.name },
         suggestedName: player.name === null ? player.suggestedName : null,
         game: this.gameOrNull(player, now),
       };
-      this.db.prepare('INSERT INTO exchanges (nonce,subject,idTokenHash,response) VALUES (?,?,?,?)')
-        .run(nonce, claims.sub, sha256(idToken), JSON.stringify(response));
+      this.run('INSERT INTO exchanges (nonce,subject,idTokenHash,response) VALUES (?,?,?,?)', nonce, claims.sub, sha256(idToken), JSON.stringify(response));
       return response;
     });
   }
 
   signOut(token: string) {
-    this.transaction(() => {
+    this.storage.transactionSync(() => {
       const player = this.playerForToken(token);
-      if (player) this.db.prepare('UPDATE players SET tokenHash=NULL WHERE id=? AND tokenHash=?').run(player.id, player.tokenHash!);
+      if (player) this.run('UPDATE players SET tokenHash=NULL WHERE id=? AND tokenHash=?', player.id, player.tokenHash!);
     });
   }
 
@@ -167,9 +162,9 @@ export class Store {
     return this.asPlayer(token, (player, now) => {
       const parsed = parseName(rawName);
       if (!parsed) return failure('invalidName');
-      const taken = this.db.prepare('SELECT id FROM players WHERE nameKey=? AND id<>?').get(parsed.key, player.id) as { id: string } | undefined;
+      const taken = this.get<{ id: string }>('SELECT id FROM players WHERE nameKey=? AND id<>?', parsed.key, player.id);
       if (taken) return failure('nameTaken');
-      this.db.prepare('UPDATE players SET name=?, nameKey=?, suggestedName=NULL WHERE id=?').run(parsed.name, parsed.key, player.id);
+      this.run('UPDATE players SET name=?, nameKey=?, suggestedName=NULL WHERE id=?', parsed.name, parsed.key, player.id);
       return { player: { name: parsed.name }, game: this.gameOrNull(player, now) };
     });
   }
@@ -184,8 +179,7 @@ export class Store {
 
   join(token: string, joinId: string, target: Target) {
     return this.asNamedPlayer(token, (player, now) => {
-      const receipt = this.db.prepare('SELECT matchId FROM joins WHERE player=? AND joinId=?').get(player.id, joinId) as
-        { matchId: string } | undefined;
+      const receipt = this.get<{ matchId: string }>('SELECT matchId FROM joins WHERE player=? AND joinId=?', player.id, joinId);
       if (receipt) {
         const own = this.playersMatch(player, now, receipt.matchId)!;
         if ('error' in own) return own;
@@ -194,25 +188,24 @@ export class Store {
       }
       const current = this.playersMatch(player, now);
       if (current && !('error' in current) && view(current.match, current.member).state !== 'matchOver') return failure('activeGame');
-      const waiting = this.db.prepare(`SELECT matches.* FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
-        WHERE matches.removed=0 AND matchmaking.deadline>? AND matchmaking.target=? AND ((matches.firstWhitePlayer IS NULL) <> (matches.firstBlackPlayer IS NULL))
-        ORDER BY matchmaking.created, matches.rowid LIMIT 1`).get(now, target) as MatchRow | undefined;
+      const waiting = this.get<MatchRow>(`SELECT matches.* FROM matches JOIN matchmaking ON matches.id=matchmaking.matchId
+        WHERE matches.removed=0 AND matchmaking.deadline>? AND matchmaking.target=?
+        ORDER BY matchmaking.created, matches.rowid LIMIT 1`, now, target);
       let own: PlayersMatch;
       if (waiting) {
         const match = JSON.parse(waiting.data!) as Match, member = pair(match, player.name);
         own = { match, member };
-        this.db.prepare(`UPDATE matches SET ${member === 'white' ? 'firstWhitePlayer' : 'firstBlackPlayer'}=? WHERE id=?`).run(player.id, waiting.id);
+        this.run(`UPDATE matches SET ${member === 'white' ? 'firstWhitePlayer' : 'firstBlackPlayer'}=? WHERE id=?`, player.id, waiting.id);
+        this.run('UPDATE matchmaking SET deadline=NULL WHERE matchId=?', waiting.id);
         this.save(waiting.id, match);
       } else {
         own = newMatch(target, player.name, this.clockMs);
         const { match, member } = own, { id } = view(match, member).match;
-        this.db.prepare('INSERT INTO matches (id,firstWhitePlayer,firstBlackPlayer,data,removed) VALUES (?,?,?,?,0)')
-          .run(id, member === 'white' ? player.id : null, member === 'black' ? player.id : null, JSON.stringify(match));
-        this.db.prepare('INSERT INTO matchmaking (matchId,created,deadline,creator,target) VALUES (?,?,?,?,?)')
-          .run(id, now, now + 86400000, member, target);
+        this.run('INSERT INTO matches (id,firstWhitePlayer,firstBlackPlayer,data,removed) VALUES (?,?,?,?,0)', id, member === 'white' ? player.id : null, member === 'black' ? player.id : null, JSON.stringify(match));
+        this.run('INSERT INTO matchmaking (matchId,created,deadline,creator,target) VALUES (?,?,?,?,?)', id, now, now + 86400000, member, target);
       }
       const game = view(own.match, own.member);
-      this.db.prepare('INSERT INTO joins (player,joinId,matchId) VALUES (?,?,?)').run(player.id, joinId, game.match.id);
+      this.run('INSERT INTO joins (player,joinId,matchId) VALUES (?,?,?)', player.id, joinId, game.match.id);
       this.setCurrentMatch(player.id, game.match.id);
       return { seat: game.seat, game };
     });
@@ -220,23 +213,18 @@ export class Store {
 
   cancelWaiting(token: string, cancelId: string) {
     return this.asNamedPlayer(token, (player, now) => {
-      const receipt = this.db.prepare('SELECT matchId, outcome FROM cancellations WHERE player=? AND cancelId=?').get(player.id, cancelId) as
-        { matchId: string; outcome: string } | undefined;
+      const receipt = this.get<{ matchId: string; outcome: string }>('SELECT matchId, outcome FROM cancellations WHERE player=? AND cancelId=?', player.id, cancelId);
       if (receipt?.outcome === 'cancelled') return { outcome: 'cancelled' };
       const own = this.playersMatch(player, now, receipt?.matchId);
       if (!own) return failure('actionNotAllowed');
       if ('error' in own) return own;
       const game = view(own.match, own.member), matched = { outcome: 'matched', seat: game.seat, game };
       if (receipt) return matched;
-      const m = this.db.prepare('SELECT creator FROM matchmaking WHERE matchId=?').get(game.match.id) as { creator: Color } | undefined;
+      const m = this.get<{ creator: Color }>('SELECT creator FROM matchmaking WHERE matchId=?', game.match.id);
       if (m?.creator !== own.member) return failure('actionNotAllowed');
       const outcome = game.state === 'waiting' ? 'cancelled' : 'matched';
-      if (outcome === 'cancelled') {
-        this.db.prepare("UPDATE matchmaking SET reason='gameCancelled' WHERE matchId=?").run(game.match.id);
-        this.db.prepare('UPDATE matches SET removed=1, data=NULL WHERE id=?').run(game.match.id);
-      }
-      this.db.prepare('INSERT INTO cancellations (player,cancelId,matchId,outcome) VALUES (?,?,?,?)')
-        .run(player.id, cancelId, game.match.id, outcome);
+      if (outcome === 'cancelled') this.endWait(game.match.id, 'gameCancelled');
+      this.run('INSERT INTO cancellations (player,cancelId,matchId,outcome) VALUES (?,?,?,?)', player.id, cancelId, game.match.id, outcome);
       return outcome === 'cancelled' ? { outcome } : matched;
     });
   }
@@ -244,8 +232,7 @@ export class Store {
   act(token: string, action: Action) {
     return this.asNamedPlayer(token, (player, now) => {
       const payload = canonical(action);
-      const receipt = this.db.prepare('SELECT matchId, payload, revision FROM receipts WHERE player=? AND actionId=?').get(player.id, action.actionId) as
-        { matchId: string; payload: string; revision: number } | undefined;
+      const receipt = this.get<{ matchId: string; payload: string; revision: number }>('SELECT matchId, payload, revision FROM receipts WHERE player=? AND actionId=?', player.id, action.actionId);
       const own = this.playersMatch(player, now, receipt?.matchId);
       if (!own) return failure('actionNotAllowed');
       if ('error' in own) return own;
@@ -259,42 +246,37 @@ export class Store {
       if (refusal) return failure(refusal);
       const game = view(match, member);
       this.save(game.match.id, match);
-      this.db.prepare('INSERT INTO receipts (player,actionId,matchId,payload,revision) VALUES (?,?,?,?,?)')
-        .run(player.id, action.actionId, game.match.id, payload, game.revision);
+      this.run('INSERT INTO receipts (player,actionId,matchId,payload,revision) VALUES (?,?,?,?,?)', player.id, action.actionId, game.match.id, payload, game.revision);
       return { seat: game.seat, acceptedRevision: game.revision, game };
     });
   }
 
   openMatches() {
-    const rows = this.db.prepare(`SELECT matches.data, matchmaking.created FROM ${openMatch}
-      ORDER BY matchmaking.created DESC, matches.rowid DESC`).all(this.now()) as { data: string; created: number }[];
+    const rows = this.all<{ data: string; created: number }>(`SELECT data, created FROM matches JOIN matchmaking ON id=matchId WHERE ${isOpen}
+      ORDER BY created DESC, matches.rowid DESC`, this.now());
     return rows.map(({ data, created }) => ({ ...summary(JSON.parse(data) as Match), createdAt: new Date(created).toISOString() }));
   }
 
   // Operator view: every signed-in Player, newest sign-up first, derived from what is already stored.
-  // A Player's Open match follows the same rule as openMatches(), by sharing openMatch.
+  // It reads each Player and each match once, and counts here: asking per Player would read them all again for each.
   players() {
+    const now = this.now();
+    const players = this.all<{ id: string; name: string | null }>('SELECT id, name FROM players ORDER BY rowid DESC')
+      .map(({ id, name }) => ({ id, row: { name, matchesFinished: 0, matchesWon: 0, now: null as 'waiting' | 'playing' | null } }));
+    const rows = new Map(players.map(({ id, row }) => [id, row]));
     // Only reaching the Target or concession ends a Match; removal clears its record. The winner is a first-Game colour.
-    const rows = this.db.prepare(`WITH finished AS (SELECT firstWhitePlayer, firstBlackPlayer, json_extract(data, '$.match.result.winner') AS winner
-        FROM matches WHERE removed=0 AND json_extract(data, '$.state')='matchOver')
-      SELECT players.name,
-        (SELECT json_extract(matches.data, '$.state') FROM ${openMatch}
-          AND players.id IN (matches.firstWhitePlayer, matches.firstBlackPlayer)) AS openState,
-        (SELECT count(*) FROM finished WHERE players.id IN (firstWhitePlayer, firstBlackPlayer)) AS matchesFinished,
-        (SELECT count(*) FROM finished WHERE players.id = CASE winner WHEN 'white' THEN firstWhitePlayer WHEN 'black' THEN firstBlackPlayer END) AS matchesWon
-      FROM players ORDER BY players.rowid DESC`).all(this.now()) as { name: string | null; openState: Match['state'] | null; matchesFinished: number; matchesWon: number }[];
-    return rows.map(({ name, openState, matchesFinished, matchesWon }) => ({
-      name, matchesFinished, matchesWon,
-      now: openState === null ? null : openState === 'waiting' ? 'waiting' : 'playing',
-    }));
+    const matches = this.all<{ white: string | null; black: string | null; state: Match['state']; winner: Color | null; open: number }>(
+      `SELECT firstWhitePlayer AS white, firstBlackPlayer AS black, json_extract(data, '$.state') AS state,
+        json_extract(data, '$.match.result.winner') AS winner, ${isOpen} AS open
+      FROM matches JOIN matchmaking ON id=matchId WHERE removed=0`, now);
+    for (const { white, black, state, winner, open } of matches) {
+      for (const [seat, id] of [['white', white], ['black', black]] as const) {
+        const row = id && rows.get(id);
+        if (!row) continue;
+        if (open) row.now = state === 'waiting' ? 'waiting' : 'playing';
+        if (state === 'matchOver') { row.matchesFinished++; if (winner === seat) row.matchesWon++; }
+      }
+    }
+    return players.map(({ row }) => row);
   }
-
-  reset(id: string) {
-    this.transaction(() => {
-      const row = this.getMatch(id);
-      if (!row || row.removed) throw new Error('No match with that ID');
-      this.db.prepare('UPDATE matches SET removed=1, data=NULL WHERE id=?').run(id);
-    });
-  }
-  close() { this.db.close(); }
 }

@@ -1,29 +1,24 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { request } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer } from '../src/server.js';
 import { createTestGoogle } from '../test-support/google.js';
+import { certificate } from '../test-support/https.js';
+import { startInstance } from '../test-support/instance.js';
 import { createLostJoinProxy } from '../test-support/lost-join-proxy.js';
 
 test('proxy drops a committed Player join response and forwards the identical retry over verified TLS', { timeout: 20_000 }, async () => {
  const dir = mkdtempSync(join(tmpdir(), 'cute-proxy-test-'));
- let app: ReturnType<typeof createServer> | undefined;
+ let instance: Awaited<ReturnType<typeof startInstance>> | undefined;
  let proxy: ReturnType<typeof createLostJoinProxy> | undefined;
  try {
-  const key = join(dir, 'key.pem'), cert = join(dir, 'cert.pem');
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-   '-keyout', key, '-out', cert, '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'],
-  { stdio: 'ignore', timeout: 5000 });
-  const tls = { key: readFileSync(key), cert: readFileSync(cert) };
+  const { key, cert, tls } = certificate(dir);
   const google = createTestGoogle();
-  app = createServer(join(dir, 'db'), Date.now, tls, google.verifier);
-  const upstream = await app.listen({ host: '127.0.0.1', port: 0 });
-  proxy = createLostJoinProxy({ ...tls, ca: tls.cert, upstream });
+  instance = await startInstance({ data: dir, key, cert, googleKey: google.current[0].jwk });
+  proxy = createLostJoinProxy({ ...tls, ca: tls.cert, upstream: instance.url });
   const server = proxy.server;
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   const address = server.address();
@@ -76,7 +71,7 @@ test('proxy drops a committed Player join response and forwards the identical re
    server.closeAllConnections();
    await new Promise<void>(resolve => server.close(() => resolve()));
   }
-  if (app) await app.close();
+  await instance?.stop();
   rmSync(dir, { recursive: true, force: true });
  }
 });
