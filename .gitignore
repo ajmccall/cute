@@ -1,1 +1,6 @@
 .build/
+
+# AI Agent profiles (local auth, never commit)
+.envrc
+.agent-profile/
+.claude/settings.local.json
