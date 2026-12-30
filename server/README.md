@@ -92,7 +92,7 @@ The service stores its data as **version 10**. The number is part of the Durable
 
 ## Player sign-in
 
-Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. The service doesn't start without `GOOGLE_CLIENT_ID`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
+Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. Every request fails without `GOOGLE_CLIENT_ID`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
 
 `POST /v1/me/joins` requires the Player's chosen target, 15, 7, 3 or 1 points. Matchmaking pairs only Players seeking the same target, so different targets can wait at the same time; the confirmed target is stored with the match and returned in every snapshot.
 

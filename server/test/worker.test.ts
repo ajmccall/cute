@@ -52,7 +52,7 @@ test('the deployed entry sends every request to the one Durable Object', async (
   assert.deepEqual(await named.json(), { player: { name: 'Ada' }, game: null });
 });
 
-test('the service doesn\u2019t start without a Google client ID', async () => {
+test('the deployed entry refuses to run without a Google client ID', async () => {
   await runInDurableObject(env.SERVICE.getByName(randomUUID()), (_instance, state) => {
     assert.throws(() => new OnlineGame(state, { ...env, GOOGLE_CLIENT_ID: undefined as never }), /Google web OAuth client ID/);
   });
