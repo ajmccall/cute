@@ -80,12 +80,11 @@ struct OnlineBoardScreen: View {
             guard scenePhase == .active else { return }
             await game.refreshWhileVisible()
         }
-        // The board opens at the latest position after leaving the screen or the app (online-game#C81). An app that is only
-        // inactive, as under Control Centre, hasn't been left.
+        // An app that is only inactive, as under Control Centre, hasn't been left.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { game.returnToLatest() }
+            if phase == .background { game.boardWasLeft() }
         }
-        .onDisappear { game.returnToLatest() }
+        .onDisappear { game.boardWasLeft() }
     }
 
     /// No confirmed game to show: still checking, or it couldn't be confirmed, or the service says it's gone.

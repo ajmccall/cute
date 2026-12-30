@@ -169,3 +169,13 @@ short-clock runner in `server/README.md`, and `TEST_RUNNER_CUTE_SHORT_CLOCK=1`.
 
 What VoiceOver says for each step, the board's summary and its “Go to latest position” action, and that nothing more is
 said when the other player moves, are checked by a person at acceptance or skipped explicitly there.
+
+### Online haptics device checks
+
+`OnlineHapticTests` checks which updates give a haptic, from the shared contract fixtures. `OnlineHapticsUITests` and the
+other online board tests count the haptics the board gives, through a test-only recorder: a simulator gives none, so how
+they feel is checked by a person on a phone.
+
+The opt-in `OnlineHapticsUITests/testRealServiceEveryMoveAndTheCubeGiveOneAndNothingElseDoes` drives the real iOS app
+through the Haptics, online scenario in `docs/scenarios.md`, with the service, proxy, Players and inputs of the draw
+checks, on a fresh, empty database.

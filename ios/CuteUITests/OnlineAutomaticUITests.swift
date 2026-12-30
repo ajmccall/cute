@@ -51,6 +51,8 @@ final class OnlineAutomaticUITests: XCTestCase {
         try open(board, decision(seat: "white"), answer: continued)
         board.app.buttons["Continue"].tap()
         board.expectStatus("Black to move. Both continued.")
+        // None for your answer or for theirs (online-game#C86).
+        board.expectHaptics(0)
         board.expectCube("Doubling cube at 2, free.")
         XCTAssertFalse(board.app.staticTexts["Automatic double"].exists)
         XCTAssertFalse(board.app.buttons["Continue"].exists, "No acknowledgement step")
