@@ -1,5 +1,5 @@
 {
-  "description": "White opens a draw offer on the opening turn: the board, stake and score stay unchanged and only the offerer sees legal destinations to queue.",
+  "description": "White offers a draw on the opening turn. The game is still playing on the same position, and White can still move.",
   "request": {
     "method": "POST",
     "path": "/v1/me/game/actions",
@@ -19,21 +19,22 @@
       "id": "00000000-0000-4000-8000-000000000101",
       "revision": 2,
       "seat": "white",
-      "state": "awaitingDraw",
+      "state": "playing",
       "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "inCheck": false,
       "captures": {
         "white": [],
         "black": []
       },
+      "moveHistory": [],
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
       "pendingDraw": {
+        "offerId": "00000000-0000-4000-8000-000000000501",
         "offerer": "white",
         "responder": "black"
       },
-      "queuedMove": null,
       "result": null,
       "legalMoves": [
         {
@@ -43,6 +44,14 @@
         {
           "from": "a2",
           "to": "a4"
+        },
+        {
+          "from": "b1",
+          "to": "a3"
+        },
+        {
+          "from": "b1",
+          "to": "c3"
         },
         {
           "from": "b2",
@@ -85,6 +94,14 @@
           "to": "f4"
         },
         {
+          "from": "g1",
+          "to": "f3"
+        },
+        {
+          "from": "g1",
+          "to": "h3"
+        },
+        {
           "from": "g2",
           "to": "g3"
         },
@@ -99,27 +116,19 @@
         {
           "from": "h2",
           "to": "h4"
-        },
-        {
-          "from": "b1",
-          "to": "a3"
-        },
-        {
-          "from": "b1",
-          "to": "c3"
-        },
-        {
-          "from": "g1",
-          "to": "f3"
-        },
-        {
-          "from": "g1",
-          "to": "h3"
         }
       ],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 600000,
+          "black": 600000
+        },
+        "running": null
+      },
       "names": {
         "white": "Ada",
         "black": "Grace"

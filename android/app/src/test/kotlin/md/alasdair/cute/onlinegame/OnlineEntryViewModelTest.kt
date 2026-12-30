@@ -24,6 +24,11 @@ class OnlineEntryViewModelTest {
 
     private val phone = OnlinePhone(StandardTestDispatcher(main.dispatcher.scheduler))
 
+    private fun OnlineEntryViewModel.comeBack() {
+        screenLeft()
+        refreshOnReturn()
+    }
+
     @Test
     fun `opening Online play checks first, then offers Sign in with Google when signed out`() =
         runTest {
@@ -34,6 +39,26 @@ class OnlineEntryViewModelTest {
 
             assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
         }
+
+    @Test
+    fun `Online play checks once as it opens and again each time it comes back`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        entry.refreshOnReturn()
+        advanceUntilIdle()
+        assertEquals(1, phone.service.lookups.size)
+
+        entry.comeBack()
+        advanceUntilIdle()
+        assertEquals(2, phone.service.lookups.size)
+
+        // Back before the name screen has finished opening, so this one never stopped.
+        entry.nameOpened()
+        entry.refreshOnReturn()
+        advanceUntilIdle()
+        assertEquals(3, phone.service.lookups.size)
+    }
 
     @Test
     fun `a saved sign-in with no game offers Join game`() = runTest {
@@ -100,6 +125,27 @@ class OnlineEntryViewModelTest {
         assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
         entry.gameOpened("game-1")
         assertEquals(OnlineEntryState.Ready("game-1"), entry.uiState.value)
+    }
+
+    @Test
+    fun `leaving the app while a join is being checked still opens its match`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        phone.service.matchAnswer = {
+            entry.comeBack()
+            gameReply(state = Snapshot.State.Waiting, revision = 0)
+        }
+
+        entry.matchmake()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
+
+        // Confirmed while the app was away, before the screen could open it.
+        entry.comeBack()
+        advanceUntilIdle()
+        assertEquals(OnlineEntryState.Joined("game-1"), entry.uiState.value)
     }
 
     @Test
@@ -223,6 +269,27 @@ class OnlineEntryViewModelTest {
     }
 
     @Test
+    fun `leaving the app after a sign-in outage keeps its Retry`() = runTest {
+        phone.google.result = GoogleSignInResult.SignedIn(googleIdToken())
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        entry.signIn()
+        advanceUntilIdle()
+        assertEquals(OnlineEntryState.SignInUnreachable, entry.uiState.value)
+
+        entry.comeBack()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.SignInUnreachable, entry.uiState.value)
+
+        phone.service.exchangeAnswer = { SessionReply.SignedIn("player-token", "Ada", null) }
+        entry.retry()
+        advanceUntilIdle()
+        assertEquals(OnlineEntryState.SignedIn("Ada", SignedInGame.None), entry.uiState.value)
+        assertEquals("Retry doesn't go through Google again", 1, phone.google.nonces.size)
+    }
+
+    @Test
     fun `a first sign-in without a name opens the name screen once and returns after saving`() =
         runTest {
             phone.google.result = GoogleSignInResult.SignedIn(googleIdToken())
@@ -245,7 +312,7 @@ class OnlineEntryViewModelTest {
             advanceUntilIdle()
             assertEquals(true, name.uiState.value.done)
 
-            entry.refreshOnReturn()
+            entry.comeBack()
             advanceUntilIdle()
             assertEquals(
                 OnlineEntryState.SignedIn("Ada", SignedInGame.None),
@@ -265,7 +332,7 @@ class OnlineEntryViewModelTest {
             advanceUntilIdle()
             entry.nameOpened()
 
-            entry.refreshOnReturn()
+            entry.comeBack()
             advanceUntilIdle()
 
             assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
@@ -303,6 +370,32 @@ class OnlineEntryViewModelTest {
     }
 
     @Test
+    fun `Sign out while the game is being checked signs out and ignores the answer`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        val entry = OnlineEntryViewModel(phone.launch())
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY.also { entry.signOut() } }
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `Sign out while a join is being checked keeps the join for that Player`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        val entry = OnlineEntryViewModel(phone.launch())
+        advanceUntilIdle()
+        phone.service.matchAnswer = { GAME_REPLY.also { entry.signOut() } }
+
+        entry.matchmake()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.SignedOut(), entry.uiState.value)
+        assertNull(phone.signIns.saved)
+        assertEquals(PLAYER_KEY, phone.requests.saved?.playerKey)
+    }
+
+    @Test
     fun `returning to the entry after a game reads the latest confirmed state`() = runTest {
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
@@ -313,7 +406,7 @@ class OnlineEntryViewModelTest {
             gameReply(state = Snapshot.State.MatchOver, revision = 4)
         }
 
-        entry.refreshOnReturn()
+        entry.comeBack()
         assertEquals(OnlineEntryState.Checking, entry.uiState.value)
         advanceUntilIdle()
 
@@ -446,7 +539,7 @@ class OnlineEntryViewModelTest {
                 (entry.uiState.value as OnlineEntryState.SignedIn).target
             )
 
-            entry.refreshOnReturn()
+            entry.comeBack()
             advanceUntilIdle()
 
             assertEquals(

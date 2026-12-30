@@ -7,7 +7,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
-import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.game.Took
 import md.alasdair.cute.localgame.MainDispatcherRule
 import md.alasdair.cute.localgame.data.Captures
@@ -57,6 +56,44 @@ class OnlineTookTest {
         assertEquals(Took(Side.Black, 2), game.uiState.value.took)
     }
 
+    /** The take's message ends for good when the offer opens (online-game#C10, C55). */
+    @Test
+    fun `a draw offer ends the take, so its decline is what the offerer sees`() = runTest {
+        val game = open(offered(Side.White))
+        val offer = PendingDraw("offer-1", offerer = Side.White, responder = Side.Black)
+
+        val replies = listOf(
+            taken(Side.White) to OnlineLine.Took(Side.Black, 2),
+            taken(Side.White) { it.copy(pendingDraw = offer) } to
+                OnlineLine.DrawCaption(listOf(OnlineLine.YouOfferedDraw)),
+            taken(Side.White) { it.copy(drawDeclined = true) } to
+                OnlineLine.DrawCaption(listOf(OnlineLine.DrawDeclined))
+        )
+        for ((reply, message) in replies) {
+            assertEquals(message, game.shows(reply))
+        }
+    }
+
+    /** A double that declined the offer, then its take, come before the decline (C55). */
+    @Test
+    fun `a take after the decline shows until the next move, then the decline returns`() = runTest {
+        val declined = { game: Snapshot -> game.copy(drawDeclined = true) }
+        val game = open(offered(Side.Black, declined))
+
+        assertEquals(OnlineLine.YouTook(2), game.shows(taken(Side.Black, change = declined)))
+        assertEquals(
+            OnlineLine.DrawCaption(listOf(OnlineLine.DrawDeclined)),
+            game.shows(taken(Side.Black, AFTER_E4, declined))
+        )
+    }
+
+    /** The first line under the headline once a refresh brings [reply]. */
+    private suspend fun OnlineGameViewModel.shows(reply: ServiceReply.Game): OnlineLine {
+        phone.service.lookupAnswer = { _, _ -> reply }
+        refresh()
+        return checkNotNull(OnlineBoardView.of(uiState.value)).above.lines.first()
+    }
+
     @Test
     fun `a phone that never saw the offer shows no take`() = runTest {
         val game = open(taken(Side.White))
@@ -76,18 +113,29 @@ class OnlineTookTest {
     }
 
     /** White offered a double at one point, waiting for Black's answer, seen by [seat]. */
-    private fun offered(seat: Side) = reply(
+    private fun offered(seat: Side, change: (Snapshot) -> Snapshot = { it }) = reply(
         seat,
         Snapshot.State.AwaitingDouble,
         Position.Opening,
         stake = 1,
         nextDoubler = null,
-        pendingDouble = PendingDouble(Side.White, Side.Black)
+        pendingDouble = PendingDouble(Side.White, Side.Black),
+        change = change
     )
 
     /** Black took White's double: two points, White still to move at [position]. */
-    private fun taken(seat: Side, position: Position = Position.Opening) =
-        reply(seat, Snapshot.State.Playing, position, stake = 2, nextDoubler = Side.Black)
+    private fun taken(
+        seat: Side,
+        position: Position = Position.Opening,
+        change: (Snapshot) -> Snapshot = { it }
+    ) = reply(
+        seat,
+        Snapshot.State.Playing,
+        position,
+        stake = 2,
+        nextDoubler = Side.Black,
+        change = change
+    )
 
     private var revision = 1L
 
@@ -97,19 +145,17 @@ class OnlineTookTest {
         position: Position,
         stake: Int,
         nextDoubler: Side?,
-        pendingDouble: PendingDouble? = null
+        pendingDouble: PendingDouble? = null,
+        change: (Snapshot) -> Snapshot
     ) = ServiceReply.Game(
         seat,
-        Snapshot(
-            "game-1", openingMatch("game-1"), revision++, state, position, false, stake,
-            nextDoubler, Captures.None,
-            emptyList(), pendingDouble, names = SeatNames("Ada", "Grace")
+        change(
+            Snapshot(
+                "game-1", openingMatch("game-1"), revision++, state, position, false, stake,
+                nextDoubler, Captures.None,
+                emptyList(), pendingDouble, names = SeatNames("Ada", "Grace")
+            )
         ),
         null
     )
-
-    private companion object {
-        val AFTER_E4 =
-            positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
-    }
 }

@@ -153,53 +153,61 @@ fun CubeControl(
                     var liftedAt = down.uptimeMillis
                     var moved = false
                     var lifted = false
-                    while (!lifted) {
-                        val change = awaitPointerEvent().changes
-                            .firstOrNull { it.id == down.id } ?: break
-                        position = change.position
-                        liftedAt = change.uptimeMillis
-                        lifted = change.changedToUp()
-                        if (!moved && (position - down.position).getDistance() > slop) {
-                            moved = true
-                            held = true
-                            dragging(true)
-                        }
-                        if (moved) {
-                            change.consume()
-                            drag = position - down.position
-                        }
-                    }
-                    val controls = current
-                    when {
-                        !lifted || controls == null -> Unit
-                        moved -> {
-                            val act = controls.dropAt(
-                                (placed.coordinates ?: return@awaitEachGesture)
-                                    .localToRoot(position)
-                            )
-                            if (act != null) {
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                letGo(drag)
-                                act()
+                    try {
+                        do {
+                            val change = awaitPointerEvent().changes
+                                .firstOrNull { it.id == down.id } ?: break
+                            position = change.position
+                            liftedAt = change.uptimeMillis
+                            lifted = change.changedToUp()
+                            if (!moved && (position - down.position).getDistance() > slop) {
+                                moved = true
+                                held = true
+                                dragging(true)
                             }
-                            lastTapUp = null
+                            if (moved) {
+                                change.consume()
+                                drag = position - down.position
+                            }
+                            // A touch the system cancels, as for a back swipe, ends without lifting.
+                        } while (change.pressed)
+                        val controls = current
+                        when {
+                            !lifted || controls == null -> Unit
+                            moved -> {
+                                val act = controls.dropAt(
+                                    (placed.coordinates ?: return@awaitEachGesture)
+                                        .localToRoot(position)
+                                )
+                                if (act != null) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    letGo(drag)
+                                    act()
+                                }
+                                lastTapUp = null
+                            }
+                            isSecondTap(lastTapUp, down.uptimeMillis) -> {
+                                lastTapUp = null
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                controls.activate()
+                            }
+                            // A single tap does nothing, unless another follows it in time.
+                            else -> lastTapUp = liftedAt
                         }
-                        isSecondTap(lastTapUp, down.uptimeMillis) -> {
-                            lastTapUp = null
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            controls.activate()
-                        }
-                        // A single tap does nothing, unless another follows it in time.
-                        else -> lastTapUp = liftedAt
-                    }
-                    if (moved) {
-                        held = false
-                        dragging(false)
-                        val from = drag
-                        scope.launch {
-                            val back = Animatable(from, Offset.VectorConverter)
-                            val ease = tween<Offset>(RETURN_MILLIS, easing = FastOutSlowInEasing)
-                            back.animateTo(Offset.Zero, ease) { drag = value }
+                    } finally {
+                        // Also when the cube stops being live mid-drag, which cancels the gesture.
+                        if (moved) {
+                            held = false
+                            dragging(false)
+                            val from = drag
+                            scope.launch {
+                                val back = Animatable(from, Offset.VectorConverter)
+                                val ease = tween<Offset>(
+                                    RETURN_MILLIS,
+                                    easing = FastOutSlowInEasing
+                                )
+                                back.animateTo(Offset.Zero, ease) { drag = value }
+                            }
                         }
                     }
                 }
@@ -246,10 +254,10 @@ private fun isSecondTap(lastTapUp: Long?, downAt: Long): Boolean =
 internal val CUBE_DROP_MARGIN = 24.dp
 
 /** A drag starts once the finger has moved this far (design: Input timing). */
-private val DRAG_START = 6.dp
+internal val DRAG_START = 6.dp
 
-/** A cube let go elsewhere returns to its place over this time. */
-private const val RETURN_MILLIS = 200
+/** A cube or piece let go elsewhere returns to its place over this time. */
+internal const val RETURN_MILLIS = 200
 
 @Preview
 @Composable

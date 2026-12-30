@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -36,35 +37,44 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import java.util.Collections
 import kotlin.math.abs
 import md.alasdair.cute.Fingers
-import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Side
-import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.data.MatchScore
+import md.alasdair.cute.onlinegame.OnlineScreenStates.MOVE_SENT
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
+import md.alasdair.cute.onlinegame.OnlineScreenStates.atZero
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
+import md.alasdair.cute.onlinegame.OnlineScreenStates.automaticAt32
 import md.alasdair.cute.onlinegame.OnlineScreenStates.bothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declined
 import md.alasdair.cute.onlinegame.OnlineScreenStates.declinedEndingTheMatch
+import md.alasdair.cute.onlinegame.OnlineScreenStates.doubledTo64
 import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
+import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclinedInCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.inCheck
+import md.alasdair.cute.onlinegame.OnlineScreenStates.lostOnTime
 import md.alasdair.cute.onlinegame.OnlineScreenStates.matchWon
 import md.alasdair.cute.onlinegame.OnlineScreenStates.mated
 import md.alasdair.cute.onlinegame.OnlineScreenStates.promoting
-import md.alasdair.cute.onlinegame.OnlineScreenStates.queueTooLate
 import md.alasdair.cute.onlinegame.OnlineScreenStates.stopped
+import md.alasdair.cute.onlinegame.OnlineScreenStates.stoppedAlone
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawThenChecked
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawWhilePromoting
+import md.alasdair.cute.onlinegame.OnlineScreenStates.tookInCheckAfterBothContinued
 import md.alasdair.cute.onlinegame.OnlineScreenStates.wonByConcession
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youAreReady
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDraw
-import md.alasdair.cute.onlinegame.OnlineScreenStates.youQueued
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDrawThenChecked
 import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
@@ -116,7 +126,7 @@ class OnlineGameScreenTest {
     /**
      * At the shortest height that still lays the bands round the board, the band above has no
      * room to spare beyond what it reserves, so a state that needs more would move the board.
-     * The longest names make readiness its longest.
+     * The longest names make the opponent's readiness its longest.
      */
     @Test
     fun c30_atTheTightestHeightThatDoesNotStack_theBoardKeepsItsPlaceInEveryOnlineState() {
@@ -124,6 +134,96 @@ class OnlineGameScreenTest {
         launch(yourMove(), REFERENCE_WIDTH_VIEWPORT)
         viewport = tightestUnstacked()
         assertBoardNeverMoves()
+    }
+
+    /**
+     * On a 411 × 914 phone with a camera cutout, every message ends above the opponent's strip
+     * and every answer row ends on the screen, with nothing scrolled (online-game#C85): the
+     * longest of each, at the highest stakes and with the longest names. The move arrows share
+     * the actions row in all of them (online-game#C36).
+     */
+    @Test
+    fun c85_onA411By914Phone_everyMessageAndItsAnswersAreInViewRoundTheBoard() {
+        names = SeatNames(OnlineScreenStates.LONG_WHITE, OnlineScreenStates.LONG_BLACK)
+        launch(yourMove(), SMALLEST_UNSTACKED_PHONE)
+        val check = { name: String, last: String ->
+            val message = bounds(board.status())
+            assertTrue("$name: on the screen", message.top >= 0f)
+            assertTrue("$name: above the board", message.bottom <= bounds(strip(Side.Black)).top)
+            val button = bounds(rule.onNode(hasText(last) and hasClickAction()))
+            val room = px(SMALLEST_UNSTACKED_PHONE.height.value) - button.bottom
+            assertTrue("$name: $last ends $room above the edge", room >= 0f)
+            for (arrow in listOf("Previous move", "Next move")) {
+                rule.onNodeWithContentDescription(arrow).assertIsDisplayed()
+            }
+        }
+
+        show(tookInCheckAfterBothContinued())
+        check("check, a take and both continued", "More")
+        show(doubledTo64())
+        check("a double to answer", "Decline")
+        show(doubledTo64().copy(actionRejected = true))
+        check("a rejected action over a double", "Decline")
+        show(theyOfferedDrawThenChecked().copy(actionRejected = true))
+        check("a rejected action over a draw offer in check", "Decline draw")
+        for (rejected in listOf(false, true)) {
+            show(automaticAt32(answer = null).copy(actionRejected = rejected))
+            check("an automatic double, rejected $rejected", "Stop")
+            show(automaticAt32(AutomaticAnswer.Continue).copy(actionRejected = rejected))
+            check("an answered automatic double, rejected $rejected", "More")
+            show(stoppedAlone(theyAreReady = false).copy(actionRejected = rejected))
+            check("a result, rejected $rejected", "Leave match")
+        }
+        show(stoppedAlone(theyAreReady = true))
+        check("a result with the opponent ready", "Leave match")
+        show(youAreReady())
+        check("waiting for the next game", "Leave match")
+        show(yourMove().copy(connection = Connection.Disconnected))
+        check("offline", "Retry")
+    }
+
+    /** Captions share one line in order, and a rejected action takes the eyebrow's place (C38). */
+    @Test
+    fun c38_c85_sharedCaptionsAndARejectedAutomaticDoubleAreShownAndReadInOrder() {
+        launch(tookInCheckAfterBothContinued())
+        board.awaitStatus("Your move. Check. Black took 4. Both continued.")
+        assertInBand("CHECK · BLACK TOOK 4 · BOTH CONTINUED")
+
+        show(automatic(answer = null).copy(actionRejected = true))
+        board.awaitStatus(
+            "Action not applied. Automatic double. If only one of you continues, they win " +
+                "1 point. Continue: both continue: play for 2 points. Stop: both stop: draw, " +
+                "half a point each."
+        )
+        assertInBand("ACTION NOT APPLIED.")
+    }
+
+    /**
+     * The answers to a double and an automatic double are shown without point units and read with
+     * them, after their label (online-game, Interface text). The button has no description of its
+     * own, which TalkBack would read in place of the label.
+     */
+    @Test
+    fun theAnswersAreShownWithoutPointUnitsAndReadWithThem() {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val check = { label: String, shown: String, read: String ->
+            answer(label).assertTextEquals(label, shown)
+            // TalkBack's tree follows the screen a moment later.
+            val button = device.wait(
+                Until.findObject(By.clickable(true).hasDescendant(By.text(label))),
+                BoardHarness.TIMEOUT
+            )
+            assertEquals(label, null, button.contentDescription)
+            val parts = button.children.mapNotNull { it.contentDescription ?: it.text }
+            assertEquals(listOf(label, read), parts)
+        }
+
+        launch(theyDoubled())
+        check("Take", "Play for 2", "Play for 2 points")
+        check("Decline", "Lose 1", "Lose 1 point")
+        show(automatic(answer = null))
+        check("Continue", "Both continue: play for 2", "Both continue: play for 2 points")
+        check("Stop", "Both stop: draw, ½ each", "Both stop: draw, half a point each")
     }
 
     @Test
@@ -253,6 +353,52 @@ class OnlineGameScreenTest {
         rule.onNodeWithTag("confirmation").assertDoesNotExist()
     }
 
+    /**
+     * A resignation belongs to its game: what the opponent plays, offers or answers while you
+     * are asked leaves the question open, and confirming then resigns (online-game#C46).
+     */
+    @Test
+    fun c46_theResignConfirmationStaysOpenThroughAMoveAnOfferAndAnAnswer() {
+        launch(theirMove())
+        actionButton("Resign").assertIsEnabled().performClick()
+
+        for (next in listOf(
+            yourMove(),
+            theyOfferedDraw(),
+            theyOfferedDrawThenChecked(),
+            youOfferedDraw(),
+            drawDeclined()
+        ).mapIndexed { index, it -> it.copy(game = it.game?.copy(revision = index + 2L)) }) {
+            show(next)
+            inConfirmation("Resign as White?").assertIsDisplayed()
+        }
+        rule.runOnIdle { assertEquals(emptyList<String>(), calls.toList()) }
+        board.confirm()
+        rule.runOnIdle { assertEquals(listOf("resign"), calls.toList()) }
+    }
+
+    /** A decision to make, or the result, closes the question without resigning (C46). */
+    @Test
+    fun c46_theResignConfirmationClosesForADoubleAnAutomaticDoubleAndTheResult() {
+        launch(theirMove())
+        for (next in listOf(theyDoubled(), automatic(answer = null), declined())) {
+            show(theirMove())
+            actionButton("Resign").assertIsEnabled().performClick()
+            rule.onNodeWithTag("confirmation").assertIsDisplayed()
+
+            show(next)
+            rule.onNodeWithTag("confirmation").assertDoesNotExist()
+            if (next.game?.result != null) {
+                actionButton("Resign").assertDoesNotExist()
+            } else {
+                actionButton("Resign").assertIsNotEnabled()
+            }
+            show(theirMove())
+            rule.onNodeWithTag("confirmation").assertDoesNotExist()
+        }
+        rule.runOnIdle { assertEquals(emptyList<String>(), calls.toList()) }
+    }
+
     @Test
     fun c37_c33_moreShowsAutomaticDoublesAlwaysOn_withNoSwitch_thenAbout_andFocusReturnsToMore() {
         launch(theyDoubled())
@@ -295,8 +441,8 @@ class OnlineGameScreenTest {
 
     /**
      * Leave match in More closes More and asks first over the board; Keep playing changes
-     * nothing. It pauses while disconnected, and once the match is over More has no This match
-     * (online-game#C37, C38, C47).
+     * nothing. It pauses while disconnected, and a More that is open as the match ends has no
+     * This match (online-game#C36, C37, C38, C47).
      */
     @Test
     fun c37_c47_leaveMatchInMoreAsksFirstOverTheBoard_andIsGoneAtMatchOver() {
@@ -321,10 +467,8 @@ class OnlineGameScreenTest {
         show(theirMove().copy(connection = Connection.Disconnected))
         rule.onNodeWithText("More").performClick()
         inSheet("Leave match").assertIsNotEnabled()
-        rule.onNodeWithText("Done").performClick()
 
         show(matchWon())
-        rule.onNodeWithText("More").performClick()
         rule.onAllNodes(hasText("THIS MATCH")).assertCountEquals(0)
         rule.onAllNodes(hasText("Leave match") and hasAnyAncestor(hasTestTag("more")))
             .assertCountEquals(0)
@@ -352,20 +496,20 @@ class OnlineGameScreenTest {
     }
 
     @Test
-    fun c38_anUnconfirmedMoveIsMarkedOnTheBoard_neverPlayed_andYourStripSaysNotConfirmed() {
+    fun c38_anUnconfirmedMoveIsMarkedOnItsNewSquare_andYourStripSaysNotConfirmed() {
         launch(yourMove())
 
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
-                unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
+                unconfirmedAction = MOVE_SENT
             )
         )
 
         board.awaitStatus("Checking your action…")
-        board.assertSquare("e2", "e2, White pawn")
-        board.assertSquare("e4", "e4, Empty", "Not confirmed")
-        board.square("e2").assertIsNotEnabled()
+        board.assertSquare("e2", "e2, Empty")
+        board.assertSquare("e4", "e4, White pawn", "Not confirmed")
+        board.square("d2").assertIsNotEnabled()
         rule.onNode(
             hasContentDescription("Not confirmed") and hasAnyAncestor(hasTestTag("strip-White"))
         ).assertExists()
@@ -378,10 +522,10 @@ class OnlineGameScreenTest {
 
         show(yourMove().copy(connection = Connection.Disconnected))
 
-        board.awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.awaitStatus("Last confirmed position. Can’t reach the game.")
         rule.onNode(
             hasContentDescription("Paused") and hasAnyAncestor(hasTestTag("strip-White"))
-        ).assertExists()
+        ).assertDoesNotExist()
         actionButton("Resign").assertIsNotEnabled()
         board.square("e2").assertIsNotEnabled()
         board.assertCubeAction("Offer double", present = false)
@@ -399,9 +543,6 @@ class OnlineGameScreenTest {
         board.awaitStatus("Action not applied.")
         board.assertSquare("e2", "e2, White pawn")
         board.square("e2").assertIsEnabled()
-        rule.onNode(
-            hasContentDescription("Your move") and hasAnyAncestor(hasTestTag("strip-White"))
-        ).assertExists()
         actionButton("Resign").assertIsEnabled()
     }
 
@@ -471,7 +612,7 @@ class OnlineGameScreenTest {
 
     @Test
     fun c32_aTouchHeldOnResignAsItComesLive_doesNotActWhenItLifts_butAFreshTapDoes() {
-        launch(theirMove())
+        launch(youDoubled())
         val held = fingers.now()
 
         fingers.down(0, bounds(actionButton("Resign")).center, held)
@@ -555,50 +696,64 @@ class OnlineGameScreenTest {
         rule.onNodeWithText("Done").performClick()
         show(yourMove().copy(connection = Connection.Disconnected))
         check("offline")
+        show(atZero().copy(connection = Connection.Disconnected))
+        check("offline, with your Clock at zero")
         show(yourMove().copy(connection = Connection.Checking))
         check("checking")
         show(
             yourMove().copy(
                 connection = Connection.ActionPending,
-                unconfirmedMove = Move(Square.of("e2"), Square.of("e4"))
+                unconfirmedAction = MOVE_SENT
             )
         )
         check("an unconfirmed move")
         show(yourMove().copy(actionRejected = true))
         check("a rejected action")
         show(theyDoubled().copy(actionRejected = true))
-        check("a rejected action under a double to answer")
+        check("a rejected action over a double to answer")
         show(declined().copy(actionRejected = true))
-        check("a rejected action under the result")
+        check("a rejected action over the result")
         show(declined())
         check("a finished game")
         show(stopped())
         check("an automatic double's result")
+        show(lostOnTime())
+        check("a loss on time")
+        show(theirMove().copy(seat = Side.Black))
+        check("the first move, from Black's phone")
+        show(tookInCheckAfterBothContinued())
+        check("in check after a take, with both continued")
         show(youOfferedDraw())
         check("you offered a draw")
-        board.square("e2").performClick()
-        board.square("e4").performClick()
-        rule.onNodeWithTag("confirmation").assertExists()
-        check("the Queue move confirmation")
-        rule.onNodeWithTag("keep-playing").performClick()
-        show(youQueued())
-        check("a queued move")
-        show(youQueued().copy(actionRejected = true))
-        check("a rejected action under a queued move")
+        show(youOfferedDrawThenChecked())
+        check("you offered a draw, then moved")
         show(theyOfferedDraw())
         check("a draw offer to answer")
         show(theyOfferedDraw().copy(actionRejected = true))
-        check("a rejected action under a draw offer to answer")
+        check("a rejected action over a draw offer to answer")
+        show(theyOfferedDrawThenChecked())
+        check("a draw offer to answer on your turn in check")
+        show(theyOfferedDrawWhilePromoting())
+        board.square("a7").performClick()
+        board.square("a8").performClick()
+        rule.onNodeWithTag("promotion").assertExists()
+        check("promotion with a draw offer to answer")
+        back()
+        rule.waitUntil(BoardHarness.TIMEOUT) {
+            rule.onAllNodes(hasTestTag("promotion")).fetchSemanticsNodes().isEmpty()
+        }
         show(drawDeclined())
         check("your draw offer declined")
-        show(queueTooLate())
-        check("your queue too late")
-        show(inCheck().copy(game = inCheck().game?.copy(offerDrawAvailable = false)))
+        show(drawDeclinedInCheck())
         check("in check after your draw offer was declined")
+        show(drawDeclined().copy(actionRejected = true))
+        check("a rejected action after your draw offer was declined")
         show(youAreReady())
         check("waiting for the opponent's Next game")
         show(youAreReady().copy(actionRejected = true))
-        check("a rejected action under readiness")
+        check("a rejected action while waiting for the opponent's Next game")
+        show(stoppedAlone(theyAreReady = true))
+        check("a result with the opponent ready")
         show(matchWon())
         check("match over")
         show(wonByConcession())
@@ -687,6 +842,12 @@ class OnlineGameScreenTest {
 
     private fun answer(label: String) = rule.onNode(hasText(label, substring = true))
 
+    /** The band above shows [text], in the capitals of its eyebrow and captions. */
+    private fun assertInBand(text: String) = rule.onNode(
+        hasText(text) and hasAnyAncestor(hasTestTag("status")),
+        useUnmergedTree = true
+    ).assertExists()
+
     private fun actionButton(label: String) =
         rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("actions")))
 
@@ -708,5 +869,11 @@ class OnlineGameScreenTest {
         /** The design's reference phone's width (design: Layout specification). */
         val REFERENCE_WIDTH = 390.dp
         val REFERENCE_WIDTH_VIEWPORT = DpSize(REFERENCE_WIDTH, 2000.dp)
+
+        /**
+         * What a 411 × 914 phone leaves under a 55 status bar round its camera, the 56 top app bar
+         * and the 24 gesture bar.
+         */
+        val SMALLEST_UNSTACKED_PHONE = DpSize(411.dp, 779.dp)
     }
 }

@@ -4,7 +4,7 @@ The doubling cube: a square showing the stake, filled with its heat, with six ti
 - Fill by stake: 1 `heat-0` · 2 `heat-1` · 4 `heat-2` · 8 `heat-3` · 16 `heat-4` · 32 `heat-5` · 64 `heat-6` (numeral `on-heat-6`). The ticks repeat the level without colour.
 - **Where it sits says who may double:** on your strip, you; on your opponent's, them; at the start, either (each phone shows it on its own player's strip).
 - States:
-  - **held**: solid border, flat.
+  - **held**: solid border, flat. Your own live cube also lies flat while you look back at earlier moves; a tap on it then returns to the latest position.
   - **live**: you can double now, or answer it now. It stands on a `cube-raise` ink edge.
   - **offered**: dashed border at the next stake, in the centre of the board with a 3px `paper` halo; live for the player who must answer.
   - **automatic double**: a second ink ring at 3px offset while both choose; then the stake turns in place.

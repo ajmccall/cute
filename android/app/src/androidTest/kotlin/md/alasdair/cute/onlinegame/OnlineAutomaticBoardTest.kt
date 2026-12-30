@@ -1,12 +1,14 @@
 package md.alasdair.cute.onlinegame
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -21,10 +23,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import md.alasdair.cute.localgame.BoardHarness
+import md.alasdair.cute.ui.theme.CuteColors
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -57,8 +61,8 @@ class OnlineAutomaticBoardTest {
                 substring = true
             )
         )
-        rule.onNodeWithText("Both continue: play for 2 points").assertExists()
-        rule.onNodeWithText("Both stop: draw, ½ point each").assertExists()
+        rule.onNodeWithText("Both continue: play for 2").assertExists()
+        rule.onNodeWithText("Both stop: draw, ½ each").assertExists()
         rule.onNodeWithText("Continue").assertIsEnabled()
         rule.onNodeWithText("Stop").performScrollTo().assertIsEnabled()
         // The cube rings on its strip and can't be offered while the decision waits.
@@ -114,7 +118,7 @@ class OnlineAutomaticBoardTest {
         show(answered.toString())
 
         board.awaitStatus(
-            "Your choice is private. Waiting for Black. You chose Continue. " +
+            "Waiting for Black. You chose Continue. " +
                 "If only one of you continues, they win 1 point."
         )
         rule.onAllNodes(hasContentDescription("Black chose", substring = true))
@@ -135,7 +139,7 @@ class OnlineAutomaticBoardTest {
         show(stopped.toString())
 
         board.awaitStatus(
-            "Your choice is private. Waiting for Black. You chose Stop. " +
+            "Waiting for Black. You chose Stop. " +
                 "If only one of you continues, they win 1 point."
         )
         board.cube().assertContentDescriptionEquals(
@@ -195,8 +199,7 @@ class OnlineAutomaticBoardTest {
         show(stopped.withFirstGameAward().toString())
 
         board.awaitStatus(
-            "Game over. White wins 1 point. Automatic double: you stopped, White continued. " +
-                "Ada not ready, Grace not ready."
+            "Game over. White wins 1 point. Automatic double: you stopped, White continued."
         )
         board.cube().assertContentDescriptionEquals("Final stake 1, to White.")
         board.assertCubeAction("Offer double", present = false)
@@ -227,8 +230,7 @@ class OnlineAutomaticBoardTest {
 
         // One heading says the result and speaks the award, with the half in words (rule 8.4).
         board.awaitStatus(
-            "Game over. Draw: half a point each. Automatic double: you both stopped. " +
-                "Ada not ready, Grace not ready."
+            "Game over. Draw: half a point each. Automatic double: you both stopped."
         )
         board.status().assertTextEquals("Draw: ½ point each")
         rule.onNodeWithTag("square-e7").assertIsNotEnabled()
@@ -250,7 +252,7 @@ class OnlineAutomaticBoardTest {
         show(answered.toString())
 
         board.awaitStatus(
-            "Your choice is private. Waiting for White. You chose Stop. " +
+            "Waiting for White. You chose Stop. " +
                 "If only one of you continues, they win 1 point."
         )
         rule.onNodeWithTag("captures-White")
@@ -279,7 +281,7 @@ class OnlineAutomaticBoardTest {
         awaitHeadline("Waiting for Black")
         latest.set(automatic().toString())
         rule.runOnIdle { model.retry() }
-        awaitHeadline("Couldn’t confirm the latest game state.")
+        awaitHeadline("Can’t reach the game")
 
         assertEquals(
             AutomaticAnswer.Continue,
@@ -287,6 +289,50 @@ class OnlineAutomaticBoardTest {
         )
         rule.onNodeWithText("Continue").assertDoesNotExist()
         rule.onNodeWithText("Stop").assertDoesNotExist()
+    }
+
+    @Test
+    fun theSignalSquareIsBesideYourPrivateChoiceUntilYouAnswerAndNotOnAnOldBoard() {
+        val answered = automatic()
+        answered.getJSONObject("game").put("revision", 13)
+        answered.getJSONObject("game").getJSONObject("pendingAutomatic")
+            .put("yourAnswer", "continue")
+        val latest = AtomicReference(automatic().toString())
+        val model = show(ServiceTransport { _, _, _, _ -> HttpResponse(200, latest.get()) })
+        awaitHeadline("Automatic double")
+        assertSignalSquare(shown = true)
+
+        latest.set(answered.toString())
+        rule.runOnIdle { model.retry() }
+        awaitHeadline("Waiting for Black")
+        assertSignalSquare(shown = false)
+
+        latest.set(automatic().toString())
+        rule.runOnIdle { model.retry() }
+        awaitHeadline("Can’t reach the game")
+        assertSignalSquare(shown = false)
+    }
+
+    /**
+     * The band above starts with the design's signal square, 10 dp with its ink border, or has
+     * none of its colour at all.
+     */
+    private fun assertSignalSquare(shown: Boolean) {
+        val pixels = board.status().captureToImage().toPixelMap()
+        val signal = CuteColors().signal
+        val columns = (0 until pixels.width)
+            .filter { x -> (0 until pixels.height).any { y -> pixels[x, y] == signal } }
+        val rows = (0 until pixels.height)
+            .filter { y -> (0 until pixels.width).any { x -> pixels[x, y] == signal } }
+        if (!shown) {
+            assertEquals("signal colour", emptyList<Int>(), columns)
+            return
+        }
+        // Inside the 1.5 dp border, give or take a pixel.
+        val inside = 7 * rule.density.density
+        assertEquals("the square's width", inside, columns.size.toFloat(), 2f)
+        assertEquals("the square's height", inside, rows.size.toFloat(), 2f)
+        assertTrue("first in the band", columns.last() < 10 * rule.density.density)
     }
 
     /** Waits, at most five seconds, for the band above's headline to read [text]. */

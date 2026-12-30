@@ -9,7 +9,6 @@ const statusText = {
   blackToMove: 'Black to move',
   awaitingDouble: 'Awaiting double response',
   awaitingAutomatic: 'Awaiting automatic double decision',
-  awaitingDraw: 'Awaiting draw offer response',
   betweenGames: 'Between games',
 };
 const nowText = { waiting: 'Waiting', playing: 'Playing' };

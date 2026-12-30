@@ -23,16 +23,19 @@ class PendingActionStoreTest {
             val actions = listOf(
                 OnlineAction("offer", 2, kind = "offerDraw", gameId = "game-1"),
                 OnlineAction(
-                    "queue",
+                    "accept",
                     2,
-                    "a7",
-                    "a8",
-                    "knight",
-                    "queueMove",
-                    gameId = "game-1"
+                    kind = "acceptDraw",
+                    gameId = "game-1",
+                    offerId = "offer-1"
                 ),
-                OnlineAction("accept", 2, kind = "acceptDraw", gameId = "game-1"),
-                OnlineAction("decline", 2, kind = "declineDraw", gameId = "game-1")
+                OnlineAction(
+                    "decline",
+                    2,
+                    kind = "declineDraw",
+                    gameId = "game-1",
+                    offerId = "offer-1"
+                )
             )
             for (action in actions) {
                 val saved = SavedPendingAction("player-key-a", action)

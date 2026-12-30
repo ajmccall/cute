@@ -98,7 +98,7 @@ struct OnlineJoinScreen: View {
         case .checking:
             OutsideGameParagraph(String(localized: "Checking join…"))
         case .notConfirmed:
-            OutsideGameNotice(String(localized: "Couldn’t confirm the latest game state."))
+            OutsideGameNotice(OnlineBoardText.disconnected)
         case .unreachable(retrySignIn: false):
             OutsideGameNotice(String(localized: "Couldn’t reach the online game service."))
         case .unreachable(retrySignIn: true):

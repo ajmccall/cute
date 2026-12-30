@@ -72,6 +72,12 @@ final class LocalGame {
     /// A game is in play and no offer is waiting, so the side to move can move, resign, agree a draw or offer.
     private var isAwaitingMove: Bool { isInPlay && !doublePending && !automaticPending }
 
+    /// The squares with a piece the side to move can move now, which a drag can lift (local-game#C40).
+    var movableSquares: Set<Square> {
+        guard isAwaitingMove, !isChoosingPromotion else { return [] }
+        return Set(position.legalMoves.map(\.from))
+    }
+
     /// Where the selected piece can legally move.
     var legalDestinations: Set<Square> {
         guard let selection else { return [] }
@@ -288,7 +294,7 @@ final class LocalGame {
         commit(change)
     }
 
-    private func clearSelection() {
+    func clearSelection() {
         selection = nil
         promotionMove = nil
     }

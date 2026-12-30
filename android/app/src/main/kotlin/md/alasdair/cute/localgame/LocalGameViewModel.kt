@@ -85,9 +85,14 @@ class LocalGameViewModel @Inject constructor(private val repository: GameReposit
                 commit(game, Move(selection, square))
             }
         } else {
-            // Neither an own piece nor a legal destination: clear the selection (#5, 1a).
-            _uiState.update { it.copy(selection = null, destinations = emptySet()) }
+            // Neither an own piece nor a legal destination (#5, 1a).
+            onSelectionCleared()
         }
+    }
+
+    /** Also when a dragged piece goes back (local-game#C40). */
+    fun onSelectionCleared() {
+        _uiState.update { it.copy(selection = null, destinations = emptySet()) }
     }
 
     fun onPromotionChosen(type: PieceType) {

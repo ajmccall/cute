@@ -31,21 +31,6 @@ test('double waits for responder, take preserves turn, and decline awards the ol
   } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('resignation is accepted only on the turn and survives retry', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'resign-')), db = join(dir, 'db'), google = createTestGoogle();
-  let app = createServer(db, Date.now, undefined, google.verifier);
-  try {
-    const game = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
-    const action = { actionId: randomUUID(), gameId: game.game.id, expectedRevision: game.revision, kind: 'resign' };
-    const send = (seat: 'white' | 'black') => app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(game[seat].token), payload: action });
-    assert.equal((await send('black')).statusCode, 422);
-    const r = await send('white'); assert.equal(r.statusCode, 200, r.body); assert.deepEqual(r.json().game.result, { winner: 'black', reason: 'resignation', awardHalfPoints: { white: 0, black: 2 } });
-    await app.close();
-    app = createServer(db, Date.now, undefined, google.verifier);
-    const retry = await send('white'); assert.equal(retry.statusCode, 200, retry.body); assert.equal(retry.json().acceptedRevision, game.revision + 1);
-  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
-});
-
 test('cube reaches 64 and then neither seat can offer again', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cube-cap-')), db = join(dir, 'db'), google = createTestGoogle();
   const app = createServer(db, Date.now, undefined, google.verifier);

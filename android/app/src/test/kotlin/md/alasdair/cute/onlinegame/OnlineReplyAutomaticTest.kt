@@ -95,8 +95,10 @@ class OnlineReplyAutomaticTest {
             whiteCaptures = emptyList(),
             blackCaptures = emptyList(),
             legalMoves = emptyList(),
+            moveHistory = emptyList(),
             pendingAutomatic = pendingAutomatic,
             automaticOutcome = automaticOutcome,
+            clocks = STOPPED_CLOCKS,
             match = openingMatch("match-1")
         )
     )

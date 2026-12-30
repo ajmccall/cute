@@ -12,7 +12,7 @@ final class HomeOnlineUITests: XCTestCase {
         app.launch()
         app.staticTexts["Online play"].tap()
         app.buttons["Play"].tap()
-        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Can’t reach the game"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.textFields["Invite"].exists)
         try app.performAccessibilityAudit()
@@ -139,7 +139,7 @@ final class HomeOnlineUITests: XCTestCase {
         }
         if state == "matchOver" {
             XCTAssertTrue(app.staticTexts["You resigned."].exists)
-            XCTAssertFalse(app.buttons["Resign"].isEnabled)
+            BoardRobot().expectNoGameActions()
         }
         try BoardRobot().auditAccessibility()
         app.terminate()
@@ -236,7 +236,8 @@ final class HomeOnlineUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your move"].waitForExistence(timeout: 10))
         app.buttons["square-e2"].tap(); app.buttons["square-e4"].tap()
         XCTAssertTrue(app.staticTexts["Checking your action…"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["square-e2"].label, "e2, White pawn")
+        XCTAssertEqual(app.buttons["square-e4"].label, "e4, White pawn")
+        XCTAssertEqual(app.buttons["square-e4"].value as? String, "Not confirmed")
         back(app); back(app); expectHome(app)
         app.staticTexts["Online play"].tap(); app.buttons["Resume online match"].tap()
         XCTAssertTrue(app.staticTexts["Black to move"].waitForExistence(timeout: 25))

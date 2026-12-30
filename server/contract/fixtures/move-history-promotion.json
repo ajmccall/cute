@@ -1,0 +1,132 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "white",
+    "body": {
+      "actionId": "00000000-0000-4000-8000-000000000603",
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "expectedRevision": 15,
+      "kind": "move",
+      "from": "b7",
+      "to": "a8",
+      "promotion": "knight"
+    }
+  },
+  "status": 200,
+  "response": {
+    "seat": "white",
+    "acceptedRevision": 16,
+    "game": {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "revision": 16,
+      "seat": "white",
+      "state": "playing",
+      "fen": "Nnbq1rk1/p3ppb1/5npp/8/8/5N2/PPPPBPPP/RNBQ1RK1 b - - 0 8",
+      "inCheck": false,
+      "captures": {
+        "white": [
+          "pawn",
+          "pawn",
+          "pawn",
+          "rook"
+        ],
+        "black": []
+      },
+      "moveHistory": [
+        {
+          "from": "e2",
+          "to": "e4"
+        },
+        {
+          "from": "d7",
+          "to": "d5"
+        },
+        {
+          "from": "e4",
+          "to": "d5"
+        },
+        {
+          "from": "g8",
+          "to": "f6"
+        },
+        {
+          "from": "g1",
+          "to": "f3"
+        },
+        {
+          "from": "g7",
+          "to": "g6"
+        },
+        {
+          "from": "f1",
+          "to": "e2"
+        },
+        {
+          "from": "f8",
+          "to": "g7"
+        },
+        {
+          "from": "e1",
+          "to": "g1"
+        },
+        {
+          "from": "c7",
+          "to": "c5"
+        },
+        {
+          "from": "d5",
+          "to": "c6"
+        },
+        {
+          "from": "e8",
+          "to": "g8"
+        },
+        {
+          "from": "c6",
+          "to": "b7"
+        },
+        {
+          "from": "h7",
+          "to": "h6"
+        },
+        {
+          "from": "b7",
+          "to": "a8",
+          "promotion": "knight"
+        }
+      ],
+      "stake": 1,
+      "nextDoubler": null,
+      "pendingDouble": null,
+      "pendingDraw": null,
+      "result": null,
+      "legalMoves": [],
+      "offerDrawAvailable": false,
+      "drawDeclined": false,
+      "pendingAutomatic": null,
+      "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 596000,
+          "black": 594000
+        },
+        "running": "black"
+      },
+      "names": {
+        "white": "Ada",
+        "black": "Grace"
+      },
+      "match": {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "target": 15,
+        "scoreHalfPoints": {
+          "white": 0,
+          "black": 0
+        },
+        "ready": null,
+        "result": null
+      }
+    }
+  }
+}

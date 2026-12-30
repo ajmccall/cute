@@ -17,7 +17,7 @@ final class OnlineStatusUITests: XCTestCase {
 
     // MARK: Unconfirmed (online-game#C38)
 
-    @MainActor func testAnUnconfirmedMoveIsMarkedNotConfirmedAndNeverShownAsPlayed() throws {
+    @MainActor func testAnUnconfirmedMoveIsOnItsNewSquareMarkedNotConfirmed() throws {
         let board = BoardRobot()
         try board.launchOnline(BoardRobot.onlineGame(), action: afterYourMove(),
                                environment: ["CUTE_UITEST_HOLD_ACTION": "1"])
@@ -28,10 +28,10 @@ final class OnlineStatusUITests: XCTestCase {
         board.expectStatus("Checking your action…")
         board.expectLabel(of: board.tag("white"), "Not confirmed", "your tag")
         board.expectLabel(of: board.connectionChip, "Checking…", "the connection chip")
-        // The move is marked on the board as not confirmed, and the pawn is still where it was.
+        // The pawn is on its new square, marked as not confirmed.
         board.expectValue(of: "e4", "Not confirmed")
-        board.expectSquare("e4", "e4, Empty")
-        board.expectSquare("e2", "e2, White pawn")
+        board.expectSquare("e4", "e4, White pawn")
+        board.expectSquare("e2", "e2, Empty")
         XCTAssertFalse(board.resign.isEnabled)
         XCTAssertFalse(board.cube.isEnabled)
         board.attachScreenshot(named: "2.4-sending-your-move", to: self)
@@ -53,9 +53,10 @@ final class OnlineStatusUITests: XCTestCase {
         board.expectStatus("Your move.")
         board.tap("e2", "e4")
 
-        board.expectStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.expectStatus("Last confirmed position. Can’t reach the game.")
         board.expectLabel(of: board.connectionChip, "Offline", "the connection chip")
-        board.expectLabel(of: board.tag("white"), "Paused", "your tag")
+        board.expectLabel(of: board.tag("white"), "Not confirmed", "your tag")
+        XCTAssertFalse(board.tag("black").exists)
         board.expectSquare("e2", "e2, White pawn")
         // The move isn't resolved: it stays marked on its destination, and is never shown as played.
         board.expectValue(of: "e4", "Not confirmed")
@@ -70,7 +71,7 @@ final class OnlineStatusUITests: XCTestCase {
         board.square("e2").tap()
         XCTAssertNotEqual(board.square("e2").value as? String, "Selected")
         // Announced once, though the board keeps checking every two seconds.
-        board.expectAnnouncedOnce("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.expectAnnouncedOnce("Last confirmed position. Can’t reach the game.")
         board.attachScreenshot(named: "5.4-offline", to: self)
         try board.auditAccessibility()
     }
@@ -123,7 +124,7 @@ final class OnlineStatusUITests: XCTestCase {
         answered["revision"] = 13
         try board.launchOnline(automaticDecision(yourAnswer: nil), action: answered)
         board.app.buttons["Continue"].tap()
-        let waiting = "Your choice is private. Waiting for Black. You chose Continue. "
+        let waiting = "Waiting for Black. You chose Continue. "
             + "If only one of you continues, they win 1 point."
         board.expectStatus(waiting)
         board.expectAnnouncedOnce(waiting)
@@ -142,7 +143,7 @@ final class OnlineStatusUITests: XCTestCase {
                                          "currentStake": 1, "proposedStake": 2,
                                          "choices": ["white": "continue", "black": "continue"], "outcome": "bothContinued"]
         try board.launchOnline(automaticDecision(yourAnswer: "continue"), poll: continued)
-        board.expectStatus("Your choice is private. Waiting for Black. You chose Continue. "
+        board.expectStatus("Waiting for Black. You chose Continue. "
                            + "If only one of you continues, they win 1 point.")
         board.expectStatus("Black to move. Both continued.")
         board.expectAnnouncedOnce("Black to move. Both continued.")

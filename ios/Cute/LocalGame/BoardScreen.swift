@@ -98,7 +98,7 @@ struct BoardScreen: View {
                            captures: game.captures, lead: game.materialLead,
                            tag: toMove ? BoardText.toMoveTag : nil,
                            // The board faces the side to move, so only the bottom strip is ever tagged.
-                           reservingTags: side == game.sideAtBottom ? [BoardText.toMoveTag] : [],
+                           reservingTag: side == game.sideAtBottom ? BoardText.toMoveTag : nil,
                            cube: cube, performCube: performCube)
     }
 
@@ -125,7 +125,10 @@ struct BoardScreen: View {
             checked: game.checkedKing, locked: game.isBoardLocked || confirmation != nil,
             summary: game.boardSummary,
             centreCube: shownCube.flatMap { $0.place == .centre ? $0 : nil }, performCube: performCube,
-            promotion: promotion, interactive: confirmation == nil, tap: safeguard.screened(game.tap))
+            promotion: promotion, interactive: confirmation == nil, tap: safeguard.screened(game.tap),
+            dragging: GameBoard.Dragging(
+                movable: game.movableSquares, destinations: { game.legalDestinations },
+                select: game.tap, move: game.tap, clearSelection: game.clearSelection))
         .frame(width: width, height: width)
         .confirmationOver(confirmation != nil) { confirmationDialog }
     }

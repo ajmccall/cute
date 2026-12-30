@@ -35,21 +35,10 @@ fun Position.play(move: Move): Position {
     val next = board.toMutableMap()
     next.remove(move.from)
     val captured = next.put(move.to, move.promotion?.let { Piece(piece.side, it) } ?: piece)
-    val home = move.from.rank
-    var enPassantCapture = false
-    when (piece.type) {
-        PieceType.King -> if (kotlin.math.abs(move.to.file - move.from.file) == 2) {
-            val kingside = move.to.file == 6
-            val rookFrom = Square(if (kingside) 7 else 0, home)
-            val rookTo = Square(if (kingside) 5 else 3, home)
-            next.remove(rookFrom)?.let { next[rookTo] = it }
-        }
-        PieceType.Pawn -> if (move.to == enPassant && captured == null) {
-            next.remove(Square(move.to.file, move.from.rank))
-            enPassantCapture = true
-        }
-        else -> Unit
-    }
+    castlingRook(piece, move)?.let { rook -> next.remove(rook.from)?.let { next[rook.to] = it } }
+    val enPassantCapture =
+        piece.type == PieceType.Pawn && move.to == enPassant && captured == null
+    if (enPassantCapture) next.remove(Square(move.to.file, move.from.rank))
     val doubleStep = piece.type == PieceType.Pawn &&
         kotlin.math.abs(move.to.rank - move.from.rank) == 2
     return Position(
@@ -71,6 +60,15 @@ fun Position.play(move: Move): Position {
         },
         fullmoveNumber = if (sideToMove == Side.Black) fullmoveNumber + 1 else fullmoveNumber
     )
+}
+
+/** The rook's own move when [piece] castles with [move], or null when it doesn't. */
+fun castlingRook(piece: Piece, move: Move): Move? {
+    val files = kotlin.math.abs(move.to.file - move.from.file)
+    if (piece.type != PieceType.King || files != 2) return null
+    val home = move.from.rank
+    val kingside = move.to.file == 6
+    return Move(Square(if (kingside) 7 else 0, home), Square(if (kingside) 5 else 3, home))
 }
 
 /**

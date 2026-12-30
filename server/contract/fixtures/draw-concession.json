@@ -1,12 +1,12 @@
 {
-  "description": "Leave match during an open offer concedes without playing or showing the queued move and without awarding the unfinished game.",
+  "description": "Leave match with an offer open concedes the match on the last board, without awarding the unfinished game.",
   "request": {
     "method": "POST",
     "path": "/v1/me/game/actions",
     "seat": "black",
     "body": {
       "gameId": "00000000-0000-4000-8000-000000000101",
-      "actionId": "00000000-0000-4000-8000-000000000413",
+      "actionId": "00000000-0000-4000-8000-000000000416",
       "expectedRevision": 2,
       "kind": "leaveMatch"
     }
@@ -26,16 +26,24 @@
         "white": [],
         "black": []
       },
+      "moveHistory": [],
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
       "pendingDraw": null,
-      "queuedMove": null,
       "result": null,
       "legalMoves": [],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 600000,
+          "black": 600000
+        },
+        "running": null
+      },
       "names": {
         "white": "Ada",
         "black": "Grace"

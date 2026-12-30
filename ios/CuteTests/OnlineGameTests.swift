@@ -32,6 +32,39 @@ import Testing
         #expect(store.cancellationID == nil)
     }
 
+    /// Only Retry or reopening checks it (online-game, States, under the Connection table).
+    @Test func aPollLeavesAnUnresolvedCancellationAloneAndRetrySendsTheSameOne() async throws {
+        var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
+        var waiting = try #require(response["game"] as? [String: Any])
+        waiting["state"] = "waiting"
+        response["game"] = waiting
+        let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: response))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
+        await game.refresh()
+        transport.failActions = true
+        await game.cancelWaiting()
+        let saved = try #require(store.cancellationID)
+
+        // The service is reachable again.
+        transport.failActions = false
+        transport.body = Data(#"{"outcome":"cancelled"}"#.utf8)
+        await game.refresh(polling: true)
+        await game.refresh(polling: true)
+        #expect(transport.requests.filter { $0.httpMethod == "POST" }.count == 1, "A poll doesn't resend the cancellation")
+        #expect(store.cancellationID == saved)
+        #expect(game.connection == .disconnected, "The waiting screen still says it couldn't confirm, and offers Retry")
+        #expect(!game.cancelled)
+
+        await game.refresh() // Retry
+        let posts = transport.requests.filter { $0.httpMethod == "POST" }
+        #expect(posts.count == 2)
+        #expect(posts.first?.httpBody == posts.last?.httpBody)
+        #expect(game.cancelled)
+        #expect(game.connection == .unavailable)
+        #expect(store.cancellationID == nil)
+    }
+
     @Test(arguments: ["gameExpired", "gameRemoved"])
     func cancellationReceivesDefinitiveRemoval(code: String) async throws {
         var response = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
@@ -536,11 +569,42 @@ import Testing
         #expect(game.position?[Square("a7")!]?.kind == .pawn)
         game.tap(Square("a7")!)
         await game.move(to: Square("a8")!)
-        let action = try #require(game.preparePromotion(.knight))
-        game.cancelPromotion() // The dialog may dismiss before its async submission starts.
         transport.body = try fixtureResponse("move-accepted")
-        await game.submitPreparedPromotion(action)
+        await game.choosePromotion(.knight)
         #expect(store.savedActions.first?.promotion == "knight")
+    }
+
+    /// An empty square, the other pawn that can promote on b8, and the pawn and square being chosen for.
+    @Test(arguments: ["e4", "c7", "a7", "b8"])
+    func aTapOnTheBoardChangesNothingWhileAPromotionPieceIsChosen(tapped: String) async throws {
+        var reply = try #require(JSONSerialization.jsonObject(with: playingReply()) as? [String: Any])
+        var snapshot = try #require(reply["game"] as? [String: Any])
+        snapshot["fen"] = "1n2k3/P1P5/8/8/8/8/8/4K3 w - - 0 1"
+        snapshot["legalMoves"] = ["a7", "c7"].flatMap { from in
+            ["queen", "rook", "bishop", "knight"].map { ["from": from, "to": "b8", "promotion": $0] }
+        }
+        reply["game"] = snapshot
+        let transport = OnlineGameTestTransport(body: try JSONSerialization.data(withJSONObject: reply))
+        let store = PendingTestStore()
+        let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: transport), matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat", pendingStore: store)
+        await game.refresh()
+        await game.tapSquare(Square("a7")!)
+        await game.tapSquare(Square("b8")!)
+
+        await game.tapSquare(Square(tapped)!)
+        #expect(game.promotionTarget == Square("b8"))
+        #expect(game.selection == Square("a7"))
+        game.cancelPromotion()
+        #expect(game.selection == Square("a7"))
+        #expect(game.destinations == [Square("b8")!])
+
+        await game.tapSquare(Square("b8")!)
+        await game.tapSquare(Square(tapped)!)
+        transport.body = try fixtureResponse("move-accepted")
+        await game.choosePromotion(.knight)
+        #expect(store.savedActions.map(\.from) == ["a7"])
+        #expect(store.savedActions.map(\.to) == ["b8"])
+        #expect(store.savedActions.map(\.promotion) == ["knight"])
     }
 
     @Test func staleMoveIsNotRetriedAgainstANewerRevision() async throws {
@@ -645,7 +709,7 @@ private final class OnlineGameTestTransport: OnlineTransport {
     }
 }
 /// Virtual time: a sleeper wakes only when a test advances the clock past its deadline, or is cancelled.
-private nonisolated final class TestClock: Clock {
+nonisolated final class TestClock: Clock {
     nonisolated struct Instant: InstantProtocol {
         let offset: Duration
         func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }

@@ -1,11 +1,19 @@
 package md.alasdair.cute.onlinegame
 
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.onlinegame.data.GoogleSignInResult
 import md.alasdair.cute.onlinegame.data.NameError
@@ -361,6 +369,67 @@ class OnlinePlayerRepositoryTest {
         assertNull(phone.signIns.saved)
         assertEquals(listOf(OnlinePhone.ADDRESS to "player-token"), phone.service.signOuts)
         assertEquals(1, phone.google.signsOut)
+    }
+
+    @Test
+    fun `sign out doesn't wait for the answer to a check given up`() = runBlocking {
+        val phone = OnlinePhone(Dispatchers.IO)
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        val answered = CountDownLatch(1)
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ ->
+            asked.countDown()
+            answer.await()
+            answered.countDown()
+            GAME_REPLY
+        }
+        val online = phone.launch()
+        try {
+            val check = launch(Dispatchers.IO) { online.load() }
+            withContext(Dispatchers.IO) { asked.await() }
+            check.cancel()
+
+            withTimeout(5.seconds) { online.signOut() }
+            answer.countDown()
+            withContext(Dispatchers.IO) { answered.await() }
+            check.join()
+
+            assertEquals(OnlineStatus.SignedOut(), online.status.value)
+            assertNull(phone.signIns.saved)
+        } finally {
+            answer.countDown()
+        }
+    }
+
+    @Test
+    fun `a board that comes back checks at once while its last check waits`() = runBlocking {
+        val phone = OnlinePhone(Dispatchers.IO)
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+        val online = phone.launch()
+        online.load()
+        val board = online.openGame("game-1")
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        phone.service.lookupAnswer = { _, _ ->
+            if (asked.count > 0) {
+                asked.countDown()
+                answer.await()
+            }
+            GAME_REPLY
+        }
+        try {
+            val check = launch(Dispatchers.IO) { board.fetch() }
+            withContext(Dispatchers.IO) { asked.await() }
+
+            withTimeout(5.seconds) {
+                check.cancelAndJoin()
+                assertEquals(GAME_REPLY, board.fetch())
+            }
+        } finally {
+            answer.countDown()
+        }
     }
 
     @Test
@@ -914,6 +983,83 @@ class OnlinePlayerRepositoryTest {
         relaunched.openGame("game-1").savePendingAction(null)
         assertNull(phone.actions.saved)
     }
+
+    @Test
+    fun `once no match is under way a pending action is dropped and Play joins`() = runTest {
+        for (answer in listOf(
+            ServiceReply.NoGame,
+            ServiceReply.Error(410, "gameRemoved"),
+            ServiceReply.Error(410, "gameExpired"),
+            ServiceReply.Error(410, "gameCancelled"),
+            gameReply(state = Snapshot.State.MatchOver)
+        )) {
+            val phone = phone()
+            phone.signIns.saved = SIGN_IN
+            phone.actions.saved = SavedPendingAction(PLAYER_KEY, ACTION)
+            phone.service.lookupAnswer = { _, _ -> answer }
+            val waiting =
+                gameReply(gameId = "game-2", state = Snapshot.State.Waiting, revision = 0)
+            phone.service.matchAnswer = { waiting }
+            val online = phone.launch()
+            online.load()
+
+            online.matchmake(OnlineTarget.Fifteen)
+
+            assertEquals("$answer", 1, phone.service.matches.size)
+            assertNull(phone.actions.saved)
+            assertEquals(
+                OnlineStatus.SignedIn("Ada", SignedInGame.Active(waiting.game, Side.White)),
+                online.status.value
+            )
+            assertNull(online.openGame("game-2").pendingAction)
+        }
+    }
+
+    @Test
+    fun `a lookup that confirms nothing keeps the pending action and joins nothing`() = runTest {
+        for (answer in listOf(ServiceReply.Uncertain, ServiceReply.Error(500, "internal"))) {
+            val phone = phone()
+            phone.signIns.saved = SIGN_IN
+            phone.actions.saved = SavedPendingAction(PLAYER_KEY, ACTION)
+            phone.service.lookupAnswer = { _, _ -> answer }
+            val online = phone.launch()
+            online.load()
+
+            online.matchmake(OnlineTarget.Fifteen)
+
+            assertTrue("$answer", phone.service.matches.isEmpty())
+            assertEquals(SavedPendingAction(PLAYER_KEY, ACTION), phone.actions.saved)
+        }
+    }
+
+    @Test
+    fun `Play says so when a pending action can't be dropped, and Retry offers Play again`() =
+        runTest {
+            val phone = phone()
+            phone.signIns.saved = SIGN_IN
+            phone.actions.saved = SavedPendingAction(PLAYER_KEY, ACTION)
+            phone.actions.failsClears = true
+            phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
+            val online = phone.launch()
+            online.load()
+
+            online.matchmake(OnlineTarget.Fifteen)
+
+            assertTrue(phone.service.matches.isEmpty())
+            assertNull(phone.requests.saved)
+            assertEquals(
+                OnlineStatus.SignedIn(
+                    "Ada",
+                    SignedInGame.Removed,
+                    PendingUi.Join(PendingStep.NotSaved)
+                ),
+                online.status.value
+            )
+
+            online.retry()
+
+            assertEquals(OnlineStatus.SignedIn("Ada", SignedInGame.Removed), online.status.value)
+        }
 
     @Test
     fun `a pending action from another Player is never shown or reused`() = runTest {

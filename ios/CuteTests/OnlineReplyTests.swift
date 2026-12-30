@@ -7,14 +7,11 @@ import Testing
 @MainActor @Suite struct OnlineReplyTests {
     @Test(arguments: [
         ("waiting", OnlineSnapshot.State.waiting), ("playing", .playing),
-        ("awaitingDouble", .awaitingDouble), ("awaitingDraw", .awaitingDraw),
+        ("awaitingDouble", .awaitingDouble), ("awaitingAutomatic", .awaitingAutomatic),
         ("betweenGames", .betweenGames), ("matchOver", .matchOver),
     ])
     func translatesEachState(name: String, state: OnlineSnapshot.State) throws {
-        let changes = state == .awaitingDraw && name == "awaitingDraw"
-            ? ["state": json(name), "pendingDraw": #"{"offerer": "white", "responder": "black"}"#]
-            : ["state": json(name)]
-        #expect(try reply(changes).game.state == state)
+        #expect(try reply(["state": json(name)]).game.state == state)
     }
 
     @Test(arguments: [("white", PieceColor.white), ("black", .black)])
@@ -66,6 +63,13 @@ import Testing
     func translatesEachPromotionPieceKind(name: String, kind: PieceKind) throws {
         let translated = try reply(["legalMoves": #"[{"from": "a7", "to": "a8", "promotion": "\#(name)"}]"#])
         #expect(translated.game.legalMoves == [Move(from: Square("a7")!, to: Square("a8")!, promotion: kind)])
+    }
+
+    @Test func translatesTheMovesOfTheGameSoFar() throws {
+        let translated = try reply(["moveHistory": #"[{"from": "e2", "to": "e4"}, {"from": "a7", "to": "a8", "promotion": "knight"}]"#])
+        #expect(translated.game.moveHistory == [Move(from: Square("e2")!, to: Square("e4")!),
+                                                Move(from: Square("a7")!, to: Square("a8")!, promotion: .knight)])
+        #expect(try reply().game.moveHistory.isEmpty)
     }
 
     @Test func translatesThePositionAndLegalMoves() throws {
@@ -154,8 +158,11 @@ import Testing
         Untranslatable("an unknown promotion piece kind", ["legalMoves": #"[{"from": "a7", "to": "a8", "promotion": "dragon"}]"#]),
         Untranslatable("a promotion to a pawn", ["legalMoves": #"[{"from": "a7", "to": "a8", "promotion": "pawn"}]"#]),
         Untranslatable("a move from no square", ["legalMoves": #"[{"from": "z9", "to": "a8"}]"#]),
+        Untranslatable("a move made from no square", ["moveHistory": #"[{"from": "z9", "to": "a8"}]"#]),
         Untranslatable("a position that isn't FEN", ["fen": json("not a position")]),
         Untranslatable("no position once the game has started", ["fen": "null"]),
+        Untranslatable("an unknown running Clock", ["clocks": #"{"remainingMs": {"white": 1, "black": 1}, "running": "red"}"#]),
+        Untranslatable("a negative time", ["clocks": #"{"remainingMs": {"white": -1, "black": 1}, "running": null}"#]),
         Untranslatable("an empty game ID", ["id": json("")]),
         Untranslatable("a negative revision", ["revision": "-1"]),
     ])
@@ -231,8 +238,9 @@ private func gameJSON(seat: String = "white", _ changes: [String: String] = [:])
         "id": json("game-1"), "revision": "3", "seat": json(seat), "state": json("playing"),
         "fen": json("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"), "inCheck": "false",
         "captures": #"{"white": [], "black": []}"#, "stake": "1", "nextDoubler": "null", "pendingDouble": "null",
-        "pendingDraw": "null", "queuedMove": "null", "offerDrawAvailable": "false",
-        "result": "null", "legalMoves": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
+        "pendingDraw": "null", "offerDrawAvailable": "false", "drawDeclined": "false",
+        "result": "null", "legalMoves": "[]", "moveHistory": "[]", "pendingAutomatic": "null", "automaticOutcome": "null",
+        "clocks": #"{"remainingMs": {"white": 600000, "black": 600000}, "running": null}"#,
         "names": #"{"white": "Ada", "black": "Grace"}"#,
     ]
     game.merge(changes) { $1 }

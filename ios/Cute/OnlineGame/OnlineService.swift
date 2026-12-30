@@ -1,9 +1,18 @@
 import Foundation
 
 struct OnlineAction: Codable, Equatable {
+    /// What an action asks for, as the service names it.
+    enum Kind {
+        static let move = "move"
+        static let offerDouble = "offerDouble", take = "take", decline = "decline", answerAutomatic = "answerAutomatic"
+        static let offerDraw = "offerDraw", acceptDraw = "acceptDraw", declineDraw = "declineDraw"
+        static let resign = "resign", nextGame = "nextGame", leaveMatch = "leaveMatch"
+    }
+
     let actionId: String
     let gameId: String
     let expectedRevision: Int
+    /// One of `Kind`.
     let kind: String
     let from: String?
     let to: String?
@@ -12,6 +21,8 @@ struct OnlineAction: Codable, Equatable {
     /// invalidate it.
     var decisionId: String? = nil
     var answer: String? = nil
+    /// A draw answer binds to its offer, not to the revision: the offerer moving first must not invalidate it.
+    var offerId: String? = nil
 }
 
 protocol OnlineTransport {
@@ -47,7 +58,7 @@ enum OnlineServiceError: Error {
     case server(status: Int, code: String?)
 }
 
-/// The HTTPS routes of the shared contract (server/contract/openapi.json, version 5.0.0). One credential type:
+/// The HTTPS routes of the shared contract (server/contract/openapi.json). One credential type:
 /// the Player token from `POST /v1/sessions`.
 struct OnlineService {
     let baseURL: URL

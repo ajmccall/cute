@@ -30,7 +30,7 @@ struct CuteApp: App {
             google: harness.makeGoogleSignIn()))
         #else
         _online = State(initialValue: OnlineAccess(
-            store: KeychainOnlinePlayerStore(),
+            store: OnlinePlayerStore(storage: KeychainOnlinePlayerStorage()),
             transport: URLSessionOnlineTransport(),
             address: ConfiguredOnlineServerAddress(),
             google: SystemGoogleSignInProvider()))
@@ -54,6 +54,7 @@ struct CuteApp: App {
         let folder = URL.applicationSupportDirectory
         #if DEBUG
         if let harness = UITestHarness(environment: ProcessInfo.processInfo.environment, folder: folder) {
+            harness.takeTouchesWhenAsked()
             return harness.makeStore()
         }
         #endif

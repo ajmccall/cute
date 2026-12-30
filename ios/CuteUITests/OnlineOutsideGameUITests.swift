@@ -35,6 +35,19 @@ final class OnlineOutsideGameUITests: XCTestCase {
         attach("home-C12-waiting-back-named-Online-play")
         OutsideGame(waiting).back.tap()
         XCTAssertTrue(waiting.buttons["Resume online match"].waitForExistence(timeout: 10))
+
+        let board = launch(["CUTE_UITEST_ONLINE_REPLY": try json(["game": snapshot("lookup-playing")])])
+        board.buttons["Resume online match"].tap()
+        XCTAssertTrue(board.buttons["square-e2"].waitForExistence(timeout: 10))
+        XCTAssertTrue(OutsideGame(board).back.wait(for: \.frame.height, toEqual: 44, timeout: 10), "the bar has settled")
+        try expectBackNamedOnlinePlay(board)
+        let title = board.navigationBars.staticTexts["matchTitle"], chip = board.descendants(matching: .any)["connectionChip"]
+        XCTAssertEqual(title.label, "Match to 15 points", "the widest title")
+        XCTAssertLessThan(OutsideGame(board).back.frame.maxX, title.frame.minX, "the title is clear of Back")
+        XCTAssertLessThan(title.frame.maxX, chip.frame.minX, "and of the connection chip")
+        attach("home-C12-board-back-named-Online-play")
+        OutsideGame(board).back.tap()
+        XCTAssertTrue(board.buttons["Resume online match"].waitForExistence(timeout: 10))
     }
 
     @MainActor private func expectBackNamedOnlinePlay(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -100,7 +113,7 @@ final class OnlineOutsideGameUITests: XCTestCase {
         try app.performAccessibilityAudit()
         let retry = app.buttons["Retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 20))
-        XCTAssertTrue(screen.notice("Couldn’t confirm the latest game state.").exists)
+        XCTAssertTrue(screen.notice("Can’t reach the game").exists)
         XCTAssertEqual(retry.frame.maxY, screen.window.frame.maxY - 40, accuracy: 1)
         XCTAssertEqual(retry.frame.height, 52, accuracy: 1)
         try app.performAccessibilityAudit()
@@ -289,10 +302,10 @@ final class OnlineOutsideGameUITests: XCTestCase {
         XCTAssertEqual(finished.staticTexts["strip-white"].label, "You, White, 1 point")
     }
 
-    /// online-game#C32: a name too long for the strip's first line wraps onto its second, never cut short. At
-    /// Accessibility M that is two lines; at the largest size, where a line of the strip holds fewer than a dozen of
-    /// the name's capitals beside the cube's place, "Bartholomew Fitzroy- is Black" runs on to further lines, still
-    /// whole and above the board.
+    /// online-game#C32: a name too long for the strip's first line, even without its colour, wraps and is never cut short.
+    /// At Accessibility M that takes at most two lines, and only one on a wide phone; at the largest size, where a line of
+    /// the strip holds fewer than a dozen of the name's capitals beside the cube's place, "Bartholomew Fitzroy-" may run on
+    /// to further lines, still whole and above the board.
     @MainActor func testLongOpponentNameWrapsOntoTheStripsSecondLine() throws {
         let name = "Bartholomew Fitzroy-"
         for (size, capture) in [("UICTContentSizeCategoryAccessibilityM", "online-game-C32-board-long-name"),
@@ -303,9 +316,10 @@ final class OnlineOutsideGameUITests: XCTestCase {
             let opponent = app.staticTexts["strip-black"], you = app.staticTexts["strip-white"]
             XCTAssertTrue(opponent.waitForExistence(timeout: 10), size)
             XCTAssertEqual(opponent.label, "\(name) is Black, 0 points", size)
-            XCTAssertGreaterThan(opponent.frame.height, you.frame.height * 1.8, "the name wraps onto a second line at \(size)")
             if size.hasSuffix("AccessibilityM") {
                 XCTAssertLessThan(opponent.frame.height, you.frame.height * 2.5, "two lines, not more, at \(size)")
+            } else {
+                XCTAssertGreaterThan(opponent.frame.height, you.frame.height * 1.8, "the name wraps onto a second line at \(size)")
             }
             XCTAssertLessThanOrEqual(opponent.frame.maxX, app.windows.firstMatch.frame.maxX, size)
             XCTAssertLessThan(opponent.frame.maxY, app.buttons["square-a8"].frame.minY, size)

@@ -66,7 +66,7 @@ class ConnectionChipTest {
     }
 
     @Test
-    fun c38_anUnconfirmedMoveIsCheckingAndItsDestinationIsMarkedNotConfirmed() {
+    fun c38_anUnconfirmedMoveIsCheckingAndItsNewSquareIsMarkedNotConfirmed() {
         launch()
         chip("Connected")
 
@@ -74,9 +74,8 @@ class ConnectionChipTest {
 
         chip("Checking…")
         board.awaitStatus("Checking your action…")
-        // The mark is on the destination only (design 2.4).
-        board.assertSquare("e2", "e2, White pawn")
-        board.assertSquare("e4", "e4, Empty", "Not confirmed")
+        board.assertSquare("e2", "e2, Empty")
+        board.assertSquare("e4", "e4, White pawn", "Not confirmed")
     }
 
     @Test
@@ -89,7 +88,7 @@ class ConnectionChipTest {
         reply.countDown()
 
         chip("Offline")
-        board.awaitStatus("Last confirmed position. Couldn’t confirm the latest game state.")
+        board.awaitStatus("Last confirmed position. Can’t reach the game.")
     }
 
     /**
@@ -100,7 +99,7 @@ class ConnectionChipTest {
     fun c38_aScreenWithNoBoardHasNoChip() {
         failing = true
         launch(awaitBoard = false)
-        board.awaitText("Couldn’t confirm the latest game state.")
+        board.awaitText("Can’t reach the game")
         rule.onNodeWithTag("connection").assertDoesNotExist()
 
         failing = false

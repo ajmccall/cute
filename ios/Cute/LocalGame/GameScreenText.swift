@@ -76,6 +76,9 @@ extension BoardText {
             let loser = side(winner.opponent)
             return String(localized: "Automatic double: \(winnerSide) continued, \(loser) stopped.")
         case .draw(.automaticDouble): return String(localized: "Automatic double: you both stopped.")
+        case let .win(winner, .outOfTime):
+            let loser = side(winner.opponent)
+            return String(localized: "\(loser) ran out of time.")
         }
     }
 
@@ -134,9 +137,13 @@ extension BoardText {
 
     // MARK: Answers
 
-    /// "Play for {doubled stake}", with point units.
-    static func takeConsequence(stake: Int) -> String {
-        let doubled = points(stake * 2)
+    /// A whole stake on an answer button: with point units, unless `units` is false, as the online answers to a double
+    /// and an automatic double show it.
+    static func stake(_ stake: Int, units: Bool) -> String { units ? points(stake) : "\(stake)" }
+
+    /// "Play for {doubled stake}".
+    static func takeConsequence(stake: Int, units: Bool = true) -> String {
+        let doubled = Self.stake(stake * 2, units: units)
         return String(localized: "Play for \(doubled)")
     }
 
@@ -149,13 +156,13 @@ extension BoardText {
             : String(localized: "\(side) wins \(points)")
     }
 
-    static func automaticContinueConsequence(stake: Int) -> String {
-        let proposed = points(stake * 2)
+    static func automaticContinueConsequence(stake: Int, units: Bool = true) -> String {
+        let proposed = Self.stake(stake * 2, units: units)
         return String(localized: "Both continue: play for \(proposed)")
     }
 
-    static func automaticStopConsequence(stake: Int, spoken: Bool) -> String {
-        let half = halfOf(stake, spoken: spoken)
+    static func automaticStopConsequence(stake: Int, spoken: Bool, units: Bool = true) -> String {
+        let half = units ? halfOf(stake, spoken: spoken) : bareTotal(Points(halves: stake), spoken: spoken)
         return String(localized: "Both stop: draw, \(half) each")
     }
 

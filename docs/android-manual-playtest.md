@@ -20,14 +20,17 @@ The script uses a private ADB server on port `15038` and emulator ports `16584`/
 
 Use the service from the same checkout as the APK. Verify a running instance belongs to that checkout and revision before reusing it; if the port is in use and you cannot verify ownership and revision, stop the handoff and ask. At the operator’s request, stop only the instance you started. Keep the operator’s DB and TLS files outside the checkout, with private permissions, even when the feature worktree is removed.
 
-On a new host, follow [the service README](../server/README.md) to set up the web OAuth client ID and generate a dedicated CA and leaf certificate, using **`127.0.0.1`** as the leaf certificate’s IP SAN. Use a `service` directory under the local playtest directory above, or choose and record a different private directory. Alasdair’s original Mac playtest already has these files in `~/Library/Caches/cute/152-playtest`; use that directory to keep the existing data. Set `CUTE_PLAYTEST_CA` to its `ca.pem` before running the handoff so the certificate is available in Downloads.
+The service's files live in one private folder on each machine, `service` under the local playtest directory above, and every session uses them: `game.sqlite`, `server.pem` and `server.key`, `ca.pem` and `ca.key`, and `admin-password` for the optional admin page. The same folder means the same Players from one build to the next. If the files are missing on a new host, follow [the service README](../server/README.md) to set up the web OAuth client ID and generate a dedicated CA and leaf certificate there, using **`127.0.0.1`** as the leaf certificate’s IP SAN.
 
-From the feature checkout, after setting `PRIVATE` to the service directory and `GOOGLE_CLIENT_ID` to the web OAuth client ID used by the Android debug build:
+From the feature checkout, on macOS:
 
 ```bash
 cd server
 npm ci
 umask 077
+PRIVATE="$HOME/Library/Application Support/Cute/Android Playtest/service"
+# The web OAuth client ID the Android debug build uses.
+GOOGLE_CLIENT_ID=$(sed -n 's/^cuteGoogleWebClientId *= *//p' ~/.gradle/gradle.properties)
 nohup node --import tsx src/cli.ts serve --db "$PRIVATE/game.sqlite" \
   --host 127.0.0.1 --port 18443 --key "$PRIVATE/server.key" \
   --cert "$PRIVATE/server.pem" --google-client-id "$GOOGLE_CLIENT_ID" \
@@ -35,6 +38,17 @@ nohup node --import tsx src/cli.ts serve --db "$PRIVATE/game.sqlite" \
 service_pid=$!
 ```
 
-Record the PID and checkout revision privately. Check that this process owns the listener, then run `curl --cacert "$PRIVATE/ca.pem" -sS -o /dev/null -w '%{http_code}\n' https://127.0.0.1:18443/v1/me/game`; an unauthenticated request should get **401**. Use the branch’s [contract and service notes](online-game-service.md) for compatibility. If the existing database may be incompatible, ask the operator before proceeding and offer a separate fresh database. Never delete or reset the existing one as part of a handoff.
+Record the PID and checkout revision privately. Check that this process owns the listener, then run `curl --cacert "$PRIVATE/ca.pem" -sS -o /dev/null -w '%{http_code}\n' https://127.0.0.1:18443/v1/me/game`; an unauthenticated request should get **401**. Use the branch’s [contract and service notes](online-game-service.md) for compatibility. If the branch stores games differently ([Stored data](../server/README.md#stored-data)), the existing database won't open: ask the operator, then use a separate new file beside it, named `game-v<version>.sqlite`. Never delete or reset the existing one as part of a handoff.
 
-On first use, the operator adds their Google account and installs the public CA certificate from Downloads as described in the [Android online checkpoint](android-online-checkpoint.md). Renew an expired leaf with the same CA if it is still valid. Use normal TLS verification throughout. The HTTP check confirms the service listener, not live Google sign-in or matchmaking.
+On first use, the operator adds their Google account and installs the public CA certificate from Downloads as described in the [Android online checkpoint](android-online-checkpoint.md). Renew an expired leaf with the same CA if it is still valid, and put it in the same folder. Use normal TLS verification throughout. The HTTP check confirms the service listener, not live Google sign-in or matchmaking.
+
+## Both apps
+
+`scripts/run-both <branch>` hands over both apps on permanent devices: this emulator, through the script above, and one iPhone simulator, also named `cute-private-playtest`. It creates the simulator on its first run. A new build replaces the app and keeps its data and Google sign-in. `scripts/run-both --stop <branch>` removes only the branch's worktree. Never erase or delete either device without asking the operator, and never use them for automated checks.
+
+Two private files outside the repository, under `~/Library/Application Support/Cute`, are used when they exist:
+
+- `iPhone Playtest/Local.xcconfig`: the iPhone's settings from [the iOS checkpoint](../ios/ONLINE-CHECKPOINT.md), with `ONLINE_SERVER_ADDRESS` as `https:/$()/127.0.0.1:18443`.
+- `Android Playtest/service/ca.pem`: the service's public CA certificate, or the file `CUTE_PLAYTEST_CA` names. The simulator trusts it at once. On Android the operator installs it once.
+
+The script doesn't start the service. Start it as Online service says.

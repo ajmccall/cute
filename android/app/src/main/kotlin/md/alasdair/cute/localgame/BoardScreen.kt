@@ -48,6 +48,7 @@ import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.legalMovesFrom
 import md.alasdair.cute.game.ActionButton
 import md.alasdair.cute.game.Answer
 import md.alasdair.cute.game.BandAboveText
@@ -65,6 +66,7 @@ import md.alasdair.cute.game.MoreButton
 import md.alasdair.cute.game.MoreState
 import md.alasdair.cute.game.NextStepButton
 import md.alasdair.cute.game.PromotionChoice
+import md.alasdair.cute.game.actionsNeedColumn
 import md.alasdair.cute.game.answerButtons
 import md.alasdair.cute.game.automaticAnswers
 import md.alasdair.cute.game.bareTotal
@@ -100,6 +102,7 @@ fun BoardRoute(onHome: () -> Unit, viewModel: LocalGameViewModel = hiltViewModel
         state = state,
         actions = BoardActions(
             onSquareTapped = viewModel::onSquareTapped,
+            onSelectionCleared = viewModel::onSelectionCleared,
             onPromotionChosen = viewModel::onPromotionChosen,
             onPromotionCancelled = viewModel::onPromotionCancelled,
             onNewMatch = viewModel::onNewMatchRequested,
@@ -121,6 +124,7 @@ fun BoardRoute(onHome: () -> Unit, viewModel: LocalGameViewModel = hiltViewModel
 
 class BoardActions(
     val onSquareTapped: (Square) -> Unit = {},
+    val onSelectionCleared: () -> Unit = {},
     val onPromotionChosen: (PieceType) -> Unit = {},
     val onPromotionCancelled: () -> Unit = {},
     val onNewMatch: () -> Unit = {},
@@ -193,7 +197,7 @@ private fun PassAndPlayGame(
 ) {
     val bottom = state.bottomSide
     val above = bandAboveText(screen, game)
-    val prompt = decisionAnswers(screen.below, actions)?.let { promptText(above, it) }
+    val prompt = decisionAnswers(screen.below, actions)?.let { promptText(above.spoken, it) }
     val targets = remember { CubeTargets() }
     val cube = screen.cube
     val controls = cube?.takeIf { state.cubeEnabled }?.let {
@@ -207,10 +211,11 @@ private fun PassAndPlayGame(
         )
     }
     val ledger = ledgerText(game.matchScore)
+    val actionLabels = listOf(R.string.agree_draw, R.string.resign, R.string.more)
+        .map { stringResource(it) }
     GameScreenLayout(
         bottom = bottom,
-        actionLabels = listOf(R.string.agree_draw, R.string.resign, R.string.more)
-            .map { stringResource(it) },
+        needColumns = { width -> actionsNeedColumn(actionLabels, width) },
         cube = GameCube(
             cube,
             label = cube?.let { cubeLabel(it) }.orEmpty(),
@@ -260,7 +265,12 @@ private fun PassAndPlayGame(
                 modifier = Modifier.fillMaxSize(),
                 check = screen.check,
                 locked = screen.locked || state.confirmation != null,
-                summary = boardSummary(bottom, above.summaryHeadline, game.position)
+                summary = boardSummary(bottom, above.summaryHeadline, game.position),
+                movesFrom = { from ->
+                    // The board does nothing while a promotion is chosen.
+                    if (state.promotion == null) game.position.legalMovesFrom(from) else emptyList()
+                },
+                onSelectionCleared = actions.onSelectionCleared
             )
         },
         promotion = {
@@ -303,34 +313,34 @@ private fun bandAboveTemplates(): List<BandAboveText> {
             signal = false,
             headline = plain(stringResource(R.string.turn, black)),
             captions = listOf(
-                stringResource(R.string.check),
-                stringResource(R.string.took, white, DoublingCube.MAX_STAKE)
+                plain(stringResource(R.string.check)),
+                plain(stringResource(R.string.took, white, DoublingCube.MAX_STAKE))
             ),
             reason = null
         ),
         BandAboveText(
-            stringResource(R.string.response, black),
+            plain(stringResource(R.string.response, black)),
             signal = true,
             headline = plain(stringResource(R.string.doubled, black, DoublingCube.MAX_STAKE)),
             captions = emptyList(),
             reason = null
         ),
         BandAboveText(
-            stringResource(R.string.automatic_choose, black),
+            plain(stringResource(R.string.automatic_choose, black)),
             signal = true,
             headline = plain(stringResource(R.string.automatic_title)),
             captions = emptyList(),
             reason = plain(stringResource(R.string.automatic_only_one, points(32)))
         ),
         BandAboveText(
-            stringResource(R.string.game_over),
+            plain(stringResource(R.string.game_over)),
             signal = false,
             headline = plain(stringResource(R.string.win_points, black, points(32))),
             captions = emptyList(),
             reason = plain("$oneStopped ${stringResource(R.string.reaches, black, total)}")
         ),
         BandAboveText(
-            stringResource(R.string.game_over),
+            plain(stringResource(R.string.game_over)),
             signal = false,
             headline = plain(stringResource(R.string.match_winner, black)),
             captions = emptyList(),
@@ -590,7 +600,7 @@ private fun gameActions(
 private fun decisionAnswers(below: BandBelow, actions: BoardActions): List<Answer>? = when (below) {
     is BandBelow.DoubleAnswers -> {
         val decline = declineConsequence(below)
-        doubleAnswers(below.stake, decline, decline, actions.onTake, actions.onDecline)
+        doubleAnswers(below.stake, plain(decline), decline, actions.onTake, actions.onDecline)
     }
     is BandBelow.AutomaticAnswers -> automaticAnswers(
         below.stake,

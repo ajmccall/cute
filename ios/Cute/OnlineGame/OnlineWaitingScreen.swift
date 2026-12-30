@@ -14,7 +14,7 @@ struct OnlineWaitingScreen: View {
             case .unconfirmed:
                 OutsideGameParagraph(String(localized: "Checking your action…"))
             case .disconnected:
-                OutsideGameNotice(String(localized: "Couldn’t confirm the latest game state."))
+                OutsideGameNotice(OnlineBoardText.disconnected)
             case .current, .unavailable:
                 EmptyView()
             }

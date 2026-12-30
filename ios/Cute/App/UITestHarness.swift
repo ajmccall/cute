@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import UIKit
 
 /// Debug builds only: lets UI tests give each scenario its own current-game file, seed a position,
 /// and make reads or saves fail. Release builds contain none of this, and the app shows no debug controls.
@@ -20,6 +20,10 @@ struct UITestHarness {
     /// An absolute path where the app notes each announcement the game screen makes, one line each.
     static let announcementsFileKey = "CUTE_UITEST_ANNOUNCEMENTS_FILE"
 
+    /// An absolute path: once a scenario writes a file there, the app loses the touches under way, once, as it does when
+    /// the system takes them. XCUITest can't make the system do so while a finger is down.
+    static let takeTouchesFileKey = "CUTE_UITEST_TAKE_TOUCHES_FILE"
+
     /// Notes a haptic in the scenario's haptics file, when it names one.
     static func noteHaptic() {
         note("light", inFileNamedBy: hapticsFileKey)
@@ -30,7 +34,7 @@ struct UITestHarness {
         note(text.replacingOccurrences(of: "\n", with: " "), inFileNamedBy: announcementsFileKey)
     }
 
-    private static func note(_ text: String, inFileNamedBy key: String) {
+    static func note(_ text: String, inFileNamedBy key: String) {
         guard let path = ProcessInfo.processInfo.environment[key] else { return }
         let url = URL(filePath: path)
         let line = Data((text + "\n").utf8)
@@ -63,6 +67,17 @@ struct UITestHarness {
             }
             return fault
         })
+    }
+
+    @MainActor func takeTouchesWhenAsked() {
+        guard let path = ProcessInfo.processInfo.environment[Self.takeTouchesFileKey] else { return }
+        Task {
+            while !FileManager.default.fileExists(atPath: path) { try await Task.sleep(for: .milliseconds(100)) }
+            // What UIKit itself does when the app stops being active.
+            let cancel = NSSelectorFromString("_cancelAllTouches")
+            precondition(UIApplication.shared.responds(to: cancel))
+            UIApplication.shared.perform(cancel)
+        }
     }
 
     func makeStore() -> GameStore {

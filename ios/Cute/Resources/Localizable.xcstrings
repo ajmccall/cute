@@ -43,7 +43,7 @@
     "Checking your action…": {
       "extractionState": "manual"
     },
-    "Couldn’t confirm the latest game state.": {
+    "Can’t reach the game": {
       "extractionState": "manual"
     },
     "Last confirmed position": {
@@ -685,9 +685,6 @@
     "Offline": {
       "extractionState": "manual"
     },
-    "Paused": {
-      "extractionState": "manual"
-    },
     "Waiting for %@": {
       "extractionState": "manual"
     },
@@ -742,12 +739,6 @@
     "%@ ready": {
       "extractionState": "manual"
     },
-    "%@ not ready": {
-      "extractionState": "manual"
-    },
-    "Waiting for your opponent": {
-      "extractionState": "manual"
-    },
     "Leave match": {
       "extractionState": "manual"
     },
@@ -775,27 +766,31 @@
     "Draw declined.": {
       "extractionState": "manual"
     },
-    "Draw declined. Your move wasn’t played.": {
+    "Draw offered": {
       "extractionState": "manual"
     },
-    "Queue move": {
+    "Answer now, or wait for your move.": {
       "extractionState": "manual"
     },
-    "It will play if your opponent declines the draw. You can’t change it after queuing.": {
+    "Or play on: a move or a double declines it.": {
       "extractionState": "manual"
     },
-    "%@ to %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ to %2$@"
-          }
-        }
-      }
+    "A move or a double also declines it.": {
+      "extractionState": "manual"
     },
-    "Move queued: %@.": {
+    "Choosing a piece declines the draw.": {
+      "extractionState": "manual"
+    },
+    "It stands until %@ answers or moves.": {
+      "extractionState": "manual"
+    },
+    "If %@ moves instead, that declines it.": {
+      "extractionState": "manual"
+    },
+    "%@ each": {
+      "extractionState": "manual"
+    },
+    "You can offer again on your next turn.": {
       "extractionState": "manual"
     },
     "Match to %lld": {
@@ -807,28 +802,11 @@
     "Play on": {
       "extractionState": "manual"
     },
-    "Cancel": {
-      "extractionState": "manual"
-    },
-    "Queue %@?": {
-      "extractionState": "manual"
-    },
     "Lose %@ and the match": {
       "extractionState": "manual"
     },
     "Asks first. You lose the match.": {
       "extractionState": "manual"
-    },
-    "%@ to %@, %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ to %2$@, %3$@"
-          }
-        }
-      }
     },
     "First to": {
       "extractionState": "manual"
@@ -843,6 +821,66 @@
       "extractionState": "manual"
     },
     "Match to %@": {
+      "extractionState": "manual"
+    },
+    "%@ ran out of time.": {
+      "extractionState": "manual"
+    },
+    "You ran out of time.": {
+      "extractionState": "manual"
+    },
+    "1 minute": {
+      "extractionState": "manual"
+    },
+    "%lld minutes": {
+      "extractionState": "manual"
+    },
+    "1 second": {
+      "extractionState": "manual"
+    },
+    "%lld seconds": {
+      "extractionState": "manual"
+    },
+    "Your clock, %@ left": {
+      "extractionState": "manual"
+    },
+    "%@'s clock, %@ left": {
+      "extractionState": "manual"
+    },
+    "Clocks start after your first move": {
+      "extractionState": "manual"
+    },
+    "Your clock is still running.": {
+      "extractionState": "manual"
+    },
+    "The result comes when you reconnect.": {
+      "extractionState": "manual"
+    },
+    "Your move, and your clock is running.": {
+      "extractionState": "manual"
+    },
+    "1 minute left on your clock.": {
+      "extractionState": "manual"
+    },
+    "Previous move": {
+      "extractionState": "manual"
+    },
+    "Next move": {
+      "extractionState": "manual"
+    },
+    "%@, %@ to %@.": {
+      "extractionState": "manual"
+    },
+    "Latest position.": {
+      "extractionState": "manual"
+    },
+    "Opening position.": {
+      "extractionState": "manual"
+    },
+    "Last move: %@, %@ to %@.": {
+      "extractionState": "manual"
+    },
+    "Go to latest position": {
       "extractionState": "manual"
     }
   },

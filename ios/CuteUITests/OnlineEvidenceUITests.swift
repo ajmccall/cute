@@ -13,7 +13,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         board.tap("e2", "e4")
         board.expectStatus("Checking your action…")
         board.expectLabel(of: board.tag("white"), "Not confirmed", "your tag")
-        board.expectSquare("e2", "e2, White pawn")
+        board.expectSquare("e2", "e2, Empty")
         XCTAssertFalse(board.resign.isEnabled)
         XCTAssertFalse(board.cube.isEnabled)
         try board.auditAccessibility()
@@ -138,7 +138,7 @@ final class OnlineEvidenceUITests: XCTestCase {
         try board.launchOnline(game)
         board.expectStatus("White to move. Check.")
         board.expectCube("Doubling cube at 1, free.")
-        XCTAssertFalse(board.cube.isEnabled); XCTAssertFalse(board.resign.isEnabled)
+        XCTAssertFalse(board.cube.isEnabled); XCTAssertTrue(board.resign.isEnabled)
         try board.auditAccessibility()
     }
 
@@ -157,8 +157,8 @@ final class OnlineEvidenceUITests: XCTestCase {
                 "legalMoves": [[String: String]](),
                 "result": ["winner": winner.isEmpty ? NSNull() : winner as Any, "reason": reason, "awardHalfPoints": awards],
             ]), award: awards))
-            board.expectStatus(expected + (seat == "white" ? " Grace not ready, Ada not ready." : " Ada not ready, Grace not ready."))
-            XCTAssertFalse(board.resign.isEnabled); XCTAssertTrue(board.app.buttons["Next game"].exists)
+            board.expectStatus(expected)
+            board.expectNoGameActions(); XCTAssertTrue(board.app.buttons["Next game"].exists)
             XCTAssertTrue(board.app.buttons["Leave match"].exists)
             try board.auditAccessibility(); attach("online-game-C11-\(reason)-\(seat)")
         }
@@ -175,10 +175,10 @@ final class OnlineEvidenceUITests: XCTestCase {
         try board.launchOnline(game, action: after)
         board.expectStatus("White doubles to 2.")
         board.app.buttons["Decline"].tap()
-        board.expectStatus("Game over. White wins 1 point. You declined the double. Ada not ready, Grace not ready.")
+        board.expectStatus("Game over. White wins 1 point. You declined the double.")
         board.expectCube("Final stake 1, to White.")
         board.expectSquare("e2", "e2, White pawn")
-        XCTAssertFalse(board.app.buttons["Take"].exists); XCTAssertFalse(board.resign.isEnabled)
+        XCTAssertFalse(board.app.buttons["Take"].exists); board.expectNoGameActions()
         XCTAssertTrue(board.app.buttons["Next game"].exists)
         try board.auditAccessibility(); attach("5.2-result-double-declined-black")
     }

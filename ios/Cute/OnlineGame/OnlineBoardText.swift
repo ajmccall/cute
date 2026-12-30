@@ -11,12 +11,8 @@ enum OnlineBoardText {
 
     // MARK: Strips
 
-    /// The tag on your strip on your turn.
-    static var yourMoveTag: String { String(localized: "Your move") }
     /// The tag on your strip while your action is unconfirmed.
     static var notConfirmedTag: String { String(localized: "Not confirmed") }
-    /// The tag on your strip while disconnected.
-    static var pausedTag: String { String(localized: "Paused") }
 
     /// The opponent's captured name and colour, on their strip above the board.
     static func opponentIdentity(name: String, side: PieceColor) -> String {
@@ -54,7 +50,8 @@ enum OnlineBoardText {
 
     // MARK: A double
 
-    /// The offerer's headline: "Waiting for {responder}"; also the automatic double's after your answer.
+    /// The offerer's headline: "Waiting for {responder}"; also the automatic double's after your answer, and the
+    /// headline between games once your Next game is confirmed.
     static func waitingFor(_ side: PieceColor) -> String {
         let side = BoardText.side(side)
         return String(localized: "Waiting for \(side)")
@@ -65,11 +62,11 @@ enum OnlineBoardText {
         String(localized: "You doubled to \(nextStake)")
     }
 
-    /// Decline's consequence for the responder: "Lose {stake}", with point units, or "Lose {stake} and the match"
-    /// when the award would take the offerer to the match's target.
-    static func declineConsequence(stake: Int, endsMatch: Bool) -> String {
-        let points = BoardText.points(stake)
-        return endsMatch ? String(localized: "Lose \(points) and the match") : String(localized: "Lose \(points)")
+    /// Decline's consequence for the responder: "Lose {stake}", or "Lose {stake} and the match" when the award would
+    /// take the offerer to the match's target; with point units, unless `units` is false.
+    static func declineConsequence(stake: Int, endsMatch: Bool, units: Bool = true) -> String {
+        let lost = BoardText.stake(stake, units: units)
+        return endsMatch ? String(localized: "Lose \(lost) and the match") : String(localized: "Lose \(lost)")
     }
 
     /// The caption after a take, until the next move: "You took {stake}" or "{side} took {stake}".
@@ -120,7 +117,9 @@ enum OnlineBoardText {
             return winner == seat
                 ? String(localized: "Automatic double: you continued, \(opponent) stopped.")
                 : String(localized: "Automatic double: you stopped, \(opponent) continued.")
-        case .win(_, .checkmate), .draw:
+        case let .win(winner, .outOfTime) where winner != seat:
+            return String(localized: "You ran out of time.")
+        case .win(_, .checkmate), .win(_, .outOfTime), .draw:
             return BoardText.reason(result)
         }
     }
@@ -176,14 +175,8 @@ enum OnlineBoardText {
         String(localized: "We’ll keep looking for up to 24 hours, even if you leave.")
     }
 
-    /// The headline between games once your Next game is confirmed.
-    static var waitingForOpponent: String { String(localized: "Waiting for your opponent") }
-
-    /// A Player's readiness between games, by captured name.
-    static func readiness(for player: String, isReady: Bool) -> String {
-        if isReady { return String(localized: "\(player) ready") }
-        return String(localized: "\(player) not ready")
-    }
+    /// The opponent is ready for the next game, by captured name: after Game over in the eyebrow.
+    static func ready(_ player: String) -> String { String(localized: "\(player) ready") }
 
     /// Leave match's confirmation: its question and consequence; the eyebrow and action are Leave match.
     static var confirmLeaveMatchQuestion: String { String(localized: "Leave this match?") }
@@ -191,9 +184,11 @@ enum OnlineBoardText {
         String(localized: "You will lose the match. No points are awarded for an unfinished game.")
     }
 
-    // MARK: Draw offer and private queue
+    // MARK: Draw offer
 
     static var offerDrawAction: String { String(localized: "Offer draw") }
+    /// Offer draw's label, paused, on the offerer's phone while their offer is open.
+    static var drawOfferOpen: String { String(localized: "Draw offered") }
     static var acceptDrawAction: String { String(localized: "Accept draw") }
     static var declineDrawAction: String { String(localized: "Decline draw") }
 
@@ -203,51 +198,95 @@ enum OnlineBoardText {
         return String(localized: "\(side) offered a draw.")
     }
 
-    /// The offerer's caption while their offer waits, until they queue a move.
+    /// The recipient's line under the offer, on the opponent's turn and on their own.
+    static var drawOfferedHintTheirTurn: String { String(localized: "Answer now, or wait for your move.") }
+    static var drawOfferedHintYourTurn: String { String(localized: "Or play on: a move or a double declines it.") }
+    /// The end of a new offer's announcement.
+    static var playingOnDeclines: String { String(localized: "A move or a double also declines it.") }
+    /// Under the promotion headline while the opponent's offer is open.
+    static var promotionDeclinesDraw: String { String(localized: "Choosing a piece declines the draw.") }
+
+    /// The offerer's caption while their offer is open, before and after they move.
     static var youOfferedDraw: String { String(localized: "You offered a draw") }
+    /// The offerer's line under it before they move, and after.
+    static func youOfferedDrawHint(responder: PieceColor) -> String {
+        let side = BoardText.side(responder)
+        return String(localized: "It stands until \(side) answers or moves.")
+    }
+    static func youOfferedDrawHintMoved(responder: PieceColor) -> String {
+        let side = BoardText.side(responder)
+        return String(localized: "If \(side) moves instead, that declines it.")
+    }
+
+    /// Accept draw's consequence as a new offer's announcement reads it: "2 points each", "half a point each".
+    static func halfEach(stake: Int) -> String {
+        let half = BoardText.halfOf(stake, spoken: true)
+        return String(localized: "\(half) each")
+    }
     /// Decline draw's consequence.
     static var playOn: String { String(localized: "Play on") }
-    static var queueMoveCancel: String { String(localized: "Cancel") }
 
-    /// The Queue move confirmation's question, naming the move.
-    static func queueQuestion(_ move: Move) -> String {
-        let description = moveDescription(move)
-        return String(localized: "Queue \(description)?")
-    }
-
-    /// The offerer's own turn after the recipient declined with no queued move.
+    /// The offerer's caption once their offer is declined, until they next move, and the line under it until they can
+    /// offer again.
     static var drawDeclined: String { String(localized: "Draw declined.") }
+    static var drawDeclinedHint: String { String(localized: "You can offer again on your next turn.") }
 
-    /// A late queue request rejected after the recipient declined while the offerer can still move.
-    static var queueMoveTooLate: String { String(localized: "Draw declined. Your move wasn’t played.") }
+    // MARK: Clocks
 
-    static var queueMoveAction: String { String(localized: "Queue move") }
-    static var queueConfirmationEffect: String {
-        String(localized: "It will play if your opponent declines the draw. You can’t change it after queuing.")
+    /// A Clock's time as its strip shows it: minutes, then seconds as two digits.
+    static func clock(seconds: Int) -> String {
+        "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)"
     }
 
-    /// A move by its from/to squares and, when a pawn promotes, the chosen piece.
-    static func moveDescription(_ move: Move) -> String {
-        let from = move.from.coordinate
-        let to = move.to.coordinate
-        if let promotion = move.promotion {
-            let piece = BoardText.promotionChoice(promotion)
-            return String(localized: "\(from) to \(to), \(piece)")
+    /// A Clock as screen readers read it: "Your clock, 8 minutes 42 seconds left", or the opponent's by colour. A part
+    /// that is zero is left out, and no time at all is "0 seconds".
+    static func clockSpoken(on side: PieceColor, seat: PieceColor, seconds: Int) -> String {
+        let minutes = seconds / 60, rest = seconds % 60
+        var parts: [String] = []
+        if minutes > 0 { parts.append(minutes == 1 ? String(localized: "1 minute") : String(localized: "\(minutes) minutes")) }
+        if rest > 0 || minutes == 0 {
+            parts.append(rest == 1 ? String(localized: "1 second") : String(localized: "\(rest) seconds"))
         }
-        return String(localized: "\(from) to \(to)")
+        let time = parts.joined(separator: " ")
+        if side == seat { return String(localized: "Your clock, \(time) left") }
+        let side = BoardText.side(side)
+        return String(localized: "\(side)'s clock, \(time) left")
     }
 
-    /// The offerer's confirmed private queued move, never shown to the recipient.
-    static func queuedMove(_ move: Move) -> String {
-        let description = moveDescription(move)
-        return String(localized: "Move queued: \(description).")
+    static var oneMinuteLeft: String { String(localized: "1 minute left on your clock.") }
+    static var clocksStart: String { String(localized: "Clocks start after your first move") }
+    static var yourClockStillRunning: String { String(localized: "Your clock is still running.") }
+    static var resultWhenReconnected: String { String(localized: "The result comes when you reconnect.") }
+    /// Resume's status in place of Your move, while your Clock runs.
+    static var yourMoveClockRunning: String { String(localized: "Your move, and your clock is running.") }
+
+    // MARK: Looking back
+
+    static var previousMove: String { String(localized: "Previous move") }
+    static var nextMove: String { String(localized: "Next move") }
+
+    /// The last move of the position a step reaches, for screen readers: "White knight, g1 to f3."
+    static func moveShown(_ move: OnlineGame.PlayedMove) -> String {
+        let piece = BoardText.pieceName(move.piece), from = move.from.coordinate, to = move.to.coordinate
+        return String(localized: "\(piece), \(from) to \(to).")
     }
+
+    static var latestPosition: String { String(localized: "Latest position.") }
+    static var openingPosition: String { String(localized: "Opening position.") }
+
+    /// The end of the board's summary: "Last move: White knight, g1 to f3."
+    static func lastMove(_ move: OnlineGame.PlayedMove) -> String {
+        let piece = BoardText.pieceName(move.piece), from = move.from.coordinate, to = move.to.coordinate
+        return String(localized: "Last move: \(piece), \(from) to \(to).")
+    }
+
+    static var goToLatest: String { String(localized: "Go to latest position") }
 
     // MARK: Connection
 
     static var lastConfirmed: String { String(localized: "Last confirmed position") }
     static var checking: String { String(localized: "Checking game…") }
-    static var disconnected: String { String(localized: "Couldn’t confirm the latest game state.") }
+    static var disconnected: String { String(localized: "Can’t reach the game") }
     static var checkingAction: String { String(localized: "Checking your action…") }
     static var rejectedAction: String { String(localized: "Action not applied.") }
 }

@@ -102,6 +102,52 @@ class OnlineGameDestinationTest {
     }
 
     @Test
+    fun `coming back to the app after a lost game looks for the Player's game again`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
+        val online = phone.launch()
+        online.load()
+        val destination = OnlineGameSeatViewModel(online)
+        advanceUntilIdle()
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY }
+
+        destination.refreshOnReturn()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.Ready("game-1"), destination.uiState.value)
+    }
+
+    @Test
+    fun `Sign out while a lost game is being checked signs out and ignores the answer`() = runTest {
+        phone.signIns.saved = SIGN_IN
+        phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }
+        val online = phone.launch()
+        online.load()
+        val destination = OnlineGameSeatViewModel(online)
+        advanceUntilIdle()
+        phone.service.lookupAnswer = { _, _ -> GAME_REPLY.also { destination.signOut() } }
+
+        destination.refreshOnReturn()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.SignedOut(), destination.uiState.value)
+        assertNull(phone.signIns.saved)
+    }
+
+    @Test
+    fun `coming back to the app on a game leaves the check to its board`() = runTest {
+        val online = open()
+        val destination = OnlineGameSeatViewModel(online)
+        val reads = phone.service.lookups.size
+
+        destination.refreshOnReturn()
+        advanceUntilIdle()
+
+        assertEquals(OnlineEntryState.Ready("game-1"), destination.uiState.value)
+        assertEquals(reads, phone.service.lookups.size)
+    }
+
+    @Test
     fun `Play on the destination entry starts matchmaking at the selected target`() = runTest {
         phone.signIns.saved = SIGN_IN
         phone.service.lookupAnswer = { _, _ -> ServiceReply.Error(410, "gameRemoved") }

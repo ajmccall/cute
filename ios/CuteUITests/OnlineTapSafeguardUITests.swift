@@ -31,7 +31,7 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         // The double arrives a few checks of the game later, once a short phone has scrolled to its end.
         try board.launchOnline(BoardRobot.onlineGame(seat: "black"), action: taken,
                                poll: BoardRobot.onlineGame(seat: "black", Self.offeredByWhite),
-                               environment: ["CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS": screen.isShortPhone ? "6" : "2"])
+                               afterLookups: screen.isShortPhone ? 6 : 2)
         board.expectStatus("White to move.")
         if screen.isShortPhone { screen.scrollToEnd() }
         XCTAssertFalse(board.app.buttons["Take"].exists, "the finger goes down before the double arrives")
@@ -48,22 +48,17 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         try board.auditAccessibility()
     }
 
-    @MainActor func testAFingerDownOnResignWhenYourTurnArrivesDoesNotResignWhenItLifts() throws {
+    @MainActor func testAFingerDownOnResignWhenTheOpponentTakesDoesNotResignWhenItLifts() throws {
         let board = BoardRobot()
-        let yourTurn = try BoardRobot.onlineGame([
-            "revision": 3, "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
-        ])
-        try board.launchOnline(BoardRobot.onlineGame([
-            "revision": 2, "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
-            "legalMoves": [[String: String]](),
-        ]), poll: yourTurn)
-        board.expectStatus("Black to move.")
+        try board.launchOnline(BoardRobot.onlineGame(Self.offeredByWhite),
+                               poll: BoardRobot.onlineGame(["revision": 3, "stake": 2, "nextDoubler": "black"]))
+        board.expectStatus("Waiting for Black. You doubled to 2.")
         board.reveal([board.resign])
         XCTAssertFalse(board.resign.isEnabled)
-        // The finger rests on the paused Resign while Black's move arrives and Resign goes live under it.
+        // The finger rests on the paused Resign while Black's take arrives and Resign goes live under it.
         try Fingers.play([Fingers.Touch(point: Fingers.centre(of: board.resign), up: 5)])
 
-        board.expectStatus("Your move.")
+        board.expectStatus("Your move. Black took 2.")
         XCTAssertTrue(board.resign.isEnabled)
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(board.confirmation.exists, "lifting the finger asked to resign")
@@ -112,6 +107,35 @@ final class OnlineTapSafeguardUITests: XCTestCase {
         // A tap of its own selects at once.
         board.square(under).tap()
         board.expectValue(of: under, "Selected")
+        try board.auditAccessibility()
+    }
+
+    /// The same double-tap while looking back: the second tap lands on the board under the confirmation, and doesn't
+    /// take the board to the latest position (online-game#C82).
+    @MainActor func testTheSecondTapOfADoubleTapOnKeepPlayingLeavesTheBoardLookingBack() throws {
+        let board = BoardRobot()
+        try board.launchOnline(OnlineMoveHistoryUITests.game())
+        board.expectStatus("Your move.")
+        let screen = StackedScreen(board)
+        if screen.isShortPhone { screen.scrollToEnd() }
+        board.previousMove.tap()
+        board.expectSquare("f3", "f3, Empty")
+        board.resign.tap()
+        XCTAssertTrue(board.confirmation.waitForExistence(timeout: BoardRobot.settleTimeout))
+        let keepPlaying = Fingers.centre(of: board.confirmation.buttons["Keep playing"])
+
+        try Fingers.tap(at: keepPlaying)
+        try Fingers.tap(at: CGPoint(x: keepPlaying.x + 3, y: keepPlaying.y + 2))
+
+        XCTAssertTrue(board.confirmation.waitForNonExistence(timeout: BoardRobot.settleTimeout))
+        Thread.sleep(forTimeInterval: 1)
+        board.expectArrows(previous: true, next: true)
+        board.expectSquare("f3", "f3, Empty")
+        // A tap of its own there goes back at once.
+        try Fingers.tap(at: keepPlaying)
+        board.expectArrows(previous: true, next: false)
+        board.expectSquare("f3", "f3, White knight")
+        board.expectSent([])
         try board.auditAccessibility()
     }
 }

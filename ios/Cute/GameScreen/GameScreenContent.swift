@@ -11,8 +11,6 @@ nonisolated struct BandAboveContent: Equatable, Sendable {
     var caption: String?
     /// A reason line under the headline, such as "Checkmate. Black reaches 13 of 15."
     var reason: String?
-    /// A caption in the label style under the reason line, such as the Players' readiness between online games.
-    var note: String?
     /// The whole band as screen readers read it, halves in words.
     var spoken: String
 }
@@ -56,7 +54,7 @@ extension ConfirmationContent {
 nonisolated struct AnswerContent: Hashable, Sendable {
     let label: String
     let consequence: String
-    /// The consequence as screen readers read it, halves in words.
+    /// The consequence as screen readers read it, with point units and halves in words.
     let spokenConsequence: String
 
     init(label: String, consequence: String, spokenConsequence: String? = nil) {
@@ -64,6 +62,23 @@ nonisolated struct AnswerContent: Hashable, Sendable {
         self.consequence = consequence
         self.spokenConsequence = spokenConsequence ?? consequence
     }
+}
+
+/// A Player's Clock as their strip shows it online (components/Clock): the time, how it is marked, and its
+/// screen-reader label. The mark says whose turn it is, in place of a turn tag.
+nonisolated struct ClockContent: Equatable, Sendable {
+    enum Look: Equatable, Sendable {
+        /// It is this Player's turn and their time is running.
+        case filled
+        /// It is this Player's turn, but their time is stopped.
+        case outlined
+        /// It isn't this Player's turn, or the game is over.
+        case plain
+    }
+
+    let time: String
+    let look: Look
+    let label: String
 }
 
 /// The doubling cube as the board shows it: its stake, where it sits and its state (local-game Data).

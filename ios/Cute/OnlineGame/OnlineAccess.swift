@@ -69,16 +69,15 @@ import Security
     private(set) var status: Status = .checkingSignIn
     private(set) var nameError: NameError?
     private(set) var savingName = false
-    private let store: any OnlinePlayerStore
+    private let store: OnlinePlayerStore
     private let transport: any OnlineTransport
     private let address: any OnlineServerAddress
     private let google: any GoogleSignInProvider
     private var generation = 0
-    private var hasOpened = false
     private var pendingExchange: PendingExchange?
     private var renameReturn: SignedIn?
 
-    init(store: any OnlinePlayerStore, transport: any OnlineTransport,
+    init(store: OnlinePlayerStore, transport: any OnlineTransport,
          address: any OnlineServerAddress, google: any GoogleSignInProvider) {
         self.store = store
         self.transport = transport
@@ -88,14 +87,14 @@ import Security
 
     // MARK: - Entry and sign-in
 
-    /// Called when Online play appears. The first appearance checks any saved sign-in; a later appearance
-    /// checks the signed-in Player's current game again while preserving what was already confirmed.
+    /// Called when Online play appears, and on return to the app while it shows. Until a saved sign-in is confirmed,
+    /// each appearance checks it; after that, each checks the Player's current game again while preserving what was
+    /// already confirmed.
     func entryAppeared() async {
-        if !hasOpened {
-            hasOpened = true
-            await open()
-        } else if case .signedIn = status {
-            await refreshSignedIn()
+        switch status {
+        case .checkingSignIn, .signInUnreachable: await open()
+        case .signedIn: await refreshSignedIn()
+        case .signedOut, .signingIn, .choosingName: break
         }
     }
 
@@ -143,6 +142,10 @@ import Security
         guard let saved else {
             status = .signedOut(nil)
             return
+        }
+        if case .signedIn(let signed) = status, case .pendingJoin(.checking) = signed.game {
+            // Its screen has gone and this check replaces it, so Resume sends the join again.
+            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.notSent), outage: signed.outage))
         }
         let previous: SignedIn? = if case .signedIn(let signed) = status { signed } else { nil }
         await lookup(saved, previous: previous, generation: g, savedSignInCheck: false)
@@ -301,6 +304,7 @@ import Security
             let previousGame: GameState = choice.isInitial ? .checking : (renameReturn?.game ?? .checking)
             let previous = SignedIn(name: name, game: previousGame, outage: false)
             renameReturn = nil
+            savingName = false
             status = .signedIn(previous)
             await lookup(updated, previous: previous, generation: g, savedSignInCheck: false)
         } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "nameTaken" {
@@ -390,7 +394,7 @@ import Security
                 gameState = .pendingJoin(previousPendingStep(previous))
             } else if let snapshot {
                 let earlier: OnlineGame? = if case .game(let game) = previous?.game { game } else { nil }
-                gameState = .game(try makeGame(snapshot, signIn: confirmedSignIn, generation: g, previous: earlier))
+                gameState = .game(try makeGame(snapshot, signIn: confirmedSignIn, previous: earlier))
             } else {
                 gameState = .none
             }
@@ -419,7 +423,8 @@ import Security
                 status = .choosingName(initialNameChoice(for: signIn))
             }
         } catch {
-            guard g == generation else { return }
+            // Leaving the screen cancels its check, which says nothing about the service; coming back checks again.
+            guard g == generation, !Task.isCancelled else { return }
             if let previous {
                 status = .signedIn(SignedIn(name: previous.name, game: previous.game, outage: true))
             } else if savedSignInCheck {
@@ -455,32 +460,39 @@ import Security
         try? store.clearPendingGameRequests(for: playerKey)
     }
 
-    private func makeGame(_ snapshot: OnlineSnapshot, signIn: OnlineSignIn, generation g: Int,
+    private func makeGame(_ snapshot: OnlineSnapshot, signIn: OnlineSignIn,
                           previous: OnlineGame? = nil) throws -> OnlineGame {
         let service = OnlineService(baseURL: signIn.endpoint, transport: transport)
         let reply = OnlineGameReply(seat: snapshot.seat, game: snapshot)
         let matchID = snapshot.match.id
         let pendingStore = store.pendingStore(playerKey: signIn.playerKey, matchID: matchID)
-        let playerKey = signIn.playerKey
         return OnlineGame(service: service, matchID: matchID, playerToken: signIn.playerToken,
                           pendingStore: pendingStore, initialReply: reply, previous: previous,
                           hasUnresolvedAction: try pendingStore.load() != nil,
-                          onInvalidCredential: { [weak self] in self?.invalidCredential(from: g) },
+                          onInvalidCredential: { [weak self] in self?.invalidCredential(for: signIn) },
                           onRemoved: { [weak self] code in
-                              self?.gameRemoved(matchID: matchID, playerKey: playerKey, code: code, generation: g)
+                              self?.gameRemoved(matchID: matchID, signIn: signIn, code: code)
                           })
     }
 
-    private func invalidCredential(from g: Int) {
-        guard g == generation else { return }
+    /// Whether the Player is still signed in as `signIn`. A board can be older than the latest check, when Resume is
+    /// tapped while Online play is still checking, so what it reports counts until the sign-in changes.
+    private func isCurrent(_ signIn: OnlineSignIn) -> Bool {
+        (try? store.signIn())?.playerToken == signIn.playerToken
+    }
+
+    private func invalidCredential(for signIn: OnlineSignIn) {
+        guard isCurrent(signIn) else { return }
         invalidateSignIn()
     }
 
-    private func gameRemoved(matchID: String, playerKey: String, code: String?, generation g: Int) {
-        guard g == generation, case .signedIn(let signed) = status else { return }
+    private func gameRemoved(matchID: String, signIn: OnlineSignIn, code: String?) {
+        guard isCurrent(signIn), case .signedIn(let signed) = status else { return }
         guard case .game(let game) = signed.game, game.id == matchID else { return }
-        clearRemovedGameRequests(playerKey: playerKey)
-        status = .signedIn(SignedIn(name: signed.name, game: .gone(Self.removal(code)), outage: signed.outage))
+        // A check still running asked before the match went.
+        generation += 1
+        clearRemovedGameRequests(playerKey: signIn.playerKey)
+        status = .signedIn(SignedIn(name: signed.name, game: .gone(Self.removal(code)), outage: false))
     }
 
     // MARK: - Join and pending join
@@ -506,11 +518,13 @@ import Security
 
     private func sendJoin(freshTarget: OnlineTarget?) async {
         guard case .signedIn(let signed) = status else { return }
+        // A join already saved is still saved when the record can't be read, so the next retry resolves it.
+        let storeFailure: PendingJoinStep = hasSavedPendingJoin ? .noAnswer : .couldNotSave
         let saved: OnlineSignIn?
         do {
             saved = try store.signIn()
         } catch {
-            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.couldNotSave), outage: false))
+            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(storeFailure), outage: false))
             return
         }
         guard let signIn = saved else {
@@ -538,7 +552,7 @@ import Security
                 try store.savePendingJoin(join)
             }
         } catch {
-            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.couldNotSave), outage: false))
+            status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(storeFailure), outage: false))
             return
         }
         generation += 1
@@ -546,23 +560,33 @@ import Security
         status = .signedIn(SignedIn(name: signed.name, game: .pendingJoin(.checking), outage: false))
         let service = OnlineService(baseURL: join.endpoint, transport: transport)
         do {
-            let reply = try await service.join(joinID: join.joinID, target: join.target, playerToken: signIn.playerToken)
-            var snapshot = reply.game
-            if retrying {
+            let joined: OnlineSnapshot?
+            do {
+                joined = try await service.join(joinID: join.joinID, target: join.target,
+                                                playerToken: signIn.playerToken).game
+            } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "activeGame" {
+                // The Player is already in a match. The join stays saved until the lookup below finds that match, so
+                // Retry still works if the lookup fails.
+                joined = nil
+            }
+            let snapshot: OnlineSnapshot
+            if let joined, !retrying {
+                snapshot = joined
+            } else {
                 // A join receipt can refer to an older match. The current lookup takes precedence across matches.
                 guard let current = try await service.lookupGame(playerToken: signIn.playerToken) else {
                     throw OnlineServiceError.invalidResponse
                 }
-                if current.match.id != snapshot.match.id || current.revision > snapshot.revision { snapshot = current }
+                if let joined, joined.match.id == current.match.id, joined.revision >= current.revision {
+                    snapshot = joined
+                } else {
+                    snapshot = current
+                }
             }
             guard g == generation else { return }
-            let game = try makeGame(snapshot, signIn: signIn, generation: g)
+            let game = try makeGame(snapshot, signIn: signIn)
             try store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
             status = .signedIn(SignedIn(name: signed.name, game: .game(game), outage: false))
-        } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 409 && code == "activeGame" {
-            guard g == generation else { return }
-            try? store.clearPendingJoin(for: signIn.playerKey, joinID: join.joinID)
-            await lookup(signIn, previous: signed, generation: g, savedSignInCheck: false)
         } catch OnlineServiceError.server(let httpStatus, let code) where httpStatus == 401 && code == "invalidCredential" {
             guard g == generation else { return }
             invalidateSignIn()

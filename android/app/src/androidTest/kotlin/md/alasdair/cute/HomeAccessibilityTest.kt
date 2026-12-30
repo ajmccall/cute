@@ -195,7 +195,7 @@ internal fun HomeOnSmallPhone(night: Boolean = false) {
                         OnlineEntryScreen(OnlineEntryState.SignedOut(), onUp = up)
                     },
                     name = {},
-                    game = { _, _ -> }
+                    game = { _, _, _ -> }
                 )
             }
         }

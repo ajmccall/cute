@@ -100,7 +100,7 @@ test('both waiting Seat assignments show one vacancy until cancellation', async 
   assert.equal(seats.size, 2);
 });
 
-test('newest matches come first; public turns, stake and offers never reveal a Queued move', async t => {
+test('newest matches come first; an open draw offer shows whose move it is', async t => {
   const s = await service(t);
   const { white, black, game } = await s.pair();
   const first = {
@@ -121,12 +121,9 @@ test('newest matches come first; public turns, stake and offers never reveal a Q
   assert.deepEqual(await s.openMatches(), [waiting, { ...first, status: 'awaitingDouble' }]);
   const taken = await s.act(black, doubled, 'take');
   const draw = await s.act(white, taken, 'offerDraw');
-  const pending = [waiting, { ...first, stake: 2, status: 'awaitingDraw' }];
-  assert.deepEqual(await s.openMatches(), pending);
-  const queued = await s.act(white, draw, 'queueMove', { from: 'e2', to: 'e4' });
-  assert.deepEqual(await s.openMatches(), pending);
-  assert.deepEqual(await s.play('me/game', white), { game: queued });
-  await s.act(black, draw, 'declineDraw');
+  assert.deepEqual(await s.openMatches(), [waiting, { ...first, stake: 2 }]);
+  const moved = await s.act(white, draw, 'move', { from: 'e2', to: 'e4' });
+  assert.ok(moved.pendingDraw);
   assert.deepEqual(await s.openMatches(), [waiting, { ...first, stake: 2, status: 'blackToMove' }]);
 });
 
@@ -229,4 +226,17 @@ test('concurrent reads, discarded reply, retry and restart preserve readiness; p
   assert.deepEqual(await s.openMatches(), [{
     ...row, gameId: next.id, white: row.black, black: row.white, status: 'whiteToMove',
   }]);
+});
+
+test('a Match whose running Clock is spent keeps its last status here until one of its Players\u2019 phones asks, and then stays finished', async t => {
+  const s = await service(t);
+  const { white, black, game } = await s.pair();
+  const opened = await s.act(white, game, 'move', { from: 'e2', to: 'e4' });
+  await s.act(black, opened, 'move', { from: 'e7', to: 'e5' });
+  s.advance(600_000);
+  assert.equal((await s.openMatches())[0].status, 'whiteToMove', 'reading the list commits nothing');
+  assert.equal((await s.play('me/game', black)).game.result.reason, 'outOfTime');
+  const [match] = await s.openMatches();
+  assert.equal(match.status, 'betweenGames');
+  assert.deepEqual([match.white.points, match.black.points], [0, 1]);
 });

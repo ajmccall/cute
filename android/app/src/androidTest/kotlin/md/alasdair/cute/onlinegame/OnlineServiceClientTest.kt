@@ -2,12 +2,17 @@ package md.alasdair.cute.onlinegame
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
 import md.alasdair.cute.chess.Move
+import md.alasdair.cute.chess.PieceType
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.play
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
 import org.json.JSONObject
@@ -93,6 +98,30 @@ class OnlineServiceClientTest {
         assertEquals("GET", transport.method)
         assertEquals("https://example.test/v1/me/game", transport.url)
         assertEquals("player-token", transport.credential)
+    }
+
+    /** The contract's game: castling, en passant and a promotion with capture among its moves. */
+    @Test
+    fun everyReplyGivesTheMoveHistory_whichPlaysToItsPosition() {
+        for ((name, count) in listOf(
+            "lookup-playing" to 0,
+            "move-history-middle" to 8,
+            "move-history-castling" to 9,
+            "move-history-en-passant" to 11,
+            "move-history-promotion" to 15
+        )) {
+            val game = read(name).game
+            assertEquals(name, count, game.moveHistory.size)
+            assertEquals(
+                name,
+                game.position?.board,
+                game.moveHistory.fold(Position.Opening, Position::play).board
+            )
+        }
+        val moves = read("move-history-promotion").game.moveHistory
+        assertEquals(Move(Square.of("e2"), Square.of("e4")), moves.first())
+        assertEquals(Move(Square.of("b7"), Square.of("a8"), PieceType.Knight), moves.last())
+        assertEquals(0, read("next-game-started").game.moveHistory.size)
     }
 
     @Test
@@ -383,101 +412,67 @@ class OnlineServiceClientTest {
         }
     }
 
+    /** Both seats read one offer, before and after the offerer moves, while play goes on. */
     @Test
-    fun drawOfferFixturesReadTheSharedOfferAndOnlyTheOfferersQueuedMove() {
-        val offered = OnlineServiceClient(
-            "https://example.test",
-            FixtureTransport(fixture("draw-offered"))
-        ).lookup("player-token") as ServiceReply.Game
-        assertEquals(Snapshot.State.AwaitingDraw, offered.game.state)
-        assertEquals(PendingDraw(Side.White, Side.Black), offered.game.pendingDraw)
-        assertEquals(null, offered.game.queuedMove)
-        assertEquals(false, offered.game.offerDrawAvailable)
-        assertTrue(Move(Square.of("g1"), Square.of("f3")) in offered.game.legalMoves)
-
-        val queued = OnlineServiceClient(
-            "https://example.test",
-            FixtureTransport(fixture("draw-queued"))
-        ).lookup("player-token") as ServiceReply.Game
-        assertEquals(Snapshot.State.AwaitingDraw, queued.game.state)
-        assertEquals(2L, queued.game.revision)
-        assertEquals(Move(Square.of("g1"), Square.of("f3")), queued.game.queuedMove)
-        assertEquals(emptyList<Move>(), queued.game.legalMoves)
-
-        val recipient = OnlineServiceClient(
-            "https://example.test",
-            FixtureTransport(fixture("draw-recipient-read"))
-        ).lookup("player-token") as ServiceReply.Game
-        assertEquals(PendingDraw(Side.White, Side.Black), recipient.game.pendingDraw)
-        assertEquals(null, recipient.game.queuedMove)
-        assertEquals(emptyList<Move>(), recipient.game.legalMoves)
-        assertEquals(false, recipient.game.offerDrawAvailable)
+    fun drawOfferFixturesReadTheSharedOfferWhilePlayGoesOn() {
+        for (name in listOf(
+            "draw-offered",
+            "draw-recipient-read",
+            "draw-offer-moved",
+            "draw-recipient-read-after-move"
+        )) {
+            val view = read(name)
+            assertEquals(name, Snapshot.State.Playing, view.game.state)
+            assertEquals(
+                name,
+                PendingDraw(FIXTURE_OFFER_ID, Side.White, Side.Black),
+                view.game.pendingDraw
+            )
+            assertEquals(name, false, view.game.offerDrawAvailable)
+            assertEquals(name, false, view.game.drawDeclined)
+        }
+        val g1f3 = Move(Square.of("g1"), Square.of("f3"))
+        assertTrue(g1f3 in read("draw-offered").game.legalMoves)
+        assertEquals(emptyList<Move>(), read("draw-recipient-read").game.legalMoves)
+        assertEquals(emptyList<Move>(), read("draw-offer-moved").game.legalMoves)
+        assertEquals(20, read("draw-recipient-read-after-move").game.legalMoves.size)
     }
 
+    /** However it was declined, only the offerer reads that it was. */
+    @Test
+    fun declinedDrawFixturesTellOnlyTheOfferer() {
+        for (name in listOf("draw-declined", "draw-declined-by-move", "draw-declined-by-double")) {
+            assertEquals(name, false, read(name).game.drawDeclined)
+            val offerer = read("$name-offerer-read")
+            assertEquals(name, true, offerer.game.drawDeclined)
+            assertEquals(name, null, offerer.game.pendingDraw)
+        }
+        val automatic = read("draw-closed-by-automatic").game
+        assertEquals(Snapshot.State.AwaitingAutomatic, automatic.state)
+        assertEquals(false, automatic.drawDeclined)
+        assertEquals(null, automatic.pendingDraw)
+    }
+
+    /** An answer names its offer, and says so only for an answer. */
     @Test
     fun drawOfferActionsSendTheContractBodyAndReadTheReply() {
-        for (name in listOf("draw-offered", "draw-accepted", "draw-declined")) {
+        for (name in listOf(
+            "draw-offered",
+            "draw-offer-moved",
+            "draw-accepted",
+            "draw-declined",
+            "draw-move-sent-before-decline"
+        )) {
             val fixture = fixture(name)
             val transport = FixtureTransport(fixture)
-            val client = OnlineServiceClient("https://example.test", transport)
-            val body = fixture.getJSONObject("request").getJSONObject("body")
-            val reply = client.move(
-                "player-token",
-                OnlineAction(
-                    body.getString("actionId"),
-                    body.getLong("expectedRevision"),
-                    kind = body.getString("kind"),
-                    gameId = body.getString("gameId")
-                )
-            ) as ServiceReply.Game
+            val reply = OnlineServiceClient("https://example.test", transport)
+                .move("player-token", actionOf(fixture)) as ServiceReply.Game
             assertBodyMatches(fixture, transport.body!!)
             assertEquals(
                 fixture.getJSONObject("response").getLong("acceptedRevision"),
                 reply.acceptedRevision
             )
         }
-
-        val queued = fixture("draw-queued")
-        val transport = FixtureTransport(queued)
-        val client = OnlineServiceClient("https://example.test", transport)
-        val body = queued.getJSONObject("request").getJSONObject("body")
-        val reply = client.move(
-            "player-token",
-            OnlineAction(
-                body.getString("actionId"),
-                body.getLong("expectedRevision"),
-                body.getString("from"),
-                body.getString("to"),
-                kind = body.getString("kind"),
-                gameId = body.getString("gameId")
-            )
-        ) as ServiceReply.Game
-        assertBodyMatches(queued, transport.body!!)
-        assertEquals(2L, reply.acceptedRevision)
-        assertEquals(Move(Square.of("g1"), Square.of("f3")), reply.game.queuedMove)
-    }
-
-    @Test
-    fun queuedPromotionSendsItsChosenPiece() {
-        val transport = FixtureTransport(fixture("draw-queued"))
-        val client = OnlineServiceClient("https://example.test", transport)
-        client.move(
-            "player-token",
-            OnlineAction(
-                "queue-promotion",
-                2,
-                "a7",
-                "a8",
-                "knight",
-                "queueMove",
-                gameId = FIXTURE_GAME_ID
-            )
-        )
-        val body = JSONObject(transport.body!!)
-        assertEquals("queueMove", body.getString("kind"))
-        assertEquals("a7", body.getString("from"))
-        assertEquals("a8", body.getString("to"))
-        assertEquals("knight", body.getString("promotion"))
     }
 
     @Test
@@ -508,39 +503,35 @@ class OnlineServiceClientTest {
 
     @Test
     fun drawActionRejectionsKeepTheirErrorCodes() {
-        for (name in listOf("draw-offer-wrong-seat", "draw-queue-by-responder")) {
+        val rejections = mapOf(
+            "draw-offer-wrong-seat" to ServiceReply.Error(422, "actionNotAllowed"),
+            "draw-offerer-double-refused" to ServiceReply.Error(422, "actionNotAllowed"),
+            "draw-answer-too-late" to ServiceReply.Error(409, "staleRevision")
+        )
+        for ((name, rejection) in rejections) {
             val fixture = fixture(name)
-            val body = fixture.getJSONObject("request").getJSONObject("body")
             val client = OnlineServiceClient("https://example.test", FixtureTransport(fixture))
-            val reply = client.move(
-                "player-token",
-                OnlineAction(
-                    body.getString("actionId"),
-                    body.getLong("expectedRevision"),
-                    body.optString("from"),
-                    body.optString("to"),
-                    kind = body.getString("kind"),
-                    gameId = body.getString("gameId")
-                )
-            )
-            assertEquals(ServiceReply.Error(422, "actionNotAllowed"), reply)
+            assertEquals(name, rejection, client.move("player-token", actionOf(fixture)))
         }
-        val tooLate = fixture("draw-queue-too-late")
-        val body = tooLate.getJSONObject("request").getJSONObject("body")
-        val client = OnlineServiceClient("https://example.test", FixtureTransport(tooLate))
-        assertEquals(
-            ServiceReply.Error(409, "staleRevision"),
-            client.move(
-                "player-token",
-                OnlineAction(
-                    body.getString("actionId"),
-                    body.getLong("expectedRevision"),
-                    body.getString("from"),
-                    body.getString("to"),
-                    kind = body.getString("kind"),
-                    gameId = body.getString("gameId")
-                )
-            )
+    }
+
+    /** The Game fixture [name] replies with, as a lookup reads it. */
+    private fun read(name: String) = OnlineServiceClient(
+        "https://example.test",
+        FixtureTransport(fixture(name))
+    ).lookup("player-token") as ServiceReply.Game
+
+    /** The action [fixture]'s request sends. */
+    private fun actionOf(fixture: JSONObject): OnlineAction {
+        val body = fixture.getJSONObject("request").getJSONObject("body")
+        return OnlineAction(
+            body.getString("actionId"),
+            body.getLong("expectedRevision"),
+            body.optString("from"),
+            body.optString("to"),
+            kind = body.getString("kind"),
+            gameId = body.getString("gameId"),
+            offerId = if (body.has("offerId")) body.getString("offerId") else null
         )
     }
 
@@ -610,6 +601,57 @@ class OnlineServiceClientTest {
             client.move("player-token", OnlineAction("id", 0, "e2", "e4", gameId = FIXTURE_GAME_ID))
         )
     }
+
+    /** Both Clocks, and which one runs, counted from the reply's arrival, not the request. */
+    @Test
+    fun everyReplyGivesBothClocksCountedFromItsArrival() {
+        for ((name, expected) in mapOf(
+            "clock-none-running" to Triple(600_000, 600_000, null),
+            "clock-white-running" to Triple(600_000, 600_000, Side.White),
+            "clock-black-running" to Triple(587_655, 600_000, Side.Black),
+            "clock-stopped-by-double" to Triple(587_655, 590_000, null),
+            "clock-running-after-take" to Triple(587_655, 590_000, Side.Black),
+            "clock-draw-offer-open" to Triple(590_000, 600_000, Side.White),
+            "clock-lost-by-white" to Triple(0, 600_000, null)
+        )) {
+            val (white, black, running) = expected
+            val time = TestTimeSource()
+            val fixture = FixtureTransport(fixture(name))
+            val slow = ServiceTransport { method, url, credential, body ->
+                fixture.request(method, url, credential, body).also { time += 3.seconds }
+            }
+
+            val clocks = gameIn(OnlineServiceClient("https://example.test", slow, time)).clocks
+
+            assertEquals(name, running, clocks.running)
+            assertEquals(name, white.milliseconds, clocks.left(Side.White))
+            assertEquals(name, black.milliseconds, clocks.left(Side.Black))
+            time += 2.seconds
+            for ((side, given) in listOf(Side.White to white, Side.Black to black)) {
+                val left = if (side == running) given - 2_000 else given
+                assertEquals("$name later", left.milliseconds, clocks.left(side))
+            }
+        }
+    }
+
+    @Test
+    fun aLossOnTimeIsTheOtherSeatsWinWithTheStakesAward() {
+        for ((name, winner, award) in listOf(
+            Triple("clock-lost-by-white", Side.Black, MatchScore(0, 2)),
+            Triple("clock-lost-by-black", Side.White, MatchScore(4, 0)),
+            Triple("clock-retry-after-loss", Side.White, MatchScore(4, 0)),
+            Triple("clock-leave-after-loss", Side.White, MatchScore(4, 0))
+        )) {
+            val client =
+                OnlineServiceClient("https://example.test", FixtureTransport(fixture(name)))
+            val game = gameIn(client)
+            assertEquals(name, GameResult(winner, EndReason.OutOfTime), game.result)
+            assertEquals(name, award, game.award)
+        }
+    }
+
+    private fun gameIn(client: OnlineServiceClient) =
+        (client.lookup("player-token") as ServiceReply.Game).game
 
     @Test
     fun aReplyThatCannotBeTranslatedIsAnsweredAsUncertain() {

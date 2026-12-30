@@ -1,5 +1,5 @@
 {
-  "description": "The responder reads the open offer after a private queue committed: pendingDraw and revision match the pre-queue view, queuedMove is null and no legal moves are offered.",
+  "description": "Before the offerer moves, Black sees the same offer. It is White’s turn, so Black has no moves, but may answer.",
   "request": {
     "method": "GET",
     "path": "/v1/me/game",
@@ -11,26 +11,35 @@
       "id": "00000000-0000-4000-8000-000000000101",
       "revision": 2,
       "seat": "black",
-      "state": "awaitingDraw",
+      "state": "playing",
       "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "inCheck": false,
       "captures": {
         "white": [],
         "black": []
       },
+      "moveHistory": [],
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
       "pendingDraw": {
+        "offerId": "00000000-0000-4000-8000-000000000501",
         "offerer": "white",
         "responder": "black"
       },
-      "queuedMove": null,
       "result": null,
       "legalMoves": [],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 600000,
+          "black": 600000
+        },
+        "running": null
+      },
       "names": {
         "white": "Ada",
         "black": "Grace"

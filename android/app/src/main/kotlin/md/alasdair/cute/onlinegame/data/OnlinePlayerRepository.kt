@@ -8,7 +8,9 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -155,6 +157,12 @@ class OnlinePlayerRepository @Inject constructor(
         if (pendingExchange != null) exchangePending() else read(sendPending = true)
     }
 
+    /**
+     * Asks the service, which can take many seconds to answer. A caller that is cancelled stops
+     * waiting at once and lets the next one in, such as signing out; nobody reads the answer.
+     */
+    private suspend fun <T> ask(call: () -> T): T = scope.async { call() }.await()
+
     private suspend fun read(sendPending: Boolean) {
         state.value = OnlineStatus.Checking
         try {
@@ -216,7 +224,7 @@ class OnlinePlayerRepository @Inject constructor(
         val name = signIn.name ?: return
         val epoch = activeEpoch
         state.value = OnlineStatus.SignedIn(name, SignedInGame.Checking, pendingFor(request))
-        val reply = withContext(dispatcher) { service.lookup(signIn.baseUrl, signIn.playerToken) }
+        val reply = ask { service.lookup(signIn.baseUrl, signIn.playerToken) }
         if (!isActive(epoch)) return
         when (request) {
             is PendingRequest.Join -> {
@@ -284,7 +292,7 @@ class OnlinePlayerRepository @Inject constructor(
     private suspend fun lookupAndShow(signIn: PlayerSignIn) {
         val epoch = activeEpoch
         state.value = OnlineStatus.SignedIn(signIn.name ?: "", SignedInGame.Checking)
-        val reply = withContext(dispatcher) { service.lookup(signIn.baseUrl, signIn.playerToken) }
+        val reply = ask { service.lookup(signIn.baseUrl, signIn.playerToken) }
         if (!isActive(epoch)) return
         when (reply) {
             is ServiceReply.Game -> {
@@ -368,9 +376,7 @@ class OnlinePlayerRepository @Inject constructor(
             return
         }
         pendingExchange = exchange.copy(baseUrl = baseUrl)
-        val reply = withContext(dispatcher) {
-            service.exchange(baseUrl, exchange.idToken, exchange.nonce)
-        }
+        val reply = ask { service.exchange(baseUrl, exchange.idToken, exchange.nonce) }
         when (reply) {
             is SessionReply.Error -> {
                 pendingExchange = null
@@ -440,8 +446,15 @@ class OnlinePlayerRepository @Inject constructor(
         }
     }
 
-    /** Clears this phone's saved sign-in locally, then tells Google and the service if reachable. */
+    /**
+     * Clears this phone's saved sign-in locally, then tells Google and the service if reachable.
+     * Once started it finishes, even if the screen that asked goes.
+     */
     suspend fun signOut() = operations.withLock {
+        withContext(NonCancellable) { signOutLocked() }
+    }
+
+    private suspend fun signOutLocked() {
         val signIn = try {
             withContext(dispatcher) { signIns.load() }
         } catch (e: CancellationException) {
@@ -525,9 +538,7 @@ class OnlinePlayerRepository @Inject constructor(
             return@withLock NameSaveResult.SignedOut
         }
         activate(signIn)
-        val reply = withContext(dispatcher) {
-            service.setName(signIn.baseUrl, signIn.playerToken, name)
-        }
+        val reply = ask { service.setName(signIn.baseUrl, signIn.playerToken, name) }
         when (reply) {
             is NameReply.Saved -> {
                 val updated = signIn.copy(name = reply.name, suggestedName = null)
@@ -568,6 +579,8 @@ class OnlinePlayerRepository @Inject constructor(
     /**
      * Joins the oldest waiting game at [target] or creates one, after saving the exact request
      * and its target first (online-game#C4, C59). Every retry and replay uses the saved target.
+     * An action still unresolved is dropped: Play is offered only once the service has confirmed
+     * that its match is over or gone, so nothing can come of it.
      */
     suspend fun matchmake(target: OnlineTarget) = operations.withLock {
         try {
@@ -575,7 +588,7 @@ class OnlinePlayerRepository @Inject constructor(
             activate(signIn)
             val name = signIn.name ?: return@withLock
             val current = state.value as? OnlineStatus.SignedIn ?: return@withLock
-            if (current.pending != null || pendingActionCache != null) return@withLock
+            if (current.pending != null) return@withLock
             if (!current.game.allowsFreshJoin()) return@withLock
             val existing = withContext(dispatcher) { requests.load() }
                 ?.takeIf { it.playerKey == signIn.playerKey }
@@ -590,6 +603,10 @@ class OnlinePlayerRepository @Inject constructor(
                 target
             )
             try {
+                pendingActionCache?.let { action ->
+                    withContext(dispatcher) { actions.clear(action) }
+                    pendingActionCache = null
+                }
                 withContext(dispatcher) { requests.save(request) }
             } catch (e: CancellationException) {
                 throw e
@@ -621,7 +638,7 @@ class OnlinePlayerRepository @Inject constructor(
             baseGame,
             PendingUi.Join(PendingStep.Checking)
         )
-        val reply = withContext(dispatcher) {
+        val reply = ask {
             service.matchmake(signIn.baseUrl, signIn.playerToken, request.requestId, request.target)
         }
         when (reply) {
@@ -726,7 +743,7 @@ class OnlinePlayerRepository @Inject constructor(
             baseGame,
             PendingUi.Cancel(PendingStep.Checking)
         )
-        val result = withContext(dispatcher) {
+        val result = ask {
             service.cancelWaiting(signIn.baseUrl, signIn.playerToken, request.requestId)
         }
         when (result) {
@@ -857,7 +874,7 @@ class OnlinePlayerRepository @Inject constructor(
             activeSignIn?.playerToken == signIn.playerToken
 
         suspend fun fetch(): ServiceReply =
-            withContext(dispatcher) { service.lookup(signIn.baseUrl, signIn.playerToken) }
+            ask { service.lookup(signIn.baseUrl, signIn.playerToken) }
 
         suspend fun send(action: OnlineAction): ServiceReply =
             withContext(dispatcher) { service.act(signIn.baseUrl, signIn.playerToken, action) }
@@ -892,16 +909,6 @@ class OnlinePlayerRepository @Inject constructor(
                 if (previous != null &&
                     previous.match.id == reply.game.match.id &&
                     reply.game.revision < previous.revision
-                ) {
-                    return@withLock false
-                }
-                if (previous != null &&
-                    previous.match.id == reply.game.match.id &&
-                    previous.state == Snapshot.State.AwaitingDraw &&
-                    previous.queuedMove != null &&
-                    reply.game.state == Snapshot.State.AwaitingDraw &&
-                    reply.game.revision == previous.revision &&
-                    reply.game.queuedMove == null
                 ) {
                     return@withLock false
                 }

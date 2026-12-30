@@ -82,7 +82,7 @@ import Testing
                                matchID: game.match.id, playerToken: "player-token-example",
                                pendingStore: ScreenPendingStore(), initialReply: OnlineGameReply(seat: game.seat, game: game))
         await board.refresh()
-        #expect(board.tag(on: .white) == nil && board.tag(on: .black) == nil, "No turn on a conceded match")
+        #expect(board.clock(on: .white)?.look == .plain && board.clock(on: .black)?.look == .plain, "No turn on a conceded match")
         #expect(board.bandAbove.headline == "You won by concession")
         #expect(board.bandAbove.eyebrow == nil, "No Game over and no game award by concession")
     }

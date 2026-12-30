@@ -29,6 +29,21 @@ internal fun pointsTotal(halves: Int): Spoken = total(halves, HalfStrings.WithUn
 @Composable
 internal fun bareTotal(halves: Int): Spoken = total(halves, HalfStrings.Bare) { it.toString() }
 
+/**
+ * [halves] half points on an answer button: with the unit, or without it where [units] is false, as
+ * the online answers to a double and an automatic double show them (online-game, Interface text);
+ * read with it either way.
+ */
+@Composable
+internal fun pointsOnButton(halves: Int, units: Boolean): Spoken = pointsTotal(halves).let {
+    if (units) it else Spoken(bareTotal(halves).shown, it.spoken)
+}
+
+/** The string [id] with this in it, as shown and as read. */
+@Composable
+internal fun Spoken.within(@StringRes id: Int) =
+    Spoken(stringResource(id, shown), stringResource(id, spoken))
+
 /** The strings one way of writing a total uses for a lone half, and for a number and a half. */
 private class HalfStrings(
     @param:StringRes val half: Int,

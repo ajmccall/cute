@@ -14,12 +14,16 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -32,13 +36,17 @@ import kotlin.math.abs
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.localgame.DisplaySettings
+import md.alasdair.cute.onlinegame.OnlineScreenStates.RESIGNATION_SENT
 import md.alasdair.cute.onlinegame.OnlineScreenStates.SHORT_PHONE
 import md.alasdair.cute.onlinegame.OnlineScreenStates.automatic
+import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclined
+import md.alasdair.cute.onlinegame.OnlineScreenStates.drawDeclinedInCheck
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theirMove
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyDoubled
 import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDraw
+import md.alasdair.cute.onlinegame.OnlineScreenStates.theyOfferedDrawThenChecked
 import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDraw
-import md.alasdair.cute.onlinegame.OnlineScreenStates.youQueued
+import md.alasdair.cute.onlinegame.OnlineScreenStates.youOfferedDrawThenChecked
 import md.alasdair.cute.onlinegame.OnlineScreenStates.yourMove
 import md.alasdair.cute.ui.theme.CuteTheme
 import org.junit.After
@@ -53,9 +61,9 @@ import org.junit.rules.RuleChain
 /**
  * The online game screen at Android's largest font scale, 200%, set on the device so the
  * platform's own nonlinear sizes apply (local-game#C35 through online-game#C40): the bands
- * stack below the full-width board with Resign and More as full-width buttons, the strips keep
- * two lines, a prompt that arrives below the first screen moves nothing, and every text is
- * wholly shown.
+ * stack below the full-width board with the move arrows and then Offer draw, Resign and More as
+ * full-width buttons, the strips keep two lines, a prompt that arrives below the first screen
+ * moves nothing, and every text is wholly shown.
  */
 class OnlineGameLargeTextTest {
     private val rule = createAndroidComposeRule<ComponentActivity>()
@@ -84,6 +92,20 @@ class OnlineGameLargeTextTest {
         assertWhollyShown("Offer draw", "Resign", "More")
     }
 
+    /** They grow by one from 16, not as text of that size does (design: Largest text sizes). */
+    @Test
+    fun c36_theArrowsTrianglesAre17Wide() {
+        launch(yourMove())
+
+        for (arrow in listOf("Previous move", "Next move")) {
+            val triangle = bounds(
+                rule.onNodeWithContentDescription(arrow, useUnmergedTree = true)
+            )
+            assertEquals(arrow, px(17f), triangle.width, 1f)
+            assertEquals(arrow, px(17f), triangle.height, 1f)
+        }
+    }
+
     @Test
     fun c35_onAShortPhone_aDoubleArrivesBelowTheFirstScreen_andNothingMovesOrScrolls() {
         launch(theirMove(), SHORT_PHONE)
@@ -108,7 +130,7 @@ class OnlineGameLargeTextTest {
         val decline = bounds(rule.onNode(hasText("Decline", substring = true)))
         assertTrue("after the band above", take.top >= status.bottom)
         assertTrue("full width, one under another", decline.top >= take.bottom)
-        assertWhollyShown("Take", "Play for 2 points", "Decline", "Lose 1 point")
+        assertWhollyShown("Take", "Play for 2", "Decline", "Lose 1")
     }
 
     @Test
@@ -124,7 +146,7 @@ class OnlineGameLargeTextTest {
         )
 
         assertEquals(before, place())
-        assertWhollyShown("Continue", "Both continue: play for 2 points", "Stop")
+        assertWhollyShown("Continue", "Both continue: play for 2", "Stop")
     }
 
     @Test
@@ -151,8 +173,9 @@ class OnlineGameLargeTextTest {
     }
 
     /**
-     * A draw offer to answer, on a short phone: nothing moves, the offer is read first and
-     * Accept draw and Decline draw, with what each earns, are wholly shown (online-game#C58).
+     * A draw offer to answer, on a short phone, on the opponent's turn and then on yours in
+     * check: nothing moves, the offer is read first, and Accept draw and Decline draw, with what
+     * each earns, are wholly shown (online-game#C58).
      */
     @Test
     fun c58_onAShortPhone_aDrawOfferAndItsAnswersAreWhollyShown() {
@@ -161,53 +184,117 @@ class OnlineGameLargeTextTest {
 
         show(theyOfferedDraw())
         board.awaitStatus(
-            "Black offered a draw. Accept draw: draw: half a point each. Decline draw: play on."
+            "Black offered a draw. Black to move. Accept draw: half a point each. " +
+                "Decline draw: play on. A move or a double also declines it."
         )
-
         assertEquals("nothing moves or scrolls", before, place())
         board.status().assert(readFirst())
-        assertWhollyShown("Black offered a draw.", within = hasAnyAncestor(hasTestTag("status")))
+        assertDrawOfferShown("BLACK TO MOVE", "Answer now, or wait for your move.")
+
+        show(theyOfferedDrawThenChecked())
+        board.awaitStatus("Your move. Check.")
+        rule.onNodeWithTag("status-apart").assertContentDescriptionEquals(
+            "Black offered a draw. Or play on: a move or a double declines it."
+        )
+        assertDrawOfferShown("YOUR MOVE · CHECK", "Or play on: a move or a double declines it.")
+    }
+
+    private fun assertDrawOfferShown(caption: String, hint: String) {
+        // Captions are shown in capitals.
+        assertStatusShown("Black offered a draw.", caption)
+        assertWhollyShown(hint, within = hasAnyAncestor(hasTestTag("status-apart")))
         assertWhollyShown(
             "Accept draw",
             "Draw: ½ point each",
             "Decline draw",
             "Play on",
-            "Offer draw"
+            "Offer draw",
+            "Resign"
         )
+    }
+
+    /** What the offerer is told, before and after a decline, is wholly shown (C52, C55, C58). */
+    @Test
+    fun c58_onAShortPhone_yourOfferAndItsDeclineAreWhollyShown() {
+        launch(youOfferedDraw(), SHORT_PHONE)
+        board.awaitStatus(
+            "Your move. You offered a draw. It stands until Black answers or moves."
+        )
+        assertStatusShown(
+            "Your move",
+            "YOU OFFERED A DRAW",
+            "It stands until Black answers or moves."
+        )
+        assertWhollyShown("Draw offered")
+
+        show(youOfferedDrawThenChecked())
+        board.awaitStatus("Black to move. Check.")
+        rule.onNodeWithTag("status-apart").assertContentDescriptionEquals(
+            "You offered a draw. If Black moves instead, that declines it."
+        )
+        assertStatusShown("Black to move", "CHECK · YOU OFFERED A DRAW")
+        assertWhollyShown(
+            "If Black moves instead, that declines it.",
+            within = hasAnyAncestor(hasTestTag("status-apart"))
+        )
+
+        show(drawDeclined())
+        board.awaitStatus("Your move. Draw declined. You can offer again on your next turn.")
+        assertStatusShown(
+            "Your move",
+            "DRAW DECLINED.",
+            "You can offer again on your next turn."
+        )
+        assertWhollyShown("Offer draw")
+
+        show(drawDeclinedInCheck())
+        board.awaitStatus("Your move. Check. Draw declined.")
+        assertStatusShown("Your move", "CHECK · DRAW DECLINED.")
     }
 
     /**
-     * The offerer's waiting status and own queued move, and the Queue move confirmation, are
-     * wholly shown at the largest text (online-game#C58).
+     * Each Clock is at the right of its strip's second line, wholly shown, and Not confirmed is
+     * left out when it doesn't fit beside yours, as the headline says it (C38, C71).
      */
     @Test
-    fun c58_theQueueMoveConfirmationAndTheQueuedMoveAreWhollyShown() {
-        launch(youOfferedDraw(), SHORT_PHONE)
-        board.square("e2").performScrollTo().performClick()
-        board.square("e4").performClick()
-        assertWhollyShown(
-            "Queue e2 to e4?",
-            "It will play if your opponent declines the draw. You can’t change it after queuing.",
-            "Queue move",
-            "Cancel",
-            within = hasAnyAncestor(hasTestTag("confirmation"))
-        )
-        rule.onNodeWithTag("keep-playing").performScrollTo().performClick()
+    fun c71_eachClockIsWhollyShownOnItsStripsSecondLine() {
+        launch(yourMove(), SHORT_PHONE)
+        for (side in Side.entries) {
+            val clock = rule.onNodeWithTag("clock-${side.name}")
+            val strip = bounds(strip(side))
+            val bounds = bounds(clock)
+            assertEquals("at the right", strip.right, bounds.right, 1f)
+            assertEquals("on the second line", strip.bottom, bounds.bottom, 1f)
+            assertEquals("the second line's height", px(40f), bounds.height, 1f)
+            assertEquals("as wide as 10:00 needs", px(103f), bounds.width, px(2f))
+            clock.assertTextEquals("10:00")
+        }
+        val before = place()
 
-        show(youQueued())
-        board.awaitStatus("Waiting for Black. Move queued: g1 to f3.")
-        assertWhollyShown(
-            "Waiting for Black",
-            // Captions are shown in capitals.
-            "MOVE QUEUED: G1 TO F3.",
-            within = hasAnyAncestor(hasTestTag("status"))
+        show(
+            yourMove().copy(
+                connection = Connection.ActionPending,
+                unconfirmedAction = RESIGNATION_SENT
+            )
         )
+        board.awaitStatus("Checking your action…")
+        val placed = SemanticsMatcher("placed") { it.layoutInfo.isPlaced }
+        rule.onNode(
+            hasContentDescription("Not confirmed") and
+                hasAnyAncestor(hasTestTag("strip-White")) and
+                placed
+        ).assertDoesNotExist()
+        assertEquals("nothing moves", before, place())
     }
+
+    private fun assertStatusShown(vararg texts: String) =
+        assertWhollyShown(*texts, within = hasAnyAncestor(hasTestTag("status")))
 
     /**
      * The opponent's strip opens the screen, the board's whole width under it, your strip under
-     * the board, then Offer draw, Resign and More as full-width buttons right under it, then the
-     * band above.
+     * the board, then right under it the move arrows side by side in a row of their own, then
+     * Offer draw, Resign and More as full-width buttons as tall as the arrows, then the band
+     * above (online-game#C36).
      */
     private fun assertStacked(width: Float) {
         val top = bounds(strip(Side.Black))
@@ -219,7 +306,16 @@ class OnlineGameLargeTextTest {
         assertEquals("the top strip opens the screen", 0f, top.top, 1f)
         assertEquals("the board is never shrunk", width, frame.width + 2 * px(6f), 1f)
         assertTrue("your strip under the board", bottom.top >= frame.bottom)
-        assertTrue("the actions under your strip", offer.top - bottom.bottom in 0f..px(12f))
+        val (previous, next) = listOf("Previous move", "Next move").map {
+            bounds(rule.onNodeWithContentDescription(it))
+        }
+        assertTrue("the arrows under your strip", previous.top - bottom.bottom in 0f..px(12f))
+        assertEquals("side by side", previous.top, next.top, 1f)
+        assertEquals("joined", previous.right, next.left, 1f)
+        assertEquals("half the row each", offer.width / 2, previous.width, 1f)
+        assertEquals(offer.width / 2, next.width, 1f)
+        assertEquals("as tall as the other actions", resign.height, previous.height, 1f)
+        assertTrue("the actions under the arrows", offer.top - previous.bottom in 0f..px(12f))
         assertTrue(
             "full width, one under another",
             resign.top >= offer.bottom &&

@@ -272,6 +272,11 @@
         "2.4-sending-your-move.png",
         "2.5-move-not-sent.png",
         "2.6-promotion.png",
+        "2.7-first-moves.png",
+        "2.8-looking-back.png",
+        "2.9-back-at-the-opening-position.png",
+        "2.10-looking-back-on-their-move.png",
+        "2.11-where-a-tap-returns.png",
         "3.1-you-doubled-waiting.png",
         "3.2-answer-a-double.png",
         "3.3-you-took.png",
@@ -280,8 +285,14 @@
         "3.6-your-offer-stands.png",
         "3.7-answer-a-draw-offer.png",
         "3.8-draw-declined.png",
-        "3.9-offer-lapsed.png",
+        "3.9-declined-by-their-move.png",
         "3.10-draw-agreed.png",
+        "3.11-declined-before-you-moved.png",
+        "3.12-declined-with-check.png",
+        "3.13-answer-before-their-move.png",
+        "3.14-answer-a-draw-offer-in-check.png",
+        "3.15-promotion-with-an-offer-open.png",
+        "3.16-draw-offer-while-looking-back.png",
         "4.1-automatic-double.png",
         "4.2-after-you-answer.png",
         "4.3-both-continued.png",
@@ -294,6 +305,9 @@
         "5.5-game-unavailable.png",
         "5.6-more.png",
         "5.7-about.png",
+        "5.8-offline-at-zero.png",
+        "5.9-offline-looking-back.png",
+        "5.10-game-over-looking-back.png",
         "6.1-pass-and-play-to-move.png",
         "6.2-pass-and-play-answer.png",
         "6.3-automatic-double-white-privately.png",
@@ -309,6 +323,8 @@
         "7.4-automatic-double.png",
         "7.5-more.png",
         "7.6-home.png",
+        "7.7-answer-a-draw-offer-in-check.png",
+        "7.8-looking-back.png",
         "8.1-join-a-match.png",
         "8.2-your-move.png",
         "8.3-game-over-match-goes-on.png",
@@ -318,16 +334,21 @@
         "8.7-match-over.png",
         "8.8-confirm-leaving.png",
         "8.9-they-left.png",
+        "8.10-later-in-a-game.png",
         "9.1-small-phone-your-move.png",
         "9.2-small-phone-answer-a-double.png",
         "9.3-small-phone-automatic-double.png",
         "9.4-tall-phone-your-move.png",
         "9.5-tall-phone-answer-a-double.png",
+        "9.6-small-phone-answer-a-draw-offer-in-check.png",
+        "9.7-small-phone-looking-back.png",
         "10.1-your-move.png",
         "10.2-answer-a-double.png",
         "10.3-pass-and-play-answer.png",
         "10.4-automatic-double.png",
         "10.5-home.png",
+        "10.6-answer-a-draw-offer-in-check.png",
+        "10.7-looking-back.png",
         "11.1-couldnt-open-your-match.png",
         "11.2-match-not-saved.png",
         "11.3-your-seat-expired.png",
@@ -339,10 +360,14 @@
         "11.9-result-stalemate.png",
         "11.10-result-they-resigned.png",
         "11.11-confirm-agreed-draw.png",
+        "11.12-result-you-ran-out-of-time.png",
+        "11.13-result-they-ran-out-of-time.png",
         "12.1-spec-home.png",
         "12.2-spec-screens-outside-a-game.png",
         "12.3-spec-board-marks.png",
-        "12.4-spec-artwork.png"
+        "12.4-spec-artwork.png",
+        "12.5-spec-clock.png",
+        "12.6-spec-move-arrows.png"
       ],
       "files": {
         "1.1-launch.png": {
@@ -365,8 +390,8 @@
         },
         "1.4-resume.png": {
           "name": "1.4-resume.png",
-          "blob": "9f2c42b6f9abc159641f74d8295cdb77",
-          "size": 96618,
+          "blob": "97da46edb14e6f40910664a07df0d389",
+          "size": 103861,
           "type": "image/png"
         },
         "1.5-joining.png": {
@@ -401,152 +426,146 @@
         },
         "2.1-your-move.png": {
           "name": "2.1-your-move.png",
-          "blob": "866f06a86a8d316cb146898f5919ccf7",
-          "size": 127748,
+          "blob": "b805502ab981e495b4522d6a9a51e36a",
+          "size": 136849,
           "type": "image/png"
         },
         "2.2-piece-selected.png": {
           "name": "2.2-piece-selected.png",
-          "blob": "534d3830420a8f1c663a63f51c4704a1",
-          "size": 129578,
+          "blob": "90a940d2f6d7f69cb5d963b473bc1a8c",
+          "size": 138531,
           "type": "image/png"
         },
         "2.3-opponents-move.png": {
           "name": "2.3-opponents-move.png",
-          "blob": "f5c70a14d8b4e63c2eb27a0bf32f647d",
-          "size": 132625,
+          "blob": "785f420d4eac676870893252e76a450d",
+          "size": 142796,
           "type": "image/png"
         },
         "2.4-sending-your-move.png": {
           "name": "2.4-sending-your-move.png",
-          "blob": "b3ecb8305c28f346ae44bd86b94a01ba",
-          "size": 141562,
+          "blob": "b6a692e5c49de3dc97086574d9e3ec12",
+          "size": 153416,
           "type": "image/png"
         },
         "2.5-move-not-sent.png": {
           "name": "2.5-move-not-sent.png",
-          "blob": "ccd1e9073df5712e2e36b9da7ed49036",
-          "size": 164980,
+          "blob": "0829a2e206bbe3a23a18cc571c9bc9cb",
+          "size": 178485,
           "type": "image/png"
         },
         "2.6-promotion.png": {
           "name": "2.6-promotion.png",
-          "blob": "471d82b81ffcd9bc571f1e29b4b9d5de",
-          "size": 131910,
+          "blob": "5ce6a8af8875fc28a2ae267d05db67ca",
+          "size": 139509,
           "type": "image/png"
         },
         "3.1-you-doubled-waiting.png": {
           "name": "3.1-you-doubled-waiting.png",
-          "blob": "dc4316a3a561680db6cee58f8a82b37d",
-          "size": 136467,
+          "blob": "e12fb39c57285a8146acf628bebd1d0d",
+          "size": 150181,
           "type": "image/png"
         },
         "3.2-answer-a-double.png": {
           "name": "3.2-answer-a-double.png",
-          "blob": "0a02ddfe5f0fd78d16387101b739a5ff",
-          "size": 150764,
+          "blob": "710369a79fcdb5bb7bce8da7dbf69f4e",
+          "size": 162887,
           "type": "image/png"
         },
         "3.3-you-took.png": {
           "name": "3.3-you-took.png",
-          "blob": "158ccb429e955a9d99ae53217c802fb5",
-          "size": 136120,
+          "blob": "c60e7594d0c26f01ce89c2ddf02b5ec1",
+          "size": 146840,
           "type": "image/png"
         },
         "3.4-they-took.png": {
           "name": "3.4-they-took.png",
-          "blob": "1e5fb89c469669daa1518ba50d98c7a6",
-          "size": 132590,
+          "blob": "44c8cb24ecba191572bd6ffa2881048e",
+          "size": 142539,
           "type": "image/png"
         },
         "3.5-you-offered-a-draw.png": {
           "name": "3.5-you-offered-a-draw.png",
-          "blob": "4b01ccf2eaefc2929e0a6c9d4e07352b",
-          "size": 149639,
+          "blob": "10f1f59fc8e689084b5db4a991de110f",
+          "size": 157965,
           "type": "image/png"
         },
         "3.6-your-offer-stands.png": {
           "name": "3.6-your-offer-stands.png",
-          "blob": "4740503df066ad98dc6094a649dc6e62",
-          "size": 154300,
+          "blob": "2057a2f664914e53b8b5b221ea3d7d41",
+          "size": 162168,
           "type": "image/png"
         },
         "3.7-answer-a-draw-offer.png": {
           "name": "3.7-answer-a-draw-offer.png",
-          "blob": "3d1a5419084d9264019adae34632d2a5",
-          "size": 174649,
+          "blob": "830974f72b6418d121c06e5cda4e65e9",
+          "size": 187448,
           "type": "image/png"
         },
         "3.8-draw-declined.png": {
           "name": "3.8-draw-declined.png",
-          "blob": "a2bf7d2a04b7efeb6f3202479a024717",
-          "size": 154648,
-          "type": "image/png"
-        },
-        "3.9-offer-lapsed.png": {
-          "name": "3.9-offer-lapsed.png",
-          "blob": "16fa073aaa7d88eeeaf74e2dd222e651",
-          "size": 153932,
+          "blob": "75be75a96f6973d8e41e6997f63e93f0",
+          "size": 159347,
           "type": "image/png"
         },
         "3.10-draw-agreed.png": {
           "name": "3.10-draw-agreed.png",
-          "blob": "507f4cdeaf79fda5bc3cd3c377da4de2",
-          "size": 151727,
+          "blob": "0818302fdff0e8044b57cff8ecb990fc",
+          "size": 165400,
           "type": "image/png"
         },
         "4.1-automatic-double.png": {
           "name": "4.1-automatic-double.png",
-          "blob": "8e841939f37eac230667c821c9f71fd0",
-          "size": 183279,
+          "blob": "10cb342778ee112e0b4d101b1ecaf844",
+          "size": 190930,
           "type": "image/png"
         },
         "4.2-after-you-answer.png": {
           "name": "4.2-after-you-answer.png",
-          "blob": "616482a77faf2b9747e229058bea387c",
-          "size": 155510,
+          "blob": "12547fea28f3510ab45b6201e714c28f",
+          "size": 163560,
           "type": "image/png"
         },
         "4.3-both-continued.png": {
           "name": "4.3-both-continued.png",
-          "blob": "398f6d497b7a266d9a07bfdc467ff565",
-          "size": 143636,
+          "blob": "6681272096a97485ce3add6fbf56529b",
+          "size": 151025,
           "type": "image/png"
         },
         "4.4-one-stopped.png": {
           "name": "4.4-one-stopped.png",
-          "blob": "5075d3439a7231521de0cfeec5fc99aa",
-          "size": 159234,
+          "blob": "ae445b58167f3a01ef8ff30ff61c9287",
+          "size": 168700,
           "type": "image/png"
         },
         "4.5-both-stopped.png": {
           "name": "4.5-both-stopped.png",
-          "blob": "bbd180c67d5399316a7ffbb3700f2246",
-          "size": 159611,
+          "blob": "854c791185442275c709e77db4bedd2d",
+          "size": 169111,
           "type": "image/png"
         },
         "5.1-confirm-resign.png": {
           "name": "5.1-confirm-resign.png",
-          "blob": "7f89e0fb0ad2497a23ed0ae7d8140107",
-          "size": 160138,
+          "blob": "d0bf87e57f678b1be3f1a420909ab77c",
+          "size": 163128,
           "type": "image/png"
         },
         "5.2-result-double-declined.png": {
           "name": "5.2-result-double-declined.png",
-          "blob": "16ab4e1733c6cbe7115fcfb8c2717b99",
-          "size": 143980,
+          "blob": "e7f69c22f8a08441aa9ab940be2f6e23",
+          "size": 158759,
           "type": "image/png"
         },
         "5.3-loading.png": {
           "name": "5.3-loading.png",
-          "blob": "8e996eeb0282ad2062d6a869b5ed0155",
-          "size": 71065,
+          "blob": "3d74b07a51994af3831142585b8c588d",
+          "size": 73260,
           "type": "image/png"
         },
         "5.4-offline.png": {
           "name": "5.4-offline.png",
-          "blob": "0a582bbb515b429d66d69c6e02d3c315",
-          "size": 144274,
+          "blob": "99e29ce502cde093e049f09825220e3f",
+          "size": 161351,
           "type": "image/png"
         },
         "5.5-game-unavailable.png": {
@@ -557,8 +576,8 @@
         },
         "5.6-more.png": {
           "name": "5.6-more.png",
-          "blob": "9b019bb9bc81f74e0c64204bcea79b20",
-          "size": 101045,
+          "blob": "ddf5e1f984efc54758cf712d6030eb16",
+          "size": 106496,
           "type": "image/png"
         },
         "5.7-about.png": {
@@ -623,14 +642,14 @@
         },
         "7.1-your-move.png": {
           "name": "7.1-your-move.png",
-          "blob": "f978efc6c6809da6e9df1c9eb737f933",
-          "size": 185695,
+          "blob": "2160c3e69c3dd561c565e959f4c61b94",
+          "size": 205267,
           "type": "image/png"
         },
         "7.2-answer-a-double.png": {
           "name": "7.2-answer-a-double.png",
-          "blob": "fc4763da4b7d0e237b3ced5103c61c92",
-          "size": 238691,
+          "blob": "0c81244ebe8ec088f632f7cae0eba7b1",
+          "size": 274599,
           "type": "image/png"
         },
         "7.3-pass-and-play-answer.png": {
@@ -641,8 +660,8 @@
         },
         "7.4-automatic-double.png": {
           "name": "7.4-automatic-double.png",
-          "blob": "58294e2f8f867b0ffd66469f8d7046e7",
-          "size": 382433,
+          "blob": "4731040a42d0c8484d9f83d2c452c0bb",
+          "size": 408607,
           "type": "image/png"
         },
         "7.5-more.png": {
@@ -665,92 +684,92 @@
         },
         "8.2-your-move.png": {
           "name": "8.2-your-move.png",
-          "blob": "33050379d3514e491515938b6824a275",
-          "size": 130492,
+          "blob": "05943eeae9bfb6711227b555f2e0513a",
+          "size": 139570,
           "type": "image/png"
         },
         "8.3-game-over-match-goes-on.png": {
           "name": "8.3-game-over-match-goes-on.png",
-          "blob": "b60131204f02ced0e64a4582db9ebaab",
-          "size": 157018,
+          "blob": "608c6e277abad4835d6c0d3672880600",
+          "size": 166520,
           "type": "image/png"
         },
         "8.4-waiting-for-the-next-game.png": {
           "name": "8.4-waiting-for-the-next-game.png",
-          "blob": "ea0a12959502fa079e517cdd937c5502",
-          "size": 149923,
+          "blob": "d922a6479de645964add79406821e72e",
+          "size": 159490,
           "type": "image/png"
         },
         "8.5-away.png": {
           "name": "8.5-away.png",
-          "blob": "7ae6cfdcfeacae4cc8e1f85c70e63120",
-          "size": 152932,
+          "blob": "b6010610e77e8585749b9823747ff2e9",
+          "size": 162553,
           "type": "image/png"
         },
         "8.6-next-game.png": {
           "name": "8.6-next-game.png",
-          "blob": "90d6b4d41868ff3866e88c3ab8540f25",
-          "size": 135165,
+          "blob": "e69fda35961f13d2ba7a17b0f5c81c24",
+          "size": 143326,
           "type": "image/png"
         },
         "8.7-match-over.png": {
           "name": "8.7-match-over.png",
-          "blob": "5f665d3bef74fb8555af527c855b4605",
-          "size": 151461,
+          "blob": "e2e343c0ada73048ac2f57332684a588",
+          "size": 161640,
           "type": "image/png"
         },
         "8.8-confirm-leaving.png": {
           "name": "8.8-confirm-leaving.png",
-          "blob": "6691b96ef1908da0f608a09ccea0848a",
-          "size": 181014,
+          "blob": "ba0c80ded41e659ccb10791bc856121d",
+          "size": 190784,
           "type": "image/png"
         },
         "8.9-they-left.png": {
           "name": "8.9-they-left.png",
-          "blob": "e44b50750415341c223831e21fbc6504",
-          "size": 153283,
+          "blob": "eee6aad1d209902325f6d415b8578122",
+          "size": 162919,
           "type": "image/png"
         },
         "9.1-small-phone-your-move.png": {
           "name": "9.1-small-phone-your-move.png",
-          "blob": "c36d50ce868d6a102d6af2fbc802d161",
-          "size": 139046,
+          "blob": "361810d2aece9c37915ce3385e54dc18",
+          "size": 147034,
           "type": "image/png"
         },
         "9.2-small-phone-answer-a-double.png": {
           "name": "9.2-small-phone-answer-a-double.png",
-          "blob": "910d653aa9b25d148cdc78eb48c2f058",
-          "size": 162714,
+          "blob": "fa2919a94f657893bea7a1cec631a653",
+          "size": 175273,
           "type": "image/png"
         },
         "9.3-small-phone-automatic-double.png": {
           "name": "9.3-small-phone-automatic-double.png",
-          "blob": "e711957273f1694caf3cb3f24f08529e",
-          "size": 195282,
+          "blob": "c926a9ea67944a711206f2df953725f4",
+          "size": 204946,
           "type": "image/png"
         },
         "9.4-tall-phone-your-move.png": {
           "name": "9.4-tall-phone-your-move.png",
-          "blob": "46f9ad254e5e105164805aa00d1b4414",
-          "size": 147330,
+          "blob": "b06cc60568b1ac8e7686551c54b8fa95",
+          "size": 158184,
           "type": "image/png"
         },
         "9.5-tall-phone-answer-a-double.png": {
           "name": "9.5-tall-phone-answer-a-double.png",
-          "blob": "4c57a063ac66bafb4d869085b12d320f",
-          "size": 171498,
+          "blob": "ec25a97731fcbccded2f5a9ef16a45f5",
+          "size": 186208,
           "type": "image/png"
         },
         "10.1-your-move.png": {
           "name": "10.1-your-move.png",
-          "blob": "5f79d876c4845e492723bffaf3dbcb84",
-          "size": 149933,
+          "blob": "2d7326bc8c703053f6c908a8147a8dfc",
+          "size": 164878,
           "type": "image/png"
         },
         "10.2-answer-a-double.png": {
           "name": "10.2-answer-a-double.png",
-          "blob": "da7433bbbd9d16e030f4120c3c1cfacf",
-          "size": 184802,
+          "blob": "181559927f5f67737674d1eb8313a293",
+          "size": 208132,
           "type": "image/png"
         },
         "10.3-pass-and-play-answer.png": {
@@ -761,8 +780,8 @@
         },
         "10.4-automatic-double.png": {
           "name": "10.4-automatic-double.png",
-          "blob": "8393526f45fe7b3e25af51ad2ef9720e",
-          "size": 267994,
+          "blob": "fa8e41689d904439bba3a4ee0dad3441",
+          "size": 285031,
           "type": "image/png"
         },
         "10.5-home.png": {
@@ -803,32 +822,32 @@
         },
         "11.6-action-refused.png": {
           "name": "11.6-action-refused.png",
-          "blob": "5bfe88e465041f22bed31e33d2a31070",
-          "size": 146391,
+          "blob": "3d7dc3ae092b05fb8b8963ff4921a536",
+          "size": 156596,
           "type": "image/png"
         },
         "11.7-check.png": {
           "name": "11.7-check.png",
-          "blob": "ca95dbcd6258d8d12d6b7f487a3f2e24",
-          "size": 134896,
+          "blob": "46e70ecbb557041ece36abede264811b",
+          "size": 140299,
           "type": "image/png"
         },
         "11.8-result-checkmate.png": {
           "name": "11.8-result-checkmate.png",
-          "blob": "8cf1a657ee9b3b913299031db8246985",
-          "size": 147307,
+          "blob": "6d87f4a57d03b11cdd41b1f4b3d18c90",
+          "size": 157474,
           "type": "image/png"
         },
         "11.9-result-stalemate.png": {
           "name": "11.9-result-stalemate.png",
-          "blob": "3c12ef2b55631f94f9bd4511a3be0c5c",
-          "size": 97654,
+          "blob": "fcc7c8de603013d9c535b841ba287b54",
+          "size": 107754,
           "type": "image/png"
         },
         "11.10-result-they-resigned.png": {
           "name": "11.10-result-they-resigned.png",
-          "blob": "c11ee7257fd9c666f23f1fd3df2c2380",
-          "size": 142738,
+          "blob": "322933cce27703b7e2cc4832f459a3e9",
+          "size": 156309,
           "type": "image/png"
         },
         "11.11-confirm-agreed-draw.png": {
@@ -851,14 +870,170 @@
         },
         "12.3-spec-board-marks.png": {
           "name": "12.3-spec-board-marks.png",
-          "blob": "68f9a3ae4d189e778d6cd361aedf5d3b",
-          "size": 240995,
+          "blob": "fb6200a545358c3a16a6f09e050d6654",
+          "size": 247244,
           "type": "image/png"
         },
         "12.4-spec-artwork.png": {
           "name": "12.4-spec-artwork.png",
           "blob": "7cd68681068ed43547fa3bc0e4660c1a",
           "size": 508389,
+          "type": "image/png"
+        },
+        "3.9-declined-by-their-move.png": {
+          "name": "3.9-declined-by-their-move.png",
+          "blob": "ab76cffdfa751dec92abc30d406d5c05",
+          "size": 145203,
+          "type": "image/png"
+        },
+        "3.11-declined-before-you-moved.png": {
+          "name": "3.11-declined-before-you-moved.png",
+          "blob": "131be3d1f40d22d7c4da1230fd9cdb54",
+          "size": 154484,
+          "type": "image/png"
+        },
+        "3.12-declined-with-check.png": {
+          "name": "3.12-declined-with-check.png",
+          "blob": "82cd133d39750572ba280f482f770b4f",
+          "size": 145562,
+          "type": "image/png"
+        },
+        "3.13-answer-before-their-move.png": {
+          "name": "3.13-answer-before-their-move.png",
+          "blob": "b4704cef217c734b1f65a2552a273cbc",
+          "size": 186216,
+          "type": "image/png"
+        },
+        "3.14-answer-a-draw-offer-in-check.png": {
+          "name": "3.14-answer-a-draw-offer-in-check.png",
+          "blob": "398568e9aead32a04fdfaeee3d9112b2",
+          "size": 191008,
+          "type": "image/png"
+        },
+        "3.15-promotion-with-an-offer-open.png": {
+          "name": "3.15-promotion-with-an-offer-open.png",
+          "blob": "2b02e3ef63cb6c26fcc0bcbb7be2cb90",
+          "size": 153046,
+          "type": "image/png"
+        },
+        "7.7-answer-a-draw-offer-in-check.png": {
+          "name": "7.7-answer-a-draw-offer-in-check.png",
+          "blob": "53afbd6d0e0dc8291da33daa8144a21e",
+          "size": 409170,
+          "type": "image/png"
+        },
+        "9.6-small-phone-answer-a-draw-offer-in-check.png": {
+          "name": "9.6-small-phone-answer-a-draw-offer-in-check.png",
+          "blob": "00c691d9811459ab13f2f7db36ed1b87",
+          "size": 203304,
+          "type": "image/png"
+        },
+        "10.6-answer-a-draw-offer-in-check.png": {
+          "name": "10.6-answer-a-draw-offer-in-check.png",
+          "blob": "da1b78032cdcb12dac76c4b98a089246",
+          "size": 272781,
+          "type": "image/png"
+        },
+        "2.7-first-moves.png": {
+          "name": "2.7-first-moves.png",
+          "blob": "6f9f408f33883518019bb63665e14aef",
+          "size": 144577,
+          "type": "image/png"
+        },
+        "5.8-offline-at-zero.png": {
+          "name": "5.8-offline-at-zero.png",
+          "blob": "6330db0c6ee102ee6e59b3be56404e2a",
+          "size": 166381,
+          "type": "image/png"
+        },
+        "8.10-later-in-a-game.png": {
+          "name": "8.10-later-in-a-game.png",
+          "blob": "e4ff1ea11477b16922f9100ec5071890",
+          "size": 143404,
+          "type": "image/png"
+        },
+        "11.12-result-you-ran-out-of-time.png": {
+          "name": "11.12-result-you-ran-out-of-time.png",
+          "blob": "84b0c37e4bc35986cd98fd9fd2d2f598",
+          "size": 156750,
+          "type": "image/png"
+        },
+        "11.13-result-they-ran-out-of-time.png": {
+          "name": "11.13-result-they-ran-out-of-time.png",
+          "blob": "af91209881af0f08ed202b56ac203bbf",
+          "size": 156876,
+          "type": "image/png"
+        },
+        "12.5-spec-clock.png": {
+          "name": "12.5-spec-clock.png",
+          "blob": "7e2b77f1eb5cb1f842d56a72289ba448",
+          "size": 438273,
+          "type": "image/png"
+        },
+        "10.7-looking-back.png": {
+          "name": "10.7-looking-back.png",
+          "blob": "c4e5e4b7be1f9498190f9483120feac4",
+          "size": 158806,
+          "type": "image/png"
+        },
+        "12.6-spec-move-arrows.png": {
+          "name": "12.6-spec-move-arrows.png",
+          "blob": "d3fa07a13e2f9de3e619fef41f5d3e6e",
+          "size": 317873,
+          "type": "image/png"
+        },
+        "2.10-looking-back-on-their-move.png": {
+          "name": "2.10-looking-back-on-their-move.png",
+          "blob": "7fc73a091f0f34a2cc9f2c342de591b5",
+          "size": 139236,
+          "type": "image/png"
+        },
+        "2.11-where-a-tap-returns.png": {
+          "name": "2.11-where-a-tap-returns.png",
+          "blob": "a490dcc60e91a234590c52e8a4bc326a",
+          "size": 174173,
+          "type": "image/png"
+        },
+        "2.8-looking-back.png": {
+          "name": "2.8-looking-back.png",
+          "blob": "5dc6f66a51e628b0656fc3b7ff5f2d59",
+          "size": 132986,
+          "type": "image/png"
+        },
+        "2.9-back-at-the-opening-position.png": {
+          "name": "2.9-back-at-the-opening-position.png",
+          "blob": "1df2f8978bdf2753e17475dd98d6a64d",
+          "size": 129468,
+          "type": "image/png"
+        },
+        "3.16-draw-offer-while-looking-back.png": {
+          "name": "3.16-draw-offer-while-looking-back.png",
+          "blob": "0fe77dd71fd94abc78a5f241f8d3208c",
+          "size": 183386,
+          "type": "image/png"
+        },
+        "5.10-game-over-looking-back.png": {
+          "name": "5.10-game-over-looking-back.png",
+          "blob": "271c12ff4b47b881528c28f66edf13d9",
+          "size": 152187,
+          "type": "image/png"
+        },
+        "5.9-offline-looking-back.png": {
+          "name": "5.9-offline-looking-back.png",
+          "blob": "695cc2d0272e7e9ce77692f4c685c913",
+          "size": 157127,
+          "type": "image/png"
+        },
+        "7.8-looking-back.png": {
+          "name": "7.8-looking-back.png",
+          "blob": "c2f15499429f14bdc675a1af2d16fd02",
+          "size": 199014,
+          "type": "image/png"
+        },
+        "9.7-small-phone-looking-back.png": {
+          "name": "9.7-small-phone-looking-back.png",
+          "blob": "da6688522a976e57f48f6edba8854011",
+          "size": 143401,
           "type": "image/png"
         }
       }
@@ -963,8 +1138,8 @@
   },
   "lastChange": {
     "by": "Claude",
-    "at": "2026-12-17T22:15:00Z",
+    "at": "2026-12-23T15:24:42Z",
     "via": "claude.ai",
-    "note": "Round 3 approved: reference images of every Scoresheet screens frame in a Screens group; leaving an online match between games forfeits it; lockup 250.99 × 162.84; platform artwork with the Android resources and geometry.json as files"
+    "note": "Move history (Change 32): the MoveArrows component; the arrows on every online reference image; looking back at earlier moves"
   }
 }

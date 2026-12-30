@@ -133,7 +133,7 @@ final class OnlineTargetUITests: XCTestCase {
         XCTAssertTrue(app.buttons["target-7"].waitForExistence(timeout: 10))
         app.buttons["target-7"].tap()
         app.buttons["Play"].tap()
-        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Can’t reach the game"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.staticTexts["Waiting for an opponent"].exists, "a join that cannot be saved is not sent")
         XCTAssertFalse(app.staticTexts["Your move"].exists)
@@ -222,7 +222,7 @@ final class OnlineTargetUITests: XCTestCase {
         halfDraw["state"] = "betweenGames"
         let board = BoardRobot()
         try board.launchOnline(halfDraw)
-        board.expectStatus("Game over. Draw: half a point each. Draw agreed. Grace not ready, Ada not ready.")
+        board.expectStatus("Game over. Draw: half a point each. Draw agreed.")
         XCTAssertEqual(board.app.navigationBars.staticTexts["matchTitle"].label, "Match to 1 point")
         board.expectLabel(of: board.strip("white"), "You, White, half a point", "your strip")
         board.expectLabel(of: board.strip("black"), "Grace is Black, half a point", "the opponent's strip")
@@ -316,7 +316,7 @@ final class OnlineTargetUITests: XCTestCase {
         app.buttons["target-7"].tap()
         app.buttons["Play"].tap()
         // The proxy drops the service's committed join reply: nothing is shown as waiting or joined.
-        XCTAssertTrue(app.staticTexts["Couldn’t confirm the latest game state."].waitForExistence(timeout: 20),
+        XCTAssertTrue(app.staticTexts["Can’t reach the game"].waitForExistence(timeout: 20),
                       app.debugDescription)
         XCTAssertTrue(app.buttons["Retry"].exists)
         XCTAssertFalse(app.staticTexts["Waiting for an opponent"].exists)

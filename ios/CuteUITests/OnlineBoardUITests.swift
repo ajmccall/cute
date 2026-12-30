@@ -96,21 +96,19 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertFalse(app.textFields["Invite"].exists)
     }
 
-    // MARK: Headline and tags (online-game#C39)
+    // MARK: Headline, with Clocks in place of turn tags (online-game#C39)
 
-    @MainActor func testTheHeadlineAndTagNameTheSideToMoveWithYourMoveOnYourTurn() throws {
+    @MainActor func testTheHeadlineNamesTheSideToMoveWithClocksInPlaceOfTags() throws {
         let board = BoardRobot()
         let moved = try BoardRobot.onlineGame(["revision": 2, "fen": Self.afterE4, "legalMoves": [[String: String]]()])
         try board.launchOnline(BoardRobot.onlineGame(), action: moved)
         board.expectStatus("Your move.")
-        board.expectLabel(of: board.tag("white"), "Your move", "your tag")
-        XCTAssertFalse(board.tag("black").exists)
+        board.expectClocksAndNoTag()
         board.attachScreenshot(named: "2.1-your-move", to: self)
         try board.auditAccessibility()
         board.tap("e2", "e4")
         board.expectStatus("Black to move.")
-        board.expectLabel(of: board.tag("black"), "To move", "the opponent's tag")
-        XCTAssertFalse(board.tag("white").exists)
+        board.expectClocksAndNoTag()
         board.attachScreenshot(named: "2.3-opponents-move", to: self)
         try board.auditAccessibility()
     }
@@ -122,7 +120,7 @@ final class OnlineBoardUITests: XCTestCase {
         ]))
         board.expectStatus("White to move. Check.")
         board.expectValue(of: "e1", "In check")
-        board.expectLabel(of: board.tag("white"), "To move", "the opponent's tag")
+        board.expectClocksAndNoTag()
         // Your seat at the bottom, the opponent's colour at the top.
         XCTAssertTrue(board.isAtBottom("Black"))
         board.attachScreenshot(named: "11.7-check", to: self)
@@ -283,13 +281,13 @@ final class OnlineBoardUITests: XCTestCase {
         try board.launchOnline(offered, action: declined)
         board.expectStatus("White doubles to 8.")
         board.dragCube(to: board.strip("White"))
-        board.expectStatus("Game over. White wins 4 points. You declined the double. Ada not ready, Grace not ready.")
+        board.expectStatus("Game over. White wins 4 points. You declined the double.")
         board.expectCube("Final stake 4, to White.")
         XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
         board.expectHaptics(1)
         // The finished board takes no game actions; the match's next steps are in the answer row.
-        XCTAssertFalse(board.resign.isEnabled)
-        XCTAssertGreaterThan(board.app.buttons["Next game"].frame.minY, board.resign.frame.maxY)
+        board.expectNoGameActions()
+        XCTAssertGreaterThan(board.app.buttons["Next game"].frame.minY, board.nextMove.frame.maxY)
         XCTAssertTrue(board.app.buttons["Leave match"].exists)
         try board.auditAccessibility()
     }
@@ -300,7 +298,7 @@ final class OnlineBoardUITests: XCTestCase {
             "stake": 4, "legalMoves": [[String: String]](),
             "result": ["winner": "white", "reason": "doubleDeclined", "awardHalfPoints": ["white": 8, "black": 0]],
         ]), award: ["white": 8, "black": 0]))
-        board.expectStatus("Game over. You win 4 points. Black declined your double. Grace not ready, Ada not ready.")
+        board.expectStatus("Game over. You win 4 points. Black declined your double.")
         board.expectCube("Final stake 4, to you.")
         XCTAssertTrue(board.cubeIsOnStrip(of: "White"))
         board.attachScreenshot(named: "5.2-result-double-declined-white", to: self)
@@ -346,11 +344,12 @@ final class OnlineBoardUITests: XCTestCase {
         XCTAssertTrue(board.resign.isEnabled)
     }
 
-    @MainActor func testOnTheOpponentsTurnResignPausesAndTheAnswerRowIsEmpty() throws {
+    @MainActor func testOnTheOpponentsTurnResignIsLiveOfferDrawPausesAndTheAnswerRowIsEmpty() throws {
         let board = BoardRobot()
         try board.launchOnline(BoardRobot.onlineGame(seat: "black"))
         board.expectStatus("White to move.")
-        XCTAssertFalse(board.resign.isEnabled)
+        XCTAssertTrue(board.resign.isEnabled)
+        XCTAssertFalse(board.app.buttons["Offer draw"].isEnabled)
         XCTAssertTrue(board.moreButton.isEnabled)
         XCTAssertFalse(board.app.buttons["Take"].exists)
         XCTAssertFalse(board.app.buttons["Retry"].exists)
@@ -376,10 +375,55 @@ final class OnlineBoardUITests: XCTestCase {
         board.expectValue(of: "a7", "Selected")
         board.expectSquare("a7", "a7, White pawn")
         board.square("a8").tap()
+        board.expectStatus("Promote pawn.")
+        board.square("e4").tap()
         board.app.buttons["Knight"].tap()
         board.expectStatus("Black to move.")
         board.expectSquare("a8", "a8, White knight")
         try board.auditAccessibility()
+    }
+
+    /// Design 2.6 and 3.15: the board takes the dim wash behind the choice, and the choices don't.
+    /// The images round a dimmed light square down to #F3F0E9; iOS rounds the same wash to #F3F0EA.
+    @MainActor func testTheBoardIsDimmedOnlyWhileAPromotionPieceIsChosen() throws {
+        func promotions(_ from: String, _ to: String) -> [[String: String]] {
+            ["queen", "rook", "bishop", "knight"].map { ["from": from, "to": to, "promotion": $0] }
+        }
+        for (name, promoting, promoted, pawn, target) in [
+            ("no offer open",
+             try BoardRobot.onlineGame(["fen": "4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "legalMoves": promotions("a7", "a8")]),
+             try BoardRobot.onlineGame(["revision": 2, "fen": "N3k3/8/8/8/8/8/8/4K3 b - - 0 1", "legalMoves": [[String: String]]()]),
+             "a7", "a8"),
+            ("a draw offer open",
+             try BoardRobot.onlineFixtureGame("draw-recipient-read-after-move", [
+                "fen": "4k3/8/8/8/8/8/1p6/N3K3 b - - 0 1", "inCheck": false, "legalMoves": promotions("b2", "a1")]),
+             try BoardRobot.onlineFixtureGame("draw-declined-by-move", [
+                "fen": "4k3/8/8/8/8/8/8/n3K3 w - - 0 2", "legalMoves": [[String: String]]()]),
+             "b2", "a1"),
+        ] {
+            let board = BoardRobot()
+            try board.launchOnline(promoting, actions: ["move": promoted])
+            let knight = board.app.descendants(matching: .any)["promotion"].buttons["Knight"]
+            func expectBoard(light: String, dark: String, _ state: String, line: UInt = #line) {
+                board.expectColour(of: board.square("e4"), light, "\(name), \(state): a light square", line: line)
+                board.expectColour(of: board.square("d4"), dark, "\(name), \(state): a dark square", line: line)
+            }
+            expectBoard(light: "#F1EEE6", dark: "#CFCABD", "before")
+
+            board.tap(pawn, target)
+            XCTAssertTrue(knight.waitForExistence(timeout: BoardRobot.settleTimeout), name)
+            expectBoard(light: "#F3F0EA", dark: "#DBD7CD", "choosing")
+            board.expectColour(of: knight, at: CGVector(dx: 0.03, dy: 0.5), "#FFFFFF", "\(name): the choice")
+            board.app.buttons["Cancel: keep the pawn on \(pawn)"].tap()
+            expectBoard(light: "#F1EEE6", dark: "#CFCABD", "cancelled")
+
+            board.tap(target)
+            XCTAssertTrue(knight.waitForExistence(timeout: BoardRobot.settleTimeout), name)
+            expectBoard(light: "#F3F0EA", dark: "#DBD7CD", "choosing again")
+            knight.tap()
+            XCTAssertTrue(knight.waitForNonExistence(timeout: BoardRobot.settleTimeout), name)
+            expectBoard(light: "#F1EEE6", dark: "#CFCABD", "chosen")
+        }
     }
 
     // MARK: Captures, refresh and moves
@@ -390,12 +434,12 @@ final class OnlineBoardUITests: XCTestCase {
             "fen": "4k3/8/8/8/8/8/8/4K3 w - - 0 1", "legalMoves": [[String: String]](),
             "result": ["winner": NSNull(), "reason": "insufficientMaterial", "awardHalfPoints": ["white": 1, "black": 1]],
         ]), award: ["white": 1, "black": 1]))
-        board.expectStatus("Game over. Draw: half a point each. Insufficient material. Grace not ready, Ada not ready.")
+        board.expectStatus("Game over. Draw: half a point each. Insufficient material.")
         board.expectText("strip-black", "Grace is Black, half a point")
         board.expectText("strip-white", "You, White, half a point")
         board.expectText("captures-white", "Captured by White: none")
         board.expectText("captures-black", "Captured by Black: none")
-        XCTAssertFalse(board.resign.isEnabled)
+        board.expectNoGameActions()
         XCTAssertTrue(board.app.buttons["Next game"].exists)
         try board.auditAccessibility()
     }

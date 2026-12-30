@@ -33,13 +33,10 @@ A **Match** in which two **Players** play from separate devices.
 A **Game** in an **Online match**.
 
 **Draw offer**:
-One player's proposal, made on their turn, to end an **Online game** in an **Agreed draw**.
+One player's proposal, made on their turn, to end an **Online game** in an **Agreed draw**. Play goes on while it is open. It stays open when the player who made it moves, and is declined when the opponent says so, moves or doubles.
 
 **Agreed draw**:
 A **Game** result both players agree to, in which each earns half the current stake.
-
-**Queued move**:
-A move the player who made a **Draw offer** has committed to privately while waiting for an answer. It is played only if the opponent declines the offer.
 
 **Player**:
 A person known to the online game service by signing in with Google, shown to an opponent by a chosen name. A Player has at most one current **Online match**.
@@ -57,6 +54,22 @@ An unmatched **Online match** open for a second **Player** to join.
 
 **Pending join**:
 A **Player**’s saved join request whose outcome the online game service has not yet confirmed. At most one per **Player**; it remains pending until confirmed.
+
+**Clock**:
+One **Player**'s remaining time in one **Online game**, at every **Target**: 10 minutes at the start of every **Game**, with nothing added per move and nothing carried between **Games**. No **Clock** runs until both **Players** have made their first move in the **Game**. After that it runs only while it is that **Player**'s move. It stops while a double or an **Automatic double** waits for an answer, but not for a **Draw offer**, and keeps running when that **Player** is away. A **Player** whose **Clock** reaches zero loses the **Game** at the current stake.
+_Avoid_: Timer, time bank, match clock
+
+**Move history**:
+The confirmed moves of one **Online game**, in the order they were played.
+_Avoid_: Move list, notation, log
+
+**Latest position**:
+The position after the last confirmed move of an **Online game**, and the only one a **Player** can act on.
+_Avoid_: Live position (live describes a cube that can be used), current position
+
+**Looking back**:
+A **Player** viewing an earlier position from the **Move history** on their own phone, while the **Game** itself goes on.
+_Avoid_: Review, replay, undo
 
 **Captures**:
 The opponent's pieces one colour has taken in the current game, each as the piece that stood on the captured square.

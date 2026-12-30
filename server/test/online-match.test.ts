@@ -39,7 +39,7 @@ async function onlineMatch(t: TestContext) {
   return { game, players, action, send, act, lookup, google, app: () => app, async restart() { await app.close(); app = open(); } };
 }
 
-test('a paired match starts at zero; resigning on turn awards the game but keeps both Players in the match', async t => {
+test('a paired match starts at zero; resigning awards the game but keeps both Players in the match', async t => {
   const m = await onlineMatch(t);
   assert.equal(m.game.state, 'playing');
   assert.equal(m.game.fen, openingFen);
@@ -49,9 +49,6 @@ test('a paired match starts at zero; resigning on turn awards the game but keeps
     scoreHalfPoints: { white: 0, black: 0 }, ready: null, result: null,
   });
   assert.ok(m.game.match.id);
-  const wrongTurn = await m.send('black', m.action(m.game, 'resign'));
-  assert.equal(wrongTurn.statusCode, 422);
-  assert.deepEqual(wrongTurn.json(), { error: 'actionNotAllowed' });
   const over = await m.act('white', m.game, 'resign');
   assert.equal(over.state, 'betweenGames');
   assert.equal(over.fen, openingFen);
@@ -62,6 +59,84 @@ test('a paired match starts at zero; resigning on turn awards the game but keeps
   const blockedJoin = await join(m.app(), m.players.white.token);
   assert.equal(blockedJoin.status, 409);
   assert.deepEqual(blockedJoin.body, { error: 'activeGame' });
+});
+
+for (const resigner of ['white', 'black'] as const) for (const turn of ['white', 'black'] as const) {
+  test(`${resigner} can resign on ${turn}\u2019s turn, and an exact retry after restart awards the game once`, async t => {
+    const m = await onlineMatch(t);
+    const view = turn === 'white' ? m.game : await m.act('white', m.game, 'move', { from: 'e2', to: 'e4' });
+    const resign = m.action(view, 'resign');
+    const reply = await m.send(resigner, resign);
+    assert.equal(reply.statusCode, 200, reply.body);
+    const winner = resigner === 'white' ? 'black' : 'white';
+    const award = { white: 0, black: 0, [winner]: 2 };
+    const { game, acceptedRevision } = reply.json();
+    assert.equal(acceptedRevision, view.revision + 1);
+    assert.equal(game.state, 'betweenGames');
+    assert.equal(game.fen, view.fen, 'no move is made');
+    assert.deepEqual(game.result, { winner, reason: 'resignation', awardHalfPoints: award });
+    assert.deepEqual(game.match.scoreHalfPoints, award);
+    assert.deepEqual(await m.lookup(winner), { ...game, seat: winner });
+    await m.restart();
+    const retry = await m.send(resigner, resign);
+    assert.equal(retry.statusCode, 200, retry.body);
+    assert.deepEqual(retry.json(), reply.json());
+  });
+}
+
+test('a move that commits first does not make a resignation out of date', async t => {
+  for (const order of [['move', 'resign'], ['resign', 'move']]) {
+    const m = await onlineMatch(t);
+    const sent: Record<string, { statusCode: number }> = {};
+    await Promise.all(order.map(async kind => {
+      sent[kind] = kind === 'move' ? await m.send('white', m.action(m.game, 'move', { from: 'e2', to: 'e4' })) : await m.send('black', m.action(m.game, 'resign'));
+    }));
+    assert.equal(sent.resign.statusCode, 200, 'the resignation counts whichever commits first');
+    assert.equal(sent.move.statusCode, order[0] === 'move' ? 200 : 409);
+    const over = await m.lookup('black');
+    assert.deepEqual(over.result, { winner: 'white', reason: 'resignation', awardHalfPoints: { white: 2, black: 0 } });
+    assert.equal(over.fen === openingFen, order[0] === 'resign', 'the result stands on the committed board');
+  }
+});
+
+test('a resignation is refused while either double waits, and changes nothing', async t => {
+  for (const phase of ['awaitingDouble', 'awaitingAutomatic'] as const) {
+    const m = await onlineMatch(t);
+    const paused = phase === 'awaitingDouble' ? await m.act('white', m.game, 'offerDouble') : await openingMilestone(m, m.game);
+    assert.equal(paused.state, phase);
+    for (const player of ['white', 'black'] as const) for (const revision of [paused.revision, paused.revision - 1]) {
+      const before = await m.lookup(player);
+      const refused = await m.send(player, m.action({ id: paused.id, revision }, 'resign'));
+      assert.equal(refused.statusCode, 422, `${phase} ${player} from revision ${revision}`);
+      assert.deepEqual(refused.json(), { error: 'actionNotAllowed' });
+      assert.deepEqual(await m.lookup(player), before);
+    }
+  }
+});
+
+test('a result that commits first stands, and a late resignation cannot reach the next game', async t => {
+  const m = await onlineMatch(t);
+  let view = m.game;
+  for (const [player, from, to] of [['white', 'f2', 'f3'], ['black', 'e7', 'e5'], ['white', 'g2', 'g4']] as const) view = await m.act(player, view, 'move', { from, to });
+  const late = () => m.action(view, 'resign'); // White confirms Resign while Black's mate is on its way.
+  const mated = await m.act('black', view, 'move', { from: 'd8', to: 'h4' });
+  assert.equal(mated.result.reason, 'checkmate');
+  const refused = await m.send('white', late());
+  assert.equal(refused.statusCode, 422);
+  assert.deepEqual(refused.json(), { error: 'actionNotAllowed' });
+  assert.deepEqual(await m.lookup('black'), mated, 'the checkmate and its one award stand');
+
+  await m.act('white', mated, 'nextGame');
+  const next = await m.act('black', mated, 'nextGame');
+  const older = await m.send('white', late());
+  assert.equal(older.statusCode, 409, 'it names the finished game');
+  assert.deepEqual(older.json(), { error: 'staleRevision' });
+  assert.deepEqual(await m.lookup('black'), next);
+
+  const ended = await m.act('white', next, 'leaveMatch');
+  const afterMatch = await m.send('white', m.action(ended, 'resign'));
+  assert.equal(afterMatch.statusCode, 422);
+  assert.deepEqual(afterMatch.json(), { error: 'actionNotAllowed' });
 });
 
 test('confirmed readiness survives restart and starts one fresh game with the same Players, captured names and points', async t => {

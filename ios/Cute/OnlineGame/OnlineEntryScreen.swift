@@ -212,6 +212,7 @@ private struct ResumeBlock: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("resumeGame")
+            .background(ClockCountdown(clocks: game.clocks, onBoard: false))
         }
     }
 }

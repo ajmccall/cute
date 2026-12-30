@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -15,12 +16,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
@@ -32,9 +36,9 @@ import md.alasdair.cute.ui.theme.CuteTheme
  * An answer to what the game asks (design: AnswerButtons): Material's [Button] restyled from the
  * tokens, `ink` and at least `answer-h` high, its [label] in `button` at 18 and its
  * [consequence] under it in `consequence`, `on-ink` at 78%. Neither answer is primary; each is
- * one button for screen readers. Paused, when not [enabled], it takes every button's paused
- * look: no fill, a dashed `disabled-rule` border and its words in `disabled-ink`. On a
- * [TapSafeguarded] screen its taps are guarded.
+ * one button for screen readers, which read the consequence as [spoken]. Paused, when not
+ * [enabled], it takes every button's paused look: no fill, a dashed `disabled-rule` border and its
+ * words in `disabled-ink`. On a [TapSafeguarded] screen its taps are guarded.
  */
 @Composable
 fun AnswerButton(
@@ -42,7 +46,8 @@ fun AnswerButton(
     consequence: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    spoken: String = consequence
 ) {
     val colors = CuteTheme.colors
     val words = if (enabled) colors.onInk else colors.disabledInk
@@ -84,6 +89,11 @@ fun AnswerButton(
             )
             Text(
                 consequence,
+                if (spoken == consequence) {
+                    Modifier
+                } else {
+                    Modifier.semantics { contentDescription = spoken }
+                },
                 style = CuteTheme.type.consequence,
                 color = if (enabled) colors.onInk.copy(alpha = 0.78f) else words,
                 textAlign = TextAlign.Center
@@ -99,18 +109,21 @@ private val ANSWER_PADDING = 6.dp
 fun Density.designDash(): PathEffect =
     PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
 
-/** A rectangular outline drawn inside the bounds, solid or dashed (design: paused). */
+/** An outline of this [shape] drawn inside the bounds, solid or dashed (design: paused). */
 @Composable
-fun Modifier.outline(color: Color, width: Dp, dashed: Boolean = false): Modifier {
-    val radius = CuteTheme.radii.sm
-    return drawWithContent {
-        drawContent()
-        val stroke = width.toPx()
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(stroke / 2, stroke / 2),
-            size = Size(size.width - stroke, size.height - stroke),
-            cornerRadius = CornerRadius(radius.toPx()),
+fun Modifier.outline(
+    color: Color,
+    width: Dp,
+    dashed: Boolean = false,
+    shape: Shape = RoundedCornerShape(CuteTheme.radii.sm)
+): Modifier = drawWithContent {
+    drawContent()
+    val stroke = width.toPx()
+    val inside = Size(size.width - stroke, size.height - stroke)
+    translate(stroke / 2, stroke / 2) {
+        drawOutline(
+            shape.createOutline(inside, layoutDirection, this),
+            color,
             style = Stroke(width = stroke, pathEffect = if (dashed) designDash() else null)
         )
     }

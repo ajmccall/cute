@@ -67,15 +67,19 @@ internal fun StackWhenTight(
  */
 @Composable
 internal fun actionsNeedColumn(labels: List<String>, width: Dp): Boolean {
-    val measurer = rememberTextMeasurer()
-    val style = CuteTheme.type.action
     val spacing = CuteTheme.spacing
     val gaps = spacing.space3 * 2 + spacing.space2 * (labels.size - 1)
-    val inside = (spacing.space1 + CuteTheme.borders.rule) * 2
-    val cell = with(LocalDensity.current) { ((width - gaps) / labels.size - inside).toPx() }
-    return labels.any { label ->
-        measurer.measure(label, style, softWrap = false, maxLines = 1).size.width > cell
-    }
+    val cell = (width - gaps) / labels.size
+    return labels.any { actionWidth(it) > cell }
+}
+
+/** How wide an [ActionButton] is with its [label] on one line, at the current text size. */
+@Composable
+internal fun actionWidth(label: String): Dp {
+    val measurer = rememberTextMeasurer()
+    val text = measurer.measure(label, CuteTheme.type.action, softWrap = false, maxLines = 1)
+    val inside = (CuteTheme.spacing.space1 + CuteTheme.borders.rule) * 2
+    return with(LocalDensity.current) { text.size.width.toDp() } + inside
 }
 
 /**

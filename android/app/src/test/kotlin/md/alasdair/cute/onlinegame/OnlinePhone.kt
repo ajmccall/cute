@@ -1,11 +1,13 @@
 package md.alasdair.cute.onlinegame
 
 import java.util.Base64
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineDispatcher
 import md.alasdair.cute.chess.Move
 import md.alasdair.cute.chess.Position
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
+import md.alasdair.cute.chess.positionFromFen
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
 import md.alasdair.cute.onlinegame.data.GoogleSignIn
@@ -252,6 +254,13 @@ val NAMELESS_SIGN_IN = PlayerSignIn(OnlinePhone.ADDRESS, PLAYER_KEY, "player-tok
 
 val ACTION = OnlineAction("action-1", 1, "e2", "e4", gameId = "game-1")
 
+/** White has played e4: Black is on move. */
+val AFTER_E4 = positionFromFen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
+val AFTER_E4_E5 =
+    positionFromFen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
+val AFTER_NF3 =
+    positionFromFen("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2")
+
 /** The Game the service confirms, with captured names and one legal move. */
 fun gameReply(
     gameId: String = "game-1",
@@ -282,3 +291,7 @@ val GAME_REPLY = gameReply()
 
 fun openingMatch(id: String, target: Int = 15) =
     OnlineMatch(id, target, MatchScore.Zero, null, null)
+
+/** Both Clocks full and stopped, as the service writes them before the first moves. */
+internal val STOPPED_CLOCKS =
+    WireClocks(600_000, 600_000, null, TimeSource.Monotonic.markNow())

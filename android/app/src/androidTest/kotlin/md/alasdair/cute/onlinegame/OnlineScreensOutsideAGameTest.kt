@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TestTimeSource
 import md.alasdair.cute.DestinationWithUp
 import md.alasdair.cute.chess.EndReason
 import md.alasdair.cute.chess.GameResult
@@ -304,6 +306,32 @@ class OnlineScreensOutsideAGameTest {
         rule.onNodeWithContentDescription("First to").assertDoesNotExist()
         rule.onNodeWithText("Play").assertDoesNotExist()
         rule.onNodeWithText("Resume online match").assertIsButton().performClick()
+    }
+
+    /** C67: on your turn, Resume says that your Clock runs, and only yours. */
+    @Test fun resumeSaysYourClockRunsOnYourTurnAlone() {
+        val whiteRuns = Snapshot(
+            "game", MATCH, 3, Snapshot.State.Playing, positionFromFen(START), false, 1, null,
+            Captures.None, emptyList(),
+            clocks = Clocks(
+                9.minutes,
+                8.minutes,
+                Clocks.Counting(Side.White, TestTimeSource().markNow())
+            )
+        )
+        var seat by mutableStateOf(Side.White)
+        rule.setContent {
+            SmallPhone {
+                OnlineEntryScreen(
+                    OnlineEntryState.SignedIn("Ada", SignedInGame.Active(whiteRuns, seat))
+                )
+            }
+        }
+        rule.onNodeWithText("Your move, and your clock is running.").assertIsDisplayed()
+
+        rule.runOnUiThread { seat = Side.Black }
+        rule.onNodeWithText("White to move").assertIsDisplayed()
+        rule.onNodeWithText("clock is running", substring = true).assertDoesNotExist()
     }
 
     @Test fun resumeNamesTheOpponentByColourAndTheResultFromYourSeat() {

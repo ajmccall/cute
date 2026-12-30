@@ -80,18 +80,7 @@ import Testing
         #expect(OnlineBoardText.acceptDrawAction == "Accept draw")
         #expect(OnlineBoardText.declineDrawAction == "Decline draw")
         #expect(OnlineBoardText.drawDeclined == "Draw declined.")
-        #expect(OnlineBoardText.queueMoveTooLate == "Draw declined. Your move wasn’t played.")
-    }
-
-    @Test func theQueuedMoveCopyIdentifiesSquaresAndAnyPromotion() {
-        let move = Move(from: Square("g1")!, to: Square("f3")!)
-        #expect(OnlineBoardText.moveDescription(move) == "g1 to f3")
-        #expect(OnlineBoardText.queuedMove(move) == "Move queued: g1 to f3.")
-        let promotion = Move(from: Square("a7")!, to: Square("a8")!, promotion: .knight)
-        #expect(OnlineBoardText.moveDescription(promotion) == "a7 to a8, Knight")
-        #expect(OnlineBoardText.queuedMove(promotion) == "Move queued: a7 to a8, Knight.")
-        #expect(OnlineBoardText.queueMoveAction == "Queue move")
-        #expect(OnlineBoardText.queueConfirmationEffect
-                == "It will play if your opponent declines the draw. You can’t change it after queuing.")
+        #expect(OnlineBoardText.youOfferedDraw == "You offered a draw")
+        #expect(OnlineBoardText.playOn == "Play on")
     }
 }

@@ -14,6 +14,9 @@ struct BoardRobot {
     /// Where the app notes each announcement it makes on the game screen in this scenario, one line each.
     let announcementsFile = NSTemporaryDirectory() + "uitest-announcements-\(UUID().uuidString).log"
 
+    /// Where the scripted online service notes each action it is sent in this scenario, one line each.
+    let actionsFile = NSTemporaryDirectory() + "uitest-actions-\(UUID().uuidString).log"
+
     /// Launches the app on this scenario's game, optionally seeding a position or a whole saved file,
     /// or failing one store operation.
     func launch(seed fen: String? = nil, seedFile: String? = nil, fault: String? = nil) {
@@ -54,6 +57,19 @@ struct BoardRobot {
             .press(forDuration: 0.1, thenDragTo: target, withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
+    /// Drags the piece on a square and lets go with the finger over the middle of another.
+    func dragPiece(_ from: String, to: String, velocity: XCUIGestureVelocity = .default, holdingFor hold: TimeInterval = 0.1) {
+        dragPiece(from, to: square(to).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), velocity: velocity,
+                  holdingFor: hold)
+    }
+
+    /// Drags the piece on a square and lets go here, after holding it there.
+    func dragPiece(_ from: String, to end: XCUICoordinate, velocity: XCUIGestureVelocity = .default,
+                   holdingFor hold: TimeInterval = 0.1) {
+        square(from).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: hold)
+    }
+
     /// Whether the cube sits at the end of this colour's strip, on the strip's line.
     func cubeIsOnStrip(of color: String) -> Bool {
         let cube = cube.frame, strip = strip(color).frame
@@ -81,11 +97,16 @@ struct BoardRobot {
 
     /// Waits until the game screen has announced this exactly once, then checks it isn't said again for a while.
     func expectAnnouncedOnce(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
-        expectEventually(1, "announcements of \"\(expected)\" in \(announcements)", file: file, line: line) {
+        expectAnnounced(expected, times: 1, file: file, line: line)
+    }
+
+    /// Waits until the game screen has announced this as often as given, then checks it isn't said again for a while.
+    func expectAnnounced(_ expected: String, times: Int, file: StaticString = #filePath, line: UInt = #line) {
+        expectEventually(times, "announcements of \"\(expected)\" in \(announcements)", file: file, line: line) {
             announcements.filter { $0 == expected }.count
         }
         Thread.sleep(forTimeInterval: 2.5)
-        XCTAssertEqual(announcements.filter { $0 == expected }.count, 1, "announced again: \(announcements)",
+        XCTAssertEqual(announcements.filter { $0 == expected }.count, times, "announced again: \(announcements)",
                        file: file, line: line)
     }
 
@@ -183,6 +204,28 @@ struct BoardRobot {
         expectLabel(of: square(coordinate), expected, "square-\(coordinate)", file: file, line: line)
     }
 
+    /// The colour drawn at a point of an element, such as "#F1EEE6", in sRGB.
+    /// `rounding` is how far each channel may be from the design's value, where the phone blends a wash itself.
+    func expectColour(of element: XCUIElement, at point: CGVector = CGVector(dx: 0.5, dy: 0.5), _ expected: String, _ name: String,
+                      rounding: Int = 0, file: StaticString = #filePath, line: UInt = #line) {
+        expectEventually(expected, name, file: file, line: line) {
+            guard element.exists, let image = element.screenshot().image.cgImage else { return Self.missing }
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            // Core Graphics counts up from the bottom.
+            let size = CGSize(width: image.width, height: image.height)
+            context.draw(image, in: CGRect(origin: CGPoint(x: -(size.width * point.dx).rounded(.down),
+                                                           y: -(size.height * (1 - point.dy)).rounded(.down)), size: size))
+            let isExpected = zip(pixel, stride(from: 1, to: 7, by: 2)).allSatisfy { channel, digit in
+                let wanted = Int(expected.dropFirst(digit).prefix(2), radix: 16) ?? 0
+                return abs(Int(channel) - wanted) <= rounding
+            }
+            return isExpected ? expected : String(format: "#%02X%02X%02X", pixel[0], pixel[1], pixel[2])
+        }
+    }
+
     /// The cube's label: its stake and place, or its final stake.
     func expectCube(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
         expectLabel(of: cube, expected, "cube", file: file, line: line)
@@ -206,15 +249,15 @@ struct BoardRobot {
         expectEventually(expected, "legal destinations", file: file, line: line) { legalDestinations }
     }
 
-    func expectLabel(of element: XCUIElement, _ expected: String, _ name: String,
+    func expectLabel(of element: XCUIElement, _ expected: String, _ name: String, within timeout: TimeInterval = settleTimeout,
                      file: StaticString = #filePath, line: UInt = #line) {
-        expectEventually(expected, name, file: file, line: line) { element.exists ? element.label : Self.missing }
+        expectEventually(expected, name, within: timeout, file: file, line: line) { element.exists ? element.label : Self.missing }
     }
 
     /// Reads until the value is the expected one or the timeout passes, then fails with both values if it isn't.
-    private func expectEventually<Value: Equatable>(_ expected: Value, _ name: String, file: StaticString, line: UInt,
-                                                    read: () -> Value) {
-        let deadline = Date(timeIntervalSinceNow: Self.settleTimeout)
+    private func expectEventually<Value: Equatable>(_ expected: Value, _ name: String, within timeout: TimeInterval = settleTimeout,
+                                                    file: StaticString, line: UInt, read: () -> Value) {
+        let deadline = Date(timeIntervalSinceNow: timeout)
         var actual = read()
         while actual != expected, Date() < deadline {
             Thread.sleep(forTimeInterval: 0.1)
@@ -496,10 +539,10 @@ struct BoardRobot {
         throw ScrollContrastCoverage<ScrollAuditIdentity>.Failure.budgetExhausted
     }
 
-    /// Where a scrolling drag starts across the viewport: clear of its middle, where the stacked screen's board can
-    /// hold the offered cube, which a drag would move instead.
+    /// Where a scrolling drag starts across the viewport: on the left of the full-width board's frame, clear of its
+    /// pieces and the offered cube, which a drag would move instead, and of the scroll indicator on the right.
     static func scrollX(in viewport: CGRect) -> CGFloat {
-        viewport.minX + viewport.width * 0.15
+        viewport.minX + 6
     }
 
     /// Whether the label is, from start to end, a spoken form of the text with this identifier that says a half.
@@ -510,15 +553,15 @@ struct BoardRobot {
 
     /// The spoken forms of each text that can say a half, as regular expressions (local-game Interface text).
     static let spokenHalves: [String: String] = [
-        "status": #"Game over\. (?:Draw: \#(points) each|(?:White|Black) wins \d+ points?|(?:White|Black) wins the match|Match drawn, \#(bareTotal) to \#(bareTotal))\. \#(reason)\.(?: (?:White|Black) reaches \#(bareTotal)(?: of 15)?\.)?\#(readiness)"#,
+        "status": #"Game over\.\#(ready) (?:Draw: \#(points) each|(?:White|Black) wins \d+ points?|(?:White|Black) wins the match|Match drawn, \#(bareTotal) to \#(bareTotal))\. \#(reason)\.(?: (?:White|Black) reaches \#(bareTotal)(?: of 15)?\.)?"#,
         "matchScore": #"Match to 15 points\. White \#(points), Black \#(points)\."#,
         "strip-white": #"(?:You, White|.+ is White|White), \#(points)"#,
         "strip-black": #"(?:You, Black|.+ is Black|Black), \#(points)"#,
         "cube": #"Final stake \d+, shared: \#(points) each\."#,
         "consequence": #"You each get half a point, half the stake of 1\.|This match ends without a winner, and the score of White \#(points), Black \#(points) is cleared\."#,
     ]
-    /// Online, between games, both Players' readiness after the reason: "Grace not ready, Ada ready."
-    static let readiness = #"(?: [^.,]+ (?:not )?ready, [^.,]+ (?:not )?ready\.)?"#
+    /// Online, between games, the opponent ready for the next game: "Ada ready."
+    static let ready = #"(?: [^.]+ ready\.)?"#
     /// How a game ended, as the reason line says it.
     static let reason = #"(?:Checkmate|Stalemate|Insufficient material|(?:White|Black) resigned|(?:White|Black) declined the double|Draw agreed|Automatic double: (?:White|Black) continued, (?:White|Black) stopped|Automatic double: you both stopped)"#
     /// A spoken number of points: "1 point", "9 points", "9 and a half points", "half a point".

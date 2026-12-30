@@ -27,16 +27,29 @@
         "white": [],
         "black": []
       },
+      "moveHistory": [
+        {
+          "from": "e2",
+          "to": "e4"
+        }
+      ],
       "stake": 1,
       "nextDoubler": null,
       "pendingDouble": null,
       "pendingDraw": null,
-      "queuedMove": null,
       "result": null,
       "legalMoves": [],
       "offerDrawAvailable": false,
+      "drawDeclined": false,
       "pendingAutomatic": null,
       "automaticOutcome": null,
+      "clocks": {
+        "remainingMs": {
+          "white": 600000,
+          "black": 600000
+        },
+        "running": null
+      },
       "names": {
         "white": "Ada",
         "black": "Grace"

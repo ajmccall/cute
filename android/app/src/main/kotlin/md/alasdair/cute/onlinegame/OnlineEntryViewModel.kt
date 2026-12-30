@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -19,8 +20,9 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
     ViewModel() {
     private val state = MutableStateFlow<OnlineEntryState>(OnlineEntryState.Checking)
     val uiState = state.asStateFlow()
-    private var busy = false
+    private var job: Job? = null
     private var away = false
+    private var left = false
     private var openWhenActive = false
     private var nameOpened = false
 
@@ -50,7 +52,12 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
         repository.signIn()
     }
 
-    fun signOut() = step { repository.signOut() }
+    /** Takes over from a check still waiting for the service (online-game#C30). */
+    fun signOut() {
+        openWhenActive = false
+        job?.cancel()
+        step { repository.signOut() }
+    }
 
     fun retry() {
         val shown = state.value
@@ -97,14 +104,27 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
         away = true
     }
 
-    /** The screen returned to the foreground; read the sign-in and confirmed game again. */
+    /** The screen stopped, or another one covered it: when it next resumes, it is coming back. */
+    fun screenLeft() {
+        left = true
+    }
+
+    /**
+     * The screen resumed. If it is coming back, read the sign-in and confirmed game again, even
+     * if the next screen hadn't finished opening over it. It also resumes once it has finished
+     * opening itself, by when it has already read them.
+     */
     fun refreshOnReturn() {
+        if (!left && !away) return
+        left = false
         val shown = state.value
         if (!away &&
             (
                 shown is OnlineEntryState.Checking ||
                     shown is OnlineEntryState.SignedOut ||
-                    shown is OnlineEntryState.SigningIn
+                    shown is OnlineEntryState.SigningIn ||
+                    shown is OnlineEntryState.SignInUnreachable ||
+                    shown is OnlineEntryState.Joined
                 )
         ) {
             return
@@ -114,22 +134,18 @@ class OnlineEntryViewModel @Inject constructor(private val repository: OnlinePla
             repository.status.value is OnlineStatus.ChoosingName
         away = false
         nameOpened = false
-        openWhenActive = false
+        // Skipped while a join is being checked, so that it still opens its match.
         step {
+            openWhenActive = false
             if (abandonedName) repository.abandonFirstNameChoice()
             repository.load()
         }
     }
 
     private fun step(run: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                run()
-            } finally {
-                busy = false
-            }
+        if (job?.isActive == true) return
+        job = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            run()
             if (openWhenActive) {
                 val status = repository.status.value
                 val active = (status as? OnlineStatus.SignedIn)

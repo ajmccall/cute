@@ -156,9 +156,10 @@ class OnlineBoardTest {
         val model = OnlineGameViewModel(FIXTURE_MATCH_ID, repository)
         rule.setContent { CuteTheme { OnlineGameScreen(model, onHome = {}) } }
         rule.waitUntil(5000) { model.uiState.value.connection == Connection.Disconnected }
-        board.status().assertTextEquals("Couldn’t confirm the latest game state.")
+        board.status().assertTextEquals("Can’t reach the game")
             .assert(hasContentDescription("Last confirmed position", substring = true))
-        rule.onNodeWithContentDescription("Paused").assertExists()
+        rule.onNodeWithTag("clock-White").assertExists()
+        rule.onNodeWithContentDescription("Paused").assertDoesNotExist()
         rule.onNodeWithText("Retry").assertExists()
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
     }
@@ -330,7 +331,7 @@ class OnlineBoardTest {
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         awaitHeadline("Draw: ½ point each")
         board.status().assertContentDescriptionEquals(
-            "Game over. Draw: half a point each. Insufficient material. Grace not ready, Ada not ready."
+            "Game over. Draw: half a point each. Insufficient material."
         )
         rule.onNodeWithTag("square-e1").assertIsNotEnabled()
         board.cube()
@@ -359,8 +360,8 @@ class OnlineBoardTest {
             }
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         awaitHeadline("White doubles to 2.")
-        rule.onNodeWithText("Play for 2 points").assertExists()
-        rule.onNodeWithText("Lose 1 point").assertExists()
+        rule.onNodeWithText("Play for 2").assertExists()
+        rule.onNodeWithText("Lose 1").assertExists()
         rule.onNodeWithText("Take").performClick()
         rule.waitUntil(5000) { submitted.get() != null }
         assertEquals("take", JSONObject(submitted.get()!!).getString("kind"))
@@ -426,7 +427,7 @@ class OnlineBoardTest {
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         awaitHeadline("Draw: ½ point each")
         board.status().assertContentDescriptionEquals(
-            "Game over. Draw: half a point each. Stalemate. Grace not ready, Ada not ready."
+            "Game over. Draw: half a point each. Stalemate."
         )
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
         board.assertCubeAction("Offer double", present = false)
@@ -456,12 +457,12 @@ class OnlineBoardTest {
         rule.setContent { CuteTheme { OnlineGameScreen(modelFor(transport), onHome = {}) } }
         awaitHeadline("Black wins 1 point")
         board.status().assertContentDescriptionEquals(
-            "Game over. Black wins 1 point. Checkmate. Grace not ready, Ada not ready."
+            "Game over. Black wins 1 point. Checkmate."
         )
         // The cube shows the final stake on the winner's strip, and can no longer be offered.
         board.cube().assertContentDescriptionEquals("Final stake 1, to Black.")
         board.assertCubeAction("Offer double", present = false)
-        rule.onNodeWithText("Resign").assertIsNotEnabled()
+        rule.onNodeWithText("Resign").assertDoesNotExist()
         rule.onNodeWithTag("square-e8").assertIsNotEnabled()
     }
 
@@ -482,10 +483,8 @@ class OnlineBoardTest {
     }
 
     /**
-     * Between games both Players' readiness is the caption under the result's reason, by
-     * captured name; your Next game makes the headline Waiting for your opponent, and once
-     * both are ready the next game starts with the colours swapped and the totals kept
-     * (online-game#C44, C45).
+     * Between games your Next game makes the headline Waiting for Black, and once both are ready
+     * the next game starts with the colours swapped and the totals kept (online-game#C44, C45).
      */
     @Test
     fun nextGameConfirmsReadinessBeforeSwappingColoursAndKeepingThePlayersScore() {
@@ -500,17 +499,16 @@ class OnlineBoardTest {
         awaitHeadline("You win 1 point")
         board.status().assert(
             hasContentDescription(
-                "Game over. You win 1 point. Automatic double: you continued, Black stopped. " +
-                    "Grace not ready, Ada not ready."
+                "Game over. You win 1 point. Automatic double: you continued, Black stopped."
             )
         )
         rule.assertTotal(Side.White, "1", "You, White, 1 point")
         rule.onNodeWithTag("square-e2").assertIsNotEnabled()
 
         rule.onNodeWithText("Next game").performScrollTo().performClick()
-        awaitHeadline("Waiting for your opponent")
-        board.status().assert(
-            hasContentDescription("Grace not ready, Ada ready.", substring = true)
+        awaitHeadline("Waiting for Black")
+        board.status().assertContentDescriptionEquals(
+            "Game over. Waiting for Black. Automatic double: you continued, Black stopped."
         )
         rule.onNodeWithText("Next game").assertDoesNotExist()
         rule.onNodeWithText("Leave match").assertExists()
@@ -686,8 +684,8 @@ class OnlineBoardTest {
             model.retry()
         }
         awaitHeadline("White doubles to 2.")
-        rule.onNodeWithText("Play for 2 points").assertExists()
-        rule.onNodeWithText("Lose 1 point and the match").assertExists()
+        rule.onNodeWithText("Play for 2").assertExists()
+        rule.onNodeWithText("Lose 1 and the match").assertExists()
         rule.onNodeWithTag("title").assertTextEquals("Match to 1")
     }
 
@@ -726,18 +724,18 @@ class OnlineBoardTest {
         rule.onNodeWithTag("title").assertTextEquals("Match to 7").assertContentDescriptionEquals(
             "Match to 7 points"
         )
-        rule.onNodeWithText("Lose 1 point").assertExists()
-        rule.onNodeWithText("Lose 1 point and the match").assertDoesNotExist()
+        rule.onNodeWithText("Lose 1").assertExists()
+        rule.onNodeWithText("Lose 1 and the match").assertDoesNotExist()
 
         rule.runOnIdle {
             current = offeredAt(12).toString()
             model.retry()
         }
         rule.waitUntil(5000) {
-            rule.onAllNodes(hasText("Lose 1 point and the match"))
+            rule.onAllNodes(hasText("Lose 1 and the match"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Lose 1 point and the match").assertExists()
+        rule.onNodeWithText("Lose 1 and the match").assertExists()
     }
 
     /**
@@ -1228,7 +1226,7 @@ class OnlineBoardTest {
             rule.onAllNodes(androidx.compose.ui.test.hasText("Retry"))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Couldn’t confirm the latest game state.").assertExists()
+        rule.onNodeWithText("Can’t reach the game").assertExists()
         rule.onNodeWithTag("board").assertDoesNotExist()
     }
 

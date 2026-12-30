@@ -1,0 +1,20 @@
+{
+  "description": "Black’s move arrives as its Clock reaches zero. The loss on time is committed and the move is not.",
+  "request": {
+    "method": "POST",
+    "path": "/v1/me/game/actions",
+    "seat": "black",
+    "body": {
+      "gameId": "00000000-0000-4000-8000-000000000101",
+      "actionId": "00000000-0000-4000-8000-000000000445",
+      "expectedRevision": 6,
+      "kind": "move",
+      "from": "d7",
+      "to": "d6"
+    }
+  },
+  "status": 409,
+  "response": {
+    "error": "staleRevision"
+  }
+}

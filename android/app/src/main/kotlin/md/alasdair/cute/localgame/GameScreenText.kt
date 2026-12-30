@@ -79,13 +79,13 @@ internal fun bandAboveText(screen: GameScreen, game: GameRecord): BandAboveText 
     }
     val line = above.line
     return BandAboveText(
-        eyebrow = eyebrow,
+        eyebrow = eyebrow?.let(::plain),
         signal = above.eyebrow is Eyebrow.ToAnswer || above.eyebrow is Eyebrow.ChoosePrivately,
         headline = headlineText(above.headline),
         captions = listOfNotNull(
             stringResource(R.string.check).takeIf { line == BandLine.Check },
             above.took?.let { stringResource(R.string.took, sideName(it.taker), it.stake) }
-        ),
+        ).map(::plain),
         reason = when (line) {
             is BandLine.OnlyOneWins ->
                 plain(stringResource(R.string.automatic_only_one, points(line.stake)))
@@ -145,6 +145,7 @@ internal fun reasonText(line: BandLine.Reason, game: GameRecord): Spoken {
         EndReason.OpponentStopped ->
             stringResource(R.string.ended_one_stopped, sideName(loser.opponent), sideName(loser))
         EndReason.BothStopped -> stringResource(R.string.ended_both_stopped)
+        EndReason.OutOfTime -> stringResource(R.string.ended_out_of_time, sideName(loser))
     }
     val reaches = line.reaches ?: return plain(ended)
     val total = bareTotal(reaches.halves)

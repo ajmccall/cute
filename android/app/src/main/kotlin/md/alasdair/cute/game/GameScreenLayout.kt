@@ -46,15 +46,17 @@ internal class GameCube(
 
 /**
  * The band above on a game screen: its [text], the [prompt] it announces when a decision comes
- * to the player at the bottom, [promptOf] what that prompt is about, its [templates], the
- * tallest things it ever holds, and a [footer] under it, such as Pass-and-play's ledger, in
- * rows at the largest text sizes.
+ * to the player at the bottom, [promptOf] what that prompt is about, or null when it leaves focus
+ * where it is, its [templates], the tallest things it ever holds, whether it is [quiet], because
+ * the screen announces what is new in it itself, and a [footer] under it, such as Pass-and-play's
+ * ledger, in rows at the largest text sizes.
  */
 internal class GameBandAbove(
     val text: BandAboveText,
     val prompt: String?,
-    val promptOf: Any,
+    val promptOf: Any?,
     val templates: List<BandAboveText>,
+    val quiet: Boolean = false,
     val footer: @Composable (rows: Boolean) -> Unit = {}
 )
 
@@ -78,15 +80,15 @@ internal class GameBandBelow(
  * (local-game#C30). When the bands can't fit round the full-width board, both stack below it,
  * and the band above is still read first (local-game#C35). The [bottom] side's strip is at the
  * bottom; [strip] draws each, with the cube when it is there. The cube travels between the
- * strips and the centre, and is drawn over the rest while it is dragged. The [board] goes in the
- * frame with the cube in the centre and the [promotion] choice over it; a [confirmation] opens
- * over the board. The game actions, [actionLabels], go full width, one under another, once they
- * no longer fit one row.
+ * strips and the centre, and is drawn over the rest while it is dragged, as a piece dragged on
+ * the board is. The [board] goes in the frame with the cube in the centre and the [promotion]
+ * choice over it; a [confirmation] opens over the board. The game actions go full width, one
+ * under another, once they [needColumns]: once they no longer fit one row of the screen's width.
  */
 @Composable
 internal fun GameScreenLayout(
     bottom: Side,
-    actionLabels: List<String>,
+    needColumns: @Composable (width: Dp) -> Boolean,
     cube: GameCube,
     above: GameBandAbove,
     below: GameBandBelow,
@@ -130,14 +132,15 @@ internal fun GameScreenLayout(
             side,
             twoLines,
             cubeControl.takeIf { cubeOn(side) },
-            place.zIndex(if (cubeDragging && cubeOn(side)) 1f else 0f)
+            place.zIndex(if (cubeDragging && cubeOn(side)) 2f else 0f)
         )
     }
     var frameTop by remember { mutableIntStateOf(0) }
     val frame: @Composable () -> Unit = {
         BoardFrame(
             Modifier
-                .zIndex(if (cubeDragging && cubeOn(null)) 1f else 0f)
+                // Over the strips and the bands, for a piece or the centre cube dragged past it.
+                .zIndex(1f)
                 .onPlaced {
                     frameTop = it.positionInParent().y.roundToInt()
                     targets.frame = it
@@ -150,16 +153,16 @@ internal fun GameScreenLayout(
             promotion()
         }
     }
-    val heading = Modifier.bandHeading(above.text, above.prompt, above.promptOf)
+    val heading = Modifier.bandHeading(above.text, above.prompt, above.promptOf, above.quiet)
     val aboveTemplates = above.templates.map { text ->
         @Composable { BandAboveContent(text, footer = { above.footer(false) }) }
     }
     val spacing = CuteTheme.spacing
     BoxWithConstraints(modifier.fillMaxSize()) {
         val viewport = maxHeight
-        // The largest-text layout (two-line strips, full-width actions) starts where the three
-        // game actions no longer fit one row.
-        val columns = actionsNeedColumn(actionLabels, maxWidth)
+        // The largest-text layout (two-line strips, full-width actions) starts where the game
+        // actions no longer fit one row.
+        val columns = needColumns(maxWidth)
         StackWhenTight(
             viewport,
             columns,

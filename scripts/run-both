@@ -2,22 +2,23 @@
 # Put both apps, built from one branch, in front of the product owner.
 #
 #   scripts/run-both <branch>          build, install and open both apps
-#   scripts/run-both --stop <branch>   remove what the first form made
+#   scripts/run-both --stop <branch>   remove the branch's worktree
 #
 # Uses the selected Xcode, or discovers one in /Applications or ~/Applications.
 # To choose explicitly: DEVELOPER_DIR=/path/to/Xcode.app/Contents/Developer scripts/run-both <branch>
 # No machine-wide developer selection is changed.
 #
-# It works in its own worktree, simulator and emulator instance, as AGENTS.md
-# (Working in parallel) says, and leaves the checkout it is run from alone.
+# It builds in a worktree of its own and leaves the checkout it is run from alone.
+# Both devices are permanent, so Google sign-in survives from one build to the next:
+# docs/android-manual-playtest.md. Automated checks never use them.
 set -euo pipefail
 
 APP_ID=md.alasdair.cute
-AVD=cute-api36
+SIMULATOR=cute-private-playtest
 DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
-SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-ADB="$SDK/platform-tools/adb"
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+PLAYTEST="$HOME/Library/Application Support/Cute"
+SETTINGS="$PLAYTEST/iPhone Playtest/Local.xcconfig"
+CA="${CUTE_PLAYTEST_CA:-$PLAYTEST/Android Playtest/service/ca.pem}"
 
 stop=false
 if [ "${1:-}" = "--stop" ]; then stop=true; shift; fi
@@ -70,9 +71,12 @@ DEVICE_HUB="$DEVELOPER_DIR/../Applications/DeviceHub.app"
     fail "Missing DeviceHub.app at '$DEVICE_HUB'; set DEVELOPER_DIR to an Xcode with Device Hub."
 
 repo="$(git rev-parse --show-toplevel)"
-name="cute-$(echo "$branch" | tr '/' '-')-accept"
-tree="$(dirname "$repo")/$name"
-port_file="$tree/.build/emulator-port"
+tree="$(dirname "$repo")/cute-$(echo "$branch" | tr '/' '-')-accept"
+if $stop; then
+    if [ -d "$tree" ]; then git -C "$repo" worktree remove --force "$tree"; fi
+    echo "Removed the worktree for $branch. The permanent devices keep its apps."
+    exit 0
+fi
 
 simulator() {
     local devices_json
@@ -95,27 +99,12 @@ try:
                 match = d["udid"]
     print(match)
 except (ValueError, KeyError, TypeError) as error:
-    sys.exit(f"run-both: Invalid JSON from simctl list devices: {error}; check Xcode and CoreSimulator.")' "$name"
+    sys.exit(f"run-both: Invalid JSON from simctl list devices: {error}; check Xcode and CoreSimulator.")' "$SIMULATOR"
 }
 
-# Check the device lookup before changing a worktree or starting/stopping devices.
+# Check the device lookup before changing a worktree or starting a device.
 udid="$(simulator)"
 
-if $stop; then
-    if [ -f "$port_file" ]; then
-        "$ADB" -s "emulator-$(cat "$port_file")" emu kill >/dev/null 2>&1 || true
-    fi
-    if [ -n "$udid" ]; then
-        xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
-        xcrun simctl delete "$udid"
-    fi
-    if [ -d "$tree" ]; then git -C "$repo" worktree remove --force "$tree"; fi
-    echo "Removed the worktree, simulator and emulator instance for $branch."
-    exit 0
-fi
-
-"$SDK/emulator/emulator" -list-avds | grep -qx "$AVD" ||
-    { echo "The Android emulator $AVD doesn't exist; ask the product owner." >&2; exit 1; }
 runtime_json="$(xcrun simctl list runtimes -j)" ||
     fail "simctl list runtimes failed with DEVELOPER_DIR='$DEVELOPER_DIR'; check Xcode and its simulator runtimes."
 runtime="$(printf '%s\n' "$runtime_json" | python3 -c '
@@ -159,41 +148,28 @@ fi
 mkdir -p "$tree/.build"
 echo "Building $branch at $(git -C "$tree" rev-parse --short HEAD) in $tree"
 
-# Android: a read-only instance of the shared emulator on a free even port.
-if [ ! -f "$port_file" ] || ! "$ADB" devices | grep -q "emulator-$(cat "$port_file")"; then
-    for port in $(seq 5556 2 5584); do
-        if ! nc -z 127.0.0.1 "$port" 2>/dev/null && ! nc -z 127.0.0.1 $((port + 1)) 2>/dev/null; then
-            echo "$port" > "$port_file"; break
-        fi
-    done
-    nohup "$SDK/emulator/emulator" -avd "$AVD" -read-only -port "$(cat "$port_file")" -gpu host \
-        > "$tree/.build/emulator.log" 2>&1 &
+if [ -f "$SETTINGS" ]; then
+    install -m 600 "$SETTINGS" "$tree/ios/Config/Local.xcconfig"
+else
+    echo "No $SETTINGS, so Google sign-in won't work on the iPhone. See docs/android-manual-playtest.md."
 fi
-export ANDROID_SERIAL="emulator-$(cat "$port_file")"
 
-# iOS: a simulator of this session's own.
-[ -n "$udid" ] || udid="$(xcrun simctl create "$name" "$DEVICE_TYPE" "$runtime")"
-xcrun simctl bootstatus "$udid" -b >/dev/null
+[ -n "$udid" ] || udid="$(xcrun simctl create "$SIMULATOR" "$DEVICE_TYPE" "$runtime")"
 (
     cd "$tree/ios"
     "$XCODEBUILD" -project Cute.xcodeproj -scheme Cute -destination "id=$udid" \
         -derivedDataPath "$tree/.build/DerivedData" build -quiet
 )
 app="$(find "$tree/.build/DerivedData/Build/Products" -maxdepth 2 -name Cute.app | head -1)"
+# Boot after the build: macOS can remount the simulator runtime during it, which shuts the device down.
+xcrun simctl bootstatus "$udid" -b >/dev/null
+if [ -f "$CA" ]; then xcrun simctl keychain "$udid" add-root-cert "$CA"; fi
+# Installing over the last build keeps the app's data.
 xcrun simctl install "$udid" "$app"
 xcrun simctl launch "$udid" "$APP_ID" >/dev/null
 open "$DEVICE_HUB"
-echo "iOS: running on simulator $name; pick it in Device Hub."
+echo "iOS: running on simulator $SIMULATOR; pick it in Device Hub."
 
-(
-    cd "$tree/android"
-    ./gradlew -q -Dorg.gradle.java.home="$JAVA_HOME" assembleDebug
-)
-"$ADB" wait-for-device
-until [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
-[ "$("$ADB" emu avd name | head -1 | tr -d '\r')" = "$AVD" ] ||
-    { echo "$ANDROID_SERIAL isn't the instance this script started." >&2; exit 1; }
-"$ADB" install -r "$(find "$tree/android/app/build/outputs/apk/debug" -name '*.apk' | head -1)" >/dev/null
-"$ADB" shell am start -W -n "$APP_ID/.MainActivity" >/dev/null
-echo "Android: running in the emulator window, $ANDROID_SERIAL."
+CUTE_PLAYTEST_CA="$CA" "$repo/scripts/run-android-playtest" "$tree"
+
 echo "When the product owner is done: scripts/run-both --stop $branch"

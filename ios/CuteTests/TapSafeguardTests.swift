@@ -96,4 +96,12 @@ import Testing
         let choice = rules.tap(on: promotion, by: tap(3.2, 3.25, at: continuePoint))
         #expect(square && choice)
     }
+
+    /// Only a quick tap goes back to the latest position (online-game#C80): not a long press, a drag or a scroll.
+    @Test(arguments: [(0.08, 0, true), (0.49, 5.9, true), (0.5, 0, false), (0.08, 6, false), (0.3, 40, false)])
+    func aTapIsQuickUnlessItIsHeldOrMoves(held: TimeInterval, travelled: CGFloat, quick: Bool) {
+        var touch = tap(1, 1 + held, at: continuePoint)
+        touch.travelled = travelled
+        #expect(touch.isQuickTap == quick)
+    }
 }

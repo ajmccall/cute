@@ -20,7 +20,7 @@ This is a choice of play mode, not platform. Both native apps still follow the s
 - `GLOSSARY.md`: use its terms in the schema, the code and the tests. Game and match are different things.
 - `docs/scenarios.md`: Cute's own interaction scenarios, beside the checks in `docs/testing.md`.
 - `docs/pr-checks.md`: what informational PR checks run, what they skip, and how to see runner use.
-- **Manual Android playtest:** when the product owner asks to try a build on Android, follow [`docs/android-manual-playtest.md`](docs/android-manual-playtest.md) for the persistent emulator and matching local service.
+- **Manual playtest:** when the product owner asks to try a build on iPhone, Android or both, follow [`docs/android-manual-playtest.md`](docs/android-manual-playtest.md) for the permanent simulator and emulator, `scripts/run-both` and the matching local service.
 
 ## Agent skills
 
@@ -50,7 +50,7 @@ Follow a named skill from its definition as your harness installed it: on Claude
 
 Each place where the whole app departs from a required rule of a convention reference, with what the app does instead and the product owner's decision behind it. A departure only one feature makes goes in that feature's schema file, under **Deliberate platform differences**.
 
-- **Persistent manual Android playtest (Android rule 8.8).** The product owner chose a private writable device per host for manual handoffs so sign-in and certificate trust survive restarts. Automated and session-owned checks still use their own read-only devices.
+- **Permanent manual playtest devices (Android rule 8.8).** The product owner chose one private iPhone simulator and one writable Android emulator per host for manual handoffs, so sign-in and certificate trust survive restarts and new builds. `scripts/run-both` uses both ([#269](https://github.com/ajmccall/cute/issues/269)). Automated and session-owned checks still use their own disposable devices.
 - **One fixed theme.** Everything here follows from the design's one fixed paper theme, approved by Alasdair in [Which of three visual directions should Cute pursue?](https://github.com/ajmccall/cute/issues/140#issuecomment-7814699686) and [Can both native teams build from the approved design handoff?](https://github.com/ajmccall/cute/issues/150#issuecomment-7819457695):
   - Android uses no dynamic colour (Android rule 3.5).
   - iOS colour sets have one appearance, with no dark or increased-contrast variants (iOS rule 3.3).

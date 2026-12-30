@@ -117,7 +117,7 @@ class OnlineEntryTest {
                         )
                         OnlineNameRoute(done, model)
                     },
-                    game = { _, _ -> androidx.compose.material3.Text("Game destination") }
+                    game = { _, _, _ -> androidx.compose.material3.Text("Game destination") }
                 )
             }
         }

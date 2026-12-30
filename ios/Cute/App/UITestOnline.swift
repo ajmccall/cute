@@ -21,7 +21,8 @@ extension UITestHarness {
         static let rejectActionsKey = "CUTE_UITEST_ONLINE_REJECT_ACTIONS"
         /// With `rejectActionsKey`: the confirmed lookup reply after a rejection.
         static let afterRejectReplyKey = "CUTE_UITEST_ONLINE_AFTER_REJECT_REPLY"
-        /// With `replyKey`: the game's state from the third lookup onwards.
+        /// With `replyKey`: the game's state from the third lookup onwards, or "offline" when those lookups fail as if
+        /// offline. Or a JSON array of these, one for each such lookup in turn, the last of them from then on.
         static let pollReplyKey = "CUTE_UITEST_ONLINE_POLL_REPLY"
         /// With `pollReplyKey`, a number: how many lookups answer with `replyKey` first, two by default.
         static let pollAfterLookupsKey = "CUTE_UITEST_ONLINE_POLL_AFTER_LOOKUPS"
@@ -29,6 +30,9 @@ extension UITestHarness {
         static let gameRemovedKey = "CUTE_UITEST_ONLINE_GAME_REMOVED"
         /// "rejected": the service refuses every action as stale; "offline": every action fails as if offline.
         static let actionResultKey = "CUTE_UITEST_ONLINE_ACTION_RESULT"
+        /// An absolute path where the scripted service notes each action it is sent, one line each: its kind and, for a
+        /// move, the squares and any promotion.
+        static let actionsFileKey = "CUTE_UITEST_ONLINE_ACTIONS_FILE"
         /// With `moveReplyKey`, "1": the reply to an action takes eight seconds.
         static let holdActionKey = "CUTE_UITEST_HOLD_ACTION"
         /// "1": any authenticated route confirms the saved sign-in is invalid.
@@ -98,8 +102,9 @@ extension UITestHarness {
                 || environment[Self.lookupFailKey] == "1" || environment[Self.lookupFailOnceKey] == "1"
         }
 
-        func makeStore() -> any OnlinePlayerStore {
-            let store = KeychainOnlinePlayerStore(account: environment[Self.accountKey] ?? "online-playtest")
+        func makeStore() -> OnlinePlayerStore {
+            let storage = KeychainOnlinePlayerStorage(account: environment[Self.accountKey] ?? "online-playtest")
+            let store = OnlinePlayerStore(storage: storage)
             if let endpoint, (try? store.signIn()) == nil {
                 if let token = environment[Self.servicePlayerTokenKey], let name = environment[Self.servicePlayerNameKey] {
                     try? store.saveSignIn(OnlineSignIn(endpoint: endpoint, playerToken: token, playerKey: name, name: name))
@@ -109,7 +114,7 @@ extension UITestHarness {
                                                        name: environment[Self.seedNameKey] ?? "Ada"))
                 }
             }
-            return environment[Self.joinSaveFailKey] == "1" ? OnlineUIJoinSaveFailingStore(wrapped: store) : store
+            return environment[Self.joinSaveFailKey] == "1" ? OnlinePlayerStore(storage: OnlineUIJoinSaveFailingStorage(wrapped: storage)) : store
         }
 
         func makeTransport() -> any OnlineTransport {
@@ -282,10 +287,14 @@ final class OnlineUITestTransport: OnlineTransport {
         }
         lookupCount += 1
         let pollAfter = environment[UITestHarness.Online.pollAfterLookupsKey].flatMap { Int($0) } ?? 2
-        if lookupCount > pollAfter, let poll = environment[UITestHarness.Online.pollReplyKey],
-           let object = try? JSONSerialization.jsonObject(with: Data(poll.utf8)) as? [String: Any],
-           let snapshot = Self.snapshot(from: object) {
-            current = snapshot
+        if lookupCount > pollAfter, let poll = environment[UITestHarness.Online.pollReplyKey] {
+            let scripted = try? JSONSerialization.jsonObject(with: Data(poll.utf8))
+            let polls = scripted as? [Any] ?? [scripted ?? poll]
+            let next = polls[min(lookupCount - pollAfter, polls.count) - 1]
+            if next as? String == "offline" {
+                return response(request, status: 503, body: Data(#"{"error":"tryLater"}"#.utf8))
+            }
+            if let snapshot = (next as? [String: Any]).flatMap(Self.snapshot(from:)) { current = snapshot }
         }
         if let current {
             return response(request, status: 200, body: Self.json(["game": current]))
@@ -385,6 +394,9 @@ final class OnlineUITestTransport: OnlineTransport {
     }
 
     private func action(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let body = try? JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
+        UITestHarness.note(["kind", "from", "to", "promotion"].compactMap { body?[$0] as? String }.joined(separator: " "),
+                           inFileNamedBy: UITestHarness.Online.actionsFileKey)
         if environment[UITestHarness.Online.getFailKey] == "1"
             || environment[UITestHarness.Online.actionResultKey] == "offline" {
             throw URLError(.notConnectedToInternet)
@@ -398,7 +410,6 @@ final class OnlineUITestTransport: OnlineTransport {
         if environment[UITestHarness.Online.holdActionKey] == "1" {
             await Task.detached { try? await Task.sleep(for: .seconds(8)) }.value
         }
-        let body = try? JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
         let kind = body?["kind"] as? String
         if let kind,
            let rejected = environment[UITestHarness.Online.rejectActionsKey]
@@ -434,32 +445,15 @@ final class OnlineUITestTransport: OnlineTransport {
     }
 }
 
-/// The phone's own record, except that a Pending join cannot be saved.
-private struct OnlineUIJoinSaveFailingStore: OnlinePlayerStore {
-    let wrapped: KeychainOnlinePlayerStore
+/// The phone's own storage, except that a new Pending join cannot be saved.
+private struct OnlineUIJoinSaveFailingStorage: OnlinePlayerRecordStorage {
+    let wrapped: KeychainOnlinePlayerStorage
     private struct Failure: Error {}
 
-    func savePendingJoin(_ join: OnlinePendingJoin) throws { throw Failure() }
-    func signIn() throws -> OnlineSignIn? { try wrapped.signIn() }
-    func saveSignIn(_ signIn: OnlineSignIn) throws { try wrapped.saveSignIn(signIn) }
-    func updateName(_ name: String, for playerKey: String) throws { try wrapped.updateName(name, for: playerKey) }
-    func clearSignIn() throws { try wrapped.clearSignIn() }
-    func pendingJoin(for playerKey: String) throws -> OnlinePendingJoin? { try wrapped.pendingJoin(for: playerKey) }
-    func clearPendingJoin(for playerKey: String, joinID: String) throws { try wrapped.clearPendingJoin(for: playerKey, joinID: joinID) }
-    func pendingAction(for playerKey: String, matchID: String) throws -> OnlineAction? { try wrapped.pendingAction(for: playerKey, matchID: matchID) }
-    func savePendingAction(_ action: OnlineAction, for playerKey: String, matchID: String) throws {
-        try wrapped.savePendingAction(action, for: playerKey, matchID: matchID)
-    }
-    func clearPendingAction(for playerKey: String, matchID: String, actionID: String) throws { try wrapped.clearPendingAction(for: playerKey, matchID: matchID, actionID: actionID) }
-    func pendingCancellation(for playerKey: String, matchID: String) throws -> String? { try wrapped.pendingCancellation(for: playerKey, matchID: matchID) }
-    func savePendingCancellation(_ id: String, for playerKey: String, matchID: String) throws {
-        try wrapped.savePendingCancellation(id, for: playerKey, matchID: matchID)
-    }
-    func clearPendingCancellation(for playerKey: String, matchID: String) throws {
-        try wrapped.clearPendingCancellation(for: playerKey, matchID: matchID)
-    }
-    func clearPendingGameRequests(for playerKey: String) throws {
-        try wrapped.clearPendingGameRequests(for: playerKey)
+    func read() throws -> OnlinePlayerRecord? { try wrapped.read() }
+    func write(_ record: OnlinePlayerRecord) throws {
+        if let join = record.pendingJoin, try join != read()?.pendingJoin { throw Failure() }
+        try wrapped.write(record)
     }
 }
 #endif

@@ -5,15 +5,19 @@ import java.io.IOException
 import java.net.URL
 import javax.inject.Inject
 import javax.net.ssl.HttpsURLConnection
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.data.MatchScore
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
 /** Synchronous wire client. Call on an IO dispatcher, never the main thread. */
 class OnlineServiceClient(
     baseUrl: String,
-    private val transport: ServiceTransport = HttpsServiceTransport()
+    private val transport: ServiceTransport = HttpsServiceTransport(),
+    private val time: TimeSource = PhoneTime
 ) {
     private val base = baseUrl.trimEnd('/')
 
@@ -117,13 +121,16 @@ class OnlineServiceClient(
             .put("gameId", action.gameId)
             .put("expectedRevision", action.expectedRevision)
             .put("kind", action.kind)
-        if (action.kind == "move" || action.kind == "queueMove") {
+        if (action.kind == "move") {
             body.put("from", action.from).put("to", action.to)
             if (action.promotion != null) body.put("promotion", action.promotion)
         }
         if (action.kind == "answerAutomatic") {
             body.put("decisionId", checkNotNull(action.decisionId))
             body.put("answer", checkNotNull(action.answer))
+        }
+        if (action.kind == "acceptDraw" || action.kind == "declineDraw") {
+            body.put("offerId", checkNotNull(action.offerId))
         }
         return execute {
             transport.request("POST", "$base/v1/me/game/actions", playerToken, body.toString())
@@ -144,6 +151,7 @@ class OnlineServiceClient(
     }
 
     private fun decode(response: HttpResponse, allowAbsentGame: Boolean = false): ServiceReply {
+        val arrived = time.markNow()
         if (response.status >= 500) return ServiceReply.Uncertain
         val json = JSONObject(response.body)
         if (response.status != 200) {
@@ -151,7 +159,6 @@ class OnlineServiceClient(
         }
         if (allowAbsentGame && json.isNull("game")) return ServiceReply.NoGame
         val game = json.getJSONObject("game")
-        val moves = game.getJSONArray("legalMoves")
         val names = game.getJSONObject("names")
         return OnlineReply.game(
             game.getString("seat"),
@@ -165,7 +172,8 @@ class OnlineServiceClient(
                 if (game.isNull("nextDoubler")) null else game.getString("nextDoubler"),
                 captureList(game, "white"),
                 captureList(game, "black"),
-                (0 until moves.length()).map { wireMove(moves.getJSONObject(it)) },
+                wireMoves(game.getJSONArray("legalMoves")),
+                wireMoves(game.getJSONArray("moveHistory")),
                 names = WireNames(
                     if (names.isNull("white")) null else names.getString("white"),
                     if (names.isNull("black")) null else names.getString("black")
@@ -174,10 +182,14 @@ class OnlineServiceClient(
                     WireDouble(it.getString("offerer"), it.getString("responder"))
                 },
                 pendingDraw = game.optJSONObject("pendingDraw")?.let {
-                    WireDraw(it.getString("offerer"), it.getString("responder"))
+                    WireDraw(
+                        it.getString("offerId"),
+                        it.getString("offerer"),
+                        it.getString("responder")
+                    )
                 },
-                queuedMove = game.optJSONObject("queuedMove")?.let(::wireMove),
                 offerDrawAvailable = game.getBoolean("offerDrawAvailable"),
+                drawDeclined = game.getBoolean("drawDeclined"),
                 result = game.optJSONObject("result")?.let {
                     val awards = it.getJSONObject("awardHalfPoints")
                     WireResult(
@@ -195,6 +207,7 @@ class OnlineServiceClient(
                         if (it.isNull("yourAnswer")) null else it.getString("yourAnswer")
                     )
                 },
+                clocks = clocks(game.getJSONObject("clocks"), arrived),
                 match = match(game.getJSONObject("match")),
                 automaticOutcome = game.optJSONObject("automaticOutcome")?.let {
                     val choices = it.getJSONObject("choices")
@@ -211,6 +224,9 @@ class OnlineServiceClient(
         )
     }
 
+    private fun wireMoves(json: JSONArray) =
+        (0 until json.length()).map { wireMove(json.getJSONObject(it)) }
+
     private fun wireMove(json: JSONObject) = WireMove(
         json.getString("from"),
         json.getString("to"),
@@ -220,6 +236,16 @@ class OnlineServiceClient(
             json.getString("promotion")
         }
     )
+
+    private fun clocks(json: JSONObject, arrived: TimeMark): WireClocks {
+        val left = json.getJSONObject("remainingMs")
+        return WireClocks(
+            left.getLong("white"),
+            left.getLong("black"),
+            if (json.isNull("running")) null else json.getString("running"),
+            arrived
+        )
+    }
 
     private fun match(json: JSONObject): OnlineMatch {
         val score = json.getJSONObject("scoreHalfPoints")
@@ -282,7 +308,9 @@ data class OnlineAction(
     val kind: String = "move",
     val decisionId: String? = null,
     val answer: String? = null,
-    val gameId: String
+    val gameId: String,
+    /** The draw offer that acceptDraw or declineDraw answers. */
+    val offerId: String? = null
 )
 
 sealed interface ServiceReply {

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -24,7 +25,7 @@ class OnlineGameSeatViewModel @Inject constructor(private val repository: Online
         repository.status.value.toGameDestinationState().withFreshTarget()
     )
     val uiState = state.asStateFlow()
-    private var busy = false
+    private var job: Job? = null
 
     init {
         val status = repository.status.value
@@ -46,6 +47,14 @@ class OnlineGameSeatViewModel @Inject constructor(private val repository: Online
 
     fun retry() = step { repository.retry() }
 
+    /**
+     * The screen returned to the foreground: look for the Player's Game again where Online play
+     * stands in for one (online-game#C7). A Game on show refreshes itself.
+     */
+    fun refreshOnReturn() {
+        if (state.value is OnlineEntryState.SignedIn) step { repository.load() }
+    }
+
     fun matchmake() = step {
         val target = state.value.targetToPlay ?: return@step
         repository.matchmake(target)
@@ -53,17 +62,14 @@ class OnlineGameSeatViewModel @Inject constructor(private val repository: Online
 
     fun signIn(context: Context? = null) = step { repository.signIn() }
 
-    fun signOut() = step { repository.signOut() }
+    /** Takes over from a check still waiting for the service (online-game#C30). */
+    fun signOut() {
+        job?.cancel()
+        step { repository.signOut() }
+    }
 
     private fun step(run: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                run()
-            } finally {
-                busy = false
-            }
-        }
+        if (job?.isActive == true) return
+        job = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { run() }
     }
 }

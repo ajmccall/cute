@@ -1,9 +1,11 @@
 package md.alasdair.cute.localgame
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -14,7 +16,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
+import md.alasdair.cute.ui.theme.CuteColors
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -390,6 +394,88 @@ class LocalGameBoardTest {
         board.awaitText("Black to move")
         board.tap("e4")
         board.assertSquare("d3", "d3, Empty")
+    }
+
+    /** The gesture itself is online-game#C74 to C76, checked in OnlineMoveBoardTest. */
+    @Test
+    fun c40_aDraggedMoveIsPlayedAndSaved_andACancelledDragChangesNothing() {
+        board.launch()
+        board.awaitText("White to move")
+
+        board.dragPiece("g1", "g4")
+        rule.waitForIdle()
+        status().assertTextEquals("White to move")
+        board.assertSquare("g1", "g1, White knight")
+        board.assertSquare("f3", "f3, Empty")
+
+        board.dragPiece("g1", "f3")
+        board.awaitText("Black to move")
+        board.relaunch()
+        board.awaitText("Black to move")
+        board.assertSquare("f3", "f3, White knight")
+        board.assertSquare("g1", "g1, Empty")
+    }
+
+    /** So that a good drop never looks like a cancelled one, not even for a moment (#283). */
+    @Test
+    fun c40_aPieceLetGoStaysOnItsNewSquareWhileItsMoveIsSaved() {
+        board.launch()
+        board.awaitText("White to move")
+        board.holdSaves()
+
+        board.dragPiece("g1", "f3")
+        rule.waitForIdle()
+
+        val piece = rule.onNodeWithTag("dragged-piece").fetchSemanticsNode().boundsInRoot
+        val square = board.square("f3").fetchSemanticsNode().boundsInRoot
+        assertEquals("its own size", square.width * 0.9f, piece.width, 2f)
+        assertEquals(square.center.x, piece.center.x, 1f)
+        assertEquals(square.center.y, piece.center.y, 1f)
+        val old = board.square("g1").captureToImage().toPixelMap()
+        assertEquals("g1 is empty", CuteColors().boardDark, old[old.width / 2, old.height / 2])
+
+        board.finishSaving()
+        board.awaitText("Black to move")
+        board.assertSquare("f3", "f3, White knight")
+        rule.onNodeWithTag("dragged-piece").assertDoesNotExist()
+    }
+
+    @Test
+    fun c40_aDraggedMoveThatCantBeSavedGoesBack() {
+        board.launch()
+        board.awaitText("White to move")
+        board.folder.setWritable(false)
+
+        board.dragPiece("e2", "e4")
+        board.awaitText("Change not saved.")
+        rule.onNodeWithTag("dragged-piece").assertDoesNotExist()
+        board.assertSquare("e2", "e2, White pawn")
+        board.tap("e2")
+        rule.onNodeWithTag("dragged-piece").assertDoesNotExist()
+
+        board.folder.setWritable(true)
+        board.dragPiece("e2", "e4")
+        board.awaitText("Black to move")
+        board.assertSquare("e4", "e4, White pawn")
+    }
+
+    @Test
+    fun c40_noPieceLiftsWhileAPromotionIsChosen() {
+        board.seed("4k3/P7/8/8/8/8/8/4K3 w - - 0 1")
+        board.launch()
+        board.awaitText("White to move")
+
+        board.dragPiece("a7", "a8")
+        rule.onNodeWithTag("promotion").assertExists()
+        board.holdPiece("e1", over = "e2")
+        rule.onNodeWithTag("dragged-piece").assertDoesNotExist()
+        board.letGo()
+
+        board.tapText("Cancel: keep the pawn on a7")
+        board.dragPiece("e1", "e2")
+        board.awaitText("Black to move")
+        board.assertSquare("e2", "e2, White king")
+        board.assertSquare("a7", "a7, White pawn")
     }
 
     private fun status() = board.status()
