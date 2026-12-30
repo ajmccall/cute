@@ -34,11 +34,12 @@ choosing a name, with no provisioning or invite step. Trust only the public CA, 
 and keep normal system TLS validation; never disable ATS or hostname verification.
 
 **On a phone, the public address.** A local instance answers this Mac only. Set `ONLINE_SERVER_ADDRESS`
-to the deployed service's address, a host name with no port. The phone can be on any network and has no
-certificate to install.
+to the deployed service's address, a host name with no port, as [Deploy](../server/DEPLOY.md#iphone) says.
+The phone can be on any network and has no certificate to install.
 
-A saved sign-in keeps the address it was made with. After changing the address, choose **Sign out** in
-Online play and sign in again.
+A saved sign-in keeps using the address it was made with, even in a build with another one. So choose
+**Sign out** in Online play before changing the address, while that service still answers. Once it
+doesn't, Online play offers only **Retry**.
 
 ## Live check
 
