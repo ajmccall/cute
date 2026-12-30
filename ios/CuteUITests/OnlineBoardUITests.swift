@@ -265,6 +265,7 @@ final class OnlineBoardUITests: XCTestCase {
         board.expectStatus("Waiting for Black. You doubled to 2.")
         XCTAssertTrue(board.app.staticTexts["Black took 2"].waitForExistence(timeout: 10))
         board.expectStatus("Your move. Black took 2.")
+        board.expectHaptics(1)
         board.expectCube("Doubling cube at 2, on Black's side.")
         XCTAssertTrue(board.cubeIsOnStrip(of: "Black"))
         board.attachScreenshot(named: "3.4-they-took", to: self)

@@ -90,7 +90,7 @@ struct CubeControl: View {
     private var tap: some Gesture {
         TapGesture().onEnded {
             if touches.tapEnded(at: .now), let action = cube.control.doubleTap, perform(action) {
-                CubeFeedback.gestureActed()
+                GameHaptic.give()
             }
         }
     }
@@ -117,7 +117,7 @@ struct CubeControl: View {
                         x: seen.centre.x + value.translation.width, y: seen.centre.y + value.translation.height))
                 }
                 if let action, perform(action) {
-                    CubeFeedback.gestureActed()
+                    GameHaptic.give()
                     dragged = .zero
                 } else {
                     arena?.lastCube = seen
@@ -202,14 +202,4 @@ private struct CubeTargetReport: ViewModifier {
 private nonisolated struct PlacedTarget: Equatable, Sendable {
     let target: CubeTarget
     let frame: CGRect
-}
-
-/// The one haptic the game gives: a light impact when a cube gesture acts (design Motion and feedback).
-enum CubeFeedback {
-    static func gestureActed() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        #if DEBUG
-        UITestHarness.noteHaptic()
-        #endif
-    }
 }
