@@ -2,7 +2,7 @@ import { afterEach, beforeEach, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -13,8 +13,9 @@ import { certificate } from '../test-support/https.js';
 // `npm run deploy` as the operator runs it: a process, in a repository and a home folder of its own. npm, Wrangler and
 // sleep are stand-ins that write down how they were called, and the public address is a server on this machine.
 //
-// Nothing here can deploy. The script runs the Wrangler of its own folder, which is the stand-in or nothing. No other is on
-// PATH, the home folder holds no Cloudflare sign-in, and Wrangler's own setting for Cloudflare's address leads nowhere.
+// Nothing here can deploy. The script runs the Wrangler of its own folder, which is the stand-in or nothing. One test gives
+// the real one --dry-run. Even without it, the home folder holds no Cloudflare sign-in, and Wrangler's own setting for
+// Cloudflare's address leads nowhere.
 const host = 'play.example.test', clientId = '000000000000-example.apps.googleusercontent.com';
 const service = fileURLToPath(new URL('..', import.meta.url));
 const command: string = JSON.parse(readFileSync(join(service, 'package.json'), 'utf8')).scripts.deploy;
