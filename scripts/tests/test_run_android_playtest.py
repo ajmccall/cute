@@ -42,6 +42,7 @@ case "$*" in
     *' getprop sys.boot_completed') echo 1 ;;
     *' emu avd name'|*' getprop ro.boot.qemu.avd_name') echo "$DEVICE_NAME" ;;
     *' install -r '*) exit "$INSTALL_STATUS" ;;
+    *' run-as md.alasdair.cute '*) printf 'endpoint:%s\n' "$(cat)" >> "$CALLS" ;;
     *' am start '*) echo 'Activity: md.alasdair.cute/.MainActivity' ;;
 esac
 ''')
@@ -80,6 +81,21 @@ printf build > app/build/outputs/apk/debug/app-debug.apk
             self.assertIn("-P 15038 -s emulator-16584 install -r ", line)
             self.assertTrue(line.endswith(str(self.checkout / "android/app/build/outputs/apk/debug/app-debug.apk")))
         self.assertNotIn("-P 5037", self.log.read_text())
+
+    def test_the_app_is_pointed_at_the_local_service_with_its_private_ca(self):
+        ca = self.avd_root / "service/ca.pem"
+        self.put(ca, "public certificate")
+        database = self.avd_root / "service/game.sqlite"
+        self.put(database, "old Players")
+        self.env.pop("CUTE_PLAYTEST_CA", None)
+        result = self.run_handoff()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.log.read_text().splitlines()
+        device = "adb:-P 15038 -s emulator-16584 "
+        self.assertIn(device + "reverse tcp:18443 tcp:18443", calls)
+        self.assertIn('endpoint:{"baseUrl":"https://127.0.0.1:18443"}', calls)
+        self.assertIn(f"{device}push {ca} /sdcard/Download/cute-playtest-ca.crt", calls)
+        self.assertEqual(database.read_text(), "old Players")
 
     def test_wrong_device_is_refused_before_install(self):
         self.env["DEVICE_NAME"] = "cute-api36"
