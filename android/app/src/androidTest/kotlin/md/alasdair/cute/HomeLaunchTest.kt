@@ -192,7 +192,7 @@ class HomeLaunchTest {
         rule.onNodeWithText("Pass-and-play").assertExists()
         rule.onNodeWithText("Two players on one phone. Play a match to 15 points.").assertExists()
         rule.onNodeWithText("Online play").assertExists()
-        rule.onNodeWithText("Two players on separate phones using the same Wi-Fi.").assertExists()
+        rule.onNodeWithText("Two players on separate phones.").assertExists()
         val title = lockup.getBoundsInRoot()
         val local = rule.onNodeWithText("Pass-and-play")
         val online = rule.onNodeWithText("Online play")
