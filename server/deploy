@@ -1,0 +1,43 @@
+#!/bin/bash
+# Puts the committed service on its public address, then checks that it answers there. Only the product owner runs it, in
+# Terminal, with `npm run deploy`: DEPLOY.md. Don't send its output anywhere else, or Wrangler replaces a DNS record that
+# is in the way without asking.
+stop() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
+
+# Read before set -e: with it, macOS's bash would end here at a mistyped line, and not say which value is missing.
+settings="$HOME/cute-playtest/deploy.env" SERVICE_HOST='' GOOGLE_CLIENT_ID=''
+if [ -f "$settings" ]; then . "$settings"; fi
+set -euo pipefail
+cd "$(dirname "$0")"
+
+[ -n "$SERVICE_HOST" ] || stop "SERVICE_HOST is missing from $settings. Nothing was uploaded."
+[ -n "$GOOGLE_CLIENT_ID" ] || stop "GOOGLE_CLIENT_ID is missing from $settings. Nothing was uploaded."
+
+changes=$(git status --short .)
+[ -z "$changes" ] || stop "these files in server/ have changes that are not committed:
+$changes
+Commit them, or put them back as they were. Nothing was uploaded."
+
+npm ci || stop 'the packages could not be installed. Nothing was uploaded.'
+npm test || stop 'a test failed. Nothing was uploaded.'
+npm run typecheck || stop 'the typecheck failed. Nothing was uploaded.'
+
+commit=$(git rev-parse --short HEAD) branch=$(git branch --show-current)
+node_modules/.bin/wrangler deploy --domain "$SERVICE_HOST" --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID" \
+    --tag "$commit" --message "${branch:-no branch} at $commit" ||
+    stop 'the upload failed, and Wrangler says why above. Unless it was about custom domains, the last release is still live.'
+
+# A made-up Player token, 32 bytes long like a real one. Only the service, with its data, refuses it with this reply.
+token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+printf '\nUploaded. Checking the public address, for about a minute.\n'
+for _ in 1 2 3 4 5 6; do
+    sleep 10
+    reply=$(curl -sS --max-time 10 -w ' %{http_code}' -H "Authorization: Bearer $token" "https://$SERVICE_HOST/v1/me/game" 2>&1) || true
+    if [ "$reply" = '{"error":"invalidCredential"} 401' ]; then
+        printf '\nDone. This release is live, and answers at its public address.\n'
+        exit 0
+    fi
+done
+stop "the new release is already live, but the service did not answer at its public address. The last reply was:
+$(tail -c 200 <<< "$reply")
+DEPLOY.md, If something goes wrong, says what to do."
