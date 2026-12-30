@@ -27,7 +27,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -180,7 +179,7 @@ fun CubeControl(
                                         .localToRoot(position)
                                 )
                                 if (act != null) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    haptics.light()
                                     letGo(drag)
                                     act()
                                 }
@@ -188,7 +187,7 @@ fun CubeControl(
                             }
                             isSecondTap(lastTapUp, down.uptimeMillis) -> {
                                 lastTapUp = null
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                haptics.light()
                                 controls.activate()
                             }
                             // A single tap does nothing, unless another follows it in time.

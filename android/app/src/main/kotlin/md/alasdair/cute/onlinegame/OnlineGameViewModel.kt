@@ -159,15 +159,16 @@ class OnlineGameViewModel @AssistedInject constructor(
         online.invalidateSignIn()
     }
 
-    fun move(move: Move) {
+    /** Sends [move], or does nothing when it can't be made now. Returns whether it was sent. */
+    fun move(move: Move): Boolean {
         val current = state.value
-        val game = current.game ?: return
+        val game = current.game ?: return false
         if (!canSubmit(game) ||
             game.state != Snapshot.State.Playing ||
             game.position?.sideToMove != current.seat ||
             move !in game.legalMoves
         ) {
-            return
+            return false
         }
         submit(
             OnlineAction(
@@ -179,6 +180,7 @@ class OnlineGameViewModel @AssistedInject constructor(
                 gameId = game.id
             )
         )
+        return true
     }
 
     /** Offers a draw once this turn, without confirmation and without moving a piece. */
