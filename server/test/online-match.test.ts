@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join as pathJoin } from 'node:path';
-import { test, type TestContext } from 'node:test';
-import { createServer } from '../src/server.js';
+import { test } from 'vitest';
+import { createServer, createStore } from '../test-support/service.js';
 import { createTestGoogle } from '../test-support/google.js';
 import { auth, join, playableGame } from '../test-support/players.js';
 
@@ -12,13 +9,11 @@ const openingFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 type Color = 'white' | 'black';
 type GameIdentity = { id: string; revision: number };
 
-async function onlineMatch(t: TestContext) {
-  const dir = mkdtempSync(pathJoin(tmpdir(), 'online-match-'));
-  const db = pathJoin(dir, 'match.sqlite');
+async function onlineMatch() {
+  const db = createStore();
   const google = createTestGoogle();
-  const open = () => createServer(db, Date.now, undefined, google.verifier);
+  const open = () => createServer(db, Date.now, google.verifier);
   let app = open();
-  t.after(async () => { try { await app.close(); } finally { rmSync(dir, { recursive: true, force: true }); } });
   const { white, black, game } = await playableGame(app, google);
   const players = { white, black }; // Roles here are the Players' first-game colours.
   const action = (view: GameIdentity, kind: string, fields = {}) => ({
@@ -36,11 +31,11 @@ async function onlineMatch(t: TestContext) {
     assert.equal(reply.statusCode, 200, reply.body);
     return reply.json().game;
   };
-  return { game, players, action, send, act, lookup, google, app: () => app, async restart() { await app.close(); app = open(); } };
+  return { game, players, action, send, act, lookup, google, app: () => app, restart() { app = open(); } };
 }
 
-test('a paired match starts at zero; resigning awards the game but keeps both Players in the match', async t => {
-  const m = await onlineMatch(t);
+test('a paired match starts at zero; resigning awards the game but keeps both Players in the match', async () => {
+  const m = await onlineMatch();
   assert.equal(m.game.state, 'playing');
   assert.equal(m.game.fen, openingFen);
   assert.equal(m.game.stake, 1);
@@ -62,8 +57,8 @@ test('a paired match starts at zero; resigning awards the game but keeps both Pl
 });
 
 for (const resigner of ['white', 'black'] as const) for (const turn of ['white', 'black'] as const) {
-  test(`${resigner} can resign on ${turn}\u2019s turn, and an exact retry after restart awards the game once`, async t => {
-    const m = await onlineMatch(t);
+  test(`${resigner} can resign on ${turn}\u2019s turn, and an exact retry after restart awards the game once`, async () => {
+    const m = await onlineMatch();
     const view = turn === 'white' ? m.game : await m.act('white', m.game, 'move', { from: 'e2', to: 'e4' });
     const resign = m.action(view, 'resign');
     const reply = await m.send(resigner, resign);
@@ -77,16 +72,16 @@ for (const resigner of ['white', 'black'] as const) for (const turn of ['white',
     assert.deepEqual(game.result, { winner, reason: 'resignation', awardHalfPoints: award });
     assert.deepEqual(game.match.scoreHalfPoints, award);
     assert.deepEqual(await m.lookup(winner), { ...game, seat: winner });
-    await m.restart();
+    m.restart();
     const retry = await m.send(resigner, resign);
     assert.equal(retry.statusCode, 200, retry.body);
     assert.deepEqual(retry.json(), reply.json());
   });
 }
 
-test('a move that commits first does not make a resignation out of date', async t => {
+test('a move that commits first does not make a resignation out of date', async () => {
   for (const order of [['move', 'resign'], ['resign', 'move']]) {
-    const m = await onlineMatch(t);
+    const m = await onlineMatch();
     const sent: Record<string, { statusCode: number }> = {};
     await Promise.all(order.map(async kind => {
       sent[kind] = kind === 'move' ? await m.send('white', m.action(m.game, 'move', { from: 'e2', to: 'e4' })) : await m.send('black', m.action(m.game, 'resign'));
@@ -99,9 +94,9 @@ test('a move that commits first does not make a resignation out of date', async 
   }
 });
 
-test('a resignation is refused while either double waits, and changes nothing', async t => {
+test('a resignation is refused while either double waits, and changes nothing', async () => {
   for (const phase of ['awaitingDouble', 'awaitingAutomatic'] as const) {
-    const m = await onlineMatch(t);
+    const m = await onlineMatch();
     const paused = phase === 'awaitingDouble' ? await m.act('white', m.game, 'offerDouble') : await openingMilestone(m, m.game);
     assert.equal(paused.state, phase);
     for (const player of ['white', 'black'] as const) for (const revision of [paused.revision, paused.revision - 1]) {
@@ -114,8 +109,8 @@ test('a resignation is refused while either double waits, and changes nothing', 
   }
 });
 
-test('a result that commits first stands, and a late resignation cannot reach the next game', async t => {
-  const m = await onlineMatch(t);
+test('a result that commits first stands, and a late resignation cannot reach the next game', async () => {
+  const m = await onlineMatch();
   let view = m.game;
   for (const [player, from, to] of [['white', 'f2', 'f3'], ['black', 'e7', 'e5'], ['white', 'g2', 'g4']] as const) view = await m.act(player, view, 'move', { from, to });
   const late = () => m.action(view, 'resign'); // White confirms Resign while Black's mate is on its way.
@@ -139,8 +134,8 @@ test('a result that commits first stands, and a late resignation cannot reach th
   assert.deepEqual(afterMatch.json(), { error: 'actionNotAllowed' });
 });
 
-test('confirmed readiness survives restart and starts one fresh game with the same Players, captured names and points', async t => {
-  const m = await onlineMatch(t);
+test('confirmed readiness survives restart and starts one fresh game with the same Players, captured names and points', async () => {
+  const m = await onlineMatch();
   let view = await m.act('white', m.game, 'offerDouble');
   view = await m.act('black', view, 'take');
   view = await m.act('white', view, 'move', { from: 'e2', to: 'e4' });
@@ -153,7 +148,7 @@ test('confirmed readiness survives restart and starts one fresh game with the sa
   const blackReady = m.action(finished, 'nextGame'); // Both Players submit from the same final board.
   const first = await m.send('white', whiteReady);
   assert.equal(first.statusCode, 200, first.body);
-  await m.restart();
+  m.restart();
   const retained = await m.lookup('black');
   assert.deepEqual(retained.match.ready, { white: true, black: false });
   assert.equal(retained.fen, finished.fen);
@@ -202,8 +197,8 @@ async function openingMilestone(m: Awaited<ReturnType<typeof onlineMatch>>, view
   return view;
 }
 
-test('concession keeps the last board and score without resolving or disclosing a private automatic answer, even after queuing again', async t => {
-  const m = await onlineMatch(t);
+test('concession keeps the last board and score without resolving or disclosing a private automatic answer, even after queuing again', async () => {
+  const m = await onlineMatch();
   const paused = await openingMilestone(m, m.game);
   const firstAnswer = m.action(paused, 'answerAutomatic', { answer: 'stop', decisionId: paused.pendingAutomatic.decisionId });
   const committed = await m.send('white', firstAnswer);
@@ -230,7 +225,7 @@ test('concession keeps the last board and score without resolving or disclosing 
   const rejoined = await join(m.app(), m.players.black.token);
   assert.equal(rejoined.status, 200);
   assert.notEqual(rejoined.body.game.match.id, board.match.id);
-  await m.restart();
+  m.restart();
   const other = await m.lookup('white');
   assert.deepEqual(other, { ...board, seat: 'white' });
   assert.equal((await m.lookup('black')).match.id, rejoined.body.game.match.id);
@@ -263,8 +258,8 @@ async function doubleTo(m: Awaited<ReturnType<typeof onlineMatch>>, view: GameId
   return view;
 }
 
-test('simultaneous readiness starts one game; a later draw that puts both Players past the target ties the match', async t => {
-  const m = await onlineMatch(t);
+test('simultaneous readiness starts one game; a later draw that puts both Players past the target ties the match', async () => {
+  const m = await onlineMatch();
   const draw = await bothStop(m, await openingMilestone(m, m.game), 'white');
   assert.deepEqual(draw.result, { winner: null, reason: 'bothStopped', awardHalfPoints: { white: 1, black: 1 } });
   assert.deepEqual(draw.match.scoreHalfPoints, { white: 1, black: 1 });
@@ -285,8 +280,8 @@ test('simultaneous readiness starts one game; a later draw that puts both Player
   assert.equal(noNext.statusCode, 422);
 });
 
-test('a game award can overshoot 15 and fixes a winning match result that concession cannot change', async t => {
-  const m = await onlineMatch(t);
+test('a game award can overshoot 15 and fixes a winning match result that concession cannot change', async () => {
+  const m = await onlineMatch();
   const doubled = await doubleTo(m, m.game, 'white', 16);
   const over = await m.act('black', doubled, 'resign');
   assert.equal(over.state, 'matchOver');
@@ -298,8 +293,8 @@ test('a game award can overshoot 15 and fixes a winning match result that conces
 });
 
 for (const phase of ['playing', 'awaitingDouble', 'betweenGames'] as const) {
-  test(`Leave match works for either Player in ${phase} without adding a game award`, async t => {
-    const m = await onlineMatch(t);
+  test(`Leave match works for either Player in ${phase} without adding a game award`, async () => {
+    const m = await onlineMatch();
     const view = phase === 'playing' ? m.game : await m.act('white', m.game, phase === 'awaitingDouble' ? 'offerDouble' : 'resign');
     assert.equal(view.state, phase);
     if (phase !== 'playing') {
@@ -321,8 +316,8 @@ for (const phase of ['playing', 'awaitingDouble', 'betweenGames'] as const) {
   });
 }
 
-test('exactly 15 points ends the match after the same Player wins from alternating colours', async t => {
-  const m = await onlineMatch(t);
+test('exactly 15 points ends the match after the same Player wins from alternating colours', async () => {
+  const m = await onlineMatch();
   let view = m.game;
   for (const [index, stake] of [1, 2, 4, 8].entries()) {
     const winnerSeat = index % 2 === 0 ? 'white' : 'black';

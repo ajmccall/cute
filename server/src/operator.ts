@@ -1,37 +1,28 @@
 import { timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import Fastify from 'fastify';
 import type { Store } from './store.js';
 
-const errorSchema = (code: string) => ({
-  type: 'object', additionalProperties: false, required: ['error'],
-  properties: { error: { type: 'string', const: code } },
-});
-const errors = { 401: errorSchema('invalidCredential'), 500: errorSchema('internalError') };
+// The dashboard's files, by the path each is served at.
+const files: Record<string, string> = { '/admin': '/', '/admin/dashboard.css': '/dashboard.css', '/admin/dashboard.js': '/dashboard.js' };
 
-export function operatorServer(store: Store, tls: { key: Buffer; cert: Buffer }, password: string) {
-  if (!password.trim()) throw new Error('Missing CUTE_ADMIN_PASSWORD');
+// The operator's read-only dashboard and its two reads: everything under /admin. Without a password it doesn't exist.
+export function createOperator(store: Store, dashboard: Fetcher, password = '') {
   const expected = Buffer.from(Buffer.from(`operator:${password}`).toString('base64'));
-  const app = Fastify({ https: tls });
-  app.addHook('onRequest', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store');
-    reply.header('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'");
-    const supplied = Buffer.from(/^Basic +(.+)$/i.exec(request.headers.authorization ?? '')?.[1] ?? '');
-    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-      return reply.code(401).header('WWW-Authenticate', 'Basic realm="Admin", charset="UTF-8"')
-        .send({ error: 'invalidCredential' });
-    }
+  const reply = (status: number, body: BodyInit | null, headers: Record<string, string> = {}) => new Response(body, {
+    status, headers: { 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'", ...headers },
   });
-  app.setErrorHandler((_error, _request, reply) => reply.code(500).send({ error: 'internalError' }));
-  for (const [file, type] of [['index.html', 'text/html'], ['dashboard.css', 'text/css'], ['dashboard.js', 'text/javascript']]) {
-    const content = readFileSync(new URL(`../dashboard/${file}`, import.meta.url), 'utf8');
-    app.get(file === 'index.html' ? '/' : `/${file}`, { schema: { response: errors } },
-      async (_request, reply) => reply.type(type).send(content));
-  }
-  const contract = (file: string) => JSON.parse(readFileSync(new URL(`../contract/${file}`, import.meta.url), 'utf8'));
-  app.get('/api/open-matches', { schema: { response: { 200: contract('open-matches.json'), ...errors } } },
-    async () => ({ matches: store.openMatches() }));
-  app.get('/api/players', { schema: { response: { 200: contract('players.json'), ...errors } } },
-    async () => ({ players: store.players() }));
-  return app;
+  const json = (status: number, body: object, headers = {}) => reply(status, JSON.stringify(body), { 'Content-Type': 'application/json; charset=utf-8', ...headers });
+
+  return async (request: Request, pathname: string): Promise<Response> => {
+    if (!password.trim()) return reply(404, null);
+    const supplied = Buffer.from(/^Basic +(.+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1] ?? '');
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+      return json(401, { error: 'invalidCredential' }, { 'WWW-Authenticate': 'Basic realm="Admin", charset="UTF-8"' });
+    }
+    if (request.method !== 'GET') return reply(404, null);
+    if (pathname === '/admin/api/open-matches') return json(200, { matches: store.openMatches() });
+    if (pathname === '/admin/api/players') return json(200, { players: store.players() });
+    if (!Object.hasOwn(files, pathname)) return reply(404, null);
+    const file = await dashboard.fetch(new URL(files[pathname], request.url));
+    return reply(200, file.body, { 'Content-Type': file.headers.get('Content-Type')! });
+  };
 }

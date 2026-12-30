@@ -5,3 +5,7 @@ node_modules/
 *.db-*
 *.pem
 *.key
+.wrangler/
+.dev.vars*
+.env*
+*.env
