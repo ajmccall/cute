@@ -6,7 +6,8 @@
     "dev": "WRANGLER_SEND_METRICS=false wrangler dev",
     "dev:test": "WRANGLER_SEND_METRICS=false wrangler dev test-support/worker.ts",
     "test": "WRANGLER_SEND_METRICS=false vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "deploy": "./deploy"
   },
   "type": "module",
   "dependencies": {
