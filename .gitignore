@@ -4,3 +4,4 @@
 .envrc
 .agent-profile/
 .claude/settings.local.json
+__pycache__/
