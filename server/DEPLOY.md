@@ -86,7 +86,7 @@ npm run deploy
 It takes a minute or two, and stops at the first thing that is wrong:
 
 1. It checks that both private values are there, and that everything in `server/` is committed.
-2. It installs the packages, and runs the tests and the typecheck.
+2. It installs the packages, and runs the tests and the typecheck, which looks for mistakes in the code without running it.
 3. It uploads the service, labelled with the branch and commit. Wrangler prints your address with `(custom domain)` beside it.
 4. It asks the public address for a game, as a Player who doesn't exist. Only the service itself gives the right refusal.
 
@@ -121,7 +121,7 @@ Later deploys keep the password. To change it, do this step again.
 
 ## 6. Point both apps at it
 
-The apps from `main` work with it, and so do the apps from this branch. Neither needs a certificate installed any more. Until the apps are updated, Home still talks about the same Wi-Fi: ignore that.
+Neither app needs a certificate installed.
 
 Go up to the top folder of the branch first, with `cd ..`.
 
@@ -196,21 +196,17 @@ The app reads the address from a small file on the phone, so you can change it w
 **Does the free plan give the service enough time?** It may allow each request only about 10 milliseconds of work, and only a real match shows whether that is enough.
 
 1. Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), click **cute-online-game**, then **Metrics**.
-2. Find **CPU time**. Note the numbers.
+2. Find **CPU time** and note its numbers. About 10 ms is the limit. P50 is an ordinary request, and P99 is close to the slowest.
 3. Find **Errors by outcome**. Look for `Exceeded CPU limit`.
-4. Open [Durable Objects](https://dash.cloudflare.com/?to=/:account/workers/durable-objects), click the one whose name has **OnlineGame** in it, then **Metrics**. This is where the real work happens. Look for errors here too.
+4. Open [Durable Objects](https://dash.cloudflare.com/?to=/:account/workers/durable-objects). A Durable Object is Cloudflare's name for the one place where the service runs and keeps its data. Click the one whose name has **OnlineGame** in it, then **Metrics**. Look for errors here too.
 
 If you see `Exceeded CPU limit`, stop there. **Don't upgrade the plan.** Say so on [#233](https://github.com/ajmccall/cute/issues/233), and you decide what to do before anything costs money.
 
-**Can you see the stored data?** You need this to remove a stuck match, and Cloudflare doesn't say whether the free plan has it.
-
-1. On the same **OnlineGame** page, click **Data Studio**.
-2. It asks which object. Type `storage-v` and the number in [Stored data](README.md#stored-data), with no space.
-3. You should see tables called `matches` and `matchmaking`. Change nothing. If it doesn't open, say so on [#233](https://github.com/ajmccall/cute/issues/233).
+**Can you see the stored data?** You need this to remove a stuck match, and Cloudflare doesn't say whether the free plan has it. Do steps 1 to 3 of [Remove a stuck match](#remove-a-stuck-match), and change nothing. If you can't get that far, say so on [#233](https://github.com/ajmccall/cute/issues/233).
 
 ## 8. Afterwards
 
-**Deploy another branch, or a newer commit.** Do step 4 in that branch's folder. There is one service, so it replaces what everyone is playing on. Matches carry on, unless the stored data has a new version.
+**Deploy another branch, or a newer commit.** Do step 4 in that branch's folder. There is one service, so it replaces what everyone is playing on. Matches carry on, unless the stored data has a new version. If you change to a branch that doesn't contain the live one, first ask whoever built it whether the two store data differently under the same number. [Stored data](README.md#stored-data) says what goes wrong.
 
 **See what is live.** Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), **cute-online-game**, **Deployments**. Each deploy says its branch and commit, such as `my-branch at 1a2b3c4`. Setting the password adds an entry of its own, so look at the one below it.
 
@@ -227,9 +223,21 @@ When you no longer need the folder, `git worktree remove ../cute-earlier` delete
 
 **A new stored-data version starts empty.** Some builds keep their data in a new way, and [Stored data](README.md#stored-data) then has a higher number. After such a deploy there are no matches or names, and everyone signs in again. The old data isn't deleted: deploy the older build and its matches are back.
 
-**Remove a stuck match.** Follow [Remove a match](README.md#remove-a-match) in Data Studio. Both Players are told that the game is no longer available, and can join a new one.
-
 **The free plan's daily stop.** Cloudflare allows 100,000 requests a day, which is about 27 hours of play, all matches added together. When they run out, the service stops until midnight UTC, which is 1 am in a British summer. Players see “Can’t reach the game” over the last board, or “Couldn’t reach the online game service.”, each with **Retry**. Nobody is signed out and no match is lost, but a running Clock keeps running, so a game in play is probably lost on time. It starts again by itself.
+
+### Remove a stuck match
+
+This is for a match that its Players can't finish or leave. It clears the board for good: you can't undo it.
+
+You do it in Data Studio, Cloudflare's page for looking at stored data and changing it. **We haven't been able to open Data Studio ourselves.** The names below come from [Cloudflare's own page about it](https://developers.cloudflare.com/durable-objects/observability/data-studio/), and in step 6 from the similar editor that runs on this Mac. If something looks different and you aren't sure, stop and ask on [#233](https://github.com/ajmccall/cute/issues/233).
+
+1. In Safari, open [Durable Objects](https://dash.cloudflare.com/?to=/:account/workers/durable-objects), click the one whose name has **OnlineGame** in it, then **Data Studio**.
+2. It asks which object to open. Type `storage-v` and the number in [Stored data](README.md#stored-data), with no space. Read that page in the folder you last deployed from.
+3. A list of tables appears, with `matches` and `matchmaking` in it. Click `matches`. It has a row for each match. If it's empty, the number in step 2 was probably wrong.
+4. Click the **Query** tab. Copy the two statements in [Remove a match](README.md#remove-a-match), and paste them there.
+5. In another Safari tab, open your dashboard, `https://play.example.com/admin`. Under **Open matches**, find the row with the two Players' names. In its last column, **IDs · click to copy**, click the button that starts with **Match**, not **Game**. The page says `Match ID copied.` Back in Data Studio, paste the ID in place of `MATCH_ID` in both statements. Keep the quote marks around it.
+6. Run both statements. **Run** may do only the one that the cursor is in. If so, open the menu beside it and choose **Run all statements**. Doing it twice does no harm.
+7. On the dashboard, click **Refresh**. The match is gone from **Open matches**. Each Player's phone says “This match is no longer available.”, and they can join a new one. If the match is still there, check the ID in both statements and run them again.
 
 ## If something goes wrong
 
@@ -239,7 +247,7 @@ If the tests, the typecheck or the upload fails, the last release stays live, so
 | --- | --- |
 | `You already have DNS records that conflict` | Answer `n`. The name is taken, perhaps by your website. Choose another in `deploy.env` (step 3). |
 | `Paths are not allowed in Custom Domains` | `SERVICE_HOST` has `https://` or a slash in it. Leave only the name. |
-| Another message about the domain or the zone | Check that the domain is **Active** (step 1), and that `npx wrangler whoami` shows the account that has it. |
+| Another message about the domain, which Cloudflare also calls the zone | Check that the domain is **Active** (step 1), and that `npx wrangler whoami` shows the account that has it. |
 | `Would you like to continue?`, because settings were changed in the dashboard | Answer `y`. The repository's settings are the right ones. |
 | `the service did not answer`, with `Could not resolve host`, `certificate`, `SSL` or `000` | The address is too new. Wait ten minutes, then open `https://play.example.com/v1/me/game` in Safari. `{"error":"invalidCredential"}` means that it works, and you needn't deploy again. If it still fails after an hour, ask for help. |
 | `the service did not answer`, with `403` or `Just a moment` | A security feature is in the way. Turn it off (step 1), then deploy again. |
