@@ -299,6 +299,7 @@ Native back remains available through the online hierarchy to Home, including du
 - The cube's touch area differs as in pass-and-play: 44 points on iOS, 48 dp on Android, drawn the same size. See the local game's documented difference.
 - The smallest phone that shows the online message above the board (online-game#C85) is 390 × 844 on iOS and 411 × 914 on Android. A shorter phone stacks the bands. Product owner decision on [#239](https://github.com/ajmccall/cute/issues/239).
 - Differs, not decided: iOS and Android: when an action is rejected while a draw offer is open, both show the same words, but iOS announces “Action not applied.” and then the turn on both phones, while Android announces the turn first on the recipient's phone and leaves the turn out on the offerer's.
+- Differs, not decided: Android: when the reply to the player's own action is still on its way as they return to the app, a move the opponent made while they were away can give its haptic just after the return; iOS gives none (behind a reply delayed for the whole absence; #310).
 
 ## Non-goals
 

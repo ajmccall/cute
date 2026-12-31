@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.util.concurrent.CountDownLatch
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.chess.Square
 import md.alasdair.cute.localgame.BoardHarness
@@ -126,7 +125,7 @@ class OnlineMoveHistoryTest {
     @Test
     fun c77_anUnconfirmedMoveIsNotMarkedAsTheLastMove() {
         launch(after(8, legal = listOf("e1g1"))) { after(9) }
-        holdReply()
+        service.holdReply()
 
         board.tap("e1", "g1")
 
@@ -333,7 +332,7 @@ class OnlineMoveHistoryTest {
         show(won(after(8), matchOver = true))
         assertOnlyTheArrowsAreLeft(arrows)
 
-        show(after(0).put("id", NEXT_GAME))
+        show(after(0).put("id", FIXTURE_NEXT_GAME_ID))
         action("Offer draw").assertIsEnabled()
         action("Resign").assertIsEnabled()
         assertEquals(arrows, listOf(bounds(previous()), bounds(next())))
@@ -458,7 +457,7 @@ class OnlineMoveHistoryTest {
         launch(
             openingGame().put("revision", 4)
                 .put("fen", "rnbqkbnr/ppppp2p/5pp1/7Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 0 3")
-                .put("moveHistory", moves(listOf("e2e4", "f7f6", "d1h5", "g7g6")))
+                .put("moveHistory", contractMoves(listOf("e2e4", "f7f6", "d1h5", "g7g6")))
         )
         board.assertSquare("e8", "e8, Black king")
 
@@ -586,7 +585,7 @@ class OnlineMoveHistoryTest {
         val changes = listOf(
             won(after(10)) to 10,
             won(after(10), matchOver = true) to 10,
-            after(0).put("id", NEXT_GAME) to 0
+            after(0).put("id", FIXTURE_NEXT_GAME_ID) to 0
         )
         for ((change, latest) in changes) {
             previous().performClick()
@@ -615,10 +614,10 @@ class OnlineMoveHistoryTest {
         repeat(15) { next().performClick() }
         assertAtTheLatest(15)
 
-        show(after(0).put("id", NEXT_GAME))
+        show(after(0).put("id", FIXTURE_NEXT_GAME_ID))
         assertAtTheLatest(0)
         previous().assertIsNotEnabled()
-        show(after(1).put("id", NEXT_GAME))
+        show(after(1).put("id", FIXTURE_NEXT_GAME_ID))
         previous().performClick()
         assertShows(0)
         previous().assertIsNotEnabled()
@@ -643,7 +642,7 @@ class OnlineMoveHistoryTest {
     @Test
     fun c82_bothArrowsPauseWhileYourOwnMoveOrDoubleIsUnconfirmed_alsoOffline() {
         launch(after(8, legal = listOf("e1g1"))) { after(9) }
-        holdReply()
+        service.holdReply()
         board.tap("e1", "g1")
         board.awaitStatus("Checking your action…")
         assertBothPaused()
@@ -657,7 +656,7 @@ class OnlineMoveHistoryTest {
         previous().assertIsEnabled()
 
         show(after(8, legal = listOf("e1g1")))
-        holdReply()
+        service.holdReply()
         board.doubleTapCube()
         board.awaitStatus("Checking your action…")
         assertBothPaused()
@@ -667,7 +666,7 @@ class OnlineMoveHistoryTest {
     @Test
     fun c82_theArrowsWorkWhileAnotherActionIsUnconfirmed() {
         launch(after(8)) { after(8).put("revision", 20).put("offerDrawAvailable", false) }
-        holdReply()
+        service.holdReply()
         action("Offer draw").performClick()
         board.awaitStatus("Checking your action…")
 
@@ -897,7 +896,7 @@ class OnlineMoveHistoryTest {
     @Test
     fun c83_anUnconfirmedMoveIsNotNamedAsTheLastMove() {
         launch(after(8, legal = listOf("e1g1"))) { after(9) }
-        holdReply()
+        service.holdReply()
         board.tap("e1", "g1")
         board.awaitStatus("Checking your action…")
 
@@ -1099,11 +1098,6 @@ class OnlineMoveHistoryTest {
 
     private fun px(dp: Float) = with(rule.density) { dp.dp.toPx() }
 
-    /** The next action's reply waits until the service may answer. */
-    private fun holdReply() {
-        service.mayAnswer = CountDownLatch(1)
-    }
-
     /**
      * The game after its first [ply] moves, on [seat]'s phone, where the service lists the
      * [legal] moves, such as `e1g1`.
@@ -1117,8 +1111,8 @@ class OnlineMoveHistoryTest {
         return openingGame(seat)
             .put("revision", ply + 1L)
             .put("fen", "${PLIES[ply].placement} $toMove - - 0 ${ply / 2 + 1}")
-            .put("moveHistory", moves(PLIES.drop(1).take(ply).map { it.move }))
-            .put("legalMoves", moves(legal))
+            .put("moveHistory", contractMoves(PLIES.drop(1).take(ply).map { it.move }))
+            .put("legalMoves", contractMoves(legal))
             .put(
                 "captures",
                 JSONObject().put("black", JSONArray())
@@ -1126,16 +1120,7 @@ class OnlineMoveHistoryTest {
             )
     }
 
-    /** [moves], such as `e2e4` and `b7a8knight`, as the contract writes them. */
-    private fun moves(moves: List<String>) = JSONArray(
-        moves.map { move ->
-            JSONObject().put("from", move.substring(0, 2)).put("to", move.substring(2, 4))
-                .apply { if (move.length > 4) put("promotion", move.substring(4)) }
-        }
-    )
-
     private companion object {
-        const val NEXT_GAME = "00000000-0000-4000-8000-000000000102"
         const val OFFLINE =
             "Last confirmed position. Can’t reach the game."
         val PROMOTIONS = listOf("queen", "rook", "bishop", "knight").map { "b7a8$it" }

@@ -159,7 +159,10 @@ class OnlineGameViewModel @AssistedInject constructor(
         online.invalidateSignIn()
     }
 
-    /** Sends [move], or does nothing when it can't be made now. Returns whether it was sent. */
+    /**
+     * Sends [move], or does nothing when it can't be made now. Returns whether it was accepted,
+     * which is before it is saved or sent.
+     */
     fun move(move: Move): Boolean {
         val current = state.value
         val game = current.game ?: return false
