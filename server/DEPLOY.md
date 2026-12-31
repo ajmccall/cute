@@ -121,7 +121,7 @@ Later deploys keep the password. To change it, do this step again.
 
 ## 6. Point both apps at it
 
-The apps from `main` work with it, and so do the apps from this branch. Neither needs a certificate installed any more. Until the apps are updated, Home still talks about the same Wi-Fi: ignore that.
+Neither app needs a certificate installed.
 
 Go up to the top folder of the branch first, with `cd ..`.
 
