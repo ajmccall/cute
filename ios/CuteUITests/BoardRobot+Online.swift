@@ -61,9 +61,11 @@ extension BoardRobot {
 
     /// Launches on a held seat and resumes its board: `game` is what the service says on lookup, `action` the game an
     /// action commits, `actions` the game each kind of action commits, and `poll` what lookups say after the first few,
-    /// or `polls` what each of them says in turn, a game or "offline".
+    /// or `polls` what each of them says in turn, a game or "offline". Returns once the board shows, or `opening`, what
+    /// the match opens on instead.
     func launchOnline(_ game: [String: Any], action: [String: Any]? = nil, actions: [String: [String: Any]] = [:],
-                      poll: [String: Any]? = nil, polls: [Any] = [], afterLookups: Int = 2, environment: [String: String] = [:]) throws {
+                      poll: [String: Any]? = nil, polls: [Any] = [], afterLookups: Int = 2, opening: XCUIElement? = nil,
+                      environment: [String: String] = [:]) throws {
         app.terminate()
         var launch = ["CUTE_UITEST_GAME_FILE": gameFile, "CUTE_UITEST_HAPTICS_FILE": hapticsFile,
                       "CUTE_UITEST_ANNOUNCEMENTS_FILE": announcementsFile, "CUTE_UITEST_ONLINE_ACTIONS_FILE": actionsFile,
@@ -82,7 +84,8 @@ extension BoardRobot {
         app.launch()
         app.staticTexts["Online play"].tap()
         app.buttons["Resume online match"].tap()
-        XCTAssertTrue(app.staticTexts["status"].waitForExistence(timeout: Self.settleTimeout), "the online board")
+        let opened = opening ?? app.staticTexts["status"]
+        XCTAssertTrue(opened.waitForExistence(timeout: Self.settleTimeout), "the online board, or what it opens on")
     }
 
     /// The actions the scripted service has been sent in this scenario, such as "move e2 e4": waits for these, then
