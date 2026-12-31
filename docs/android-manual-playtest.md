@@ -25,28 +25,17 @@ Use the service from the same checkout as the APK. Verify a running instance bel
 The service's files live in one private folder on each machine, `service` under the local playtest directory above, and every session uses them:
 
 - `server.pem` and `server.key`, `ca.pem` and `ca.key`: the certificates. If they are missing on a new host, follow [the service README](../server/README.md#run-it-on-this-mac) to generate a dedicated CA and leaf certificate there, using **`127.0.0.1`** as the leaf certificate’s IP SAN.
-- `service.env`: the service's settings, made once (below).
+- `service.env`: the service's settings. On a new host, make it after the certificates, with the web OAuth client ID the Android debug build uses. It replaces the placeholder that the README's commands write.
+
+  ```bash
+  umask 077
+  PRIVATE="$HOME/Library/Application Support/Cute/Android Playtest/service"
+  printf 'GOOGLE_CLIENT_ID=%s\n' "$(sed -n 's/^cuteGoogleWebClientId *= *//p' ~/.gradle/gradle.properties)" > "$PRIVATE/service.env"
+  ```
+
+  For the optional [dashboard](../server/README.md#dashboard), add an `ADMIN_PASSWORD` line to it in an editor.
+
 - `data`: what the service stores. The same folder means the same Players from one build to the next. A build that stores games differently starts empty in the same folder by itself, and leaves the earlier build's data there ([Stored data](../server/README.md#stored-data)). Never delete or reset it as part of a handoff.
-
-### Once on each machine
-
-The service now runs on Cloudflare's runtime and keeps its data in a new form. The operator moves each machine over once. A machine that never ran the old service needs only steps 2 and 3.
-
-1. Stop the old service if it is still running: it holds the same port.
-2. Make `service.env` with the web OAuth client ID the Android debug build uses:
-
-   ```bash
-   umask 077
-   PRIVATE="$HOME/Library/Application Support/Cute/Android Playtest/service"
-   printf 'GOOGLE_CLIENT_ID=%s\n' "$(sed -n 's/^cuteGoogleWebClientId *= *//p' ~/.gradle/gradle.properties)" > "$PRIVATE/service.env"
-   ```
-
-3. For the optional [dashboard](../server/README.md#dashboard), add an `ADMIN_PASSWORD` line to `service.env` in an editor. It replaces the `admin-password` file.
-4. Start the service (below) and hand over both apps. Online play in each then says “You’ve been signed out. Sign in again to continue.” Sign in with Google and choose a name again: the new service starts with no Players or matches, and the old ones don't move across.
-
-No setting changes on either device. The address and the certificates are the same ones, so the installed CA stays trusted.
-
-The old database files, `game.sqlite` and any `game-v<version>.sqlite`, stay where they are. The new service never opens them. They are the operator's to keep or delete.
 
 ### Start it
 
