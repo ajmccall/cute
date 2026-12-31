@@ -14,8 +14,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import java.util.concurrent.CountDownLatch
 import md.alasdair.cute.chess.Side
 import md.alasdair.cute.localgame.BoardHarness
 import org.json.JSONArray
@@ -51,7 +49,7 @@ class OnlineHapticsTest {
     @Test
     fun c86_aTappedMoveGivesOneAsItsSquareIsChosen_andNoneWhenItIsConfirmed() {
         launch(playing()) { playing("e2e4") }
-        holdReply()
+        service.holdReply()
 
         board.tap("e2")
         assertHaptics(0)
@@ -67,7 +65,7 @@ class OnlineHapticsTest {
     @Test
     fun c76_c86_aDraggedMoveGivesOneAsItIsLetGo_andLiftingCarryingAndPuttingBackNone() {
         launch(playing()) { playing("e2e4") }
-        holdReply()
+        service.holdReply()
 
         for (elsewhere in listOf("e5", "d2", "e2")) board.dragPiece("e2", to = elsewhere)
         board.dragPiece("e2", board.centreOf("strip-White"))
@@ -84,7 +82,7 @@ class OnlineHapticsTest {
     @Test
     fun c86_aPromotionGivesOneAsItsPieceIsChosen_andNoneAsTheChoiceOpensOrIsCancelled() {
         launch(promoting())
-        holdReply()
+        service.holdReply()
 
         board.tap("a7", "a8")
         board.awaitStatus("Promote pawn.")
@@ -101,7 +99,7 @@ class OnlineHapticsTest {
     @Test
     fun c86_aMoveMadeWithAScreenReaderGivesOne() {
         launch(playing())
-        holdReply()
+        service.holdReply()
 
         activate("e2")
         assertHaptics(0)
@@ -183,7 +181,7 @@ class OnlineHapticsTest {
     /** The answers are private until both are in, so a haptic says nothing of theirs (C86). */
     @Test
     fun c86_aMoveThatTriggersAnAutomaticDoubleGivesOne_andNeitherAnswerGivesAny() {
-        val decision = fixture("automatic-opponent-read")
+        val decision = contractGame("automatic-opponent-read")
         val answered = JSONObject(decision.toString())
         answered.getJSONObject("pendingAutomatic").put("yourAnswer", "continue")
         launch(beforeTheMilestone(decision)) { answered }
@@ -215,6 +213,19 @@ class OnlineHapticsTest {
         launch(playing("e2e4", seat = Side.Black))
 
         arrive(playing("e2e4", "e7e5", seat = Side.Black).doubledBy("white"))
+
+        assertHaptics(1)
+    }
+
+    /** It also brings the board back to the latest position (online-game#C81). */
+    @Test
+    fun c86_theOpponentsDoubleGivesOneWhileLookingBack() {
+        launch(playing("e2e4", "e7e5", "g1f3"))
+        rule.onNodeWithContentDescription("Previous move").performClick()
+        board.assertSquare("g1", "g1, White knight")
+        assertHaptics(0)
+
+        arrive(playing("e2e4", "e7e5", "g1f3").doubledBy("black"))
 
         assertHaptics(1)
     }
@@ -265,9 +276,9 @@ class OnlineHapticsTest {
     fun c86_theNextGameGivesNoneAsItStarts_andOneForItsFirstMove() {
         launch(playing("f2f3", "e7e5", "g2g4", "d8h4").wonBy("black", "checkmate"))
 
-        arrive(playing(seat = Side.Black).put("id", NEXT_GAME))
+        arrive(playing(seat = Side.Black).put("id", FIXTURE_NEXT_GAME_ID))
         assertHaptics(0)
-        arrive(playing("e2e4", seat = Side.Black).put("id", NEXT_GAME))
+        arrive(playing("e2e4", seat = Side.Black).put("id", FIXTURE_NEXT_GAME_ID))
         assertHaptics(1)
     }
 
@@ -276,7 +287,7 @@ class OnlineHapticsTest {
     fun c86_theNextGameThatComesWithTheOpponentsFirstMoveGivesOne() {
         launch(playing("f2f3", "e7e5", "g2g4", "d8h4").wonBy("black", "checkmate"))
 
-        arrive(playing("e2e4", seat = Side.Black).put("id", NEXT_GAME))
+        arrive(playing("e2e4", seat = Side.Black).put("id", FIXTURE_NEXT_GAME_ID))
 
         assertHaptics(1)
     }
@@ -291,16 +302,16 @@ class OnlineHapticsTest {
 
     @Test
     fun c86_returningToTheAppGivesNoneForAMoveMadeWhileAway_andOneForTheNext() {
-        launch(playing("e2e4", seat = Side.Black).put("legalMoves", moves("e7e5"))) {
-            playing("e2e4", "e7e5", seat = Side.Black)
-        }
+        launch(
+            playing("e2e4", seat = Side.Black).put("legalMoves", contractMoves(listOf("e7e5")))
+        ) { playing("e2e4", "e7e5", seat = Side.Black) }
         board.dragPiece("e7", to = "e5")
         awaitGame()
         board.haptics.clear()
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         service.game = playing("e2e4", "e7e5", "g1f3", seat = Side.Black)
-            .put("revision", 10).put("legalMoves", moves("b8c6"))
+            .put("revision", 10).put("legalMoves", contractMoves(listOf("b8c6")))
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         awaitGame()
         assertHaptics(0)
@@ -350,7 +361,7 @@ class OnlineHapticsTest {
     @Test
     fun c86_anUpdateThatCameWhileTheAppWasAwayIsNotGivenLater() {
         launch(playing()) { playing("e2e4", "e7e5") }
-        holdReply()
+        service.holdReply()
         board.tap("e2", "e4")
         assertHaptics(1)
 
@@ -450,11 +461,6 @@ class OnlineHapticsTest {
         board.read()
     }
 
-    /** The next action's reply waits until the service may answer. */
-    private fun holdReply() {
-        service.mayAnswer = CountDownLatch(1)
-    }
-
     /** Loses the reply to what [act] sends, and leaves the board to be retried. */
     private fun loseReply(act: () -> Unit) {
         service.offline = true
@@ -472,11 +478,14 @@ class OnlineHapticsTest {
         openingGame(seat)
             .put("revision", moves.size + 1L)
             .put("fen", POSITIONS.getValue(moves.joinToString(" ")))
-            .put("moveHistory", moves(*moves))
+            .put("moveHistory", contractMoves(moves.asList()))
             .also { if (moves.isNotEmpty()) it.put("legalMoves", JSONArray()) }
 
     private fun promoting() = playing().put("fen", "7k/P7/8/8/8/8/8/7K w - - 0 1")
-        .put("legalMoves", moves("a7a8queen", "a7a8rook", "a7a8bishop", "a7a8knight"))
+        .put(
+            "legalMoves",
+            contractMoves(listOf("a7a8queen", "a7a8rook", "a7a8bishop", "a7a8knight"))
+        )
 
     /** This game with a double from [offerer] waiting for its answer. */
     private fun JSONObject.doubledBy(offerer: String) = put("state", "awaitingDouble")
@@ -540,23 +549,7 @@ class OnlineHapticsTest {
                 .put("outcome", "bothContinued")
         )
 
-    /** The game in the contract's reply [name]. */
-    private fun fixture(name: String): JSONObject = JSONObject(
-        InstrumentationRegistry.getInstrumentation().context.assets.open("$name.json")
-            .bufferedReader().use { it.readText() }
-    ).getJSONObject("response").getJSONObject("game")
-
-    /** [moves], such as `e2e4` and `a7a8queen`, as the contract writes them. */
-    private fun moves(vararg moves: String) = JSONArray(
-        moves.map { move ->
-            JSONObject().put("from", move.substring(0, 2)).put("to", move.substring(2, 4))
-                .apply { if (move.length > 4) put("promotion", move.substring(4)) }
-        }
-    )
-
     private companion object {
-        const val NEXT_GAME = "00000000-0000-4000-8000-000000000102"
-
         /** The positions these games reach, by their moves. */
         val POSITIONS = mapOf(
             "" to "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
