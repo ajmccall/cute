@@ -9,7 +9,8 @@ export default defineConfig({
     projects: [
       {
         plugins: [cloudflareTest({ wrangler: { configPath: './wrangler.jsonc' }, miniflare: { bindings: { GOOGLE_CLIENT_ID: 'test-client-id' } } })],
-        test: { name: 'workers', include: ['test/*.test.ts'], exclude: node },
+        // Some tests play dozens of matches, which a busy or slower machine can't do in the usual 5 seconds.
+        test: { name: 'workers', include: ['test/*.test.ts'], exclude: node, testTimeout: 30_000 },
       },
       { test: { name: 'node', include: node, testTimeout: 30_000 } },
     ],
