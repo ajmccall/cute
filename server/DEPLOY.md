@@ -187,7 +187,7 @@ The app reads the address from a small file on the phone, so you can change it w
 ### The first match
 
 1. Put the two phones on different networks: turn Wi-Fi off on one of them.
-2. On each phone open **Online play** and sign in with Google. **Use a different Google account on each**, because one account is one Player. A phone that was signed in before may say that you've been signed out. That is right: this service is new and knows nobody yet.
+2. On each phone open **Online play** and sign in with Google. **Use a different Google account on each**, because one account is one Player.
 3. Choose a name on each, pick the same points target, and press **Play** on both. They are paired within a few seconds.
 4. Play a whole game, and look at the dashboard while you do.
 
@@ -252,4 +252,5 @@ If the tests, the typecheck or the upload fails, the last release stays live, so
 | `the service did not answer`, with `Could not resolve host`, `certificate`, `SSL` or `000` | The address is too new. Wait ten minutes, then open `https://play.example.com/v1/me/game` in Safari. `{"error":"invalidCredential"}` means that it works, and you needn't deploy again. If it still fails after an hour, ask for help. |
 | `the service did not answer`, with `403` or `Just a moment` | A security feature is in the way. Turn it off (step 1), then deploy again. |
 | `the service did not answer`, with anything else | The new release is probably broken. Go back to a commit that worked (step 8). If it's the first deploy, ask for help. |
+| A phone that you signed in before says “Couldn’t reach the online game service.” | It is still using the address of the old service on the Mac. On Android, choose **Sign out**, then sign in again. An iPhone offers only **Retry** there: say so on [#233](https://github.com/ajmccall/cute/issues/233). |
 | The deploy says `Done`, but an app can't reach the service | Check the address in step 6. If it's right, open the [security settings](https://dash.cloudflare.com/?to=/:account/:zone/security/settings), turn off **Browser integrity check**, and try again. It is on from the start, and [can stop an app](https://developers.cloudflare.com/waf/tools/browser-integrity-check/) that it doesn't recognise. |
