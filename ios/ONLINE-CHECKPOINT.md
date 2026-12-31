@@ -16,23 +16,34 @@ no game ID, seat credential, invite or endpoint form in the app.
 - `GID_SERVER_CLIENT_ID` — the web-type Google OAuth client ID; it becomes the ID token audience
   the service verifies.
 - `GID_REVERSED_CLIENT_ID` — `com.googleusercontent.apps.<number>-<suffix>`, the callback URL scheme.
-- `ONLINE_SERVER_ADDRESS` — the operator's HTTPS service address, for example
-  `https://192.168.1.10:8443`.
+- `ONLINE_SERVER_ADDRESS` — the service's HTTPS address, with no path, for a simulator or a phone
+  ([Which service the app plays on](#which-service-the-app-plays-on)). `Local.xcconfig` reads `//` as a
+  comment, so write it as `/$()/`, as the example does.
 
 `Config/Info.plist` reads these build settings. Empty values let Online play open, but Google
 sign-in cannot complete and no service address is configured. Never commit `Local.xcconfig`, the
-Team ID, client IDs, player tokens or private service files.
+Team ID, client IDs, a deployed service's address, player tokens or private service files.
 
-## Service and certificate
+## Which service the app plays on
 
-Follow [`server/README.md`](../server/README.md) to create a private CA and an IP-matched server
-certificate, and start the HTTPS service bound to the Mac's Wi-Fi address with
-`--google-client-id <web client ID>`. Start with a fresh, empty database
-([Stored data](../server/README.md#stored-data)): Players are created by signing in and choosing a
-name; there is no provisioning or invite step. Trust only the public CA on the device and keep
-normal system TLS validation; never disable ATS or hostname verification.
+**In a simulator, a local instance.** Follow [Run it on this Mac](../server/README.md#run-it-on-this-mac)
+to create a private CA and certificate and start the service with the web client ID. The simulator
+shares the Mac's own address, so set `ONLINE_SERVER_ADDRESS` to `https://127.0.0.1:8443`, with the port
+the service was started on. A new data folder starts empty: Players are created by signing in and
+choosing a name, with no provisioning or invite step. Trust only the public CA, in that simulator only,
+and keep normal system TLS validation; never disable ATS or hostname verification.
 
-## Live check in the simulator
+**On a phone, the public address.** A local instance answers this Mac only. Set `ONLINE_SERVER_ADDRESS`
+to the deployed service's address, a host name with no port, as [Deploy](../server/DEPLOY.md#iphone) says.
+The phone can be on any network and has no certificate to install.
+
+A saved sign-in keeps using the address it was made with, even in a build with another one. So choose
+**Sign out** in Online play before changing the address, while that service still answers. Once it
+doesn't, Online play offers only **Retry**.
+
+## Live check
+
+These steps are for a simulator. On a phone, build to the phone and skip step 2.
 
 1. Open `ios/Cute.xcodeproj` with `Local.xcconfig` filled in, choose the Cute scheme and the
    session's simulator, and check the signed build has the keychain entitlement:
@@ -136,8 +147,8 @@ image in `docs/design/system/assets/Screens/`, under the image's name. For the c
 or larger.
 
 The opt-in `OnlineClockServiceUITests` drives the real iOS app in both roles through the Online clocks scenario in
-`docs/scenarios.md`. Before each one start the service on a fresh, empty database with the Clock length below, using
-the short-clock runner in `server/README.md`, and seed two confirmed Players named Ada and Grace:
+`docs/scenarios.md`. Before each one start the service on a fresh, empty database with the Clock length below, as a
+[test-only instance](../server/README.md#instances-for-checks), and seed two confirmed Players named Ada and Grace:
 
 | Test | Clock, in seconds |
 | --- | --- |
@@ -164,8 +175,8 @@ larger, and on a 375 × 667 phone for 9.7.
 
 The opt-in `OnlineMoveHistoryServiceUITests` drives the real iOS app as each colour through the Online move history
 scenario in `docs/scenarios.md`, with the service, proxy, Players and inputs of the draw checks. Start each on a fresh,
-empty database. `testRealServiceALossOnTimeBringsTheBoardBackAsEachColour` needs Clocks of 20 seconds, from the
-short-clock runner in `server/README.md`, and `TEST_RUNNER_CUTE_SHORT_CLOCK=1`.
+empty database. `testRealServiceALossOnTimeBringsTheBoardBackAsEachColour` needs Clocks of 20 seconds, from a
+[test-only instance](../server/README.md#instances-for-checks), and `TEST_RUNNER_CUTE_SHORT_CLOCK=1`.
 
 What VoiceOver says for each step, the board's summary and its “Go to latest position” action, and that nothing more is
 said when the other player moves, are checked by a person at acceptance or skipped explicitly there.

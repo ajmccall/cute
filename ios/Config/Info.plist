@@ -39,8 +39,6 @@
 	<string>$(GID_SERVER_CLIENT_ID)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect to your private online game on the local network.</string>
 	<key>OnlineServerAddress</key>
 	<string>$(ONLINE_SERVER_ADDRESS)</string>
 	<key>UIAppFonts</key>
