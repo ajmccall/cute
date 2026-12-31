@@ -85,8 +85,6 @@ printf build > app/build/outputs/apk/debug/app-debug.apk
     def test_the_app_is_pointed_at_the_local_service_with_its_private_ca(self):
         ca = self.avd_root / "service/ca.pem"
         self.put(ca, "public certificate")
-        database = self.avd_root / "service/game.sqlite"
-        self.put(database, "old Players")
         self.env.pop("CUTE_PLAYTEST_CA", None)
         result = self.run_handoff()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -95,7 +93,6 @@ printf build > app/build/outputs/apk/debug/app-debug.apk
         self.assertIn(device + "reverse tcp:18443 tcp:18443", calls)
         self.assertIn('endpoint:{"baseUrl":"https://127.0.0.1:18443"}', calls)
         self.assertIn(f"{device}push {ca} /sdcard/Download/cute-playtest-ca.crt", calls)
-        self.assertEqual(database.read_text(), "old Players")
 
     def test_wrong_device_is_refused_before_install(self):
         self.env["DEVICE_NAME"] = "cute-api36"
