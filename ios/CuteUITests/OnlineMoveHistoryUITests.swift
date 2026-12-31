@@ -231,6 +231,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         let before = board.announcements
 
         board.expectStatus("Your move.")
+        board.expectHaptics(1)
         board.expectSquare("c4", "c4, Empty")
         XCTAssertTrue(board.summary.label.hasSuffix("Last move: White knight, g1 to f3."), board.summary.label)
         board.expectStatus("White offered a draw. Your move. Or play on: a move or a double declines it.")
@@ -251,23 +252,29 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         board.expectSquare("c4", "c4, White bishop")
         board.expectAnnouncedOnce("White bishop, f1 to c4. Latest position.")
         board.expectArrows(previous: true, next: false)
+        // Only for White's move: none for the draw offer, declining it or the arrows (online-game#C86).
+        board.expectHaptics(1)
         try board.auditAccessibility()
     }
 
     @MainActor func testADoubleAnAutomaticDoubleAndTheEndEachGoBackToTheLatestPosition() throws {
-        let arrivals: [(String, [String: Any], String)] = [
+        // Each with the haptics it gives (online-game#C86): one for the double, and one for the move that triggers the
+        // automatic double.
+        let arrivals: [(String, [String: Any], String, Int)] = [
             ("a double", try Self.theirMove(["revision": 6, "nextDoubler": "white", "state": "awaitingDouble",
                                              "pendingDouble": ["offerer": "white", "responder": "black"]]),
-             "White doubles to 8."),
-            ("an automatic double", try Self.theirMove(["revision": 6, "state": "awaitingAutomatic", "pendingAutomatic": [
-                "decisionId": "decision-1", "currentStake": 4, "proposedStake": 8, "yourAnswer": NSNull()] as [String: Any]]),
-             "Your choice is private. Automatic double. If only one of you continues, they win 4 points."),
+             "White doubles to 8.", 1),
+            ("an automatic double", try Self.theirMove([
+                "revision": 6, "fen": Self.afterBc4, "moveHistory": BoardRobot.history("e2e4 e7e5 g1f3 b8c6 f1c4"),
+                "state": "awaitingAutomatic", "pendingAutomatic": [
+                    "decisionId": "decision-1", "currentStake": 4, "proposedStake": 8, "yourAnswer": NSNull()] as [String: Any]]),
+             "Your choice is private. Automatic double. If only one of you continues, they win 4 points.", 1),
             ("their resignation", try betweenGames(Self.theirMove(["revision": 6, "result": [
                 "winner": "black", "reason": "resignation", "awardHalfPoints": ["white": 0, "black": 8]] as [String: Any]]),
                                                    award: ["white": 0, "black": 8]),
-             "Game over. You win 4 points. White resigned."),
+             "Game over. You win 4 points. White resigned.", 0),
         ]
-        for (name, arriving, status) in arrivals {
+        for (name, arriving, status, haptics) in arrivals {
             let board = BoardRobot()
             try board.launchOnline(Self.theirMove(), poll: arriving, afterLookups: 4)
             board.expectStatus("White to move.")
@@ -275,6 +282,7 @@ final class OnlineMoveHistoryUITests: XCTestCase {
             board.previousMove.tap()
             board.expectSquare("b8", "b8, Black knight")
             board.expectStatus(status)
+            board.expectHaptics(haptics)
             board.expectSquare("c6", "c6, Black knight")
             // A double pauses both arrows. A finished game can be stepped through, by the arrows alone.
             board.expectArrows(previous: name == "their resignation", next: false)

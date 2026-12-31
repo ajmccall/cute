@@ -76,6 +76,9 @@ internal class FakeGoogleSignIn(var result: GoogleSignInResult = GoogleSignInRes
 internal const val FIXTURE_GAME_ID = "00000000-0000-4000-8000-000000000101"
 internal const val FIXTURE_MATCH_ID = "00000000-0000-4000-8000-000000000201"
 
+/** The game after [FIXTURE_GAME_ID] in its match. */
+internal const val FIXTURE_NEXT_GAME_ID = "00000000-0000-4000-8000-000000000102"
+
 /** The first draw offer in the draw fixtures: White's, answered by Black. */
 internal const val FIXTURE_OFFER_ID = "00000000-0000-4000-8000-000000000501"
 
@@ -113,6 +116,11 @@ internal class StandInService : ServiceTransport {
     /** Each action sent, in order. */
     val posted: MutableList<JSONObject> = Collections.synchronizedList(mutableListOf())
 
+    /** The next action's reply waits until [mayAnswer] is counted down. */
+    fun holdReply() {
+        mayAnswer = CountDownLatch(1)
+    }
+
     override fun request(
         method: String,
         url: String,
@@ -143,12 +151,23 @@ internal class StandInService : ServiceTransport {
  * The contract's opening position, White to move at one point, as [seat]'s phone reads it: with
  * every legal move on White's.
  */
-internal fun openingGame(seat: Side = Side.White): JSONObject = JSONObject(
-    InstrumentationRegistry.getInstrumentation().context.assets.open("lookup-playing.json")
-        .bufferedReader().use { it.readText() }
-).getJSONObject("response").getJSONObject("game")
+internal fun openingGame(seat: Side = Side.White): JSONObject = contractGame("lookup-playing")
     .put("seat", seat.name.lowercase())
     .also { if (seat == Side.Black) it.put("legalMoves", JSONArray()) }
+
+/** The game in the contract's reply [name]. */
+internal fun contractGame(name: String): JSONObject = JSONObject(
+    InstrumentationRegistry.getInstrumentation().context.assets.open("$name.json")
+        .bufferedReader().use { it.readText() }
+).getJSONObject("response").getJSONObject("game")
+
+/** [moves], such as `e2e4` and `a7a8queen`, as the contract writes them. */
+internal fun contractMoves(moves: List<String>) = JSONArray(
+    moves.map { move ->
+        JSONObject().put("from", move.substring(0, 2)).put("to", move.substring(2, 4))
+            .apply { if (move.length > 4) put("promotion", move.substring(4)) }
+    }
+)
 
 /** A Google ID token carrying [subject] in its payload, as the repository reads it locally. */
 internal fun googleIdToken(subject: String = TEST_PLAYER_KEY): String {

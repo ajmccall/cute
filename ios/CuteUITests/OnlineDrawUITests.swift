@@ -23,6 +23,7 @@ final class OnlineDrawUITests: XCTestCase {
 
         board.expectStatus("Your move. You offered a draw. It stands until Black answers or moves.")
         XCTAssertFalse(board.confirmation.exists, "Offering asks nothing first")
+        board.expectHaptics(0)
         XCTAssertFalse(board.app.buttons["Accept draw"].exists, "Only the recipient answers")
         XCTAssertFalse(board.app.buttons["Decline draw"].exists)
         XCTAssertFalse(offerDraw.exists, "The paused action says the offer is open")

@@ -600,11 +600,12 @@ import Testing
 }
 
 /// The match's board as a fresh launch opens it, from what the service and this phone's store hold.
-@MainActor func reopen(_ service: ScreenTransport, _ store: DrawPendingStore,
-                       clock: some Clock<Duration> = ContinuousClock()) async throws -> OnlineGame {
+@MainActor func reopen(_ service: ScreenTransport, _ store: DrawPendingStore, initialReply: OnlineGameReply? = nil,
+                       clock: some Clock<Duration> = ContinuousClock(),
+                       giveHaptic: @escaping @MainActor () -> Void = {}) async throws -> OnlineGame {
     let game = OnlineGame(service: OnlineService(baseURL: URL(string: "https://example.test")!, transport: service),
                           matchID: "00000000-0000-4000-8000-000000000201", playerToken: "private-seat",
-                          pendingStore: store, clock: clock)
+                          pendingStore: store, initialReply: initialReply, giveHaptic: giveHaptic, clock: clock)
     await game.refresh()
     return game
 }

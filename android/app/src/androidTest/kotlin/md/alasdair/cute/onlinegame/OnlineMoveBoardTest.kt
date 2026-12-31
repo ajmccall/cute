@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import md.alasdair.cute.localgame.BoardHarness
 import md.alasdair.cute.ui.theme.CuteColors
@@ -68,7 +67,7 @@ class OnlineMoveBoardTest {
     fun c38_aMoveWaitsOnItsNewSquareMarkedNotConfirmed_untilTheReply() {
         launch(openingGame()) { moved(AFTER_E4) }
 
-        holdReply()
+        service.holdReply()
         board.tap("e2", "e4")
 
         board.awaitStatus("Checking your action…")
@@ -89,7 +88,7 @@ class OnlineMoveBoardTest {
     fun c38_aCaptureShowsWhileItWaits_withCapturesAndMaterialAsLastConfirmed() {
         launch(capture()) { moved(AFTER_CAPTURE, whiteCaptured = "pawn") }
 
-        holdReply()
+        service.holdReply()
         board.tap("e4", "d5")
 
         board.awaitStatus("Checking your action…")
@@ -105,7 +104,7 @@ class OnlineMoveBoardTest {
     @Test
     fun c38_castlingEnPassantAndPromotionShowWholeWhileTheyWait() {
         launch(castling())
-        holdReply()
+        service.holdReply()
         board.tap("e1", "g1")
         board.awaitStatus("Checking your action…")
         board.assertSquare("e1", "e1, Empty")
@@ -115,7 +114,7 @@ class OnlineMoveBoardTest {
         reject()
 
         show(enPassant())
-        holdReply()
+        service.holdReply()
         board.tap("e5", "d6")
         board.awaitStatus("Checking your action…")
         board.assertSquare("e5", "e5, Empty")
@@ -124,7 +123,7 @@ class OnlineMoveBoardTest {
         reject()
 
         show(promotion())
-        holdReply()
+        service.holdReply()
         board.tap("a7", "a8")
         rule.onNodeWithContentDescription("Knight").performClick()
         board.awaitStatus("Checking your action…")
@@ -139,7 +138,7 @@ class OnlineMoveBoardTest {
         launch(inCheck()) { moved("4R1k1/8/8/8/8/8/8/4K3 b - - 0 1", inCheck = true) }
         board.assertSquare("e1", "e1, White king", "In check")
 
-        holdReply()
+        service.holdReply()
         board.tap("a8", "e8")
 
         board.awaitStatus("Checking your action…")
@@ -155,7 +154,7 @@ class OnlineMoveBoardTest {
     @Test
     fun c38_aRejectedMoveGoesBackToTheLastConfirmedPosition() {
         launch(openingGame())
-        holdReply()
+        service.holdReply()
         board.tap("e2", "e4")
         board.awaitStatus("Checking your action…")
         board.assertSquare("e4", "e4, White pawn", "Not confirmed")
@@ -169,7 +168,7 @@ class OnlineMoveBoardTest {
     @Test
     fun c38_offlineTheBoardShowsTheLastConfirmedPosition_withTheNewSquareMarked_andRetryPlaysIt() {
         launch(openingGame()) { moved(AFTER_E4) }
-        holdReply()
+        service.holdReply()
         service.offline = true
         board.tap("e2", "e4")
         board.awaitStatus("Checking your action…")
@@ -211,7 +210,7 @@ class OnlineMoveBoardTest {
     @Test
     fun c38_c74_aDraggedMoveWaitsOnItsNewSquare() {
         launch(openingGame()) { moved(AFTER_E4) }
-        holdReply()
+        service.holdReply()
 
         board.dragPiece("e2", "e4")
 
@@ -225,7 +224,7 @@ class OnlineMoveBoardTest {
     @Test
     fun c74_aPieceLetGoIsOnItsNewSquareFromTheNextFrame() {
         launch(openingGame()) { moved(AFTER_E4) }
-        holdReply()
+        service.holdReply()
         board.holdPiece("e2", over = "e4")
         rule.mainClock.autoAdvance = false
 
@@ -553,14 +552,17 @@ class OnlineMoveBoardTest {
     }
 
     @Test
-    fun c76_draggingAPieceGivesNoHaptic() {
-        launch(openingGame()) { moved(AFTER_E4) }
+    fun c76_liftingCarryingAndPuttingBackAPieceGiveNoHaptic() {
+        launch(openingGame())
 
         board.dragPiece("d2", "d6")
-        board.dragPiece("e2", "e4")
-        board.awaitStatus("Black to move.")
+        board.dragPiece("d2", "d2")
+        board.dragPiece("d2", board.centreOf("strip-White"))
+        board.holdPiece("e2", over = "e4")
+        board.moveHeldPiece("e5")
 
         assertEquals(emptyList<HapticFeedbackType>(), board.haptics)
+        board.letGo()
     }
 
     /** On a short phone, where the bands stack below the board and the screen scrolls. */
@@ -681,7 +683,7 @@ class OnlineMoveBoardTest {
         return edges.all { it == CuteColors().ink }
     }
 
-    /** Drags [move] in [game], and checks it is sent once and shown as [squares] at [after]. */
+    /** Drags [move] in [game]: it is sent once, felt once, and shown as [squares] at [after]. */
     private fun assertDragged(
         game: JSONObject,
         move: Pair<String, String>,
@@ -695,6 +697,7 @@ class OnlineMoveBoardTest {
         board.awaitStatus("Black to move.")
         for (square in squares) board.assertSquare(square.take(2), square)
         assertMovedOnce(move.first, move.second)
+        assertEquals("one haptic", listOf(HapticFeedbackType.Confirm), board.haptics)
     }
 
     /** The pawn on a7 is as it was before its promotion was asked about. */
@@ -728,11 +731,6 @@ class OnlineMoveBoardTest {
             rule.onAllNodes(hasTestTag("status") and hasText(headline))
                 .fetchSemanticsNodes().isNotEmpty()
         }
-    }
-
-    /** The next action's reply waits until the service may answer. */
-    private fun holdReply() {
-        service.mayAnswer = CountDownLatch(1)
     }
 
     /** Lets the service answer the action it holds, which it rejects. */
@@ -776,15 +774,7 @@ class OnlineMoveBoardTest {
     /** White to move at [fen], where the service lists [moves], such as `e2e4` and `a7a8queen`. */
     private fun at(fen: String, vararg moves: String) = openingGame()
         .put("fen", fen)
-        .put(
-            "legalMoves",
-            JSONArray(
-                moves.map { move ->
-                    JSONObject().put("from", move.substring(0, 2)).put("to", move.substring(2, 4))
-                        .apply { if (move.length > 4) put("promotion", move.substring(4)) }
-                }
-            )
-        )
+        .put("legalMoves", contractMoves(moves.asList()))
 
     private fun capture() = at("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "e4d5", "e4e5", "e1e2")
 

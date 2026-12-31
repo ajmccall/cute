@@ -1,7 +1,7 @@
 import XCTest
 
 /// Moving a piece by dragging it on the online board (online-game#C74 to online-game#C76), with real touches and a
-/// scripted service that notes what it is sent. What the board draws in mid-drag is in `PieceDragTests`: a UI test
+/// scripted service that notes what it is sent, and the haptic each move gives (online-game#C86). What the board draws in mid-drag is in `PieceDragTests`: a UI test
 /// can't look while a finger is down.
 final class OnlineDragUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
@@ -36,7 +36,7 @@ final class OnlineDragUITests: XCTestCase {
 
     // MARK: Moving (online-game#C74)
 
-    @MainActor func testDraggingAPieceToALegalSquareMovesItOnceWithNoConfirmationOrHaptic() throws {
+    @MainActor func testDraggingAPieceToALegalSquareMovesItOnceWithOneHapticAndNoConfirmation() throws {
         let board = BoardRobot()
         try board.launchOnline(BoardRobot.onlineGame(), action: Self.after(Self.afterE4))
         board.expectStatus("Your move.")
@@ -49,7 +49,7 @@ final class OnlineDragUITests: XCTestCase {
         board.expectSquare("e4", "e4, White pawn")
         board.expectSquare("e2", "e2, Empty")
         board.expectSent(["move e2 e4"])
-        board.expectHaptics(0)
+        board.expectHaptics(1)
         try board.auditAccessibility()
     }
 
@@ -69,6 +69,7 @@ final class OnlineDragUITests: XCTestCase {
             board.expectStatus("Black to move.")
             for (square, label) in shown { board.expectSquare(square, "\(square), \(label)") }
             board.expectSent(["move \(from) \(to)"])
+            board.expectHaptics(1)
             try board.auditAccessibility()
         }
     }
@@ -82,6 +83,7 @@ final class OnlineDragUITests: XCTestCase {
         let picker = board.app.descendants(matching: .any)["promotion"]
         XCTAssertTrue(picker.waitForExistence(timeout: BoardRobot.settleTimeout))
         board.expectSent([])
+        board.expectHaptics(0)
         try board.auditAccessibility()
         // Nothing lifts while the choice is open.
         board.dragPiece("e1", to: "e2")
@@ -93,10 +95,13 @@ final class OnlineDragUITests: XCTestCase {
         board.expectSent([])
 
         board.dragPiece("a7", to: "a8")
+        XCTAssertTrue(picker.waitForExistence(timeout: BoardRobot.settleTimeout))
+        board.expectHaptics(0)
         board.app.buttons["Knight"].tap()
         board.expectStatus("Black to move.")
         board.expectSquare("a8", "a8, White knight")
         board.expectSent(["move a7 a8 knight"])
+        board.expectHaptics(1)
     }
 
     @MainActor func testOneFingerDragsAtATime() throws {
@@ -162,11 +167,12 @@ final class OnlineDragUITests: XCTestCase {
         board.dragPiece("e2", to: board.square("e1").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.8)))
         expectPutBack(board, "e2", "White pawn")
         board.expectStatus("Your move.")
+        board.expectHaptics(0)
         // The next drag works.
         board.dragPiece("e2", to: "e4")
         board.expectStatus("Black to move.")
         board.expectSent(["move e2 e4"])
-        board.expectHaptics(0)
+        board.expectHaptics(1)
         try board.auditAccessibility()
     }
 
@@ -295,11 +301,15 @@ final class OnlineDragUITests: XCTestCase {
         board.expectSquare("e4", "e4, White pawn")
         board.expectValue(of: "e4", "Not confirmed")
         board.expectSquare("e2", "e2, Empty")
+        // Given as the piece is let go, and not again with the reply.
+        board.expectHaptics(1)
+        XCTAssertEqual(board.square("e4").value as? String, "Not confirmed", "the haptic came before the reply")
         board.attachScreenshot(named: "online-game-C38-unconfirmed", to: self)
         try board.auditAccessibility()
         board.expectStatus("Black to move.")
         board.expectValue(of: "e4", "")
         board.expectSquare("e4", "e4, White pawn")
+        board.expectHaptics(1)
     }
 
     @MainActor func testADraggedMoveThatIsRejectedOrOfflineShowsTheLastConfirmedPosition() throws {
@@ -316,6 +326,13 @@ final class OnlineDragUITests: XCTestCase {
             board.expectSquare("e2", "e2, White pawn")
             board.expectSquare("e4", "e4, Empty")
             board.expectValue(of: "e4", mark)
+            if result == "offline" {
+                board.app.buttons["Retry"].tap()
+                board.expectSent(["move e2 e4", "move e2 e4"])
+                board.expectStatus(status)
+            }
+            // The move's own, and none for its rejection or its Retry.
+            board.expectHaptics(1)
             try board.auditAccessibility()
         }
     }

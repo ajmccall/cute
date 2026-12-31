@@ -416,6 +416,20 @@ class LocalGameBoardTest {
         board.assertSquare("g1", "g1, Empty")
     }
 
+    /** Only the cube's gestures give one here; online, moves do too (online-game#C86). */
+    @Test
+    fun c29_aMoveGivesNoHaptic_tappedOrDragged() {
+        board.launch()
+        board.awaitText("White to move")
+
+        board.tap("e2", "e4")
+        board.awaitText("Black to move")
+        board.dragPiece("e7", "e5")
+        board.awaitText("White to move")
+
+        assertTrue(board.haptics.isEmpty())
+    }
+
     /** So that a good drop never looks like a cancelled one, not even for a moment (#283). */
     @Test
     fun c40_aPieceLetGoStaysOnItsNewSquareWhileItsMoveIsSaved() {
