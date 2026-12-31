@@ -48,43 +48,56 @@ import UIKit
         #expect(try await haptics("white", from: Self.after(""), to: Self.after("e2e4")) == 0, "Your own move")
     }
 
-    /// A take, or your own double, never passes for their double.
-    @Test func theirDoubleAndTheirAnswerToYoursEachGiveOne() async throws {
-        let turn = try Self.after("e2e4 e7e5")
-        let offered = turn.merging(["revision": 4, "state": "awaitingDouble", "pendingDouble": ["offerer": "white", "responder": "black"]]) { $1 }
-        let taken = turn.merging(["revision": 5, "stake": 2, "nextDoubler": "black"]) { $1 }
-        let declined = try Self.over(turn.merging(["revision": 5]) { $1 }, winner: "white", "doubleDeclined")
-        #expect(try await haptics("black", from: turn, to: offered) == 1, "White doubles")
-        #expect(try await haptics("white", from: turn, to: offered) == 0, "Your own double")
-        #expect(try await haptics("white", from: offered, to: taken) == 1, "Black takes")
-        #expect(try await haptics("black", from: offered, to: taken) == 0, "Your own take")
-        #expect(try await haptics("white", from: offered, to: declined) == 1, "Black declines")
-        #expect(try await haptics("black", from: offered, to: declined) == 0, "Your own decline")
-        // Your double's reply was lost, so Retry brings the double and its answer together.
-        #expect(try await haptics("white", from: turn, to: taken) == 1, "Black took")
-        #expect(try await haptics("white", from: turn, to: declined) == 1, "Black declined")
+    /// How far White's double after 1. e4 e5 has got.
+    enum WhitesDouble { case notOffered, offered, taken, declined }
+
+    /// A take, or your own double, never passes for their double. If your double's reply was lost, Retry brings the
+    /// double and its answer together.
+    @Test(arguments: [
+        ("black", .notOffered, .offered, 1, "White doubles"),
+        ("white", .notOffered, .offered, 0, "Your own double"),
+        ("white", .offered, .taken, 1, "Black takes"),
+        ("black", .offered, .taken, 0, "Your own take"),
+        ("white", .offered, .declined, 1, "Black declines"),
+        ("black", .offered, .declined, 0, "Your own decline"),
+        ("white", .notOffered, .taken, 1, "Black took, after a lost reply"),
+        ("white", .notOffered, .declined, 1, "Black declined, after a lost reply"),
+    ] as [(String, WhitesDouble, WhitesDouble, Int, String)])
+    func theirDoubleAndTheirAnswerToYoursEachGiveOne(seat: String, from before: WhitesDouble, to after: WhitesDouble,
+                                                     expected: Int, what: String) async throws {
+        #expect(try await haptics(seat, from: Self.game(before), to: Self.game(after)) == expected, "\(what)")
     }
 
     /// A double can stop waiting because the opponent left.
     @Test func theirLeavingWhileYourDoubleWaitsGivesNone() async throws {
-        let offered = try Self.after("e2e4 e7e5", [
-            "revision": 4, "state": "awaitingDouble", "pendingDouble": ["offerer": "white", "responder": "black"]])
-        let left = try Self.after("e2e4 e7e5", ["revision": 5, "state": "matchOver", "match": try Self.match([
-            "ready": NSNull(), "result": ["winner": "white", "reason": "concession"]])])
-        #expect(try await haptics("white", from: offered, to: left) == 0)
+        let left = try matchOver(Self.after("e2e4 e7e5", ["revision": 5]), winner: "white", concession: true)
+        #expect(try await haptics("white", from: Self.game(.offered), to: left) == 0)
     }
 
     /// Seats swap and the moves start again, and the update that starts the next game can already hold its first move.
-    @Test func theNextGameGivesOneOnlyForTheOpponentsFirstMove() async throws {
-        let finished = try Self.over(Self.after("e2e4 e7e5 g1f3"), winner: "white", "resignation")
-        let next: [String: Any] = ["id": "00000000-0000-4000-8000-000000000102", "seat": "black"]
-        for (moves, expected) in [("", 0), ("e2e4", 1)] {
-            let board = try await Board(finished)
-            board.service.game = try Self.after(moves, next.merging(["revision": 9]) { $1 })
-            await board.game.refresh(polling: true)
-            #expect(board.game.reply?.game.id == next["id"] as? String)
-            #expect(board.haptics == expected, "\(moves)")
-        }
+    @Test(arguments: [("", 0), ("e2e4", 1)])
+    func theNextGameGivesOneOnlyForTheOpponentsFirstMove(moves: String, expected: Int) async throws {
+        let board = try await Board(Self.over(Self.after("e2e4 e7e5 g1f3"), winner: "white", "resignation"))
+        let next = "00000000-0000-4000-8000-000000000102"
+        board.service.game = try Self.after(moves, seat: "black", ["id": next, "revision": 9])
+        await board.game.refresh(polling: true)
+        #expect(board.game.reply?.game.id == next)
+        #expect(board.haptics == expected)
+    }
+
+    /// White runs out of time, on White's phone and on Black's.
+    @Test(arguments: ["white", "black"])
+    func aLossOnTimeGivesNone(seat: String) async throws {
+        let lost = try Self.over(Self.after("e2e4 e7e5", ["revision": 4]), winner: "black", "outOfTime")
+        #expect(try await haptics(seat, from: Self.after("e2e4 e7e5"), to: lost) == 0)
+    }
+
+    @Test func yourOwnResignationGivesNone() async throws {
+        let board = try await Board(Self.after("e2e4 e7e5"))
+        board.service.actionGame = try Self.over(Self.after("e2e4 e7e5", ["revision": 4]), winner: "black", "resignation")
+        await board.game.resign(try #require(board.game.reply?.game))
+        #expect(board.game.reply?.game.state == .betweenGames, "Confirmed")
+        #expect(board.haptics == 0)
     }
 
     @Test func aReplyThatIsntNewerGivesNone() async throws {
@@ -111,6 +124,29 @@ import UIKit
         board.service.game = try Self.after("e2e4 e7e5 g1f3 b8c6 f1c4", seat: "black")
         await board.game.refresh(polling: true)
         #expect(board.haptics == 1, "Back on the board")
+    }
+
+    /// The late reply holds only your move, so it isn't where the board opens again.
+    @Test func theirMoveWhileThePlayerIsAwayGivesNoneWhenYoursStillWaitsForItsReplyOnReturn() async throws {
+        let board = try await Board(Self.after(""))
+        board.service.holdingActions = true
+        board.service.actionGame = try Self.after("e2e4")
+        board.game.tap(Square("e2")!)
+        let move = Task { await board.game.tapSquare(Square("e4")!) }
+        await board.service.actionArrived()
+        #expect(board.haptics == 1, "Your move")
+
+        board.game.boardWasLeft()
+        board.service.holdingLookups = true
+        let back = Task.immediate { await board.game.refresh() }
+        board.service.releaseAction()
+        await move.value
+        await board.service.lookupArrived()
+        board.service.game = try Self.after("e2e4 e7e5")
+        board.service.releaseLookup()
+        await back.value
+        #expect(board.game.reply?.game.moveHistory.count == 2)
+        #expect(board.haptics == 1, "Returned")
     }
 
     /// An app that is only inactive, as under Control Centre, stops reading the game, but nobody has left it.
@@ -170,19 +206,23 @@ import UIKit
         return board.haptics
     }
 
+    private static func game(_ double: WhitesDouble) throws -> [String: Any] {
+        switch double {
+        case .notOffered: try after("e2e4 e7e5")
+        case .offered: try after("e2e4 e7e5", ["revision": 4, "state": "awaitingDouble",
+                                               "pendingDouble": ["offerer": "white", "responder": "black"]])
+        case .taken: try after("e2e4 e7e5", ["revision": 5, "stake": 2, "nextDoubler": "black"])
+        case .declined: try over(after("e2e4 e7e5", ["revision": 5]), winner: "white", "doubleDeclined")
+        }
+    }
+
     /// The game over, between games.
     private static func over(_ game: [String: Any], winner: String, _ reason: String) throws -> [String: Any] {
         let award = ["white": winner == "white" ? 2 : 0, "black": winner == "black" ? 2 : 0]
-        return game.merging([
-            "state": "betweenGames", "legalMoves": [[String: String]](),
+        return try betweenGames(game.merging([
+            "legalMoves": [[String: String]](),
             "result": ["winner": winner, "reason": reason, "awardHalfPoints": award] as [String: Any],
-            "match": try match(["scoreHalfPoints": award, "ready": ["white": false, "black": false]]),
-        ]) { $1 }
-    }
-
-    /// The contract's match, with fields replaced.
-    private static func match(_ overrides: [String: Any]) throws -> [String: Any] {
-        try #require(fixtureGame("lookup-playing")["match"] as? [String: Any]).merging(overrides) { $1 }
+        ]) { $1 }, award: award)
     }
 
     /// The contract's game after these moves, each a revision, with fields replaced.

@@ -1029,16 +1029,6 @@ import Testing
         return (game, service, move)
     }
 
-    /// Overrides that end the game between games of the contract's match, with its award as the match score.
-    private func betweenGames(_ overrides: [String: Any], award: [String: Int],
-                              ready: [String: Bool] = ["white": false, "black": false]) throws -> [String: Any] {
-        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
-        match["scoreHalfPoints"] = award
-        match["ready"] = ready
-        match["result"] = NSNull()
-        return overrides.merging(["state": "betweenGames", "match": match]) { $1 }
-    }
-
     /// The contract's match object with its target and optional score, readiness and result replaced.
     private func match(target: Int, score: [String: Int]? = nil, ready: [String: Bool]? = nil,
                        result: [String: Any]? = nil) throws -> [String: Any] {
@@ -1049,16 +1039,26 @@ import Testing
         if let result { match["result"] = result }
         return match
     }
+}
 
-    /// Overrides that end the contract's match: the winner reaching the target, or by concession.
-    private func matchOver(_ overrides: [String: Any], winner: String, concession: Bool = false) throws -> [String: Any] {
-        var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
-        match["scoreHalfPoints"] = ["white": winner == "white" ? 30 : 0, "black": winner == "black" ? 30 : 0]
-        match["ready"] = NSNull()
-        match["result"] = ["reason": concession ? "concession" : "targetReached", "winner": winner]
-        if concession { match["scoreHalfPoints"] = ["white": 0, "black": 0] }
-        return overrides.merging(["state": "matchOver", "match": match]) { $1 }
-    }
+/// Overrides that end the game between games of the contract's match, with its award as the match score.
+@MainActor func betweenGames(_ overrides: [String: Any], award: [String: Int],
+                             ready: [String: Bool] = ["white": false, "black": false]) throws -> [String: Any] {
+    var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+    match["scoreHalfPoints"] = award
+    match["ready"] = ready
+    match["result"] = NSNull()
+    return overrides.merging(["state": "betweenGames", "match": match]) { $1 }
+}
+
+/// Overrides that end the contract's match: the winner reaching the target, or by concession.
+@MainActor func matchOver(_ overrides: [String: Any], winner: String, concession: Bool = false) throws -> [String: Any] {
+    var match = try #require(try screenSnapshot(seat: "white", [:])["match"] as? [String: Any])
+    match["scoreHalfPoints"] = ["white": winner == "white" ? 30 : 0, "black": winner == "black" ? 30 : 0]
+    match["ready"] = NSNull()
+    match["result"] = ["reason": concession ? "concession" : "targetReached", "winner": winner]
+    if concession { match["scoreHalfPoints"] = ["white": 0, "black": 0] }
+    return overrides.merging(["state": "matchOver", "match": match]) { $1 }
 }
 
 /// The contract's playing snapshot for a seat, with fields replaced.
