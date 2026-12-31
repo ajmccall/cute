@@ -96,6 +96,8 @@ From a script, use `startInstance` in [`test-support/instance.ts`](test-support/
 
 The service stores its data as **version 10**. The number is part of the Durable Object's name, so a build that stores data differently raises it in `src/worker.ts` and starts on a new, empty object. There is no migration, and the old object is left as it is. Use coordinated service and app builds. This is the only document that gives the version's number: the others link here.
 
+**Two branches must not use one number for different stored data.** If each of two branches changes how data is stored, both may have raised the number to the same one. Give the second branch the next number before it is deployed, or run on a data folder that the first one used. Nothing checks this. The second build would then open the first one's data, and could fail on it: a deploy could end with `Done`, while nobody could sign in.
+
 ## Player sign-in
 
 Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. Every request fails without `GOOGLE_CLIENT_ID`, the Google web OAuth client ID whose value is the ID tokens' `aud`.

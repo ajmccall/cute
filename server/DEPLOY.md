@@ -210,7 +210,7 @@ If you see `Exceeded CPU limit`, stop there. **Don't upgrade the plan.** Say so 
 
 ## 8. Afterwards
 
-**Deploy another branch, or a newer commit.** Do step 4 in that branch's folder. There is one service, so it replaces what everyone is playing on. Matches carry on, unless the stored data has a new version.
+**Deploy another branch, or a newer commit.** Do step 4 in that branch's folder. There is one service, so it replaces what everyone is playing on. Matches carry on, unless the stored data has a new version. If you change to a branch that doesn't contain the live one, first ask whoever built it whether the two store data differently under the same number. [Stored data](README.md#stored-data) says what goes wrong.
 
 **See what is live.** Open [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages), **cute-online-game**, **Deployments**. Each deploy says its branch and commit, such as `my-branch at 1a2b3c4`. Setting the password adds an entry of its own, so look at the one below it.
 
