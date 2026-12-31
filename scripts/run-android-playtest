@@ -1,5 +1,7 @@
 #!/bin/bash
 # Operator handoff only. Automated tests use the shared read-only AVD.
+# The app plays online against the local service on this machine, which this script does not start:
+# docs/android-manual-playtest.md, Online service. A physical phone uses the public address instead.
 set -euo pipefail
 umask 077
 

@@ -86,7 +86,7 @@ class HomeLargeTextTest {
             "Pass-and-play",
             "Two players on one phone. Play a match to 15 points.",
             "Online play",
-            "Two players on separate phones using the same Wi-Fi."
+            "Two players on separate phones."
         )
     }
 }

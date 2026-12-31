@@ -61,7 +61,7 @@ def launch():
 def assert_home(fixture, phase):
     tree = wait_for("Pass-and-play")
     for text in ("Chess Up to 11", "Two players on one phone. Play a match to 15 points.",
-                 "Online play", "Two players on separate phones using the same Wi-Fi."):
+                 "Online play", "Two players on separate phones."):
         assert text in tree, text
     assert "Resume online match" not in tree and "to move" not in tree
     assert "Match to 15" not in tree

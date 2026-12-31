@@ -20,6 +20,8 @@ Both apps sign in with Google against the check's local service, which verifies 
 
 If any of these is missing or they do not match, app sign-in fails with `401 invalidCredential` before matchmaking starts.
 
+The Android check also needs a Google account already on the `cute-api36` AVD. It runs on a read-only copy with no window, so nobody can sign in during the run, and without an account it stops at “Couldn’t sign in with Google. Try again.” before any request reaches the service.
+
 ## What it checks
 
 Both apps navigate from Home, sign in with Google, choose a name and start real matchmaking over verified HTTPS. The proxy forwards sign-in and the Player join to this worktree's real service over HTTPS, reads the full successful join reply after commit, then closes the app connection without delivering that reply. The device check must show the unconfirmed state, offer Retry and not show a waiting game. iOS taps Retry, then terminates and relaunches the app to resume the game; Android taps Retry, then recreates the activity. Both must show the confirmed waiting game with **Cancel waiting** visible.

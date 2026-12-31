@@ -2,6 +2,7 @@ package md.alasdair.cute.onlinegame
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -15,6 +16,7 @@ import md.alasdair.cute.chess.Square
 import md.alasdair.cute.chess.play
 import md.alasdair.cute.localgame.data.Captures
 import md.alasdair.cute.localgame.data.MatchScore
+import md.alasdair.cute.onlinegame.data.OnlineEndpointFile
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -662,6 +664,26 @@ class OnlineServiceClientTest {
             FixtureTransport(fixture("lookup-playing"), response.toString())
         )
         assertEquals(ServiceReply.Uncertain, client.lookup("player-token"))
+    }
+
+    /** A local instance has a port of its own; the public address has none. */
+    @Test
+    fun theConfiguredAddressIsUsedWithAPortOrWithout() {
+        val cacheDir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val file = File.createTempFile("endpoint", ".json", cacheDir)
+        try {
+            for (address in listOf("https://127.0.0.1:18443", "https://play.example.test")) {
+                file.writeText("""{"baseUrl":"$address"}""")
+                val transport = FixtureTransport(fixture("lookup-playing"))
+
+                OnlineServiceClient(OnlineEndpointFile(file).read(), transport)
+                    .lookup("player-token")
+
+                assertEquals("$address/v1/me/game", transport.url)
+            }
+        } finally {
+            file.delete()
+        }
     }
 
     @Test(expected = IllegalArgumentException::class)
