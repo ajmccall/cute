@@ -125,7 +125,7 @@ The current stable toolchain on 2026-10-02: Xcode 27, with Swift 6.4 and the iOS
 
 **7.4.** Source: [Organizing tests to improve feedback: Run tests from the command line](https://developer.apple.com/documentation/xcode/organizing-tests-to-improve-feedback#Run-tests-from-the-command-line).
 
-**7.5.** **Framework choice**, from a review where the builder's tests all passed in an incremental build and the clean build of the test target failed. The last whole run is held to it too, now that the closing review reads the code and builds nothing (ajmccall/dual-native#157).
+**7.5.** **Framework choice**, from a review where the builder's tests all passed in an incremental build and the clean build of the test target failed. The last whole run is held to it too, now that the closing review no longer reruns the whole suite (ajmccall/dual-native#157).
 
 **7.6.** Source: `xcrun xcresulttool help get test-results summary` and `xcodebuild -help` (Xcode 27). **Framework choice**, from sessions where a mistyped filter and a stale binary each reported success.
 

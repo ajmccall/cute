@@ -1,12 +1,12 @@
 # Written by scripts/sync-template in ajmccall/dual-native. Don't edit:
 # docs/process.md, The template's files, says how these files change.
-commit 56a69aac555cc3524e4fe47ab681951f49c047e2
-ae835069010660af9b00a1df30f779fa88d11fbd docs/process.md
+commit e36801f072849dcd73753df8bea451ea1f37fc2a
+d37a9f86edf24373ca6a6d4086f2fd061147c4d1 docs/process.md
 a2f39be984d1022fa516927569e925f6aefb434c docs/testing.md
 ae2ceeae3c2d630252b6cc25dc05259c5fed24f4 docs/schema-template.md
 0a2a015b6c00fb2311fda4a6f739175e5cd5d319 docs/one-platform-first.md
 c7946e034c047907f803507533e5e690201c815f docs/conventions/ios.md
-bcf169b90ad6c3ce31d922503e40aac7060585bc docs/conventions/ios-sources.md
+a0aca859aaede9c43c371182a9a7d4facfda0e6e docs/conventions/ios-sources.md
 65ebd756b9cd8766f3c65b6b12dba3f870982556 docs/conventions/android.md
 ee095cb341f242ad301fdec193d3f8b944977b0f docs/conventions/android-sources.md
 232e1e1ec657e836163f4d1c213b70f4da42e189 scripts/hooks/install

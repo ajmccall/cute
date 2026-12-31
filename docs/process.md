@@ -26,7 +26,7 @@ A **follow-up** ticket names no criteria, such as a tidy-up, and has no feature 
 
 - **While building or fixing**, run the unit tests, and only the UI or instrumented test classes the change can affect. A service's suite has no UI tests, so its implementer runs it whole.
 - **Last**, once the review's fixes are merged, the session that runs `implement-spec` has `origin/main` merged into the feature branch. It then starts one implementer for each platform the branch changes, and one for the service if it changes, to run that whole suite and comment its result on the feature's pull request. A follow-up's session does both itself on its own branch, in place of the whole run `implement` asks for before its review.
-- **When a test fails there**, whoever made the run fixes it and reruns the classes that failed and those the fix can affect, not the whole suite.
+- **When a test fails there**, whoever made the run fixes it. On iOS and Android, rerun only the classes that failed and those the fix can affect. For a service, rerun its whole suite.
 - **When a test that failed there passes alone with nothing changed**, it isn't fixed. What made it fail is only in the whole run, such as a clone of the simulator (iOS rule 8.6) or what an earlier test left behind. Find the cause, fix it, and show the fix with one more whole run.
 
 ## A feature with a service
