@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer, createStore } from '../test-support/service.js';
 import { createGoogleVerifier } from '../src/google.js';
 import { createTestGoogle, createKey, signIdToken } from '../test-support/google.js';
@@ -255,4 +255,30 @@ test('Google signing keys are cached, refreshed once on rotation, and fetch fail
   const reply = await broken.inject({ method: 'POST', url: '/v1/sessions', payload: { idToken, nonce } });
   assert.equal(reply.statusCode, 500);
   assert.deepEqual(reply.json(), { error: 'internalError' });
+});
+
+test('the active Player credential is stored only as a digest while an accepted-exchange receipt retains the exact reply for idempotent retry', async () => {
+  const db = createStore(), google = createTestGoogle();
+  const app = createServer(db, Date.now, google.verifier);
+  const nonce = randomUUID();
+  const idToken = google.sign(nonce, { sub: 'digest-subject', given_name: 'Ada' });
+  const reply = await app.inject({ method: 'POST', url: '/v1/sessions', payload: { idToken, nonce } });
+  assert.equal(reply.statusCode, 200);
+  const token = reply.json().playerToken;
+  const [player] = await db.query<{ tokenHash: string }>('SELECT tokenHash FROM players WHERE subject=?', 'digest-subject');
+  const expected = createHash('sha256').update(Buffer.from(token, 'base64url')).digest('hex');
+  assert.equal(player.tokenHash, expected);
+  assert.notEqual(player.tokenHash, token);
+  const [receipt] = await db.query<{ nonce: string; subject: string; idTokenHash: string; response: string }>('SELECT nonce, subject, idTokenHash, response FROM exchanges WHERE nonce=?', nonce);
+  assert.equal(receipt.subject, 'digest-subject');
+  assert.equal(receipt.idTokenHash, createHash('sha256').update(idToken).digest('hex'));
+  assert.equal(JSON.parse(receipt.response).playerToken, token);
+  // Receipts are retained after supersession; exact retry still returns the original reply and the old token stays invalid.
+  const newer = await signIn(app, google, { sub: 'digest-subject' });
+  assert.notEqual(newer.token, token);
+  const replay = await app.inject({ method: 'POST', url: '/v1/sessions', payload: { idToken, nonce } });
+  assert.equal(replay.statusCode, 200);
+  assert.equal(replay.json().playerToken, token);
+  const denied = await app.inject({ method: 'GET', url: '/v1/me/game', headers: { authorization: `Bearer ${token}` } });
+  assert.equal(denied.statusCode, 401);
 });

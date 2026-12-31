@@ -40,3 +40,19 @@ test('malformed JSON, unsupported fields and bad identifiers return stable inval
     assert.deepEqual(reply.json(), { error: 'invalidRequest' });
   }
 });
+
+test('superseded credential routes are gone', async () => {
+  const app = createServer(createStore());
+  const id = randomUUID();
+  for (const [method, url, payload] of [
+    ['POST', '/v1/game-joins', { invite: 'x' }],
+    ['GET', `/v1/games/${id}`, undefined],
+    ['POST', `/v1/games/${id}/actions`, { actionId: randomUUID(), expectedRevision: 0, kind: 'resign' }],
+    ['POST', '/v1/matchmaking/joins', { joinId: randomUUID(), credential: 'x' }],
+    ['POST', `/v1/games/${id}/associate`, { installation: 'x' }],
+    ['POST', `/v1/games/${id}/cancel-waiting`, { cancelId: randomUUID() }],
+  ] as const) {
+    const reply = await app.inject({ method, url, ...(payload ? { payload } : {}) } as any);
+    assert.equal(reply.statusCode, 404, `${method} ${url}`);
+  }
+});
