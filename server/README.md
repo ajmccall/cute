@@ -13,11 +13,15 @@ npm run typecheck
 
 ## Run it on this Mac
 
-Keep the database, CA, private key and Player tokens out of this repository and out of issue comments, logs and chat. Choose a private folder and keep its contents private.
+The certificates, keys, settings and stored data go in `.build/service`, at the top of the worktree, so each worktree has its own. Git ignores that folder. Never commit anything in it, and keep its contents and Player tokens out of issue comments, logs and chat.
+
+These steps never use `~/cute-playtest`. That folder is the operator's, and holds what a deploy needs. The operator's permanent playtest devices have a folder of their own too: [Online service](../docs/android-manual-playtest.md#online-service).
+
+Each instance on the same Mac needs its own port. If 8443 is taken, choose a free one and use it wherever this page says 8443.
 
 ```sh
 umask 077
-PRIVATE="$HOME/cute-playtest"
+PRIVATE="$(git rev-parse --show-toplevel)/.build/service"
 mkdir -p "$PRIVATE"
 # A dedicated local CA, and a server certificate for this Mac's own address.
 openssl req -x509 -newkey rsa:3072 -nodes -days 30 \
@@ -41,7 +45,9 @@ npm run dev -- --port 8443 --persist-to "$PRIVATE/data" --env-file "$PRIVATE/ser
 
 It is ready when it prints `Ready on https://127.0.0.1:8443`. Ctrl-C stops it. The same command starts it again with the same data, so games and retries carry on. A changed source file restarts it too.
 
-Trust `ca.pem` on the iOS simulator using system CA trust, and in the Android **debug-only** network security configuration. Never install the CA private key on a device. Both builds use `https://127.0.0.1:8443`, an Android emulator through `adb reverse tcp:8443 tcp:8443`, and validate the address and certificate normally. Do not disable verification or ship the debug trust configuration in a production build. Destroy the private files and remove the test CA's trust after the playtest.
+Trust `ca.pem` on the iOS simulator using system CA trust, and in the Android **debug-only** network security configuration. Never install the CA private key on a device. Both builds use `https://127.0.0.1:8443`, an Android emulator through `adb reverse tcp:8443 tcp:8443`, and validate the address and certificate normally. Do not disable verification or ship the debug trust configuration in a production build.
+
+When you have finished, stop the service, remove the test CA's trust wherever you added it, and delete `.build/service`.
 
 A local instance answers this Mac only. Never give it another address with `--ip`, share it with `--tunnel` or forward its port to a network: Wrangler's Local Explorer, on the same port, can read and change all its data without a password.
 
@@ -82,7 +88,7 @@ npm run dev:test -- --port 8443 --persist-to "$PRIVATE/short-clock" --env-file "
   --https-key-path "$PRIVATE/server.key" --https-cert-path "$PRIVATE/server.pem" --var CLOCK_SECONDS:20
 ```
 
-A game keeps the Clock it started with, so never use the playtest's data folder.
+A game keeps the Clock it started with, so never use a data folder that has other games in it.
 
 From a script, use `startInstance` in [`test-support/instance.ts`](test-support/instance.ts), run with Node's `--import tsx` from `server/`. It starts one instance and returns its `url` and `stop()`. Its options are a private data folder, the certificate's paths, and optionally a port, the Google client ID, the dashboard's password and the two settings above. The same data folder and port again are a restart. `createTestGoogle` in `test-support/google.ts` makes a key and signs ID tokens with it: pass `current[0].jwk` as `googleKey`. [`test/served.test.ts`](test/served.test.ts) does all of this.
 
