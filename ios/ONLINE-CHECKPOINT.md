@@ -122,10 +122,10 @@ the same worktree, by the scenarios in `docs/scenarios.md`: `testRealServiceDraw
 `testRealServiceDrawOffersAfterATakeAndAfterBothContinue` (Online draw offer), `testRealServiceResignationOnEitherTurn`
 (Online resignation on either turn) and
 `testRealServiceDrawInterruptionAndConcession` (Online draw interruption and concession). Before each one start the
-service on a fresh, empty database and seed two confirmed Players named Ada and Grace. In front of it put a disposable
+service on a new data folder and seed two confirmed Players named Ada and Grace. In front of it put a disposable
 TLS proxy that forwards every request, except that `POST /proxy` with `{"do": "lose" | "hold", "kind": <action kind>}`
 arms it for the app's next action of that kind: `lose` drops the reply once the service has committed the action and
-restarts the service on the same database, and `hold` keeps the action on its way for eight seconds. Trust only that
+restarts the service on the same data folder, and `hold` keeps the action on its way for eight seconds. Trust only that
 disposable public CA on the session's simulator, and keep normal hostname and certificate verification.
 
 `OnlineDragUITests/testRealServiceDraggedMovesCountOnceThroughALostReplyAnInterruptionAndAnOutage` (Dragging a piece,
@@ -147,7 +147,7 @@ image in `docs/design/system/assets/Screens/`, under the image's name. For the c
 or larger.
 
 The opt-in `OnlineClockServiceUITests` drives the real iOS app in both roles through the Online clocks scenario in
-`docs/scenarios.md`. Before each one start the service on a fresh, empty database with the Clock length below, as a
+`docs/scenarios.md`. Before each one start the service on a new data folder with the Clock length below, as a
 [test-only instance](../server/README.md#instances-for-checks), and seed two confirmed Players named Ada and Grace:
 
 | Test | Clock, in seconds |
@@ -174,8 +174,8 @@ real touches, and `OnlineMoveHistoryScreensUITests` captures the screens that lo
 larger, and on a 375 × 667 phone for 9.7.
 
 The opt-in `OnlineMoveHistoryServiceUITests` drives the real iOS app as each colour through the Online move history
-scenario in `docs/scenarios.md`, with the service, proxy, Players and inputs of the draw checks. Start each on a fresh,
-empty database. `testRealServiceALossOnTimeBringsTheBoardBackAsEachColour` needs Clocks of 20 seconds, from a
+scenario in `docs/scenarios.md`, with the service, proxy, Players and inputs of the draw checks. Start each on a new
+data folder. `testRealServiceALossOnTimeBringsTheBoardBackAsEachColour` needs Clocks of 20 seconds, from a
 [test-only instance](../server/README.md#instances-for-checks), and `TEST_RUNNER_CUTE_SHORT_CLOCK=1`.
 
 What VoiceOver says for each step, the board's summary and its “Go to latest position” action, and that nothing more is

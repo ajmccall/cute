@@ -104,6 +104,30 @@ final class OnlineMoveHistoryUITests: XCTestCase {
         try board.auditAccessibility()
     }
 
+    /// The same on a board that opens in place of the waiting screen, when an opponent joins.
+    @MainActor func testEachArrowStepsOnceOnTheBoardThatReplacesTheWaitingScreen() throws {
+        let board = BoardRobot()
+        let waiting = try BoardRobot.onlineFixtureGame("lookup-waiting", [
+            "seat": "black", "names": ["white": NSNull(), "black": "Ada"],
+        ])
+        // The opponent has joined and played by a later check of the game.
+        try board.launchOnline(waiting, poll: Self.game(), afterLookups: 4,
+                               opening: board.app.staticTexts["Waiting for an opponent"])
+        board.expectStatus("Your move.")
+
+        board.previousMove.tap()
+        board.expectSquare("f3", "f3, Empty")
+        board.expectSquare("e5", "e5, Black pawn")
+        board.previousMove.tap()
+        board.expectSquare("e5", "e5, Empty")
+        board.expectSquare("e4", "e4, White pawn")
+        board.nextMove.tap()
+        board.expectSquare("e5", "e5, Black pawn")
+        board.expectSquare("f3", "f3, Empty")
+        board.expectSent([])
+        try board.auditAccessibility()
+    }
+
     /// A finger that holds an arrow steps once, when it lifts. One that slides off steps nothing, and one that scrolls
     /// the screen from an arrow only scrolls it.
     @MainActor func testAHeldArrowStepsOnceAndASlideOrAScrollFromItStepsNothing() throws {
