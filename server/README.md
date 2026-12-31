@@ -61,7 +61,7 @@ ADMIN_PASSWORD=<a strong, unique password of letters and digits>
 
 Import `ca.pem` into the login keychain in Keychain Access, open the certificate's Trust settings and allow SSL trust for the playtest. Remove that trust afterwards. Never import the CA key or click through a certificate warning.
 
-Open `https://127.0.0.1:8443/admin` in a private browser window. Enter `operator` and the password at the browser's **Admin** prompt, which isn't a Player sign-in. Don't put them in a URL or save them in the browser. The page shows **Open matches** and, below it, **Players**. Both refresh together every 30 seconds while the page is in view, and at once on **Refresh**. Click a Match or Game ID to copy just that ID. If either read fails, the page warns once and keeps both tables' last successful rows, if any. Close all private windows to clear the password.
+Open `https://127.0.0.1:8443/admin`. Enter `operator` and the password at the browser's **Admin** prompt, which isn't a Player sign-in. You can save the password in a password manager and use an ordinary browser window, but never put it in a URL. The page shows **Open matches** and, below it, **Players**. Both refresh together every 30 seconds while the page is in view, and at once on **Refresh**. Click a Match or Game ID to copy just that ID. If either read fails, the page warns once and keeps both tables' last successful rows, if any.
 
 ## Remove a match
 
