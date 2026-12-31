@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { TestService } from './service.js';
 import type { TestGoogle } from './google.js';
 import type { Color, Target } from '../src/match.js';
 
 export type SignedIn = { token: string; sub: string; name: string | null; suggestedName: string | null; game: any };
 
-export async function signIn(app: FastifyInstance, google: TestGoogle, options: { sub?: string; claims?: Record<string, unknown>; nonce?: string } = {}): Promise<{ status: number; body: any; token: string; sub: string }> {
+export async function signIn(app: TestService, google: TestGoogle, options: { sub?: string; claims?: Record<string, unknown>; nonce?: string } = {}): Promise<{ status: number; body: any; token: string; sub: string }> {
   const nonce = options.nonce ?? randomUUID();
   const sub = options.sub ?? `subject-${randomUUID()}`;
   const idToken = google.sign(nonce, { sub, ...options.claims });
@@ -13,7 +13,7 @@ export async function signIn(app: FastifyInstance, google: TestGoogle, options: 
   return { status: reply.statusCode, body: reply.json(), token: reply.json()?.playerToken ?? '', sub };
 }
 
-export async function namedPlayer(app: FastifyInstance, google: TestGoogle, name: string, options: { sub?: string; claims?: Record<string, unknown> } = {}): Promise<SignedIn> {
+export async function namedPlayer(app: TestService, google: TestGoogle, name: string, options: { sub?: string; claims?: Record<string, unknown> } = {}): Promise<SignedIn> {
   const signed = await signIn(app, google, options);
   if (signed.status !== 200) throw new Error(`sign-in failed: ${signed.status} ${JSON.stringify(signed.body)}`);
   const named = await app.inject({ method: 'PUT', url: '/v1/me/name', headers: { authorization: `Bearer ${signed.token}` }, payload: { name } });
@@ -23,13 +23,13 @@ export async function namedPlayer(app: FastifyInstance, google: TestGoogle, name
 
 export function auth(token: string) { return { authorization: `Bearer ${token}` }; }
 
-export async function join(app: FastifyInstance, token: string, joinId = randomUUID(), target: Target = 15) {
+export async function join(app: TestService, token: string, joinId = randomUUID(), target: Target = 15) {
   const reply = await app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(token), payload: { joinId, target } });
   return { status: reply.statusCode, body: reply.json(), joinId, target };
 }
 
 // Create a matching pair known to hold white and black with captured names.
-export async function playableGame(app: FastifyInstance, google: TestGoogle, names: Record<Color, string> = { white: 'Ada', black: 'Grace' }, target: Target = 15) {
+export async function playableGame(app: TestService, google: TestGoogle, names: Record<Color, string> = { white: 'Ada', black: 'Grace' }, target: Target = 15) {
   const white = await namedPlayer(app, google, names.white);
   const black = await namedPlayer(app, google, names.black);
   // Matching assigns the creator a random colour; use the waiting creator's colour and swap names if needed.

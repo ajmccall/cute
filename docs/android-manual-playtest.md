@@ -18,9 +18,26 @@ The script uses a private ADB server on port `15038` and emulator ports `16584`/
 
 ## Online service
 
-Use the service from the same checkout as the APK. Verify a running instance belongs to that checkout and revision before reusing it; if the port is in use and you cannot verify ownership and revision, stop the handoff and ask. At the operator’s request, stop only the instance you started. Keep the operator’s DB and TLS files outside the checkout, with private permissions, even when the feature worktree is removed.
+Both permanent devices play against a local instance of the service, at `https://127.0.0.1:18443`. A physical phone doesn't: it uses the service's public address and needs none of this section ([Android](android-online-checkpoint.md#on-a-physical-phone), [iPhone](../ios/ONLINE-CHECKPOINT.md)).
 
-The service's files live in one private folder on each machine, `service` under the local playtest directory above, and every session uses them: `game.sqlite`, `server.pem` and `server.key`, `ca.pem` and `ca.key`, and `admin-password` for the optional admin page. The same folder means the same Players from one build to the next. If the files are missing on a new host, follow [the service README](../server/README.md) to set up the web OAuth client ID and generate a dedicated CA and leaf certificate there, using **`127.0.0.1`** as the leaf certificate’s IP SAN.
+Use the service from the same checkout as the APK. Verify a running instance belongs to that checkout and revision before reusing it; if the port is in use and you cannot verify ownership and revision, stop the handoff and ask. At the operator’s request, stop only the instance you started, and stop it before its checkout is removed. Keep the operator’s data and TLS files outside the checkout, with private permissions, even when the feature worktree is removed.
+
+The service's files live in one private folder on each machine, `service` under the local playtest directory above, and every session uses them:
+
+- `server.pem` and `server.key`, `ca.pem` and `ca.key`: the certificates. If they are missing on a new host, follow [the service README](../server/README.md#run-it-on-this-mac) to generate a dedicated CA and leaf certificate there, using **`127.0.0.1`** as the leaf certificate’s IP SAN.
+- `service.env`: the service's settings. On a new host, make it after the certificates, with the web OAuth client ID the Android debug build uses. It replaces the placeholder that the README's commands write.
+
+  ```bash
+  umask 077
+  PRIVATE="$HOME/Library/Application Support/Cute/Android Playtest/service"
+  printf 'GOOGLE_CLIENT_ID=%s\n' "$(sed -n 's/^cuteGoogleWebClientId *= *//p' ~/.gradle/gradle.properties)" > "$PRIVATE/service.env"
+  ```
+
+  For the optional [dashboard](../server/README.md#dashboard), add an `ADMIN_PASSWORD` line to it in an editor.
+
+- `data`: what the service stores. The same folder means the same Players from one build to the next. A build that stores games differently starts empty in the same folder by itself, and leaves the earlier build's data there ([Stored data](../server/README.md#stored-data)). Never delete or reset it as part of a handoff.
+
+### Start it
 
 From the feature checkout, on macOS:
 
@@ -29,18 +46,15 @@ cd server
 npm ci
 umask 077
 PRIVATE="$HOME/Library/Application Support/Cute/Android Playtest/service"
-# The web OAuth client ID the Android debug build uses.
-GOOGLE_CLIENT_ID=$(sed -n 's/^cuteGoogleWebClientId *= *//p' ~/.gradle/gradle.properties)
-nohup node --import tsx src/cli.ts serve --db "$PRIVATE/game.sqlite" \
-  --host 127.0.0.1 --port 18443 --key "$PRIVATE/server.key" \
-  --cert "$PRIVATE/server.pem" --google-client-id "$GOOGLE_CLIENT_ID" \
+nohup npm run dev -- --port 18443 --persist-to "$PRIVATE/data" --env-file "$PRIVATE/service.env" \
+  --https-key-path "$PRIVATE/server.key" --https-cert-path "$PRIVATE/server.pem" \
   > "$PRIVATE/service.log" 2>&1 < /dev/null &
 service_pid=$!
 ```
 
-Record the PID and checkout revision privately. Check that this process owns the listener, then run `curl --cacert "$PRIVATE/ca.pem" -sS -o /dev/null -w '%{http_code}\n' https://127.0.0.1:18443/v1/me/game`; an unauthenticated request should get **401**. Use the branch’s [contract and service notes](online-game-service.md) for compatibility. If the branch stores games differently ([Stored data](../server/README.md#stored-data)), the existing database won't open: ask the operator, then use a separate new file beside it, named `game-v<version>.sqlite`. Never delete or reset the existing one as part of a handoff.
+Record the PID and checkout revision privately; `kill` with that PID stops the whole service. Check that this process started the listener: `service.log` says `Ready on https://127.0.0.1:18443`. Then run `curl --cacert "$PRIVATE/ca.pem" -sS -o /dev/null -w '%{http_code}\n' https://127.0.0.1:18443/v1/me/game`; an unauthenticated request should get **401**. Use the branch’s [contract and service notes](online-game-service.md) for compatibility.
 
-On first use, the operator adds their Google account and installs the public CA certificate from Downloads as described in the [Android online checkpoint](android-online-checkpoint.md). Renew an expired leaf with the same CA if it is still valid, and put it in the same folder. Use normal TLS verification throughout. The HTTP check confirms the service listener, not live Google sign-in or matchmaking.
+On first use, the operator adds their Google account and installs the public CA certificate from Downloads as described in the [Android online checkpoint](android-online-checkpoint.md#trust-the-local-ca-in-an-emulator). Renew an expired leaf with the same CA if it is still valid, and put it in the same folder. Use normal TLS verification throughout. The HTTP check confirms the service listener, not live Google sign-in or matchmaking.
 
 ## Both apps
 

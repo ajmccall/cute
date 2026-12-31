@@ -1,88 +1,111 @@
-# Online playtest service (operator)
+# Online game service
 
-Node 24.15+ within major 24 and npm are required. The service listens only on the supplied address and serves HTTPS only. Do not expose it to the Internet. Keep the database, CA, private key and Player tokens out of this repository and out of issue comments, logs and chat. This is a local playtest setup; choose a private directory and keep its contents private.
+The service both apps play online games through. It runs on Cloudflare Workers, in one Durable Object that holds all its data. [Its technical spec](../docs/online-game-service.md) says how it works, and [its contract](contract/README.md) what it answers. The product owner deploys it, with one command: [Put the online game service on the Internet](DEPLOY.md). Everyone else runs it on their own Mac, in the same runtime, as below.
+
+Node 24.15+ within major 24 and npm are required. No Cloudflare account is needed to run or test it.
 
 ```sh
 cd server
 npm ci
+npm test
+npm run typecheck
+```
+
+## Run it on this Mac
+
+The certificates, keys, settings and stored data go in `.build/service`, at the top of the worktree, so each worktree has its own. Git ignores that folder. Never commit anything in it, and keep its contents and Player tokens out of issue comments, logs and chat.
+
+These steps never use `~/cute-playtest`. That folder is the operator's, and holds what a deploy needs. The operator's permanent playtest devices have a folder of their own too: [Online service](../docs/android-manual-playtest.md#online-service).
+
+Each instance on the same Mac needs its own port. If 8443 is taken, choose a free one and use it wherever this page says 8443.
+
+```sh
 umask 077
-mkdir -p "$HOME/cute-playtest"
-PRIVATE="$HOME/cute-playtest"
-# Use a new file when the stored-data version changes (Stored data, below).
-MATCH_DB="$PRIVATE/match.sqlite"
-# Set to this Mac's Wi-Fi IPv4 address, reachable by both test phones.
-WIFI_IP=192.168.1.10
-# The Google web OAuth client ID (the ID token audience both apps request).
-GOOGLE_CLIENT_ID=000000000000-example.apps.googleusercontent.com
-# Dedicated local CA and a server certificate covering Wi-Fi and local administration.
+PRIVATE="$(git rev-parse --show-toplevel)/.build/service"
+mkdir -p "$PRIVATE"
+# A dedicated local CA, and a server certificate for this Mac's own address.
 openssl req -x509 -newkey rsa:3072 -nodes -days 30 \
   -keyout "$PRIVATE/ca.key" -out "$PRIVATE/ca.pem" -subj '/CN=Cute playtest CA' \
   -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign'
 openssl req -newkey rsa:2048 -nodes -keyout "$PRIVATE/server.key" \
   -out "$PRIVATE/server.csr" -subj '/CN=Cute playtest server'
-printf 'subjectAltName=IP:%s,IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' "$WIFI_IP" > "$PRIVATE/server.ext"
+printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' > "$PRIVATE/server.ext"
 openssl x509 -req -in "$PRIVATE/server.csr" -CA "$PRIVATE/ca.pem" -CAkey "$PRIVATE/ca.key" \
   -CAcreateserial -out "$PRIVATE/server.pem" -days 7 -extfile "$PRIVATE/server.ext"
-node --import tsx src/cli.ts serve --db "$MATCH_DB" --host "$WIFI_IP" --port 8443 \
-  --key "$PRIVATE/server.key" --cert "$PRIVATE/server.pem" --google-client-id "$GOOGLE_CLIENT_ID"
+# The Google web OAuth client ID: the audience of the ID tokens both apps request.
+echo 'GOOGLE_CLIENT_ID=000000000000-example.apps.googleusercontent.com' > "$PRIVATE/service.env"
 ```
 
-Trust `ca.pem` on the iOS test device using system CA trust and in the Android **debug-only** network security configuration. Never install the CA private key on a phone. Both builds use `https://<WIFI_IP>:8443`, validate the hostname/IP and certificate normally, and have the necessary local-network permission. See [the service spec](../docs/online-game-service.md) for platform references. Do not disable verification or ship the debug trust configuration in a production build.
-
-Keep this terminal open; Ctrl-C stops the service. Restart with the same command and database; restart preserves games and retries and never resets. Reset is an explicit private operator action:
+Then start it from `server/`:
 
 ```sh
-node --import tsx src/cli.ts reset --db "$MATCH_DB" --match "$MATCH_ID"
+npm run dev -- --port 8443 --persist-to "$PRIVATE/data" --env-file "$PRIVATE/service.env" \
+  --https-key-path "$PRIVATE/server.key" --https-cert-path "$PRIVATE/server.pem"
 ```
 
-Use `game.match.id` from the confirmed snapshot. Reset removes that match’s board and leaves `410 gameRemoved` evidence for its Players. Destroy private files and revoke/remove test CA trust after the playtest.
+It is ready when it prints `Ready on https://127.0.0.1:8443`. Ctrl-C stops it. The same command starts it again with the same data, so games and retries carry on. A changed source file restarts it too.
 
-## Administration
+Trust `ca.pem` on the iOS simulator using system CA trust, and in the Android **debug-only** network security configuration. Never install the CA private key on a device. Both builds use `https://127.0.0.1:8443`, an Android emulator through `adb reverse tcp:8443 tcp:8443`, and validate the address and certificate normally. Do not disable verification or ship the debug trust configuration in a production build.
 
-Administration is off unless you pass `--admin-port`. The normal command above needs no operator password. To enable the [read-only dashboard and API](contract/operator.md), stop the normal process first and use the same database, keys and Google client ID. Only the Player listener uses the supplied `--host`. The second listener binds to `127.0.0.1` on a separate port in the same process.
+When you have finished, stop the service, remove the test CA's trust wherever you added it, and delete `.build/service`.
 
-The server certificate needs both the Wi-Fi IP and `127.0.0.1` as IP subject alternative names. If an existing certificate covers Wi-Fi only, repeat the `printf` and `openssl x509` steps above with the original CSR and CA. On the operator’s Mac, import the dedicated `ca.pem` into the login keychain in Keychain Access, open that certificate’s Trust settings and allow SSL trust for the playtest. Remove that trust afterwards. Never import the CA key or click through a certificate warning.
+A local instance answers this Mac only. Never give it another address with `--ip`, share it with `--tunnel` or forward its port to a network: Wrangler's Local Explorer, on the same port, can read and change all its data without a password.
 
-In macOS zsh, run this from `server/` in the same shell as the setup above. Enter a unique, strong playtest password at the hidden prompt. The subshell keeps the password out of shell history and clears it on exit. Do not use shell tracing, put credentials in a URL or save them in the browser.
+## Dashboard
 
-```zsh
-(
-  unset CUTE_ADMIN_PASSWORD
-  read -rs 'CUTE_ADMIN_PASSWORD?Operator password: ' || exit 1
-  echo
-  export CUTE_ADMIN_PASSWORD
-  exec node --import tsx src/cli.ts serve --db "$MATCH_DB" --host "$WIFI_IP" --port 8443 \
-    --key "$PRIVATE/server.key" --cert "$PRIVATE/server.pem" --google-client-id "$GOOGLE_CLIENT_ID" \
-    --admin-port 8444
-)
-```
-
-An absent or blank password with `--admin-port` prevents startup. Open `https://127.0.0.1:8444/` in a private browser window on this Mac. Enter `operator` and the password at the browser’s **Admin** Basic authentication prompt, not a Player sign-in. The page shows **Open matches** and, below it, **Players**. Both refresh together every five seconds or on **Refresh**. Click a Match or Game ID to copy just that ID. If either read fails, the page warns once and keeps both tables' last successful rows, if any. Close all private windows to clear cached credentials and stop the service with Ctrl-C.
-
-## Short clocks for tests
-
-Every online game gives each Player 10 minutes. To check what happens when a Clock runs out, start the service through its test-only runner instead, with a Clock of any whole number of seconds. It takes the same options as `serve`, except `--admin-port`, plus `--clock-seconds`:
+The [read-only dashboard](contract/operator.md) is at `/admin`. Without a password it doesn't exist, and answers `404`. To have it, add a line to `service.env` in an editor, so that the password stays out of the shell's history, then start the service again:
 
 ```sh
-node --import tsx test-support/run-short-clock-service.ts --clock-seconds 20 \
-  --db "$PRIVATE/short-clock.sqlite" --host "$WIFI_IP" --port 8443 \
-  --key "$PRIVATE/server.key" --cert "$PRIVATE/server.pem" --google-client-id "$GOOGLE_CLIENT_ID"
+ADMIN_PASSWORD=<a strong, unique password of letters and digits>
 ```
 
-Use a fresh database of its own, never the playtest's: a game keeps the Clock it started with. Everything else is the real service, and the apps can't tell the difference. `serve` has no such setting.
+Import `ca.pem` into the login keychain in Keychain Access, open the certificate's Trust settings and allow SSL trust for the playtest. Remove that trust afterwards. Never import the CA key or click through a certificate warning.
+
+Open `https://127.0.0.1:8443/admin`. Enter `operator` and the password at the browser's **Admin** prompt, which isn't a Player sign-in. You can save the password in a password manager and use an ordinary browser window, but never put it in a URL. The page shows **Open matches** and, below it, **Players**. Both refresh together every 30 seconds while the page is in view, and at once on **Refresh**. Click a Match or Game ID to copy just that ID. If either read fails, the page warns once and keeps both tables' last successful rows, if any.
+
+## Remove a match
+
+Removing a match clears its board and tells both its Players that it is gone, with `410 gameRemoved`, so they can join again. It can't be undone. Copy the match's ID from the dashboard, put it in place of both `MATCH_ID`s, and run both statements together:
+
+```sql
+UPDATE matches SET removed=1, data=NULL WHERE id='MATCH_ID';
+UPDATE matchmaking SET deadline=NULL WHERE matchId='MATCH_ID';
+```
+
+For a local instance, run them in Wrangler's Local Explorer: open `https://127.0.0.1:8443/cdn-cgi/explorer`, then the `OnlineGame` Durable Object and its `storage-v…` object. For the deployed service, the product owner follows [Remove a stuck match](DEPLOY.md#remove-a-stuck-match), step by step.
+
+## Instances for checks
+
+A test-only entry, `test-support/worker.ts`, runs the same service with two more settings, each optional. The deployed entry, `src/worker.ts`, has neither, and the apps can't tell the difference.
+
+- `CLOCK_SECONDS`: each Player's Clock in a new game, in whole seconds, in place of 10 minutes.
+- `TEST_GOOGLE_KEY`: the public key that ID tokens are checked with, as a JWK, in place of Google's own keys.
+
+By hand, to check what happens when a Clock runs out, use `npm run dev:test` with the same options as `npm run dev`, a data folder of its own, and the Clock's length. Sign-in is still checked with Google:
+
+```sh
+npm run dev:test -- --port 8443 --persist-to "$PRIVATE/short-clock" --env-file "$PRIVATE/service.env" \
+  --https-key-path "$PRIVATE/server.key" --https-cert-path "$PRIVATE/server.pem" --var CLOCK_SECONDS:20
+```
+
+A game keeps the Clock it started with, so never use a data folder that has other games in it.
+
+From a script, use `startInstance` in [`test-support/instance.ts`](test-support/instance.ts), run with Node's `--import tsx` from `server/`. It starts one instance and returns its `url` and `stop()`. Its options are a private data folder, the certificate's paths, and optionally a port, the Google client ID, the dashboard's password and the two settings above. The same data folder and port again are a restart. `createTestGoogle` in `test-support/google.ts` makes a key and signs ID tokens with it: pass `current[0].jwk` as `googleKey`. [`test/served.test.ts`](test/served.test.ts) does all of this.
 
 ## Stored data
 
-The service initialises a fresh SQLite database as stored-data **version 9** for online matches. It refuses a database of any other version; there is no migration or legacy credential path. Use coordinated service and app builds and a new, empty database path for the playtest. Do not reset or overwrite the old database to start the new version. This is the only document that gives the version's number: the others link here.
+The service stores its data as **version 10**. The number is part of the Durable Object's name, so a build that stores data differently raises it in `src/worker.ts` and starts on a new, empty object. There is no migration, and the old object is left as it is. Use coordinated service and app builds. This is the only document that gives the version's number: the others link here.
+
+**Two branches must not use one number for different stored data.** If each of two branches changes how data is stored, both may have raised the number to the same one. Give the second branch the next number before it is deployed, or run on a data folder that the first one used. Nothing checks this. The second build would then open the first one's data, and could fail on it: a deploy could end with `Done`, while nobody could sign in.
 
 ## Player sign-in
 
-Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. `serve` requires `--google-client-id`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
+Players are created only by signing in with Google and choosing a name in the apps: there is no provisioning, invitation or seat-script step. Every request fails without `GOOGLE_CLIENT_ID`, the Google web OAuth client ID whose value is the ID tokens' `aud`.
 
 `POST /v1/me/joins` requires the Player's chosen target, 15, 7, 3 or 1 points. Matchmaking pairs only Players seeking the same target, so different targets can wait at the same time; the confirmed target is stored with the match and returned in every snapshot.
 
-`POST /v1/sessions` verifies the Google ID token server-side with Node's `node:crypto` and cached Google signing keys fetched from `https://www.googleapis.com/oauth2/v3/certs`. The Mac needs normal HTTPS access to Google for that fetch; the keys are cached for the response's `Cache-Control: max-age` and refreshed on rotation. The service stores only a digest of the active Player token; an accepted-exchange receipt retains the original reply solely for exact idempotent retry, as documented in [the service spec](../docs/online-game-service.md#players-sign-in-and-names). The newest sign-in owns the only active Player token; sign-out is always `204` and never changes a match.
+`POST /v1/sessions` verifies the Google ID token in the service, with Google signing keys fetched from `https://www.googleapis.com/oauth2/v3/certs`. The keys are cached for the response's `Cache-Control: max-age` and refreshed on rotation. The service stores only a digest of the active Player token; an accepted-exchange receipt retains the original reply solely for exact idempotent retry, as documented in [the service spec](../docs/online-game-service.md#players-sign-in-and-names). The newest sign-in owns the only active Player token; sign-out is always `204` and never changes a match.
 
 ## Checkpoints and evidence
 
-Before a shared-board checkpoint, each actual test build must perform an authenticated read over the same Wi-Fi after signing in, a missing or invalid Player token must fail, and normal certificate validation must remain active. The automated local HTTPS tests do not replace two-phone evidence. Keep the database, TLS keys, Player tokens and Google ID tokens private; only outcome and counts belong in reports.
+Before a shared-board checkpoint, each actual test build must perform an authenticated read after signing in, a missing or invalid Player token must fail, and normal certificate validation must remain active. The automated local HTTPS test does not replace evidence from two devices. Keep the database, TLS keys, Player tokens and Google ID tokens private; only outcome and counts belong in reports.

@@ -1,52 +1,34 @@
-import { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { get } from 'node:https';
-import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { createServer } from '../src/server.js';
+import { Validator, type Schema } from '@cfworker/json-schema';
+import openMatchesContract from '../contract/open-matches.json';
+import playersContract from '../contract/players.json';
 import type { Target } from '../src/match.js';
 import { createTestGoogle } from './google.js';
-import { certificate, request } from './https.js';
+import { createServer, createStore } from './service.js';
 
-// A running service with Player and operator HTTPS listeners, each test with its own data store.
-export function files(t: TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), 'operator-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return { db: join(dir, 'game.sqlite'), ...certificate(dir) };
-}
-
+// A service with its dashboard's password set, each test with its own store.
 export const password = randomUUID();
 export const basic = (secret: string) => `Basic ${Buffer.from(`operator:${secret}`).toString('base64')}`;
 export const authorization = basic(password);
-export const openMatchesPath = '/api/open-matches';
-export const playersPath = '/api/players';
+export const openMatchesPath = '/admin/api/open-matches';
+export const playersPath = '/admin/api/players';
 
 // One row of a Players read, as contract/players.json defines it.
 export type PlayerRow = { name: string | null; matchesFinished: number; matchesWon: number; now: 'waiting' | 'playing' | null };
 
+const contracts = { [openMatchesPath]: openMatchesContract, [playersPath]: playersContract };
 const start = Date.parse('2026-01-02T03:04:05.000Z');
-export async function service(t: TestContext, clock?: () => number) {
-  const { db, tls } = files(t);
-  const google = createTestGoogle();
+export function service(clock?: () => number) {
+  const db = createStore(), google = createTestGoogle();
   let now = start;
   const readTime = clock ?? (() => now);
-  async function listen() {
-    const app = createServer(db, readTime, tls, google.verifier);
-    const player = await app.listen({ host: '127.0.0.1', port: 0 });
-    const admin = await app.listenForOperator(0, password);
-    return { app, player, admin };
-  }
-  let running = await listen();
-  t.after(() => running.app.close());
-  const ca = tls.cert;
+  const open = () => createServer(db, readTime, google.verifier, { adminPassword: password });
+  let running = open();
   async function play(path: string, token?: string, body?: object, method = body ? 'POST' : 'GET', status = 200) {
-    const reply = await request(method, running.player + '/v1/' + path, { ca, token, body });
-    assert.equal(reply.status, status, `${path}: ${reply.status}`);
-    return reply.body;
+    const reply = await running.inject({ method, url: '/v1/' + path, headers: token ? { authorization: `Bearer ${token}` } : {}, payload: body });
+    assert.equal(reply.statusCode, status, `${path}: ${reply.statusCode}`);
+    return reply.json();
   }
   // Without a name the Player has signed in with Google but not chosen a name.
   async function signIn(name?: string): Promise<string> {
@@ -56,11 +38,14 @@ export async function service(t: TestContext, clock?: () => number) {
     if (name !== undefined) await play('me/name', playerToken, { name }, 'PUT');
     return playerToken;
   }
-  const read = (path: string) => request('GET', running.admin + path, { ca, authorization });
-  async function readOk(path: string) {
+  const read = (path: string, headers: Record<string, string> = { authorization }, method = 'GET') => running.inject({ method, url: path, headers });
+  async function readOk(path: keyof typeof contracts) {
     const reply = await read(path);
-    assert.equal(reply.status, 200, reply.text);
-    return reply.body;
+    assert.equal(reply.statusCode, 200, reply.body);
+    assert.equal(reply.rows.written, 0);
+    const { valid, errors } = new Validator(contracts[path] as Schema, '2020-12').validate(reply.json());
+    assert.ok(valid, JSON.stringify(errors));
+    return reply.json();
   }
   const readOpenMatches = () => read(openMatchesPath);
   const openMatches = async () => (await readOk(openMatchesPath)).matches;
@@ -82,22 +67,8 @@ export async function service(t: TestContext, clock?: () => number) {
     return result.game;
   }
   return {
-    play, signIn, readOpenMatches, openMatches, readPlayers, players, join, pair, act,
+    db, play, signIn, read, readOpenMatches, openMatches, readPlayers, players, join, pair, act,
     advance(ms: number) { now += ms; },
-    async restart() {
-      await running.app.close();
-      running = await listen();
-    },
-    async discardRead(path: string) {
-      const req = get(running.admin + path, { ca, headers: { authorization } });
-      const [response] = await once(req, 'response');
-      response.destroy();
-      assert.equal(response.statusCode, 200);
-    },
-    reset(matchId: string) {
-      const result = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', db, '--match', matchId]);
-      assert.equal(result.status, 0);
-    },
-    operatorWithPlayerToken: (path: string, token: string) => request('GET', running.admin + path, { ca, token }),
+    restart() { running = open(); },
   };
 }

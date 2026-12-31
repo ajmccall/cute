@@ -1,8 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { createServer } from '../src/server.js';
-import { createGoogleVerifier } from '../src/google.js';
+import { startInstance } from './instance.js';
 import { createLostJoinProxy, EvidenceError } from './lost-join-proxy.js';
 
 const dir = process.argv[2];
@@ -11,14 +10,11 @@ if (!audience) {
  console.error('CUTE_GOOGLE_CLIENT_ID is required: set it to the Google web OAuth client ID both apps use for sign-in');
  process.exit(1);
 }
-const key = readFileSync(join(dir, 'server.key'));
-const cert = readFileSync(join(dir, 'server.pem'));
-const ca = readFileSync(join(dir, 'ca.pem'));
-const app = createServer(join(dir, 'game.sqlite'), Date.now, { key, cert },
-  createGoogleVerifier({ audience }));
+const [key, cert, ca] = ['server.key', 'server.pem', 'ca.pem'].map(file => join(dir, file));
+let instance: Awaited<ReturnType<typeof startInstance>> | undefined;
 try {
- const upstream = await app.listen({ host: '127.0.0.1', port: 0 });
- const proxy = createLostJoinProxy({ key, cert, ca, upstream, report: console.log });
+ instance = await startInstance({ data: dir, key, cert, googleClientId: audience });
+ const proxy = createLostJoinProxy({ key: readFileSync(key), cert: readFileSync(cert), ca: readFileSync(ca), upstream: instance.url, report: console.log });
  await new Promise<void>((resolve, reject) => {
   proxy.server.once('error', reject);
   proxy.server.listen(0, '127.0.0.1', resolve);
@@ -42,5 +38,5 @@ try {
  console.error(error instanceof EvidenceError ? error.message : 'Could not start or verify the local HTTPS service');
  process.exitCode = 1;
 } finally {
- await app.close();
+ await instance?.stop();
 }

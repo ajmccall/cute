@@ -73,7 +73,7 @@ class HomeAccessibilityTest {
         )
         online.assertTextEquals(
             "Online play",
-            "Two players on separate phones using the same Wi-Fi."
+            "Two players on separate phones."
         )
         val list = rule.onNodeWithContentDescription("Choose how to play").getBoundsInRoot()
         assertTrue(lockup.getBoundsInRoot().bottom <= list.top)

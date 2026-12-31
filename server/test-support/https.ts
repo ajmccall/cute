@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import https from 'node:https';
 
-export function certificate(dir: string) {
+export function certificate(dir: string, name = 'IP:127.0.0.1') {
   const key = join(dir, 'key.pem'), cert = join(dir, 'cert.pem');
-  const certgen = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'], { encoding: 'utf8' });
+  const certgen = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=localhost', '-addext', `subjectAltName=${name}`], { encoding: 'utf8' });
   assert.equal(certgen.status, 0, certgen.stderr);
   return { key, cert, tls: { key: readFileSync(key), cert: readFileSync(cert) } };
 }

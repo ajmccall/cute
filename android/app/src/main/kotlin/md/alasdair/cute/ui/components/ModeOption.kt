@@ -83,7 +83,7 @@ private fun ModeOptionPreview() {
     CuteTheme {
         ModeList("Choose how to play") {
             ModeOption("Pass-and-play", "Two players on one phone. Play a match to 15 points.", {})
-            ModeOption("Online play", "Two players on separate phones using the same Wi-Fi.", {})
+            ModeOption("Online play", "Two players on separate phones.", {})
         }
     }
 }

@@ -3,18 +3,25 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "tsx --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "dev": "WRANGLER_SEND_METRICS=false wrangler dev",
+    "dev:test": "WRANGLER_SEND_METRICS=false wrangler dev test-support/worker.ts",
+    "test": "WRANGLER_SEND_METRICS=false vitest run",
+    "typecheck": "tsc --noEmit",
+    "deploy": "./deploy"
   },
   "type": "module",
   "dependencies": {
-    "chess.js": "^1.4.0",
-    "fastify": "^5.12.8"
+    "@cfworker/json-schema": "^4.2.1",
+    "chess.js": "^1.4.0"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261227.1",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   },
   "private": true
 }

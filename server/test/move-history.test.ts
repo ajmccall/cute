@@ -1,10 +1,7 @@
-import { test, type TestContext } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join as pathJoin } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createServer } from '../src/server.js';
+import { createServer, createStore } from '../test-support/service.js';
 import type { Target } from '../src/match.js';
 import { createTestGoogle } from '../test-support/google.js';
 import { positionAfter, type WireMove } from '../test-support/moves.js';
@@ -16,13 +13,12 @@ const both = ['ada', 'grace'] as const;
 const other = (who: Who): Who => who === 'ada' ? 'grace' : 'ada';
 const openingFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-async function service(t: TestContext) {
-  const dir = mkdtempSync(pathJoin(tmpdir(), 'move-history-')), db = pathJoin(dir, 'db'), google = createTestGoogle();
+async function service() {
+  const db = createStore(), google = createTestGoogle();
   const time = { now: 5_000_000 };
-  const open = () => createServer(db, () => time.now, undefined, google.verifier);
+  const open = () => createServer(db, () => time.now, google.verifier);
   let app = open();
-  t.after(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
-  return { google, time, app: () => app, async restart() { await app.close(); app = open(); } };
+  return { google, time, app: () => app, restart() { app = open(); } };
 }
 type Service = Awaited<ReturnType<typeof service>>;
 
@@ -68,8 +64,8 @@ const threePlies = line('e2e4 d7d5 e4d5');
 const nearlyAutomatic = line('b1c3 b8c6 g1f3 g8f6 d2d3 a7a6 c1g5 h7h6 e2e3 g7g6');
 const trigger = move('f1', 'e2');
 
-test('a waiting match and the opening position have no moves', async t => {
-  const s = await service(t);
+test('a waiting match and the opening position have no moves', async () => {
+  const s = await service();
   const waiting = await namedPlayer(s.app(), s.google, 'Cara');
   const joined = await join(s.app(), waiting.token, randomUUID(), 7);
   assert.equal(joined.body.game.state, 'waiting');
@@ -87,8 +83,8 @@ const everyKind = [
 ];
 const afterEveryKind = 'Q1kr1bnr/2p1ppp1/2n5/3q3p/8/8/1PPPbPPP/RNBQ1RK1 b - - 0 10';
 
-test('both Players get the same moves after each one, in order, and playing them gives the snapshot\u2019s own position', async t => {
-  const m = await match(await service(t));
+test('both Players get the same moves after each one, in order, and playing them gives the snapshot\u2019s own position', async () => {
+  const m = await match(await service());
   for (const [index, played] of everyKind.entries()) {
     const mover = index % 2 ? 'grace' : 'ada', before = await m.read(mover);
     assert.ok(before.legalMoves.some((legal: WireMove) => JSON.stringify(legal) === JSON.stringify(played)), `${played.from}${played.to} was offered in the same form`);
@@ -102,8 +98,8 @@ test('both Players get the same moves after each one, in order, and playing them
   assert.deepEqual(final.captures, { white: ['pawn', 'pawn', 'pawn'], black: ['pawn', 'knight', 'bishop'] });
 });
 
-test('only a confirmed move joins the list: a double, a draw offer, an automatic decision and a refused move do not', async t => {
-  const m = await match(await service(t));
+test('only a confirmed move joins the list: a double, a draw offer, an automatic decision and a refused move do not', async () => {
+  const m = await match(await service());
   await m.act('ada', { kind: 'offerDouble' });
   assert.deepEqual(await m.history(), []);
   await m.act('grace', { kind: 'take' });
@@ -167,8 +163,8 @@ const endings: { reason: string; moves: WireMove[]; end?: (m: Match, s: Service)
   { reason: 'outOfTime', moves: threePlies, end: async (m, s) => { const late = m.request(await m.read('grace'), { kind: 'move', ...move('d8', 'd5') }); s.time.now += 600_000; assert.equal((await m.send('grace', late)).status, 409); } },
 ];
 for (const { reason, moves, end, last } of endings) {
-  test(`a game that ends by ${reason} keeps its moves until the next game starts with none`, async t => {
-    const s = await service(t), m = await match(s), played = last ? [...moves, last] : moves;
+  test(`a game that ends by ${reason} keeps its moves until the next game starts with none`, async () => {
+    const s = await service(), m = await match(s), played = last ? [...moves, last] : moves;
     await m.play(moves);
     await end?.(m, s);
     const finished = await m.read('ada');
@@ -187,8 +183,8 @@ for (const { reason, moves, end, last } of endings) {
   });
 }
 
-test('match over keeps the last game\u2019s moves, at the target and after Leave match, even once a Player has moved on', async t => {
-  const s = await service(t);
+test('match over keeps the last game\u2019s moves, at the target and after Leave match, even once a Player has moved on', async () => {
+  const s = await service();
   const won = await match(s, 1);
   await won.play(threePlies);
   await won.act('ada', { kind: 'resign' });
@@ -218,8 +214,8 @@ test('match over keeps the last game\u2019s moves, at the target and after Leave
   assert.deepEqual(await second.history(), [], 'a match left at the start of its second game has none of the first');
 });
 
-test('an exact retry adds its move once, whatever has happened since', async t => {
-  const s = await service(t), m = await match(s);
+test('an exact retry adds its move once, whatever has happened since', async () => {
+  const s = await service(), m = await match(s);
   const first = m.request(await m.read('ada'), { kind: 'move', ...threePlies[0] });
   const accepted = await m.send('ada', first);
   assert.deepEqual(accepted.body.game.moveHistory, threePlies.slice(0, 1));
@@ -244,8 +240,8 @@ test('an exact retry adds its move once, whatever has happened since', async t =
   await retried(line('d2d4'));
 });
 
-test('requests at the same time add one move for each one accepted', async t => {
-  const m = await match(await service(t));
+test('requests at the same time add one move for each one accepted', async () => {
+  const m = await match(await service());
   const view = await m.read('ada'), same = m.request(view, { kind: 'move', ...threePlies[0] });
   const twice = await Promise.all([m.send('ada', same), m.send('ada', same)]);
   assert.deepEqual(twice.map(reply => reply.status), [200, 200]);
@@ -264,11 +260,11 @@ test('requests at the same time add one move for each one accepted', async t => 
   assert.equal(positionAfter(final.moveHistory), final.fen);
 });
 
-test('a restart keeps the moves in the middle of a game, after one and at the start of the next', async t => {
-  const s = await service(t), m = await match(s);
+test('a restart keeps the moves in the middle of a game, after one and at the start of the next', async () => {
+  const s = await service(), m = await match(s);
   const restarted = async (expected: WireMove[]) => {
     const before = await m.read('grace');
-    await s.restart();
+    s.restart();
     assert.deepEqual(await m.read('grace'), before);
     assert.deepEqual(await m.history(), expected);
   };
@@ -285,8 +281,8 @@ test('a restart keeps the moves in the middle of a game, after one and at the st
   await restarted([]);
 });
 
-test('every reply that carries a game carries its moves, so signing in on another phone brings the whole game', async t => {
-  const s = await service(t), m = await match(s);
+test('every reply that carries a game carries its moves, so signing in on another phone brings the whole game', async () => {
+  const s = await service(), m = await match(s);
   await m.play(everyKind);
   const nonce = randomUUID(), idToken = s.google.sign(nonce, { sub: m.subjects.grace });
   const exchange = async () => (await s.app().inject({ method: 'POST', url: '/v1/sessions', payload: { idToken, nonce } })).json();
@@ -307,15 +303,15 @@ test('every reply that carries a game carries its moves, so signing in on anothe
   assert.deepEqual(await m.history(), [...everyKind, move('c6', 'b8')], 'and a lookup is the game now');
 });
 
-test('each match has its own moves', async t => {
-  const s = await service(t), one = await match(s), two = await match(s);
+test('each match has its own moves', async () => {
+  const s = await service(), one = await match(s), two = await match(s);
   await one.play(threePlies);
   assert.deepEqual(await two.history(), []);
   await two.play(line('d2d4 g8f6'));
   await one.play(line('d8d5'));
   await one.act('ada', { kind: 'resign' });
   for (const who of both) await one.act(who, { kind: 'nextGame' });
-  await s.restart();
+  s.restart();
   assert.deepEqual(await one.history(), []);
   assert.deepEqual(await two.history(), line('d2d4 g8f6'));
 });

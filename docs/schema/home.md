@@ -56,7 +56,7 @@ No dialog, sheet or overlay on Home. Online descendants retain their existing on
 | local | Pass-and-play | Fixed navigation label, even with an existing match. |
 | localDescription | Two players on one phone. Play a match to 15 points. | Supporting text for Pass-and-play. |
 | online | Online play | Fixed navigation label, even with a saved seat or pending join. |
-| onlineDescription | Two players on separate phones using the same Wi-Fi. | Describes the current playtest, not internet matchmaking. |
+| onlineDescription | Two players on separate phones. | Supporting text for Online play. |
 
 ## Deliberate platform differences
 
@@ -79,7 +79,7 @@ Settings on Home, instructions or tutorials, additional play modes, new online h
 ## Acceptance criteria
 
 - **C1.** A fresh launch on either platform shall show Home, even with a saved local match, an online seat or a pending join. Returning from the background to an app that is still running shall keep the current screen rather than send the player Home; existing online foreground refresh behaviour still applies.
-- **C2.** Home shall show the Chess Up to 11 lockup, read by screen readers as one heading, “Chess Up to 11”, then two vertically stacked choices in this order: Pass-and-play with “Two players on one phone. Play a match to 15 points.”, and Online play with “Two players on separate phones using the same Wi-Fi.” Neither shall be preselected. Labels and descriptions shall remain the same with or without saved games, without Resume labels, scores or board previews on Home.
+- **C2.** Home shall show the Chess Up to 11 lockup, read by screen readers as one heading, “Chess Up to 11”, then two vertically stacked choices in this order: Pass-and-play with “Two players on one phone. Play a match to 15 points.”, and Online play with “Two players on separate phones.” Neither shall be preselected. Labels and descriptions shall remain the same with or without saved games, without Resume labels, scores or board previews on Home.
 - **C3.** Choosing Pass-and-play shall open the existing local board, restoring the saved match or showing the initial board when no save exists, as in local-game#C1. Choosing the mode shall not replace a match or alter its position, turn, stake, result, captures, match totals or testing setting. A saved-game read failure shall retain the existing safe failure behaviour of local-game#C5, not appear to be a fresh match.
 - **C4.** Choosing Online play shall open the Online play entry, which determines the available actions as specified in online-game#C30 and online-game#C17. Home shall not bypass that entry or claim a seat merely because the mode was chosen.
 - **C5.** Native back navigation shall lead from the local board to Home and one level at a time through online destinations to Home, including while a double is pending. Leaving shall not resign, decline, resolve or reset a game, forfeit a seat, or cancel a saved request. Returning shall restore local committed decisions without revealing a saved first automatic answer as in local-game#C25, and preserve online pending joins, unresolved actions and seats with the existing checking rules in online-game#C4, online-game#C8 and online-game#C12.

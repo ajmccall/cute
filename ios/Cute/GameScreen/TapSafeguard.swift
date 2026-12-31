@@ -182,6 +182,8 @@ final class TouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
     private var down: [ObjectIdentifier: TapRules.Touch] = [:]
     /// The last touch to lift, and when the app saw it lift.
     private var lifted: (touch: TapRules.Touch, seen: TimeInterval)?
+    /// The last view to put this on its window, and the only one that takes it off.
+    fileprivate weak var host: UIView?
 
     init() {
         super.init(target: nil, action: nil)
@@ -305,7 +307,9 @@ struct EachTap: UIGestureRecognizerRepresentable {
     }
 }
 
-/// Puts the screen's touch watcher on the window the screen is in, for as long as it is there.
+/// Puts the screen's touch watcher on the window the screen is in, for as long as it is there. When one thing replaces
+/// another on the screen, as the board does the waiting screen, SwiftUI can give the new one a host of its own, and the
+/// old one leaves the window last. So the newest host keeps the watcher there, and touches already down stay watched.
 private struct TouchWatcherHost: UIViewRepresentable {
     let watcher: TouchWatcher
 
@@ -314,10 +318,6 @@ private struct TouchWatcherHost: UIViewRepresentable {
     }
 
     func updateUIView(_ view: HostView, context: Context) {}
-
-    static func dismantleUIView(_ view: HostView, coordinator: ()) {
-        view.watcher.view?.removeGestureRecognizer(view.watcher)
-    }
 
     final class HostView: UIView {
         let watcher: TouchWatcher
@@ -333,6 +333,8 @@ private struct TouchWatcherHost: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            if window != nil { watcher.host = self }
+            guard watcher.host === self, watcher.view !== window else { return }
             watcher.view?.removeGestureRecognizer(watcher)
             window?.addGestureRecognizer(watcher)
         }

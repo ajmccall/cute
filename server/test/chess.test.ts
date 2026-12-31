@@ -1,27 +1,22 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createServer } from '../src/server.js';
+import { createServer, createStore } from '../test-support/service.js';
 import { createTestGoogle } from '../test-support/google.js';
 import { playableGame, auth } from '../test-support/players.js';
 
 async function play(moves: string[], check: (app: ReturnType<typeof createServer>, s: { white: string; black: string; id: string; revision: number }) => Promise<void>) {
-  const dir = mkdtempSync(join(tmpdir(), 'chess-')), db = join(dir, 'db'), google = createTestGoogle();
-  const app = createServer(db, Date.now, undefined, google.verifier);
-  try {
-    const game = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
-    let revision = game.revision;
-    for (const [i, m] of moves.entries()) {
-      const seat = i % 2 ? 'black' : 'white';
-      const r = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(seat === 'white' ? game.white.token : game.black.token), payload: { actionId: randomUUID(), gameId: game.game.id, expectedRevision: revision, kind: 'move', from: m.slice(0, 2), to: m.slice(2) } });
-      assert.equal(r.statusCode, 200, `move ${m}: ${r.body}`);
-      revision = r.json().game.revision;
-    }
-    await check(app, { white: game.white.token, black: game.black.token, id: game.game.id, revision });
-  } finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
+  const db = createStore(), google = createTestGoogle();
+  const app = createServer(db, Date.now, google.verifier);
+  const game = await playableGame(app, google, { white: 'Ada', black: 'Grace' });
+  let revision = game.revision;
+  for (const [i, m] of moves.entries()) {
+    const seat = i % 2 ? 'black' : 'white';
+    const r = await app.inject({ method: 'POST', url: '/v1/me/game/actions', headers: auth(seat === 'white' ? game.white.token : game.black.token), payload: { actionId: randomUUID(), gameId: game.game.id, expectedRevision: revision, kind: 'move', from: m.slice(0, 2), to: m.slice(2) } });
+    assert.equal(r.statusCode, 200, `move ${m}: ${r.body}`);
+    revision = r.json().game.revision;
+  }
+  await check(app, { white: game.white.token, black: game.black.token, id: game.game.id, revision });
 }
 
 test('en passant appears as a legal move and captures the pawn', async () => {

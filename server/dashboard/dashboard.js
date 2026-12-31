@@ -72,7 +72,7 @@ async function load() {
   if (refresh.disabled) return;
   refresh.disabled = true;
   try {
-    const [{ matches }, { players }] = await Promise.all([read('/api/open-matches'), read('/api/players')]);
+    const [{ matches }, { players }] = await Promise.all([read('/admin/api/open-matches'), read('/admin/api/players')]);
     show('matches', matches.map(rowFor));
     show('players', players.map(playerRow));
     loaded = true;
@@ -91,4 +91,5 @@ async function load() {
 
 refresh.onclick = load;
 load();
-setInterval(load, 5000);
+// Each read costs rows of the day's free allowance, so a page nobody sees stays as it is.
+setInterval(() => { if (!document.hidden) load(); }, 30_000);

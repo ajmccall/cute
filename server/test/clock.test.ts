@@ -1,10 +1,7 @@
-import { test, type TestContext } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join as pathJoin } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createServer } from '../src/server.js';
+import { createServer, createStore } from '../test-support/service.js';
 import type { Color, Target } from '../src/match.js';
 import { createTestGoogle } from '../test-support/google.js';
 import { auth, playableGame } from '../test-support/players.js';
@@ -16,12 +13,11 @@ const moveBody = (squares: string) => ({ kind: 'move', from: squares.slice(0, 2)
 const openingPrefix = 'b1c3 b8c6 g1f3 g8f6 d2d3 a7a6 c1g5 h7h6 e2e3 g7g6'.split(' ');
 
 // A service whose time the test controls. White and Black are the Players' first-game Seats.
-async function clockMatch(t: TestContext, target: Target = 15) {
-  const dir = mkdtempSync(pathJoin(tmpdir(), 'clock-')), db = pathJoin(dir, 'db'), google = createTestGoogle();
+async function clockMatch(target: Target = 15) {
+  const db = createStore(), google = createTestGoogle();
   const time = { now: 5_000_000 };
-  const open = () => createServer(db, () => time.now, undefined, google.verifier);
+  const open = () => createServer(db, () => time.now, google.verifier);
   let app = open();
-  t.after(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
   const pair = async (names: Record<Color, string>, pairTarget: Target) => {
     const players = await playableGame(app, google, names, pairTarget);
     const read = async (player: Color) => {
@@ -47,11 +43,11 @@ async function clockMatch(t: TestContext, target: Target = 15) {
     return { players, read, request, send, act, play };
   };
   const main = await pair({ white: 'Ada', black: 'Grace' }, target);
-  return { ...main, time, google, pair, app: () => app, async restart(away = 0) { await app.close(); time.now += away; app = open(); } };
+  return { ...main, time, google, pair, app: () => app, restart(away = 0) { time.now += away; app = open(); } };
 }
 
-test('both Clocks start at 10 minutes and neither runs until both Seats have made their first move', async t => {
-  const m = await clockMatch(t);
+test('both Clocks start at 10 minutes and neither runs until both Seats have made their first move', async () => {
+  const m = await clockMatch();
   const full = { remainingMs: { white: tenMinutes, black: tenMinutes }, running: null };
   assert.deepEqual((await m.read('white')).clocks, full);
   m.time.now += 3 * minutes;
@@ -61,8 +57,8 @@ test('both Clocks start at 10 minutes and neither runs until both Seats have mad
   assert.deepEqual((await m.act('black', moveBody('e7e5'))).clocks, { ...full, running: 'white' });
 });
 
-test('only the Clock of the Seat on move runs, and a committed move stops it and starts the other', async t => {
-  const m = await clockMatch(t);
+test('only the Clock of the Seat on move runs, and a committed move stops it and starts the other', async () => {
+  const m = await clockMatch();
   await m.play(['e2e4', 'e7e5']);
   m.time.now += 12_345;
   for (const player of ['white', 'black'] as const) {
@@ -74,9 +70,9 @@ test('only the Clock of the Seat on move runs, and a committed move stops it and
   assert.deepEqual((await m.act('black', moveBody('b8c6'))).clocks, { remainingMs: { white: 587_000, black: 593_000 }, running: 'white' }, 'no time is added for a move');
 });
 
-test('both Clocks stop while a double waits, and the offerer\u2019s runs on from the same time after Take', async t => {
+test('both Clocks stop while a double waits, and the offerer\u2019s runs on from the same time after Take', async () => {
   for (const offerer of ['white', 'black'] as const) {
-    const m = await clockMatch(t);
+    const m = await clockMatch();
     await m.play(offerer === 'white' ? ['e2e4', 'e7e5'] : ['e2e4', 'e7e5', 'g1f3']);
     m.time.now += 20_000;
     const stopped = { remainingMs: { white: tenMinutes, black: tenMinutes, [offerer]: 580_000 }, running: null };
@@ -90,8 +86,8 @@ test('both Clocks stop while a double waits, and the offerer\u2019s runs on from
   }
 });
 
-test('a double before both first moves starts no Clock', async t => {
-  const m = await clockMatch(t);
+test('a double before both first moves starts no Clock', async () => {
+  const m = await clockMatch();
   await m.act('white', { kind: 'offerDouble' });
   m.time.now += minutes;
   await m.act('black', { kind: 'take' });
@@ -99,8 +95,8 @@ test('a double before both first moves starts no Clock', async t => {
   assert.deepEqual((await m.read('white')).clocks, { remainingMs: { white: tenMinutes, black: tenMinutes }, running: null });
 });
 
-test('both Clocks stop from a move that triggers an automatic decision until both have answered, then the Seat on move runs', async t => {
-  const m = await clockMatch(t);
+test('both Clocks stop from a move that triggers an automatic decision until both have answered, then the Seat on move runs', async () => {
+  const m = await clockMatch();
   await m.play(openingPrefix);
   m.time.now += 30_000;
   const triggered = await m.act('white', moveBody('f1e2'));
@@ -116,8 +112,8 @@ test('both Clocks stop from a move that triggers an automatic decision until bot
   assert.deepEqual((await m.read('white')).clocks, { remainingMs: { white: 570_000, black: 599_000 }, running: 'black' });
 });
 
-test('the Clock of the Seat on move keeps running while a draw offer is open, and Decline draw changes neither Clock', async t => {
-  const m = await clockMatch(t);
+test('the Clock of the Seat on move keeps running while a draw offer is open, and Decline draw changes neither Clock', async () => {
+  const m = await clockMatch();
   await m.play(['e2e4', 'e7e5']);
   m.time.now += 10_000;
   const offered = await m.act('white', { kind: 'offerDraw' });
@@ -130,8 +126,8 @@ test('the Clock of the Seat on move keeps running while a draw offer is open, an
   assert.deepEqual(declined.clocks, { remainingMs: { white: 580_000, black: 590_000 }, running: 'black' });
 });
 
-test('a finished game keeps both Clocks at their final times, and the next game starts both fresh', async t => {
-  const m = await clockMatch(t);
+test('a finished game keeps both Clocks at their final times, and the next game starts both fresh', async () => {
+  const m = await clockMatch();
   await m.play(['e2e4', 'e7e5']);
   m.time.now += 45_000;
   const final = { remainingMs: { white: 555_000, black: 600_000 }, running: null };
@@ -153,9 +149,9 @@ const untilOnMove = { white: ['e2e4', 'e7e5'], black: ['e2e4', 'e7e5', 'g1f3'] }
 const lossFor = (loser: Color, stake = 1) => ({ winner: other(loser), reason: 'outOfTime', awardHalfPoints: { white: 0, black: 0, [other(loser)]: stake * 2 } });
 const outOfTime = (loser: Color) => ({ remainingMs: { white: tenMinutes, black: tenMinutes, [loser]: 0 }, running: null });
 
-test('the Seat whose Clock reaches zero loses the game on time, on the next read by either Player', async t => {
+test('the Seat whose Clock reaches zero loses the game on time, on the next read by either Player', async () => {
   for (const loser of ['white', 'black'] as const) for (const reader of ['white', 'black'] as const) {
-    const m = await clockMatch(t);
+    const m = await clockMatch();
     const before = await m.play(untilOnMove[loser]);
     m.time.now += tenMinutes - 1;
     const last = await m.read(reader);
@@ -205,9 +201,9 @@ async function almostOut(m: Awaited<ReturnType<typeof clockMatch>>, mover: Color
   }
 }
 
-test('an action that reaches the service just before zero counts', async t => {
+test('an action that reaches the service just before zero counts', async () => {
   for (const mover of ['white', 'black'] as const) for (const { label, from, offer, body, applied } of lateActions) {
-    const m = await clockMatch(t);
+    const m = await clockMatch();
     await almostOut(m, mover, offer);
     const sender = from === 'mover' ? mover : other(mover), view = await m.read(sender);
     m.time.now += tenMinutes - 1;
@@ -220,9 +216,9 @@ test('an action that reaches the service just before zero counts', async t => {
   }
 });
 
-test('an action that reaches the service at or after zero changes nothing, and the loss on time stands', async t => {
+test('an action that reaches the service at or after zero changes nothing, and the loss on time stands', async () => {
   for (const late of [0, 1, 5 * minutes]) for (const mover of ['white', 'black'] as const) for (const { label, from, offer, body, refusal } of lateActions) {
-    const m = await clockMatch(t);
+    const m = await clockMatch();
     await almostOut(m, mover, offer);
     const sender = from === 'mover' ? mover : other(mover), view = await m.read(sender);
     m.time.now += tenMinutes + late;
@@ -245,8 +241,8 @@ test('an action that reaches the service at or after zero changes nothing, and t
   }
 });
 
-test('a move that would have triggered an automatic decision triggers nothing at zero', async t => {
-  const m = await clockMatch(t);
+test('a move that would have triggered an automatic decision triggers nothing at zero', async () => {
+  const m = await clockMatch();
   await m.play(openingPrefix);
   const view = await m.read('white');
   m.time.now += tenMinutes;
@@ -259,9 +255,9 @@ test('a move that would have triggered an automatic decision triggers nothing at
   assert.equal(game.automaticOutcome, null);
 });
 
-test('Leave match before zero concedes without a game result, with the Clocks at their final times', async t => {
+test('Leave match before zero concedes without a game result, with the Clocks at their final times', async () => {
   for (const leaver of ['white', 'black'] as const) {
-    const m = await clockMatch(t);
+    const m = await clockMatch();
     await m.play(untilOnMove.white);
     m.time.now += tenMinutes - 1;
     const left = await m.act(leaver, { kind: 'leaveMatch' });
@@ -274,9 +270,9 @@ test('Leave match before zero concedes without a game result, with the Clocks at
   }
 });
 
-test('Leave match sent at or after zero still concedes the match, with the loss on time committed first', async t => {
+test('Leave match sent at or after zero still concedes the match, with the loss on time committed first', async () => {
   for (const loser of ['white', 'black'] as const) for (const leaver of ['white', 'black'] as const) for (const alreadyLost of [false, true]) {
-    const m = await clockMatch(t);
+    const m = await clockMatch();
     await m.play(untilOnMove[loser]);
     const view = await m.read(leaver);
     m.time.now += tenMinutes;
@@ -294,8 +290,8 @@ test('Leave match sent at or after zero still concedes the match, with the loss 
   }
 });
 
-test('Leave match sent from before a loss on time counts even once the opponent is ready for the next game', async t => {
-  const m = await clockMatch(t);
+test('Leave match sent from before a loss on time counts even once the opponent is ready for the next game', async () => {
+  const m = await clockMatch();
   await m.play(untilOnMove.white);
   const view = await m.read('white');
   m.time.now += tenMinutes;
@@ -305,9 +301,9 @@ test('Leave match sent from before a loss on time counts even once the opponent 
   assert.deepEqual(left.body.game.match.result, { winner: 'black', reason: 'concession' });
 });
 
-test('a loss on time that ends the match stands, and a late Leave match changes nothing', async t => {
+test('a loss on time that ends the match stands, and a late Leave match changes nothing', async () => {
   for (const leaver of ['white', 'black'] as const) {
-    const m = await clockMatch(t, 1);
+    const m = await clockMatch(1);
     await m.play(untilOnMove.black);
     const view = await m.read(leaver);
     m.time.now += tenMinutes;
@@ -322,8 +318,8 @@ test('a loss on time that ends the match stands, and a late Leave match changes 
   }
 });
 
-test('a loss on time awards the raised stake, and the next game starts with a fresh 10 minutes each', async t => {
-  const m = await clockMatch(t);
+test('a loss on time awards the raised stake, and the next game starts with a fresh 10 minutes each', async () => {
+  const m = await clockMatch();
   await m.play(untilOnMove.white);
   await m.act('white', { kind: 'offerDouble' });
   await m.act('black', { kind: 'take' });
@@ -340,15 +336,15 @@ test('a loss on time awards the raised stake, and the next game starts with a fr
   assert.deepEqual(next.clocks, { remainingMs: { white: tenMinutes, black: tenMinutes }, running: null });
 });
 
-test('an exact retry of an action accepted before zero returns its original revision with the finished game', async t => {
+test('an exact retry of an action accepted before zero returns its original revision with the finished game', async () => {
   for (const loser of ['white', 'black'] as const) for (const restarted of [false, true]) {
-    const m = await clockMatch(t);
+    const m = await clockMatch();
     await m.play(untilOnMove[loser].slice(0, -1));
     // The mover's reply is lost, and then the other Clock runs out.
     const mover = other(loser), view = await m.read(mover);
     const request = m.request(view, moveBody(untilOnMove[loser].at(-1)!));
     assert.equal((await m.send(mover, request)).status, 200);
-    if (restarted) await m.restart(tenMinutes); else m.time.now += tenMinutes;
+    if (restarted) m.restart(tenMinutes); else m.time.now += tenMinutes;
     const retried = await m.send(mover, request);
     assert.equal(retried.status, 200, JSON.stringify(retried.body));
     assert.equal(retried.body.acceptedRevision, view.revision + 1);
@@ -360,8 +356,8 @@ test('an exact retry of an action accepted before zero returns its original revi
   }
 });
 
-test('an exact retry while the Clock still runs shows the time left now and takes none away', async t => {
-  const m = await clockMatch(t);
+test('an exact retry while the Clock still runs shows the time left now and takes none away', async () => {
+  const m = await clockMatch();
   await m.play(['e2e4', 'e7e5']);
   m.time.now += 10_000;
   const request = m.request(await m.read('white'), moveBody('g1f3'));
@@ -372,7 +368,7 @@ test('an exact retry while the Clock still runs shows the time left now and take
   }
 });
 
-test('every other route that returns a game commits the loss on time first', async t => {
+test('every other route that returns a game commits the loss on time first', async () => {
   type Match = Awaited<ReturnType<typeof clockMatch>>;
   const call = async (m: Match, player: Color, method: 'POST' | 'PUT', url: string, payload: object) => {
     const reply = await m.app().inject({ method, url, headers: auth(m.players[player].token), payload });
@@ -392,7 +388,7 @@ test('every other route that returns a game commits the loss on time first', asy
     } },
   ];
   for (const { label, seat, before, game } of routes) {
-    const m = await clockMatch(t);
+    const m = await clockMatch();
     await m.play(untilOnMove.white);
     await before?.(m);
     m.time.now += tenMinutes;
@@ -403,8 +399,8 @@ test('every other route that returns a game commits the loss on time first', asy
   }
 });
 
-test('a Player whose match ended on time while away can join again at once', async t => {
-  const m = await clockMatch(t, 1);
+test('a Player whose match ended on time while away can join again at once', async () => {
+  const m = await clockMatch(1);
   await m.play(untilOnMove.white);
   const fresh = () => m.app().inject({ method: 'POST', url: '/v1/me/joins', headers: auth(m.players.white.token), payload: { joinId: randomUUID(), target: 7 } });
   m.time.now += tenMinutes - 1;
@@ -416,8 +412,8 @@ test('a Player whose match ended on time while away can join again at once', asy
   assert.deepEqual((await m.read('black')).result, lossFor('white'), 'the opponent keeps the finished board');
 });
 
-test('a sign-in retry returns the original reply, with the Clocks as they were then', async t => {
-  const m = await clockMatch(t);
+test('a sign-in retry returns the original reply, with the Clocks as they were then', async () => {
+  const m = await clockMatch();
   await m.play(untilOnMove.white);
   const nonce = randomUUID(), payload = { idToken: m.google.sign(nonce, { sub: m.players.white.sub }), nonce };
   const signIn = async () => (await m.app().inject({ method: 'POST', url: '/v1/sessions', payload })).json();
@@ -428,35 +424,35 @@ test('a sign-in retry returns the original reply, with the Clocks as they were t
   assert.deepEqual((await m.read('white')).result, lossFor('white'));
 });
 
-test('a running Clock keeps running while the service is stopped, and stopped Clocks keep their time', async t => {
-  const running = await clockMatch(t);
+test('a running Clock keeps running while the service is stopped, and stopped Clocks keep their time', async () => {
+  const running = await clockMatch();
   await running.play(['e2e4', 'e7e5']);
   running.time.now += 10_000;
-  await running.restart(50_000);
+  running.restart(50_000);
   assert.deepEqual((await running.read('black')).clocks, { remainingMs: { white: 540_000, black: 600_000 }, running: 'white' });
-  await running.restart(9 * minutes);
+  running.restart(9 * minutes);
   const lost = await running.read('black');
   assert.deepEqual(lost.result, lossFor('white'));
-  await running.restart(minutes);
+  running.restart(minutes);
   assert.deepEqual(await running.read('black'), lost, 'the loss is not committed again');
 
-  const doubled = await clockMatch(t);
+  const doubled = await clockMatch();
   await doubled.play(['e2e4', 'e7e5']);
   doubled.time.now += 10_000;
   await doubled.act('white', { kind: 'offerDouble' });
-  const automatic = await clockMatch(t);
+  const automatic = await clockMatch();
   await automatic.play(openingPrefix);
   automatic.time.now += 10_000;
   await automatic.act('white', moveBody('f1e2'));
   for (const m of [doubled, automatic]) {
-    await m.restart(7 * 24 * 60 * minutes);
+    m.restart(7 * 24 * 60 * minutes);
     assert.deepEqual((await m.read('white')).clocks, { remainingMs: { white: 590_000, black: 600_000 }, running: null });
   }
 });
 
-test('requests at the same time commit one loss on time and one award', async t => {
+test('requests at the same time commit one loss on time and one award', async () => {
   for (const loser of ['white', 'black'] as const) {
-    const m = await clockMatch(t);
+    const m = await clockMatch();
     await almostOut(m, loser, 'mover');
     const view = await m.read(loser), opponent = await m.read(other(loser));
     m.time.now += tenMinutes;
@@ -472,8 +468,8 @@ test('requests at the same time commit one loss on time and one award', async t 
   }
 });
 
-test('Clocks and a loss on time in one match leave another match untouched', async t => {
-  const m = await clockMatch(t);
+test('Clocks and a loss on time in one match leave another match untouched', async () => {
+  const m = await clockMatch();
   const second = await m.pair({ white: 'Cara', black: 'Dana' }, 15);
   await m.play(['e2e4', 'e7e5']);
   m.time.now += 4 * minutes;

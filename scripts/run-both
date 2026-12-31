@@ -11,6 +11,8 @@
 # It builds in a worktree of its own and leaves the checkout it is run from alone.
 # Both devices are permanent, so Google sign-in survives from one build to the next:
 # docs/android-manual-playtest.md. Automated checks never use them.
+# Both apps play online against the local service on this Mac, which this script doesn't start:
+# Online service, in the same guide. A physical phone uses the public address instead.
 set -euo pipefail
 
 APP_ID=md.alasdair.cute

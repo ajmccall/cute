@@ -1,11 +1,7 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createServer } from '../src/server.js';
+import { createServer, createStore, removeMatch, type TestStore } from '../test-support/service.js';
 import { createTestGoogle, type TestGoogle } from '../test-support/google.js';
 import { positionAfter, type WireMove } from '../test-support/moves.js';
 import { namedPlayer, auth, join as joinGame } from '../test-support/players.js';
@@ -29,7 +25,8 @@ function exampleId(id: string, ids: string[], example: (index: number) => string
   return example(ids.indexOf(id));
 }
 
-const fixture = (name: string) => JSON.parse(readFileSync(`contract/fixtures/${name}.json`, 'utf8')) as Fixture;
+const fixtures = import.meta.glob<Fixture>('../contract/fixtures/*.json', { eager: true, import: 'default' });
+const fixture = (name: string) => fixtures[`../contract/fixtures/${name}.json`];
 const clone = (value: unknown) => structuredClone(value);
 
 function sortMoves(game: any) { if (game?.legalMoves) game.legalMoves.sort((a: unknown, b: unknown) => JSON.stringify(a).localeCompare(JSON.stringify(b))); }
@@ -103,12 +100,12 @@ async function check(app: App, google: TestGoogle, tokens: Record<string, string
 }
 
 // Time stands still unless a test moves it, so the fixtures' Clocks are exact.
-type Context = { dir: string; db: string; time: { now: number }; app: App; google: TestGoogle; tokens: Record<string, string>; live: Live; close(): Promise<void> };
+type Context = { db: TestStore; time: { now: number }; app: App; google: TestGoogle; tokens: Record<string, string>; live: Live };
 async function context(): Promise<Context> {
-  const dir = mkdtempSync(join(tmpdir(), 'contract-')), db = join(dir, 'db'), google = createTestGoogle();
+  const db = createStore(), google = createTestGoogle();
   const time = { now: Date.now() };
-  const app = createServer(db, () => time.now, undefined, google.verifier);
-  return { dir, db, time, app, google, tokens: {}, live: { gameIds: [], matchIds: [], offerIds: [], googleTokens: {} }, async close() { await app.close(); rmSync(dir, { recursive: true, force: true }); } };
+  const app = createServer(db, () => time.now, google.verifier);
+  return { db, time, app, google, tokens: {}, live: { gameIds: [], matchIds: [], offerIds: [], googleTokens: {} } };
 }
 async function whiteWaitingContext(): Promise<Context> {
   for (let attempt = 0; attempt < 40; attempt++) {
@@ -118,7 +115,6 @@ async function whiteWaitingContext(): Promise<Context> {
     ctx.tokens = { white: ada.token, black: grace.token, ada: ada.token, grace: grace.token };
     const joined = await joinGame(ctx.app, ada.token, '00000000-0000-4000-8000-000000000001');
     if (joined.status === 200 && joined.body.seat === 'white') return ctx;
-    await ctx.close();
   }
   throw new Error('could not create a white-seated waiting game');
 }
@@ -130,7 +126,6 @@ async function sevenWaitingContext(): Promise<Context> {
     ctx.tokens = { seven: cara.token, other: dan.token };
     const joined = await joinGame(ctx.app, cara.token, '00000000-0000-4000-8000-000000000005', 7);
     if (joined.status === 200 && joined.body.seat === 'white') return ctx;
-    await ctx.close();
   }
   throw new Error('could not create a white-seated target-seven waiting game');
 }
@@ -142,7 +137,6 @@ async function onePointWhiteWaitingContext(): Promise<Context> {
     ctx.tokens = { white: ada.token, black: grace.token };
     const joined = await joinGame(ctx.app, ada.token, '00000000-0000-4000-8000-000000000009', 1);
     if (joined.status === 200 && joined.body.seat === 'white') return ctx;
-    await ctx.close();
   }
   throw new Error('could not create a white-seated target-one waiting game');
 }
@@ -161,66 +155,59 @@ async function matchedWhiteContext(): Promise<Context> {
       ctx.live.gameIds.push(second.body.game.id);
       return ctx;
     }
-    await ctx.close();
   }
   throw new Error('could not create a white-created matched game');
 }
 
 test('session, sign-out, name and confirmed-absence fixtures match the live API', async () => {
   const ctx = await context();
-  try {
-    await check(ctx.app, ctx.google, ctx.tokens, 'session-invalid-credential', ctx.live);
-    const created = await check(ctx.app, ctx.google, ctx.tokens, 'session-created', ctx.live);
-    assert.ok(created?.playerToken);
-    ctx.tokens.ada = created.playerToken;
-    const retried = await check(ctx.app, ctx.google, ctx.tokens, 'session-retry', ctx.live);
-    assert.equal(retried?.playerToken, created.playerToken);
-    await check(ctx.app, ctx.google, ctx.tokens, 'name-accepted', ctx.live);
-    const grace = await namedPlayer(ctx.app, ctx.google, 'Grace', { sub: 'fixture-grace' });
-    ctx.tokens.grace = grace.token;
-    await check(ctx.app, ctx.google, ctx.tokens, 'name-taken', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'name-invalid', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'lookup-absent', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'sign-out', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'sign-out-repeat', ctx.live);
-    const denied = await ctx.app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(ctx.tokens.ada) });
-    assert.equal(denied.statusCode, 401);
-    assert.deepEqual(denied.json(), { error: 'invalidCredential' });
-  } finally { await ctx.close(); }
+  await check(ctx.app, ctx.google, ctx.tokens, 'session-invalid-credential', ctx.live);
+  const created = await check(ctx.app, ctx.google, ctx.tokens, 'session-created', ctx.live);
+  assert.ok(created?.playerToken);
+  ctx.tokens.ada = created.playerToken;
+  const retried = await check(ctx.app, ctx.google, ctx.tokens, 'session-retry', ctx.live);
+  assert.equal(retried?.playerToken, created.playerToken);
+  await check(ctx.app, ctx.google, ctx.tokens, 'name-accepted', ctx.live);
+  const grace = await namedPlayer(ctx.app, ctx.google, 'Grace', { sub: 'fixture-grace' });
+  ctx.tokens.grace = grace.token;
+  await check(ctx.app, ctx.google, ctx.tokens, 'name-taken', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'name-invalid', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'lookup-absent', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'sign-out', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'sign-out-repeat', ctx.live);
+  const denied = await ctx.app.inject({ method: 'GET', url: '/v1/me/game', headers: auth(ctx.tokens.ada) });
+  assert.equal(denied.statusCode, 401);
+  assert.deepEqual(denied.json(), { error: 'invalidCredential' });
 });
 
 test('join, lookup, cancel and game-action fixtures match the live API', async () => {
   const ctx = await whiteWaitingContext();
-  try {
-    // join-waiting was exercised while constructing the deterministic white-seated waiting game.
-    const spec = fixture('join-waiting');
-    const joined = await ctx.app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(ctx.tokens.white), payload: { joinId: '00000000-0000-4000-8000-000000000001', target: 15 } });
-    assert.equal(joined.statusCode, spec.status);
-    // The exact retry replays the original waiting response.
-    const normalized = normalize(joined.json(), ctx.live);
-    const expected = clone(spec.response) as any;
-    expected.game.legalMoves.sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-    assert.deepEqual(normalized, expected);
-    await check(ctx.app, ctx.google, ctx.tokens, 'lookup-waiting', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'join-matched', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'lookup-playing', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'cancel-matched', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'wrong-seat', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'move-accepted', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'stale-revision', ctx.live);
-    await check(ctx.app, ctx.google, ctx.tokens, 'lost-reply-retry', ctx.live);
-  } finally { await ctx.close(); }
+  // join-waiting was exercised while constructing the deterministic white-seated waiting game.
+  const spec = fixture('join-waiting');
+  const joined = await ctx.app.inject({ method: 'POST', url: '/v1/me/joins', headers: auth(ctx.tokens.white), payload: { joinId: '00000000-0000-4000-8000-000000000001', target: 15 } });
+  assert.equal(joined.statusCode, spec.status);
+  // The exact retry replays the original waiting response.
+  const normalized = normalize(joined.json(), ctx.live);
+  const expected = clone(spec.response) as any;
+  expected.game.legalMoves.sort((a: any, b: any) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  assert.deepEqual(normalized, expected);
+  await check(ctx.app, ctx.google, ctx.tokens, 'lookup-waiting', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'join-matched', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'lookup-playing', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'cancel-matched', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'wrong-seat', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'move-accepted', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'stale-revision', ctx.live);
+  await check(ctx.app, ctx.google, ctx.tokens, 'lost-reply-retry', ctx.live);
 });
 
 const openingPrefix = 'b1c3 b8c6 g1f3 g8f6 d2d3 a7a6 c1g5 h7h6 e2e3 g7g6'.split(' ');
 test('automatic double and match progression fixtures match the live API for both Players', async () => {
   const ctx = await matchedWhiteContext();
-  try {
-    assert.equal(await playMoves(ctx, openingPrefix), 11);
-    for (const name of ['automatic-triggered', 'automatic-first-answer', 'automatic-opponent-read', 'automatic-answer-locked', 'automatic-resolution', 'automatic-old-decision', 'automatic-answer-retry', 'lookup-between-games', 'next-game-ready', 'next-game-started', 'previous-game-action', 'next-game-retry', 'leave-match', 'lookup-match-over']) {
-      await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
-    }
-  } finally { await ctx.close(); }
+  assert.equal(await playMoves(ctx, openingPrefix), 11);
+  for (const name of ['automatic-triggered', 'automatic-first-answer', 'automatic-opponent-read', 'automatic-answer-locked', 'automatic-resolution', 'automatic-old-decision', 'automatic-answer-retry', 'lookup-between-games', 'next-game-ready', 'next-game-started', 'previous-game-action', 'next-game-retry', 'leave-match', 'lookup-match-over']) {
+    await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+  }
 });
 
 // Play moves that no fixture covers, from White unless told otherwise, one a second, and return the revision they leave.
@@ -249,52 +236,40 @@ test('draw offer fixtures match the live API before and after the offerer\u2019s
     ['draw-offered', 'draw-concession'],
   ]) {
     const ctx = await matchedWhiteContext();
-    try {
-      for (const name of names) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
-    } finally { await ctx.close(); }
+    for (const name of names) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
   }
 });
 
 test('resignation fixtures match the live API on the opponent\u2019s turn, too late, and sent from before a move', async () => {
   for (const names of [['resign-on-opponents-turn', 'resign-too-late'], ['move-accepted', 'resign-sent-before-move']]) {
     const ctx = await matchedWhiteContext();
-    try {
-      for (const name of names) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
-    } finally { await ctx.close(); }
+    for (const name of names) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
   }
 });
 
 test('checkmate and automatic-double fixtures close an open draw offer as the live API does', async () => {
   const mate = await matchedWhiteContext();
-  try {
-    const revision = await playMoves(mate, ['f2f3', 'e7e5']);
-    await offerDraw(mate, revision);
-    await playMoves(mate, ['g2g4'], revision + 1);
-    await check(mate.app, mate.google, mate.tokens, 'draw-closed-by-checkmate', mate.live);
-  } finally { await mate.close(); }
+  const revision = await playMoves(mate, ['f2f3', 'e7e5']);
+  await offerDraw(mate, revision);
+  await playMoves(mate, ['g2g4'], revision + 1);
+  await check(mate.app, mate.google, mate.tokens, 'draw-closed-by-checkmate', mate.live);
   const automatic = await matchedWhiteContext();
-  try {
-    await offerDraw(automatic, await playMoves(automatic, openingPrefix));
-    await check(automatic.app, automatic.google, automatic.tokens, 'draw-closed-by-automatic', automatic.live);
-  } finally { await automatic.close(); }
+  await offerDraw(automatic, await playMoves(automatic, openingPrefix));
+  await check(automatic.app, automatic.google, automatic.tokens, 'draw-closed-by-automatic', automatic.live);
 });
 
 test('target-seven matchmaking, changed-target retries and invalid-target fixtures match the live API', async () => {
   const ctx = await sevenWaitingContext();
-  try {
-    for (const name of ['join-seven-waiting', 'join-changed-target', 'join-unsupported-target', 'join-missing-target', 'join-seven-retry', 'join-seven-matched']) {
-      await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
-    }
-  } finally { await ctx.close(); }
+  for (const name of ['join-seven-waiting', 'join-changed-target', 'join-unsupported-target', 'join-missing-target', 'join-seven-retry', 'join-seven-matched']) {
+    await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+  }
 });
 
 test('a one-point match completion fixture matches the live API', async () => {
   const ctx = await onePointWhiteWaitingContext();
-  try {
-    for (const name of ['join-one-waiting', 'join-one-matched', 'resign-one-point-match-over']) {
-      await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
-    }
-  } finally { await ctx.close(); }
+  for (const name of ['join-one-waiting', 'join-one-matched', 'resign-one-point-match-over']) {
+    await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+  }
 });
 
 test('cancellation and removed-game lookup fixtures match the live API', async () => {
@@ -303,18 +278,15 @@ test('cancellation and removed-game lookup fixtures match the live API', async (
     const ada = await namedPlayer(ctx.app, ctx.google, 'Ada', { sub: 'fixture-ada' });
     ctx.tokens = { white: ada.token, ada: ada.token };
     const joined = await joinGame(ctx.app, ada.token);
-    if (joined.status !== 200 || joined.body.seat !== 'white') { await ctx.close(); continue; }
-    try {
-      await check(ctx.app, ctx.google, ctx.tokens, 'cancel-waiting', ctx.live);
-      await check(ctx.app, ctx.google, ctx.tokens, 'lookup-cancelled', ctx.live);
-      // A fresh join after cancellation is allowed; operator reset then yields gameRemoved.
-      const fresh = await joinGame(ctx.app, ada.token);
-      assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
-      const id = fresh.body.game.match.id;
-      const reset = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', 'reset', '--db', ctx.db, '--match', id], { encoding: 'utf8' });
-      assert.equal(reset.status, 0, reset.stderr);
-      await check(ctx.app, ctx.google, ctx.tokens, 'lookup-removed', ctx.live);
-    } finally { await ctx.close(); }
+    if (joined.status !== 200 || joined.body.seat !== 'white') continue;
+    await check(ctx.app, ctx.google, ctx.tokens, 'cancel-waiting', ctx.live);
+    await check(ctx.app, ctx.google, ctx.tokens, 'lookup-cancelled', ctx.live);
+    // A fresh join after cancellation is allowed; operator reset then yields gameRemoved.
+    const fresh = await joinGame(ctx.app, ada.token);
+    assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+    const id = fresh.body.game.match.id;
+    await removeMatch(ctx.db, id);
+    await check(ctx.app, ctx.google, ctx.tokens, 'lookup-removed', ctx.live);
     return;
   }
   throw new Error('could not create a white-seated waiting game');
@@ -328,31 +300,27 @@ test('Clock fixtures match the live API while running, stopped and out of time',
     ['move-accepted', 'clock-white-running', 10_000, 'clock-draw-offer-open', 5_000, 'clock-draw-offer-open-opponent-read', 585_000, 'clock-resign-too-late', 'clock-lost-by-white'],
   ]) {
     const ctx = await matchedWhiteContext();
-    try {
-      for (const step of steps) {
-        if (typeof step === 'number') ctx.time.now += step;
-        else await check(ctx.app, ctx.google, ctx.tokens, step, ctx.live);
-      }
-    } finally { await ctx.close(); }
+    for (const step of steps) {
+      if (typeof step === 'number') ctx.time.now += step;
+      else await check(ctx.app, ctx.google, ctx.tokens, step, ctx.live);
+    }
   }
 });
 
 test('move history fixtures match the live API through a capture, castling, en passant and a promotion', async () => {
   const ctx = await matchedWhiteContext();
-  try {
-    await playMoves(ctx, 'e2e4 d7d5 e4d5 g8f6 g1f3 g7g6 f1e2 f8g7'.split(' '));
-    for (const name of ['move-history-middle', 'move-history-castling']) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
-    await playMoves(ctx, ['c7c5'], 10, 'black');
-    await check(ctx.app, ctx.google, ctx.tokens, 'move-history-en-passant', ctx.live);
-    await playMoves(ctx, ['e8g8', 'c6b7', 'h7h6'], 12, 'black');
-    await check(ctx.app, ctx.google, ctx.tokens, 'move-history-promotion', ctx.live);
-  } finally { await ctx.close(); }
+  await playMoves(ctx, 'e2e4 d7d5 e4d5 g8f6 g1f3 g7g6 f1e2 f8g7'.split(' '));
+  for (const name of ['move-history-middle', 'move-history-castling']) await check(ctx.app, ctx.google, ctx.tokens, name, ctx.live);
+  await playMoves(ctx, ['c7c5'], 10, 'black');
+  await check(ctx.app, ctx.google, ctx.tokens, 'move-history-en-passant', ctx.live);
+  await playMoves(ctx, ['e8g8', 'c6b7', 'h7h6'], 12, 'black');
+  await check(ctx.app, ctx.google, ctx.tokens, 'move-history-promotion', ctx.live);
 });
 
 test('the moves in every fixture lead from the standard opening to its own position', () => {
   let games = 0;
-  for (const file of readdirSync('contract/fixtures')) {
-    const game = (fixture(file.replace('.json', '')).response as { game?: { fen: string; moveHistory: WireMove[] } } | undefined)?.game;
+  for (const [file, { response }] of Object.entries(fixtures)) {
+    const game = (response as { game?: { fen: string; moveHistory: WireMove[] } } | undefined)?.game;
     if (!game) continue;
     games++;
     assert.equal(positionAfter(game.moveHistory), game.fen, file);

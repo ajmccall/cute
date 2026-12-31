@@ -1,6 +1,8 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 @testable import Cute
 
 /// The tap safeguard without delay (local-game#C32; docs/design/handoff.md, Input timing): which taps act. Times are
@@ -103,5 +105,55 @@ import Testing
         var touch = tap(1, 1 + held, at: continuePoint)
         touch.travelled = travelled
         #expect(touch.isQuickTap == quick)
+    }
+}
+
+/// The safeguard on the real screens in a window: it sees no touch, and so guards nothing, unless its watcher is on the
+/// window.
+@MainActor
+@Suite(.serialized) struct TapSafeguardWindowTests {
+    /// The board can open in place of the waiting screen, when an opponent joins, or of Retry, when the service answers
+    /// again (online-game#C40, citing local-game#C32).
+    @Test(arguments: [true, false]) func theOnlineBoardIsWatchedWhenItReplacesWhatWasThere(waiting: Bool) async throws {
+        let service = ScreenTransport(game: try fixtureGame("lookup-waiting"))
+        service.failing = !waiting
+        let game = try await reopen(service, DrawPendingStore())
+        let screen = try OnScreen(NavigationStack { OnlineBoardScreen(game: game, playAgain: {}) })
+        _ = try await screen.element { $0.accessibilityLabel == (waiting ? "Cancel waiting" : "Retry") }
+        #expect(watchers(on: screen) == 1)
+
+        service.game = try fixtureGame("lookup-playing")
+        service.failing = false
+        await game.refresh()
+        try await expectWatchedBoard(on: screen)
+    }
+
+    /// Pass-and-play's board opens in place of the message that the saved game couldn't be read.
+    @Test func passAndPlaysBoardIsWatchedWhenItReplacesAGameThatCouldNotBeRead() async throws {
+        let storage = try TemporaryStorage()
+        try Data("not json".utf8).write(to: storage.fileURL)
+        let game = LocalGame(store: storage.store)
+        game.open()
+        let screen = try OnScreen(NavigationStack { BoardScreen(game: game) })
+        _ = try await screen.element { $0.accessibilityLabel == "New match" }
+        #expect(watchers(on: screen) == 1)
+
+        game.newMatch()
+        try await expectWatchedBoard(on: screen)
+    }
+
+    private func watchers(on screen: OnScreen) -> Int {
+        screen.window.gestureRecognizers?.count { $0 is TouchWatcher } ?? 0
+    }
+
+    /// The board is on the screen and watched, and no longer watched once its screen has gone.
+    private func expectWatchedBoard(on screen: OnScreen) async throws {
+        _ = try await screen.element { $0.accessibilityLabel?.hasPrefix("Board, ") == true }
+        // What was there leaves the window up to about 0.3 s after the board arrives.
+        try await Task.sleep(for: .seconds(1))
+        #expect(watchers(on: screen) == 1)
+        screen.window.rootViewController = nil
+        try await screen.settle()
+        #expect(watchers(on: screen) == 0)
     }
 }
