@@ -21,9 +21,9 @@ enum OnlineAutomaticAnswer: String, Sendable {
     private var lifecycleGeneration = 0
     private var visits = 0
     private(set) var reply: OnlineGameReply?
-    /// The board has shown a state the service confirmed since the player last opened it, so whatever a newer one brings
-    /// has only just happened (online-game#C86). The waiting screen isn't the board.
-    private var boardIsOpen = false
+    /// The service has confirmed a game for the board since the player last opened it, so whatever a newer state brings
+    /// has only just happened (online-game#C86). Still false on the waiting screen, which isn't the board.
+    private var boardConfirmedSinceOpening = false
     /// The Clocks, from the latest reply at the revision shown.
     let clocks: OnlineClocks
     /// A move or a double waiting to be sent is already unconfirmed (online-game#C38).
@@ -88,7 +88,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
             self?.cancelPromotion()
         }
         if let initialReply { try? accept(initialReply) }
-        boardIsOpen = false
+        boardConfirmedSinceOpening = false
         if let previous, previous.id == matchID, let earlier = previous.reply?.game, let now = reply?.game {
             // As if the earlier copy had read this reply.
             took = previous.took
@@ -568,8 +568,8 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     private func accept(_ next: OnlineGameReply) throws {
         try validate(next)
-        let boardWasOpen = boardIsOpen
-        boardIsOpen = next.game.state != .waiting
+        let wasConfirmedSinceOpening = boardConfirmedSinceOpening
+        boardConfirmedSinceOpening = next.game.state != .waiting
         guard let current = reply else {
             noteTake(from: nil, to: next.game)
             reply = next
@@ -585,7 +585,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
             noteTake(from: current.game, to: next.game)
             reply = next
             actionRejected = false
-            if boardWasOpen, opponentPlayed(from: current.game, to: next.game) { giveHaptic() }
+            if wasConfirmedSinceOpening, Self.opponentPlayed(from: current.game, to: next.game) { giveHaptic() }
             // A double or an automatic double to see, the end of the game or match, or the next game
             // (online-game#C81). Anything else leaves the board where the player is looking.
             if next.game.id != current.game.id || next.game.state != current.game.state { returnToLatest() }
@@ -595,7 +595,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
 
     /// Whether a newer state brings the opponent's move, their double, or their take or decline of this seat's double
     /// (online-game#C86).
-    private func opponentPlayed(from previous: OnlineSnapshot, to next: OnlineSnapshot) -> Bool {
+    private static func opponentPlayed(from previous: OnlineSnapshot, to next: OnlineSnapshot) -> Bool {
         let opponent = next.seat.opponent
         // The next game has everything still to happen.
         let earlier = previous.id == next.id ? previous : nil
@@ -688,7 +688,7 @@ enum OnlineAutomaticAnswer: String, Sendable {
     /// what happened meanwhile gives no haptic (online-game#C86).
     func boardWasLeft() {
         returnToLatest()
-        boardIsOpen = false
+        boardConfirmedSinceOpening = false
     }
 
     private func step(to moves: Int) {
